@@ -104,7 +104,10 @@ export function LibrarySheet(props: {
                     >
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className={cn(yours && 'text-muted-foreground')}>{exercise.name}</span>
-                        <span className="truncate text-xs text-muted-foreground">{groupsOf(exercise).join(', ')}</span>
+                        <span className="flex text-xs text-muted-foreground">
+                          <span className="truncate">{groupsOf(exercise).join(', ')}</span>
+                          {exercise.perSide && <span className="shrink-0 whitespace-pre"> · {t.perSide}</span>}
+                        </span>
                       </span>
                       {yours ? (
                         <Check className="size-5 shrink-0 text-success" aria-hidden />

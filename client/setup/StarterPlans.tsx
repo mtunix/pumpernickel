@@ -18,7 +18,7 @@ export const templateWeek = (template: StarterTemplate) =>
 /**
  * The starter plans (shared/training/starter/templates.ts) to pick one from, with a preview of the picked one's week.
  * Using it adds the muscle groups, its exercises and its days to the current plan (POST /api/setup/starter);
- * withLibrary offers the whole exercise library too (the setup). onAdded gets what was added.
+ * withLibrary offers the library's common exercises too (the setup). onAdded gets what was added.
  */
 export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: StarterResult, template: StarterTemplate) => void; submitLabel?: string }) {
   const [picked, setPicked] = useState<TemplateId>()
@@ -29,6 +29,7 @@ export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: S
   const text = all.setup.starter
   const libraryId = useId()
   const starter = localStarter() // in the language shown
+  const commonCount = starter.exercises.filter((exercise) => exercise.common).length
   const template = starter.templates.find((t) => t.id === picked)
 
   async function use() {
@@ -77,8 +78,8 @@ export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: S
         <div className="flex items-start gap-2">
           <Switch id={libraryId} checked={library} onCheckedChange={setLibrary} className="mt-0.5" />
           <label htmlFor={libraryId} className="flex flex-col text-sm">
-            {text.library}
-            <span className="text-xs text-muted-foreground">{text.libraryHint(starter.exercises.length)}</span>
+            {text.library(commonCount)}
+            <span className="text-xs text-muted-foreground">{text.libraryHint}</span>
           </label>
         </div>
       )}

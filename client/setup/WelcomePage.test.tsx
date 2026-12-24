@@ -49,7 +49,7 @@ test('both: profile and first weigh-in with the target, a starter plan, the food
 
   const training = await step('Your training')
   await userEvent.click(within(training).getByRole('radio', { name: /^Bodyweight at home/ }))
-  expect(within(training).getByRole('switch', { name: /Also add the exercise library/ })).not.toBeChecked()
+  expect(within(training).getByRole('switch', { name: /Also add 46 common exercises/ })).not.toBeChecked()
   await click(training, 'Use this plan')
   const plan = await step('Your plan')
   expect(plan).toHaveTextContent('Bodyweight at home: 13 exercises and 15 plan entries added, with 12 muscle groups.')
@@ -101,15 +101,15 @@ async function toTraining() {
   return step('Your training')
 }
 
-test('the library switch adds every exercise', async () => {
+test('the library switch adds the common exercises', async () => {
   const api = startTestApi()
   render(<WelcomePage today="2026-12-16" />)
   const training = await toTraining()
   await userEvent.click(within(training).getByRole('radio', { name: /^Climber/ }))
-  await userEvent.click(within(training).getByRole('switch', { name: /Also add the exercise library/ }))
+  await userEvent.click(within(training).getByRole('switch', { name: /Also add 46 common exercises/ }))
   await click(training, 'Use this plan')
   await step('Your plan')
-  expect((await api.get('/api/exercises')).body.length).toBeGreaterThanOrEqual(40)
+  expect((await api.get('/api/exercises')).body).toHaveLength(46)
 })
 
 test('a plan with entries already is refused with a reason; the step can still be skipped', async () => {

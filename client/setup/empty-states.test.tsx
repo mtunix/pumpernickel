@@ -120,6 +120,15 @@ describe('Add from library', () => {
   })
 })
 
+test('Add from library says which exercises count per side', async () => {
+  startTestApi()
+  render(<ExercisesPage />)
+  await userEvent.click(screen.getByRole('button', { name: 'Add from library' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Add from library' })
+  expect(within(sheet).getByRole('button', { name: 'Add Split squat' })).toHaveTextContent('Quads, Glutes · per side')
+  expect(within(sheet).getByRole('button', { name: 'Add Back squat' })).not.toHaveTextContent('per side')
+})
+
 describe('Training', () => {
   test('no plan at all: "No plan yet" with the way to a starter plan or your own', async () => {
     startTestApi()

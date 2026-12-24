@@ -2,8 +2,9 @@
 import { compendiumActivity } from '../activities/activities.ts'
 import { withLocale } from '../settings/request-locale.ts'
 import { setRange } from '../../shared/training/rules.ts'
-import { equipment } from '../../shared/training/starter/equipment.ts'
-import { groupsOf, patterns, starterExercises } from '../../shared/training/starter/exercises.ts'
+import { isLibraryExercise } from './starter.ts'
+import { equipment, type Equipment } from '../../shared/training/starter/equipment.ts'
+import { groupsOf, type Pattern, patterns, starterExercises } from '../../shared/training/starter/exercises.ts'
 import { starterGroups } from '../../shared/training/starter/groups.ts'
 import { localStarter } from '../../shared/training/starter/localized.ts'
 import { starterTemplates, templateIds } from '../../shared/training/starter/templates.ts'
@@ -83,6 +84,144 @@ const releasedIds = [
   'farmers-carry',
   'reverse-wrist-curl',
   'bouldering',
+  'front-squat',
+  'band-squat',
+  'pistol-squat',
+  'box-pistol',
+  'sissy-squat',
+  'wall-sit',
+  'forward-lunge',
+  'barbell-lunge',
+  'band-split-squat',
+  'lateral-lunge',
+  'dumbbell-step-up',
+  'sumo-deadlift',
+  'dumbbell-romanian-deadlift',
+  'single-leg-romanian-deadlift',
+  'band-romanian-deadlift',
+  'good-morning',
+  'kettlebell-swing',
+  'single-leg-glute-bridge',
+  'back-extension',
+  'superman',
+  'nordic-curl',
+  'negative-nordic-curl',
+  'sliding-leg-curl',
+  'band-leg-curl',
+  'dumbbell-leg-curl',
+  'seated-calf-raise',
+  'leg-press-calf-raise',
+  'dumbbell-calf-raise',
+  'bodyweight-calf-raise',
+  'bent-knee-calf-raise',
+  'band-calf-press',
+  'incline-bench-press',
+  'close-grip-bench-press',
+  'machine-chest-press',
+  'dumbbell-floor-press',
+  'dumbbell-fly',
+  'cable-fly',
+  'machine-fly',
+  'incline-push-up',
+  'knee-push-up',
+  'decline-push-up',
+  'narrow-push-up',
+  'archer-push-up',
+  'one-arm-push-up',
+  'band-push-up',
+  'ring-dip',
+  'negative-dip',
+  'bench-dip',
+  'arnold-press',
+  'machine-shoulder-press',
+  'band-overhead-press',
+  'elevated-pike-push-up',
+  'handstand-push-up',
+  'dumbbell-front-raise',
+  'cable-lateral-raise',
+  'band-lateral-raise',
+  'rear-delt-fly',
+  'machine-reverse-fly',
+  'band-pull-apart',
+  'prone-y-raise',
+  'skull-crusher',
+  'triceps-kickback',
+  'band-triceps-pushdown',
+  'bodyweight-triceps-extension',
+  'dumbbell-bent-over-row',
+  'chest-supported-row',
+  't-bar-row',
+  'machine-row',
+  'band-row',
+  'inverted-row',
+  'table-row',
+  'ring-row',
+  'negative-pull-up',
+  'band-assisted-pull-up',
+  'neutral-grip-pull-up',
+  'weighted-pull-up',
+  'archer-pull-up',
+  'scapular-pull-up',
+  'lock-off-hold',
+  'straight-arm-pulldown',
+  'band-lat-pulldown',
+  'dumbbell-pullover',
+  'sliding-floor-pulldown',
+  'barbell-curl',
+  'cable-curl',
+  'incline-dumbbell-curl',
+  'preacher-curl',
+  'band-curl',
+  'reverse-curl',
+  'cable-external-rotation',
+  'side-lying-external-rotation',
+  'band-external-rotation-90',
+  'band-internal-rotation',
+  'cuban-press',
+  'scaption-raise',
+  'prone-w-raise',
+  'hollow-hold',
+  'bird-dog',
+  'ab-wheel-rollout',
+  'plank-pull-through',
+  'band-pallof-press',
+  'cable-pallof-press',
+  'turkish-get-up',
+  'crunch',
+  'reverse-crunch',
+  'sit-up',
+  'weighted-sit-up',
+  'cable-crunch',
+  'lying-leg-raise',
+  'hanging-leg-raise',
+  'tuck-l-sit',
+  'l-sit',
+  'side-plank-hip-dip',
+  'copenhagen-plank',
+  'russian-twist',
+  'suitcase-carry',
+  'dumbbell-side-bend',
+  'cable-wood-chop',
+  'band-wood-chop',
+  'light-hang',
+  'hangboard-repeater',
+  'pinch-block-lift',
+  'plate-pinch',
+  'wrist-curl',
+  'wrist-pronation-supination',
+  'wrist-push-up',
+  'finger-extension',
+  'hack-squat',
+  'dumbbell-lunge',
+  'trap-bar-deadlift',
+  'hip-abduction-machine',
+  'band-face-pull',
+  'barbell-upright-row',
+  'dumbbell-shrug',
+  'cable-overhead-triceps-extension',
+  'concentration-curl',
+  'cable-internal-rotation',
+  'mountain-climber',
 ]
 
 test('the ids are the ones released, each once, in kebab-case, and none is also a name', () => {
@@ -147,6 +286,80 @@ test('the first 46 exercises link the groups they always did, so weekly sets sta
   expect(linked).toEqual(Object.fromEntries(Object.entries(linkedBefore).map(([id, groups]) => [id, groups.toSorted()])))
 })
 
+/** The first 46 exercises, with the names an app still open on a version from before the ids sends for them. */
+const namedBefore = [
+  ['back-squat', 'Back squat', 'Kniebeuge'],
+  ['goblet-squat', 'Goblet squat', 'Goblet Squat'],
+  ['leg-press', 'Leg press', 'Beinpresse'],
+  ['bulgarian-split-squat', 'Bulgarian split squat', 'Bulgarische Kniebeuge'],
+  ['dumbbell-walking-lunge', 'Walking lunge', 'Ausfallschritte im Gehen'],
+  ['leg-extension', 'Leg extension', 'Beinstrecken'],
+  ['deadlift', 'Deadlift', 'Kreuzheben'],
+  ['romanian-deadlift', 'Romanian deadlift', 'Rumänisches Kreuzheben'],
+  ['leg-curl', 'Leg curl', 'Beinbeugen'],
+  ['hip-thrust', 'Hip thrust', 'Hip Thrust'],
+  ['standing-calf-raise', 'Standing calf raise', 'Wadenheben stehend'],
+  ['bodyweight-squat', 'Bodyweight squat', 'Kniebeuge ohne Gewicht'],
+  ['reverse-lunge', 'Reverse lunge', 'Ausfallschritte rückwärts'],
+  ['split-squat', 'Split squat', 'Split Squat'],
+  ['glute-bridge', 'Glute bridge', 'Beckenheben'],
+  ['single-leg-calf-raise', 'Single-leg calf raise', 'Wadenheben einbeinig'],
+  ['bench-press', 'Bench press', 'Bankdrücken'],
+  ['dumbbell-bench-press', 'Dumbbell bench press', 'Kurzhantel-Bankdrücken'],
+  ['incline-dumbbell-press', 'Incline dumbbell press', 'Schrägbankdrücken mit Kurzhanteln'],
+  ['overhead-press', 'Overhead press', 'Überkopfdrücken'],
+  ['dumbbell-shoulder-press', 'Dumbbell shoulder press', 'Kurzhantel-Schulterdrücken'],
+  ['lateral-raise', 'Lateral raise', 'Seitheben'],
+  ['triceps-pushdown', 'Triceps pushdown', 'Trizepsdrücken am Kabel'],
+  ['overhead-triceps-extension', 'Overhead triceps extension', 'Trizepsstrecken über Kopf'],
+  ['dip', 'Dip', 'Dips'],
+  ['push-up', 'Push-up', 'Liegestütz'],
+  ['pike-push-up', 'Pike push-up', 'Pike-Push-up'],
+  ['barbell-row', 'Barbell row', 'Langhantelrudern'],
+  ['one-arm-dumbbell-row', 'One-arm dumbbell row', 'Einarmiges Kurzhantelrudern'],
+  ['lat-pulldown', 'Lat pulldown', 'Latzug'],
+  ['seated-cable-row', 'Seated cable row', 'Rudern am Kabel'],
+  ['face-pull', 'Face pull', 'Face Pull'],
+  ['biceps-curl', 'Biceps curl', 'Bizepscurl'],
+  ['hammer-curl', 'Hammer curl', 'Hammercurl'],
+  ['pull-up', 'Pull-up', 'Klimmzug'],
+  ['chin-up', 'Chin-up', 'Klimmzug im Untergriff'],
+  ['band-external-rotation', 'Band external rotation', 'Außenrotation mit Band'],
+  ['plank', 'Plank', 'Unterarmstütz'],
+  ['side-plank', 'Side plank', 'Seitstütz'],
+  ['dead-bug', 'Dead bug', 'Dead Bug'],
+  ['hanging-knee-raise', 'Hanging knee raise', 'Knieheben im Hang'],
+  ['dead-hang', 'Dead hang', 'Hängen'],
+  ['max-hang', 'Max hangs', 'Max Hangs'],
+  ['farmers-carry', "Farmer's carry", "Farmer's Walk"],
+  ['reverse-wrist-curl', 'Reverse wrist curl', 'Handgelenkcurl im Obergriff'],
+  ['bouldering', 'Bouldering', 'Bouldern'],
+]
+
+test('the first 46 exercises are still known by those names', () => {
+  for (const [id, english, german] of namedBefore)
+    for (const [locale, name] of [
+      ['en-GB', english],
+      ['de-DE', german],
+    ] as const)
+      withLocale(locale, () => {
+        expect(isLibraryExercise(name), name).toBe(true)
+        expect(localStarter().exercises.find((exercise) => exercise.name === name)?.id).toBe(id)
+      })
+})
+
+test('the common exercises, which the setup offers to add, are the first 46', () => {
+  const common = starterExercises.filter((exercise) => exercise.common).map((exercise) => exercise.id)
+  expect(common.toSorted()).toEqual(Object.keys(linkedBefore).toSorted())
+})
+
+test('what a plan notes as per leg or per side is counted per side', () => {
+  const noted = starterTemplates.flatMap((t) => t.days.flatMap((day) => day.entries)).filter((entry) => /^Per (leg|side)$/.test(entry.notes ?? ''))
+  expect(noted.length).toBeGreaterThan(0)
+  const sided = starterExercises.filter((exercise) => exercise.perSide).map((exercise): string => exercise.name)
+  for (const entry of noted) expect(sided).toContain(entry.exercise)
+})
+
 test('every template entry is a library exercise, once a day, on a weekday', () => {
   expect(starterTemplates.map((t) => t.id)).toEqual([...templateIds])
   for (const template of starterTemplates)
@@ -169,6 +382,42 @@ test('held exercises are planned in seconds, the others in reps or minutes', () 
       if (exercise.measure === 'seconds') expect(entry.reps, entry.exercise).toMatch(/\d+ s\b/)
       else expect(entry.reps, entry.exercise).not.toMatch(/\d+ s\b/)
     }
+})
+
+test('every group is the main one of at least 8 exercises', () => {
+  const few = starterGroups.filter((group) => starterExercises.filter(({ primary }) => primary.includes(group)).length < 8)
+  expect(few).toEqual([])
+})
+
+/** What people train with, by what they have: an exercise counts for a kit when it needs only that, and the first of it. */
+const kits: Record<string, (needs: Equipment[]) => boolean> = {
+  nothing: (needs) => needs.length === 0,
+  'a pull-up bar and bands': (needs) => needs.length > 0 && needs.every((item) => ['pull-up-bar', 'bands'].includes(item)),
+  dumbbells: (needs) => needs.includes('dumbbells') && needs.every((item) => ['dumbbells', 'bench'].includes(item)),
+  'a gym': (needs) =>
+    needs.some((item) => ['barbell', 'cable', 'machine'].includes(item)) && needs.every((item) => ['barbell', 'cable', 'machine', 'bench'].includes(item)),
+}
+
+/** The kits a pattern has no exercise for in the library; every other pattern has one for each. */
+const without: Partial<Record<Pattern, string[]>> = {
+  'hip-abduction': ['nothing', 'a pull-up bar and bands', 'dumbbells'], // (one exercise so far)
+  'shoulder-raise': ['nothing'], // raising the arms takes a weight
+  grip: ['nothing'], // so does holding on
+  wrist: ['a pull-up bar and bands', 'a gym'],
+  climbing: Object.keys(kits),
+}
+
+test.each(patterns)('%s: there is an exercise for every kit that can have one', (pattern) => {
+  const needs = starterExercises.filter((exercise) => exercise.pattern === pattern).map((exercise) => exercise.needs)
+  expect(Object.keys(kits).filter((kit) => !needs.some(kits[kit]))).toEqual(without[pattern] ?? [])
+})
+
+test('bands are asked for only where they are needed, and help only where they are asked for', () => {
+  const [withBands, helped] = [starterExercises.filter(({ track }) => track === 'bands'), starterExercises.filter(({ assisted }) => assisted)]
+  expect(withBands.length).toBeGreaterThan(0)
+  for (const { id, needs } of withBands) expect(needs, id).toContain('bands')
+  expect(helped.map(({ id }) => id)).toEqual(['band-assisted-pull-up'])
+  for (const { id, track } of helped) expect(track, id).toBe('bands')
 })
 
 test('easier variations only on exercises that note reps', () => {

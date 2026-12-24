@@ -56,7 +56,7 @@ test('the setup in German: steps, units, "About you" with a decimal comma, the k
   const training = await step('Dein Training')
   const plans = within(within(training).getByRole('radiogroup', { name: 'Startplan' }))
   expect(plans.getAllByText('Mo · Mi · Fr').length).toBeGreaterThan(0) // weekday names in German
-  expect(within(training).getByRole('switch', { name: /Auch die Übungsbibliothek hinzufügen/ })).not.toBeChecked()
+  expect(within(training).getByRole('switch', { name: /Auch 46 gängige Übungen hinzufügen/ })).not.toBeChecked()
   await userEvent.click(plans.getAllByRole('radio')[2]) // bodyweight at home (its name comes from localStarter())
   await click(training, 'Diesen Plan nehmen')
   const plan = await step('Dein Plan')

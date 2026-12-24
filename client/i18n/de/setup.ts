@@ -86,8 +86,8 @@ export const setup: Messages['setup'] = {
   starter: {
     label: 'Startplan',
     noDays: 'Noch keine Tage',
-    library: 'Auch die Übungsbibliothek hinzufügen',
-    libraryHint: (n) => `${n} gängige Übungen, um später daraus zu wählen. Ohne sie bleiben sie einen Tipp entfernt unter Übungen → Aus der Bibliothek.`,
+    library: (n) => `Auch ${n} gängige Übungen hinzufügen`,
+    libraryHint: 'Um später daraus zu wählen. Diese und viele mehr sind immer nur einen Tipp entfernt unter Übungen → Aus der Bibliothek.',
     addGroups: 'Muskelgruppen hinzufügen',
     use: 'Diesen Plan nehmen',
     week: (name) => `Woche von ${name}`,
@@ -99,6 +99,7 @@ export const setup: Messages['setup'] = {
     find: 'Übung suchen',
     group: 'Muskelgruppe',
     all: 'Alle',
+    perSide: 'pro Seite',
     added: (name) => `${name}, hinzugefügt`,
     add: (name) => `${name} hinzufügen`,
     none: 'Keine Übung in der Bibliothek passt.',

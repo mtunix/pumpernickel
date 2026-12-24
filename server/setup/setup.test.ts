@@ -156,11 +156,11 @@ describe('starter content', () => {
     expect(activities.find((e: { exerciseId: number }) => e.exerciseId === squat.id)).toMatchObject({ activityCode: '02054', minutesPerSet: 4 })
   })
 
-  test('the library adds every exercise; asking twice changes nothing the second time', async () => {
+  test('the library adds its common exercises; asking twice changes nothing the second time', async () => {
     const app = await newApp()
     const first = (await request(app).post('/api/setup/starter').send({ template: 'own', library: true }).expect(200)).body
     expect(first.groups).toBe(12)
-    expect(first.exercises).toBeGreaterThanOrEqual(40)
+    expect(first.exercises).toBe(46)
     expect(first.entries).toBe(0)
     const before = await snapshot(app)
     await request(app).post('/api/setup/starter').send({ template: 'own', library: true }).expect(200, { groups: 0, exercises: 0, entries: 0 })
@@ -240,6 +240,18 @@ describe('starter content', () => {
     expect((await request(app).get('/api/exercises')).body.map((e: { name: string }) => e.name)).not.toContain('Push-up')
     const plan = (await request(app).get('/api/plan')).body
     expect(plan.filter((e: { exerciseId: number }) => e.exerciseId === 1).map((e: { weekday: number }) => e.weekday)).toEqual([1, 5])
+  })
+
+  test('a band-assisted exercise asks for bands, which help', async () => {
+    const app = await newApp()
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['band-assisted-pull-up', 'band-row'] })
+      .expect(200)
+    expect((await request(app).get('/api/exercises')).body).toMatchObject([
+      { name: 'Band-assisted pull-up', track: 'bands', assisted: true },
+      { name: 'Band row', track: 'bands', assisted: false },
+    ])
   })
 
   test('a name taken by another library exercise you renamed: the one of the name is added under another name of it', async () => {

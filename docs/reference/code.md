@@ -406,7 +406,8 @@ them (units, language & format, adding a theme, the tests).
     and fetch). Waist: `server/body/waist.test.ts`. First run:
     `server/setup/setup.test.ts` (setup_done for new and existing databases, starter content),
     `server/training/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
-    exercise, every id ever released is still there), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units:
+    exercise, every id ever released is still there, every group and
+    movement pattern has its exercises), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units:
     `server/settings/units.test.ts` (conversions, round trips, the step, the setting and the server's messages) and
     `client/common/units.test.tsx` (Settings, the setup, weigh-in, sets, profile and an amount in oz with imperial).
     Language & format: `server/settings/locale.test.ts` (locale from the browser and `Accept-Language`, numbers

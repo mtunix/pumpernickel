@@ -18,7 +18,7 @@ import type { TemplateId } from '../../shared/training/starter/templates.ts'
 
 export type StarterRequest = {
   template?: TemplateId // all groups, its exercises, and its days into today's plan
-  library?: boolean // all groups and the whole library
+  library?: boolean // all groups and the library's common exercises
   exercises?: string[] // these library exercises (libraryExercise) and the groups they train
   groups?: boolean // the standard groups
 }
@@ -89,7 +89,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
   const template = request.template ? starter.templates.find((t) => t.id === request.template)! : undefined
   const wanted = [
     ...(template ? templateExercises(template.id) : []),
-    ...(request.library ? starter.exercises : []),
+    ...(request.library ? starter.exercises.filter((exercise) => exercise.common) : []),
     ...(request.exercises ?? []).map((idOrName) => libraryExercise(idOrName)!),
   ]
   const exercises = [...new Map(wanted.map((exercise) => [exercise.id, exercise])).values()] // each once
@@ -117,6 +117,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
               name,
               measure: e.measure ?? 'reps',
               track: e.track,
+              assisted: e.assisted ? 1 : 0,
               easier: e.easier ?? null,
               bodyweight: e.bodyweight ? 1 : 0,
               ownEffort: e.ownEffort ? 1 : 0,

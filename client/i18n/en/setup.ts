@@ -96,8 +96,8 @@ export const setup = {
   starter: {
     label: 'Starter plan',
     noDays: 'No days yet',
-    library: 'Also add the exercise library',
-    libraryHint: (n: number) => `${n} common exercises to pick from later. Without it, they stay one tap away under Exercises → Add from library.`,
+    library: (n: number) => `Also add ${n} common exercises`,
+    libraryHint: 'To pick from later. These and many more are always one tap away under Exercises → Add from library.',
     addGroups: 'Add the muscle groups',
     use: 'Use this plan',
     /** The list of the picked plan's days. */
@@ -110,6 +110,8 @@ export const setup = {
     find: 'Find an exercise',
     group: 'Muscle group',
     all: 'All',
+    /** After an exercise's muscle groups: its reps or seconds are for one leg or arm. */
+    perSide: 'per side',
     added: (name: string) => `${name}, added`,
     add: (name: string) => `Add ${name}`,
     none: 'No exercise in the library matches.',

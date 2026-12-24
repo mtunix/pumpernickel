@@ -20,29 +20,33 @@ hand:
 
 - 12 muscle groups: Chest, Shoulders, Triceps, Back & lats, Biceps, Quads, Glutes, Hamstrings, Calves, Core,
   Fingers & forearms, Rotator cuff.
-- A library of 46 exercises. Each has a permanent id (`back-squat`; never renamed, never used again: an exercise added
-  from it keeps the id, `exercises.library_id`), other names it goes by, the muscle groups it is done for (`primary`) and
-  those that help (`secondary`; adding it links both, and a set counts for each alike), all the equipment it needs
-  (`equipment.ts`; none: an empty list), its movement pattern (squat, hinge, horizontal pull, …), what Today asks per
-  set, easier variations (push-up → knee push-ups,
-  pull-up → negative pull-ups), % of body weight (dips, max hangs) and the activity a set counts as: weights `02054`
-  (3–4 min a set), bodyweight `02022` (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set =
-  a 90 min session, own effort).
+- A library of 184 exercises, written for the app (from no dataset): at least 8 with each muscle group as a main one,
+  and for each movement pattern one that needs nothing, one for a pull-up bar and bands, one for dumbbells (and a bench)
+  and one for a gym, where there can be one (`starter.test.ts` lists what is missing). Each has a permanent id
+  (`back-squat`; never renamed, never used again: an exercise added from it keeps the id, `exercises.library_id`), other
+  names it goes by, the muscle groups it is done for (`primary`) and those that help (`secondary`; adding it links both,
+  and a set counts for each alike), all the equipment it needs (`equipment.ts`; none: an empty list), its movement
+  pattern (squat, hinge, horizontal pull, …), what Today asks per set (the band exercises their bands; assisted pull-ups
+  with bands that help), easier variations (push-up → knee push-ups, pull-up → negative pull-ups), % of body weight
+  (dips, max hangs), whether its number is for one side (`perSide`: 10 pistols are 10 with each leg; the library says
+  "per side") and the activity a set counts as: weights `02054` (3–4 min a set) and bands (2.5 min), bodyweight `02022`
+  (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set = a 90 min session, own effort). 46 of
+  them are the common ones (`common`), which the setup offers to add at once.
 - Five starter plans: **Full body** (Mon, Wed, Fri, gym), **Upper / lower** (Mon, Tue, Thu, Fri, gym),
   **Bodyweight at home** (Mon, Wed, Fri, a pull-up bar), **Climber** (bouldering Mon and Fri, fingers and push on Wed,
   legs, push and core on Sat) and **Build my own** (only the groups). Mostly 2–3 sets in a range of reps.
 
-`POST /api/setup/starter` adds them in one transaction: `{ template, library }` the 12 groups, the template's
-exercises (the whole library with `library: true`) and the template's days into the plan that applies today, but only
-while that plan has no entries (else 409, and nothing is added); `{ exercises: [ids] }` those library exercises
-and the groups they train (their names in the language of the request too, as an app still open on a version before the
-ids sends them; anything else is 400); `{ groups: true }` the 12 groups. What you have already is left exactly as it is
-(its groups and settings too) and the plan uses it, an archived one stays out of the plan, and asking twice changes
-nothing the second time. A group is yours by its name. A library exercise is by its id first, so one you renamed, or
-added in another language, is not added again; else by its name, which links nothing. A name that another library
-exercise of yours has by now (Dumbbell bench press, renamed "Bench press") doesn't count: the Bench press is then added
-under the first of its other names that is free, so a plan never has one exercise twice a day. With several of one id
-(a copy keeps it) it is one not archived, of these the one with the library's name, else the oldest.
+`POST /api/setup/starter` adds them in one transaction: `{ template, library }` the 12 groups, the template's exercises
+(and the library's 46 common ones with `library: true`) and the template's days into the plan that applies today, but
+only while that plan has no entries (else 409, and nothing is added); `{ exercises: [ids] }` those library exercises and
+the groups they train (their names in the language of the request too, as an app still open on a version before the ids
+sends them; anything else is 400); `{ groups: true }` the 12 groups. What you have already is left exactly as it is (its
+groups and settings too) and the plan uses it, an archived one stays out of the plan, and asking twice changes nothing
+the second time. A group is yours by its name. A library exercise is by its id first, so one you renamed, or added in
+another language, is not added again; else by its name, which links nothing. A name that another library exercise of
+yours has by now (Dumbbell bench press, renamed "Bench press") doesn't count: the Bench press is then added under the
+first of its other names that is free, so a plan never has one exercise twice a day. With several of one id (a copy
+keeps it) it is one not archived, of these the one with the library's name, else the oldest.
 
 **The setup** (`/welcome`, `client/setup/WelcomePage.tsx`): `App` asks `GET /api/setup` once per start and, while it
 says `needed`, opens `/welcome` in place of the page (full screen, no bottom bar). Only a fresh answer of the server
@@ -61,8 +65,8 @@ progress dots at the top, every step can be skipped and "Skip setup" ends it (an
    keep, gain) with the pace as presets (lose 0.25 / 0.5 / 0.75 %, gain 0.1 / 0.25 % of body weight a week; steady
    picked). Saved through `PUT /api/profile` (from today) and `PUT /api/weights/:date` (the first weigh-in), then it
    shows the day's kcal target from `/api/energy/:date`.
-4. **Your training** (training): the starter plans with a preview of the picked one's week, and "Also add the exercise
-   library" (off by default). A plan that has entries already is refused with the reason.
+4. **Your training** (training): the starter plans with a preview of the picked one's week, and "Also add 46
+   common exercises" (off by default). A plan that has entries already is refused with the reason.
 5. **Food data** (nutrition; the instance's step: only with `instanceSteps`): the state from `/api/foods/status` in plain words and, while it runs, the food import
    the server started at its first start (its progress, as in More → Data; see Food data), else "Build now".
 6. **All set**: marks the setup done on arrival; "Log your first set" (→ Training) and/or "Log your first meal" (→ Today).
