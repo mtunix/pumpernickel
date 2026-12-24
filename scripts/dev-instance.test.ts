@@ -415,7 +415,9 @@ describe('the instance and the script that started it', () => {
     await next.stop()
     expect(existsSync(join(parent, folder)), 'swept while its build runs').toBe(true)
     process.kill(-build, 'SIGKILL')
+    // Both: the sweep looks at the whole group, and its first process can end after vite.
     expect(await goneWithin(vite)).toBe(true)
+    expect(await goneWithin(build)).toBe(true)
     const after = await startInstance({ port: await freePort(), server: healthy, env: {}, parent })
     await after.stop()
     expect(existsSync(join(parent, folder))).toBe(false)
