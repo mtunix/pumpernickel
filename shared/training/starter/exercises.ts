@@ -1931,3 +1931,12 @@ export type StarterExerciseName = (typeof exercises)[number]['name']
 export type StarterEasierName = NonNullable<(typeof exercises)[number]['easier']>
 
 export const starterExercises: StarterExercise[] = exercises
+
+const needsOf = new Map<string, Equipment[]>(starterExercises.map(({ id, needs }) => [id, needs]))
+
+/**
+ * What one of a person's exercises needs: as they said, else as the library says of the one it is linked to; null when
+ * neither does (an exercise of their own, not said).
+ */
+export const neededBy = ({ equipment, libraryId }: { equipment?: Equipment[] | null; libraryId?: string | null }) =>
+  equipment ?? (libraryId ? needsOf.get(libraryId) : undefined) ?? null

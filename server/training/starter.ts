@@ -12,6 +12,7 @@ import { plainRows } from '../platform/orm-types.ts'
 import { usualPlanIdOn } from './plan.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './entities.ts'
 import { isLibraryId } from './exercises.ts'
+import { equipmentText } from '../../shared/training/starter/equipment.ts'
 import { groupsOf } from '../../shared/training/starter/exercises.ts'
 import { localStarter, type LocalStarterExercise } from '../../shared/training/starter/localized.ts'
 import type { TemplateId } from '../../shared/training/starter/templates.ts'
@@ -124,6 +125,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
               activityCode: e.activityCode,
               minutesPerSet: e.minutesPerSet,
               libraryId: e.id,
+              equipment: equipmentText(e.needs),
             })
             .onConflict(['userId', 'name'])
             .ignore(),

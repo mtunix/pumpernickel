@@ -4,6 +4,7 @@
 // nativeDelete) and read with find.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { exerciseNameProblem, type Setting, type Timer } from '../../shared/training/rules.ts'
+import { type Equipment, equipmentIn, equipmentText } from '../../shared/training/starter/equipment.ts'
 import { starterExercises } from '../../shared/training/starter/exercises.ts'
 import { plainRows, rowId } from '../platform/orm-types.ts'
 import { DayEffort, Exercise, ExerciseGroup, SetLog } from './entities.ts'
@@ -30,15 +31,16 @@ export type ExerciseChange = {
   setting?: Setting | null
   restSeconds?: number | null
   countsReps?: boolean
+  equipment?: Equipment[] | null // all it needs; null: not said
 }
 
 /** Only the timer's own fields are stored. */
 const pickTimer = ({ work, reps, restRep, restSet }: Timer): Timer => ({ work, reps, restRep, restSet })
 
-const libraryIds = new Set(starterExercises.map((exercise) => exercise.id))
+const libraryNeeds = new Map(starterExercises.map((exercise) => [exercise.id, exercise.needs]))
 
 /** Whether id is a library exercise's in this version. */
-export const isLibraryId = (id: unknown): id is string => typeof id === 'string' && libraryIds.has(id)
+export const isLibraryId = (id: unknown): id is string => typeof id === 'string' && libraryNeeds.has(id)
 
 /** An exercise's muscle groups as the API sends them: all of them, and those that only help (never all). */
 export type Muscles = { groupIds: number[]; secondaryGroupIds: number[] }
@@ -69,6 +71,7 @@ function exerciseOf(row: InferEntity<typeof Exercise>, { groupIds, secondaryGrou
     timer: row.timer === null || row.timer === undefined ? null : (JSON.parse(String(row.timer)) as Timer),
     setting: row.setting === null || row.setting === undefined ? null : (JSON.parse(String(row.setting)) as Setting),
     restSeconds: row.restSeconds ?? null,
+    equipment: equipmentIn(row.equipment),
     countsReps: row.countsReps === 1,
     libraryId: isLibraryId(row.libraryId) ? row.libraryId : null, // (one this version doesn't know: none)
   }
@@ -107,10 +110,10 @@ export async function exercisesOf(em: EntityManager): Promise<ExerciseSummary[]>
  */
 export async function addExercise(
   em: EntityManager,
-  { name, groupIds, secondaryGroupIds = [] }: Pick<ExerciseChange, 'name' | 'groupIds' | 'secondaryGroupIds'>,
+  { name, groupIds, secondaryGroupIds = [], equipment = null }: Pick<ExerciseChange, 'name' | 'groupIds' | 'secondaryGroupIds' | 'equipment'>,
 ): Promise<ExerciseSummary> {
   const { id, muscles } = await em.transactional(async (em) => {
-    const id = Number(await em.insert(Exercise, { name }))
+    const id = Number(await em.insert(Exercise, { name, equipment: equipment && equipmentText(equipment) }))
     return { id, muscles: await setExerciseGroups(em, id, groupIds, secondaryGroupIds) }
   })
   return exerciseOf((await em.findOne(Exercise, { id }))!, muscles)
@@ -119,7 +122,7 @@ export async function addExercise(
 /**
  * A new exercise like the one of id, under another name: its groups, what Today asks per set, the easier variation, the
  * activity it counts as and its minutes, % of body weight, own effort, timer, rest, what its setting is called and
- * whether it counts reps in the time, and the library exercise it is. Not its plan entries, logged sets, setting values
+ * whether it counts reps in the time, what it needs, and the library exercise it is. Not its plan entries, logged sets, setting values
  * or milestones. One transaction.
  */
 export async function copyExercise(em: EntityManager, id: unknown, name: string): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
@@ -127,8 +130,22 @@ export async function copyExercise(em: EntityManager, id: unknown, name: string)
   const original = from === undefined ? null : await em.findOne(Exercise, { id: from })
   if (!original) return { refused: 'no such exercise' }
   const copy = await em.transactional(async (em) => {
-    const { measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, restSeconds, countsReps, libraryId } =
-      original
+    const {
+      measure,
+      track,
+      assisted,
+      easier,
+      activityCode,
+      minutesPerSet,
+      bodyweight,
+      ownEffort,
+      timer,
+      setting,
+      restSeconds,
+      countsReps,
+      libraryId,
+      equipment,
+    } = original
     const settings = {
       measure,
       track,
@@ -143,6 +160,7 @@ export async function copyExercise(em: EntityManager, id: unknown, name: string)
       restSeconds,
       countsReps,
       libraryId,
+      equipment,
     }
     const id = Number(await em.insert(Exercise, { name, ...settings }))
     const { groupIds, secondaryGroupIds } = await exerciseMuscles(em, original.id)
@@ -153,7 +171,21 @@ export async function copyExercise(em: EntityManager, id: unknown, name: string)
 }
 
 /** The columns a change writes: those of the fields left out are not in it. */
-const columnsOf = ({ name, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, restSeconds, countsReps }: ExerciseChange) => ({
+const columnsOf = ({
+  name,
+  measure,
+  archived,
+  track,
+  assisted,
+  easier,
+  bodyweight,
+  ownEffort,
+  timer,
+  setting,
+  restSeconds,
+  countsReps,
+  equipment,
+}: ExerciseChange) => ({
   name,
   measure,
   archived: archived ? 1 : 0,
@@ -166,6 +198,7 @@ const columnsOf = ({ name, measure, archived, track, assisted, easier, bodyweigh
   ...(setting !== undefined ? { setting: setting && JSON.stringify(pickSetting(setting)) } : {}),
   ...(restSeconds !== undefined ? { restSeconds } : {}),
   ...(countsReps !== undefined ? { countsReps: countsReps ? 1 : 0 } : {}),
+  ...(equipment !== undefined ? { equipment: equipment && equipmentText(equipment) } : {}),
 })
 
 /**
@@ -198,11 +231,18 @@ export async function changeExercise(
   })
 }
 
-/** Links an exercise to the library exercise it is, or to none (null). Nothing else of it changes. */
+/**
+ * Links an exercise to the library exercise it is, or to none (null). What it needs is filled in from the library while
+ * it is not said; nothing else of it changes.
+ */
 export async function linkExercise(em: EntityManager, id: unknown, libraryId: string | null): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
   const row = rowId(id)
-  if (row === undefined || !(await em.nativeUpdate(Exercise, { id: row }, { libraryId }))) return { refused: 'no such exercise' }
-  return exerciseOf((await em.findOne(Exercise, { id: row }))!, await exerciseMuscles(em, row))
+  return em.transactional(async (em) => {
+    if (row === undefined || !(await em.nativeUpdate(Exercise, { id: row }, { libraryId }))) return { refused: 'no such exercise' } as const
+    const needs = libraryId === null ? undefined : libraryNeeds.get(libraryId)
+    if (needs) await em.nativeUpdate(Exercise, { id: row, equipment: null }, { equipment: equipmentText(needs) })
+    return exerciseOf((await em.findOne(Exercise, { id: row }))!, await exerciseMuscles(em, row))
+  })
 }
 
 /** Deletes an exercise; its groups, plan entries and logged sets go with it (ON DELETE CASCADE). One transaction. */

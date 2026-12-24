@@ -473,7 +473,7 @@ describe('holidays', () => {
 
     const holiday = await screen.findByRole('region', { name: 'Holiday' })
     expect(within(holiday).getByRole('heading', { name: 'Holiday 23 Dec 2026 – 3 Jan 2027' })).toBeInTheDocument()
-    expect((await api.get('/api/holidays')).body).toEqual([{ id: 2, ...lanzarote, apart: [] }])
+    expect((await api.get('/api/holidays')).body).toEqual([{ id: 2, ...lanzarote, apart: [], equipment: null }])
   })
 
   test("a new holiday's end follows its start until it is changed itself; a cleared start can be picked again", async () => {

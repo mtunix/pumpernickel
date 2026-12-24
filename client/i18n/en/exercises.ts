@@ -136,6 +136,43 @@ export const exercises = {
     label: 'Easier variation',
     placeholder: 'optional, e.g. Box pistols',
   },
+  /** What an exercise needs and what you have (training/EquipmentChips.tsx, training/exercises/KitCard.tsx). */
+  equipment: {
+    names: {
+      barbell: 'Barbell',
+      'trap-bar': 'Trap bar',
+      dumbbells: 'Dumbbells',
+      'added-weight': 'Added weight',
+      kettlebell: 'Kettlebell',
+      cable: 'Cable machine',
+      machine: 'Gym machines',
+      bench: 'Bench',
+      'pull-up-bar': 'Pull-up bar',
+      'dip-bars': 'Dip bars',
+      rings: 'Rings',
+      bands: 'Bands',
+      hangboard: 'Hangboard',
+      'pinch-block': 'Pinch block',
+      box: 'Box',
+      'ab-wheel': 'Ab wheel',
+      'climbing-wall': 'Climbing wall',
+    },
+    /** list: "Barbell, Bench", none or notSaid */
+    needs: (list: string) => `Equipment: ${list}`,
+    none: 'none',
+    notSaid: 'not said',
+    /** The chip for an exercise that needs nothing */
+    noneNeeded: 'None needed',
+    needsOf: (name: string) => `What ${name} needs`,
+    unsaid: (n: number) => (n === 1 ? '1 of yours doesn’t say what equipment it needs' : `${n} of yours don’t say what equipment they need`),
+    unsaidText: 'Tap everything it needs, or "None needed". A swap then knows whether you can do it with what is there.',
+    allSaid: 'All of yours say what equipment they need',
+    kit: 'Equipment you have',
+    kitText:
+      'What you can usually train with. A swap for an exercise picks from what you can do with it. "Added weight" is anything to hang on: a belt, a vest, plates.',
+    all: 'Tick all',
+    nothing: 'Untick all',
+  },
   /** The rest timer's length after a set, in seconds. */
   rest: {
     label: 'Rest after a set',

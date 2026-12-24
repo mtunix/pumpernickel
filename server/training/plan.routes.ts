@@ -4,6 +4,7 @@
 import type { Express, Response } from 'express'
 import { isDate, localDate } from '../../shared/dates.ts'
 import { requestEm } from '../platform/request-em.ts'
+import { type Equipment, equipmentProblem } from '../../shared/training/starter/equipment.ts'
 import { MuscleGroup } from './entities.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { assertBindable, rowId, storedAlike } from '../platform/orm-types.ts'
@@ -55,13 +56,16 @@ const exerciseIdOf = (value: unknown) => (storedAlike(value) ? Number(value) : N
 
 /**
  * A holiday as sent (POST, and PUT: the whole holiday), or why it is none (400): its first and last day as dates, the
- * last not before the first, and a note as text (left out: none; trimmed).
+ * last not before the first, a note as text (left out: none; trimmed) and what equipment there is (left out: your usual
+ * kit, or as it was: an app from before it changes the dates).
  */
 function holidayOf(body: Record<string, unknown> | undefined): HolidayDates | { problem: string } {
-  const { startsOn, endsOn, note = '' } = body ?? {}
+  const { startsOn, endsOn, note = '', equipment } = body ?? {}
   if (!isDate(startsOn) || !isDate(endsOn) || endsOn < startsOn) return { problem: t().training.holidayDates }
   if (typeof note !== 'string') return { problem: 'note is text.' }
-  return { startsOn, endsOn, note: note.trim() }
+  const problem = equipmentProblem(equipment)
+  if (problem) return { problem }
+  return { startsOn, endsOn, note: note.trim(), equipment: equipment as Equipment[] | null | undefined }
 }
 
 /** A plan entry as the API sends it (optional as true or false; apart: whether its plan keeps its exercise apart). */
@@ -179,7 +183,7 @@ export function registerPlanRoutes(app: Express) {
     res.status(201).json(added)
   })
 
-  // The whole holiday: its dates (any, past ones too) and note. An unknown holiday answers before dates that are none.
+  // The whole holiday: its dates (any, past ones too), note and equipment (left out: as it was). An unknown holiday answers before dates that are none.
   app.put('/api/holidays/:id', async (req, res) => {
     const em = requestEm()
     const id = Number(req.params.id)

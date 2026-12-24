@@ -25,6 +25,8 @@ import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivit
 import { BandsCard } from './BandsCard.tsx'
 import { ExerciseInfo } from './ExerciseInfo.tsx'
 import { GymsCard } from './GymsCard.tsx'
+import { ExerciseEquipment, UnsaidEquipment } from './ExerciseEquipment.tsx'
+import { KitCard } from './KitCard.tsx'
 import { isNamedAsLibrary, libraryName } from './library.ts'
 import { libraryMuscles, type Muscles, tapGroup } from './muscles.ts'
 import { SettingInputs } from '../SettingInputs.tsx'
@@ -32,6 +34,7 @@ import { notesSets } from '../sets.ts'
 import { LibrarySheet } from '../../setup/LibrarySheet.tsx'
 import { exerciseNameProblem, maxExerciseName } from '../../../shared/training/rules.ts'
 import { isRestSeconds, restLimits } from '../../../shared/training/rest.ts'
+import { neededBy } from '../../../shared/training/starter/exercises.ts'
 import { localStarter } from '../../../shared/training/starter/localized.ts'
 import { librarySuggestions } from '../../../shared/training/starter/match.ts'
 import { getLocale, type Messages, useT } from '../../i18n/index.ts'
@@ -145,7 +148,9 @@ export function ExercisesPage() {
   const suggestions = librarySuggestions(byName).filter(({ exercise }) => !exercise.archived) // (an archived one's link counts)
 
   function link(exercise: Exercise, libraryId: string | null) {
-    setExercises((list) => list.map((other) => (other.id === exercise.id ? { ...other, libraryId } : other)))
+    // (its equipment, if not said, is the library's from then on: the server fills it in)
+    const linked = { libraryId, equipment: exercise.equipment ?? neededBy({ libraryId }) }
+    setExercises((list) => list.map((other) => (other.id === exercise.id ? { ...other, ...linked } : other)))
     return save(api.put(`/api/exercises/${exercise.id}/library`, { libraryId }))
   }
 
@@ -174,6 +179,7 @@ export function ExercisesPage() {
             <p className="mt-2">{t.how(unit)}</p>
           </details>
           {suggestions.length > 0 && <Suggestions suggestions={suggestions} onLink={link} next={addFromLibrary} />}
+          <UnsaidEquipment exercises={active} onSave={(exercise, equipment) => saveExercise({ ...exercise, equipment })} />
           {loaded && active.length === 0 && <p className="text-sm text-muted-foreground">{t.empty}</p>}
           {active.map((exercise) => (
             <fieldset key={exercise.id} aria-label={exercise.name} className="flex flex-col gap-2 rounded-lg border p-3">
@@ -191,6 +197,7 @@ export function ExercisesPage() {
               </div>
               <LibraryLink exercise={exercise} onUnlink={() => link(exercise, null)} have={exercises} onAdded={reload} />
               <GroupChips exercise={exercise} groups={groups} onSave={(muscles) => saveExercise({ ...exercise, ...muscles })} />
+              <ExerciseEquipment exercise={exercise} onSave={(equipment) => saveExercise({ ...exercise, equipment })} />
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 {t.perSet.label}
                 <NativeSelect
@@ -274,6 +281,8 @@ export function ExercisesPage() {
       <BandsCard />
 
       <GymsCard />
+
+      <KitCard />
 
       <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises} onAdded={reload} />
 

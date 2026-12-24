@@ -20,7 +20,7 @@ them (units, language & format, adding a theme, the tests).
   - `training/week.ts`: what a set counts for a muscle group (`shareOf`) and a week's sets per group, done and still
     planned (`weekTotals`), also run offline by the client;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
-    the exercise library (its ids are permanent), `equipment.ts` what its exercises can need, `match.ts` finding one of
+    the exercise library (its ids are permanent), `equipment.ts` the equipment there is to need, `match.ts` finding one of
     them by its names, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the server's
     `training/starter.ts` adds them as ordinary rows;
   - `training/library/`: `how-to.en.ts` and `how-to.de.ts`, how each library exercise is done, by its id (`tsc` fails
@@ -72,8 +72,8 @@ them (units, language & format, adding a theme, the tests).
   that fails the test on any answer but 2xx or the status it names; `expectStatus`: the same check, for a helper
   that sends its own way).
 - `server/settings/` — key/value settings as JSON (`settings.ts`): a person's in `user_settings`, the units, the
-  language, the theme, the rest timer and how secondary muscle groups count; the instance's in `instance_settings`, the
-  food country, `setup_checked`, `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`,
+  language, the theme, the rest timer, how secondary muscle groups count and the equipment they have; the instance's in
+  `instance_settings`, the food country, `setup_checked`, `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`,
   `GET/PUT /api/settings` in `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
@@ -217,13 +217,14 @@ them (units, language & format, adding a theme, the tests).
   `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `ClimbHistory` (the bouldering pyramid, in History), `WeekReview` (last week's
   training in the check-in), `bands.ts` (a band's
   swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look, the gym a session starts with, its boulders in short), `Swatch` (a band's or a
-  gym's colour as a dot), `types.ts` (the API's shapes).
+  gym's colour as a dot), `EquipmentChips` (equipment to tick), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,
     `PlanEntryFields`, `VolumeCard`), `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
   - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which; `muscles.ts` what a tap on
     one does and the library's for a linked exercise), `ExerciseActivityFields` (each exercise's activity, for From
-    training), `BandsCard` (the bands you own), `GymsCard` (the gyms you boulder in and their colours), `ExerciseInfo`
+    training), `ExerciseEquipment` (what an exercise needs), `KitCard` (the equipment you have), `BandsCard` (the bands
+    you own), `GymsCard` (the gyms you boulder in and their colours), `ExerciseInfo`
     (how a library exercise is done, its muscles, equipment and variations; its texts through `how-to.ts`),
     `library.ts` (the library's names in the language shown, and which of yours a library exercise is).
 - `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;

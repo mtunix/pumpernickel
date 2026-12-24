@@ -84,6 +84,7 @@ async function seed(as: Client, who: 'A' | 'B') {
       units: who === 'A' ? 'imperial' : 'metric',
       language: who === 'A' ? 'de-DE' : 'en-US',
       theme: who === 'A' ? 'rye-field' : 'pumpernickel',
+      equipment: who === 'A' ? ['pull-up-bar', 'cable'] : ['bands'],
     }),
   )
   await ok(call('put', '/api/setup', { uses: { training: true, nutrition: true }, done: true }))
@@ -95,7 +96,14 @@ async function seed(as: Client, who: 'A' | 'B') {
   const pull = (await ok(call('post', '/api/exercises', { name: `${M} Pull-ups`, groupIds: [back] }))).id
   const squat = (await ok(call('post', '/api/exercises', { name: `${M} Squat`, groupIds: [legs, back] }))).id
   const full = { name: `${M} Pull-ups`, groupIds: [back], measure: 'reps', track: 'weighted', archived: false }
-  await ok(call('put', `/api/exercises/${pull}`, { ...full, easier: `${M} negatives`, setting: { name: `${M} band`, unit: 'kg', harder: 'less' } }))
+  await ok(
+    call('put', `/api/exercises/${pull}`, {
+      ...full,
+      easier: `${M} negatives`,
+      setting: { name: `${M} band`, unit: 'kg', harder: 'less' },
+      equipment: who === 'A' ? ['trap-bar'] : ['rings'],
+    }),
+  )
   const copy = (await ok(call('post', `/api/exercises/${squat}/copy`, { name: `${M} Front squat` }))).id
   await ok(call('put', `/api/training-activities/${pull}`, { activityCode: '02022', minutesPerSet: 3.5 }))
   const [plan] = await ok(call('get', '/api/plans'))
@@ -104,7 +112,16 @@ async function seed(as: Client, who: 'A' | 'B') {
   await ok(call('post', '/api/plan', { weekday: 3, exerciseId: copy, sets: '2', reps: '10', notes: '', optional: false }))
   await ok(call('put', `/api/plans/${plan.id}/days/1/order`, { entryIds: [other, entry] }))
   const plan2 = (await ok(call('post', '/api/plans', { startsOn: '2026-12-14', note: `${M} next block` }))).id
-  const holiday = (await ok(call('post', '/api/holidays', { startsOn: '2026-12-21', endsOn: '2027-01-03', note: `${M} trip` }))).id
+  const holiday = (
+    await ok(
+      call('post', '/api/holidays', {
+        startsOn: '2026-12-21',
+        endsOn: '2027-01-03',
+        note: `${M} trip`,
+        equipment: who === 'A' ? ['kettlebell'] : ['hangboard'],
+      }),
+    )
+  ).id
   await ok(call('post', '/api/plan', { weekday: 3, exerciseId: copy, sets: '3', reps: '12', notes: '', optional: false, planId: holiday }))
   await ok(call('put', `/api/holidays/${holiday}/apart/${copy}`))
   for (const [date, kg] of [

@@ -50,6 +50,8 @@ export const Exercise = defineEntity({
     // The library exercise it is (shared/training/starter/exercises.ts, its id); NULL = the person's own. Several may be
     // the same one (a copy keeps it), and there is no foreign key: an id this version doesn't know counts as none.
     libraryId: p.text().nullable(),
+    // All it needs, comma-separated ids (shared/training/starter/equipment.ts); NULL = not said, '' = needs none.
+    equipment: p.text().nullable(),
     userId: owner, // the person's (owner.ts)
   },
   uniques: [{ name: 'exercises_name_unique', properties: ['userId', 'name'] }],
@@ -88,6 +90,7 @@ export const Plan = defineEntity({
     startsOn: p.type(DayType), // YYYY-MM-DD
     endsOn: p.type(DayType).nullable(), // a holiday's last day (YYYY-MM-DD); NULL for a usual plan, which has no end stored
     note: p.text().default(''), // why it changed, optional
+    equipment: p.text().nullable(), // what there is on a holiday, as exercises.equipment; NULL = your usual kit (the setting)
     userId: owner, // the person's (owner.ts)
   },
   // A holiday may start the day a usual plan starts. Two holidays never share a day: plan.ts refuses an overlap.
@@ -96,6 +99,7 @@ export const Plan = defineEntity({
     { name: 'plans_kind_check', expression: "kind IN ('usual', 'holiday')" },
     { name: 'plans_ends_on_check', expression: "(kind = 'holiday' AND ends_on IS NOT NULL) OR (kind <> 'holiday' AND ends_on IS NULL)" },
     { name: 'plans_range_check', expression: 'ends_on >= starts_on' },
+    { name: 'plans_equipment_check', expression: "kind = 'holiday' OR equipment IS NULL" },
   ],
 })
 

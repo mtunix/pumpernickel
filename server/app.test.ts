@@ -64,6 +64,7 @@ describe('exercises', () => {
         countsReps: false,
         libraryId: null,
         secondaryGroupIds: [],
+        equipment: null,
       })
 
     await request(app)
@@ -86,6 +87,7 @@ describe('exercises', () => {
           countsReps: false,
           libraryId: null,
           secondaryGroupIds: [],
+          equipment: null,
         },
       ])
   })
@@ -145,6 +147,7 @@ describe('exercises', () => {
         countsReps: false,
         libraryId: null,
         secondaryGroupIds: [],
+        equipment: null,
       })
 
     await request(app)
@@ -167,6 +170,7 @@ describe('exercises', () => {
           countsReps: false,
           libraryId: null,
           secondaryGroupIds: [],
+          equipment: null,
         },
       ])
   })
@@ -494,6 +498,7 @@ describe('set details', () => {
       countsReps: false,
       libraryId: null,
       secondaryGroupIds: [],
+      equipment: null,
     }
     await request(app)
       .put('/api/exercises/1')
@@ -527,6 +532,7 @@ describe('set details', () => {
         countsReps: true,
         libraryId: null,
         secondaryGroupIds: [],
+        equipment: null,
       })
     await request(app).put('/api/exercises/1').send(plank).expect(200) // left out: stays
     expect((await request(app).get('/api/exercises')).body[0].countsReps).toBe(true)
@@ -576,6 +582,7 @@ describe('set details', () => {
       countsReps: false,
       libraryId: null,
       secondaryGroupIds: [],
+      equipment: null,
     }
     await request(app)
       .put('/api/exercises/1')

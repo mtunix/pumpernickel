@@ -7,16 +7,26 @@ import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { addDays, localDate } from '../../shared/dates.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
+import { type Equipment, equipmentIn, equipmentText } from '../../shared/training/starter/equipment.ts'
 import { Exercise, KeptApart, Plan, PlanEntry, SetLog } from './entities.ts'
 import { compareText, rowId } from '../platform/orm-types.ts'
 
 type PlanRow = { id: number; startsOn: string; note: string }
 
-/** A holiday: the id of its plan, its first and last day (YYYY-MM-DD), a note and the exercises it keeps apart (ids). */
-export type Holiday = { id: number; startsOn: string; endsOn: string; note: string; apart: number[] }
+/**
+ * A holiday: the id of its plan, its first and last day (YYYY-MM-DD), a note, the exercises it keeps apart (ids) and what
+ * equipment there is (null: your usual kit).
+ */
+export type Holiday = { id: number; startsOn: string; endsOn: string; note: string; apart: number[]; equipment: Equipment[] | null }
 
-/** A holiday's dates and note, as added or changed. */
-export type HolidayDates = Pick<Holiday, 'startsOn' | 'endsOn' | 'note'>
+/** A holiday's dates and note, and what there is, as added or changed (left out: your usual kit, or as it was). */
+export type HolidayDates = Pick<Holiday, 'startsOn' | 'endsOn' | 'note'> & Partial<Pick<Holiday, 'equipment'>>
+
+/** The columns of a holiday added or changed. */
+const holidayColumns = ({ equipment, ...dates }: HolidayDates) => ({
+  ...dates,
+  ...(equipment !== undefined ? { equipment: equipment && equipmentText(equipment) } : {}),
+})
 
 /** The usual plans, by start date. Read again each time (refresh): a plan changed in this request is shown as it is now. */
 const plansByStart = async (em: EntityManager): Promise<PlanRow[]> =>
@@ -26,12 +36,13 @@ const plansByStart = async (em: EntityManager): Promise<PlanRow[]> =>
 export async function holidaysOf(em: EntityManager): Promise<Holiday[]> {
   const plans = await em.find(Plan, { kind: 'holiday' }, { orderBy: { startsOn: 'asc' }, refresh: true })
   const apart = await em.find(KeptApart, { planId: { $in: plans.map((plan) => plan.id) } }, { orderBy: { exerciseId: 'asc' }, refresh: true })
-  return plans.map(({ id, startsOn, endsOn, note }) => ({
+  return plans.map(({ id, startsOn, endsOn, note, equipment }) => ({
     id,
     startsOn,
     endsOn: endsOn!, // a holiday has one (plans_ends_on_check)
     note,
     apart: apart.filter((row) => row.planId === id).map((row) => row.exerciseId),
+    equipment: equipmentIn(equipment),
   }))
 }
 
@@ -238,7 +249,7 @@ export async function addHoliday(em: EntityManager, holiday: HolidayDates): Prom
     const problem = datesProblem(await holidaysOf(em), holiday)
     if (problem) return problem
     const usual = await usualPlanIdOn(em, holiday.startsOn)
-    const id = Number(await em.insert(Plan, { kind: 'holiday', ...holiday }))
+    const id = Number(await em.insert(Plan, { kind: 'holiday', ...holidayColumns(holiday) }))
     const entries = await em.find(PlanEntry, { planId: usual }, { orderBy: { id: 'asc' } }) // copied in this order
     await em.insertMany(
       PlanEntry,
@@ -254,11 +265,11 @@ export async function addHoliday(em: EntityManager, holiday: HolidayDates): Prom
         minutes: minutes ?? null,
       })),
     )
-    return { id, ...holiday, apart: [] }
+    return (await holidaysOf(em)).find((h) => h.id === id)!
   })
 }
 
-/** A holiday's dates and note, any days (past ones too: its days, logged or not, follow it). One transaction. */
+/** A holiday's dates (any days, past ones too: its days, logged or not, follow it), note and equipment. One transaction. */
 export async function changeHoliday(
   em: EntityManager,
   id: number,
@@ -266,12 +277,11 @@ export async function changeHoliday(
 ): Promise<Holiday | Refusal<'no such holiday' | 'dates' | 'overlaps'>> {
   return em.transactional(async (em) => {
     const holidays = await holidaysOf(em)
-    const before = holidays.find((h) => h.id === id)
-    if (!before) return { refused: 'no such holiday' } as const
+    if (!holidays.some((h) => h.id === id)) return { refused: 'no such holiday' } as const
     const problem = datesProblem(holidays, holiday, id)
     if (problem) return problem
-    await em.nativeUpdate(Plan, { id }, holiday)
-    return { ...before, ...holiday }
+    await em.nativeUpdate(Plan, { id }, holidayColumns(holiday))
+    return (await holidaysOf(em)).find((h) => h.id === id)!
   })
 }
 

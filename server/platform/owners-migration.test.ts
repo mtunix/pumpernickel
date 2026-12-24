@@ -143,11 +143,11 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     // reminder at 08:00 became its time's (any time), and the reminder sent that day the time's (supplement_slot_reminders).
     // A set's bands came later too (band_sets): none. So did holidays: every plan from before is a usual one, without an
     // end; assisted exercises, and those of the library: none is; and an exercise's rest: none has one. Nor is
-    // a muscle group a secondary one.
+    // a muscle group a secondary one, and what an exercise needs is not said.
     expect(withoutOwner).toEqual({
       ...data,
-      plans: data.plans.map((row) => ({ ...row, kind: 'usual', ends_on: null })),
-      exercises: data.exercises.map((row) => ({ ...row, assisted: 0, library_id: null, rest_seconds: null })),
+      plans: data.plans.map((row) => ({ ...row, kind: 'usual', ends_on: null, equipment: null })),
+      exercises: data.exercises.map((row) => ({ ...row, assisted: 0, library_id: null, rest_seconds: null, equipment: null })),
       exercise_groups: data.exercise_groups.map((row) => ({ ...row, secondary: 0 })),
       plan_entries: data.plan_entries.map((row) => ({ ...row, minutes: null })),
       set_details: data.set_details.map((row) => ({ ...row, bands: null })),
@@ -181,7 +181,7 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     const app = appWithoutLogin(orm, offline)
     await request(app)
       .get('/api/settings')
-      .expect(200, { units: 'imperial', language: 'en-US', theme: 'pumpernickel', restTimer: 'silent', secondarySets: 'full' })
+      .expect(200, { units: 'imperial', language: 'en-US', theme: 'pumpernickel', restTimer: 'silent', secondarySets: 'full', equipment: null })
     expect((await request(app).get('/api/reminders').expect(200)).body).toMatchObject({ enabled: true, weighInBy: '09:00', loggedBy: null })
     await request(app).put('/api/reminders').send({ enabled: false, serverUrl: null, topic: 'mine', weighInBy: null, loggedBy: null }).expect(200)
     expect(await connection.execute('select id, topic from reminder_settings')).toEqual([{ id: 1, topic: 'mine' }])

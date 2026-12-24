@@ -350,16 +350,16 @@ describe('holidays', () => {
     await request(app)
       .post('/api/holidays')
       .send({ ...lanzarote, note: ' Lanzarote ' })
-      .expect(201, { id: 3, ...lanzarote, apart: [] })
+      .expect(201, { id: 3, ...lanzarote, apart: [], equipment: null })
     await request(app)
       .post('/api/holidays')
       .send({ ...ski, note: undefined })
-      .expect(201, { id: 4, ...ski, apart: [] })
+      .expect(201, { id: 4, ...ski, apart: [], equipment: null })
     const back = { startsOn: '2026-12-20', endsOn: '2027-01-01', note: 'Back early' }
     await request(app)
       .put('/api/holidays/3')
       .send({ ...back, note: ' Back early ' })
-      .expect(200, { id: 3, ...back, apart: [] })
+      .expect(200, { id: 3, ...back, apart: [], equipment: null })
     await request(app).delete('/api/holidays/4').set('X-Pumpernickel', '1').expect(204)
   })
 
@@ -413,7 +413,7 @@ describe('holidays', () => {
     await request(app).put('/api/holidays/3/apart/2').set('X-Pumpernickel', '1').expect(204)
     await request(app)
       .get('/api/holidays')
-      .expect(200, [{ id: 3, ...lanzarote, apart: [2, 3] }])
+      .expect(200, [{ id: 3, ...lanzarote, apart: [2, 3], equipment: null }])
     expect((await request(app).get('/api/plan?plan=3')).body.map((e: { id: number; apart: boolean }) => [e.id, e.apart])).toEqual([
       [5, true],
       [6, true],

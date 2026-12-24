@@ -2335,6 +2335,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "equipment": {
+          "name": "equipment",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "id": {
           "name": "id",
           "type": "integer",
@@ -5590,6 +5607,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "equipment": {
+          "name": "equipment",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "id": {
           "name": "id",
           "type": "integer",
@@ -5705,6 +5739,11 @@
           "name": "plans_ends_on_check",
           "expression": "(kind = 'holiday' AND ends_on IS NOT NULL) OR (kind <> 'holiday' AND ends_on IS NULL)",
           "definition": "check ((kind = 'holiday' AND ends_on IS NOT NULL) OR (kind <> 'holiday' AND ends_on IS NULL))"
+        },
+        {
+          "name": "plans_equipment_check",
+          "expression": "kind = 'holiday' OR equipment IS NULL",
+          "definition": "check (kind = 'holiday' OR equipment IS NULL)"
         },
         {
           "name": "plans_kind_check",

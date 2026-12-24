@@ -38,7 +38,7 @@ describe('the plan of a date', () => {
       { id: 1, startsOn: '2026-11-02', note: '' },
       { id: 2, startsOn: '2027-01-01', note: '' },
     ],
-    holidays: [{ id: 3, startsOn: '2026-12-23', endsOn: '2027-01-03', note: 'Lanzarote', apart: [] }],
+    holidays: [{ id: 3, startsOn: '2026-12-23', endsOn: '2027-01-03', note: 'Lanzarote', apart: [], equipment: null }],
   }
 
   test('a holiday from its first to its last day', () => {
@@ -105,7 +105,7 @@ const plan2Entries = [
 describe('holidays', () => {
   test('a new holiday copies the usual plan in force on its first day; the plans over time leave it out', async () => {
     const em = await usualPlans()
-    expect(await addHoliday(em, lanzarote)).toEqual({ id: 3, ...lanzarote, apart: [] })
+    expect(await addHoliday(em, lanzarote)).toEqual({ id: 3, ...lanzarote, apart: [], equipment: null })
     expect(await storedEntries(em, 3)).toEqual(plan2Entries)
     expect(await addHoliday(em, { startsOn: '2026-12-01', endsOn: '2026-12-06', note: '' })).toEqual({
       id: 4,
@@ -113,11 +113,12 @@ describe('holidays', () => {
       endsOn: '2026-12-06',
       note: '',
       apart: [],
+      equipment: null,
     })
     expect(await storedEntries(em, 4)).toEqual(plan2Entries.map((row) => ({ ...row, minutes: null }))) // plan 1's
     expect(await holidaysOf(em)).toEqual([
-      { id: 4, startsOn: '2026-12-01', endsOn: '2026-12-06', note: '', apart: [] },
-      { id: 3, ...lanzarote, apart: [] },
+      { id: 4, startsOn: '2026-12-01', endsOn: '2026-12-06', note: '', apart: [], equipment: null },
+      { id: 3, ...lanzarote, apart: [], equipment: null },
     ])
     expect(await plansOf(em)).toEqual([
       { id: 1, startsOn: '2026-11-02', endsOn: '2026-12-13', note: '' },
@@ -129,11 +130,11 @@ describe('holidays', () => {
     const em = await usualPlans()
     await addHoliday(em, lanzarote)
     expect(await addHoliday(em, { startsOn: '2027-01-10', endsOn: '2027-01-09', note: '' })).toEqual({ refused: 'dates' })
-    const overlaps = { refused: 'overlaps', holiday: { id: 3, ...lanzarote, apart: [] } }
+    const overlaps = { refused: 'overlaps', holiday: { id: 3, ...lanzarote, apart: [], equipment: null } }
     expect(await addHoliday(em, { startsOn: '2027-01-03', endsOn: '2027-01-10', note: '' })).toEqual(overlaps) // its last day
     expect(await addHoliday(em, { startsOn: '2026-12-01', endsOn: '2026-12-23', note: '' })).toEqual(overlaps) // its first day
     expect(await addHoliday(em, { startsOn: '2026-12-01', endsOn: '2027-02-01', note: '' })).toEqual(overlaps) // around it
-    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [] }])
+    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [], equipment: null }])
     expect(await addHoliday(em, { startsOn: '2027-01-04', endsOn: '2027-01-04', note: '' })).toMatchObject({ startsOn: '2027-01-04' }) // the day after
   })
 
@@ -143,13 +144,16 @@ describe('holidays', () => {
     const ski = { startsOn: '2027-02-01', endsOn: '2027-02-07', note: 'Ski' }
     await addHoliday(em, ski) // 4
     const earlier = { startsOn: '2026-12-20', endsOn: '2027-01-01', note: 'Back early' }
-    expect(await changeHoliday(em, 3, earlier)).toEqual({ id: 3, ...earlier, apart: [] })
+    expect(await changeHoliday(em, 3, earlier)).toEqual({ id: 3, ...earlier, apart: [], equipment: null })
     expect(await changeHoliday(em, 3, { ...earlier, endsOn: '2026-12-19' })).toEqual({ refused: 'dates' })
-    expect(await changeHoliday(em, 3, { ...earlier, endsOn: '2027-02-01' })).toEqual({ refused: 'overlaps', holiday: { id: 4, ...ski, apart: [] } })
+    expect(await changeHoliday(em, 3, { ...earlier, endsOn: '2027-02-01' })).toEqual({
+      refused: 'overlaps',
+      holiday: { id: 4, ...ski, apart: [], equipment: null },
+    })
     for (const id of [1, 9, 1.5, NaN]) expect(await changeHoliday(em, id, lanzarote), String(id)).toEqual({ refused: 'no such holiday' })
     expect(await holidaysOf(em)).toEqual([
-      { id: 3, ...earlier, apart: [] },
-      { id: 4, ...ski, apart: [] },
+      { id: 3, ...earlier, apart: [], equipment: null },
+      { id: 4, ...ski, apart: [], equipment: null },
     ])
   })
 
@@ -162,7 +166,7 @@ describe('holidays', () => {
     expect(await storedEntries(em, 4)).toEqual([])
     expect(await planIdOn(em, '2026-12-23')).toBe(2)
     for (const id of [1, 4, 9, 1.5, NaN]) expect(await deleteHoliday(em, id, '2026-12-23'), String(id)).toEqual({ refused: 'no such holiday' })
-    expect(await holidaysOf(em)).toEqual([{ id: 3, startsOn: '2026-12-01', endsOn: '2026-12-06', note: '', apart: [] }])
+    expect(await holidaysOf(em)).toEqual([{ id: 3, startsOn: '2026-12-01', endsOn: '2026-12-06', note: '', apart: [], equipment: null }])
   })
 
   test('on its dates its plan is the plan of the date, for its entries too', async () => {
@@ -188,7 +192,7 @@ describe('holidays', () => {
     expect(await storedEntries(em, 4)).toEqual(plan2Entries)
     expect(await changePlan(em, 3, { note: 'x' })).toEqual({ refused: 'no such plan' })
     expect(await deletePlan(em, 3)).toEqual({ refused: 'no such plan' })
-    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [] }])
+    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [], equipment: null }])
   })
 
   test('an archived exercise leaves the holidays not ended by then; ended ones keep it', async () => {
@@ -256,12 +260,12 @@ describe('kept apart', () => {
     expect(await keepApart(em, 3, 2, true)).toBe('kept')
     expect(await keepApart(em, 3, 2, true)).toBe('kept')
     expect(await keepApart(em, 3, 1, true)).toBe('kept')
-    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [1, 2] }])
+    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [1, 2], equipment: null }])
     expect(await keepApart(em, 3, 1, false)).toBe('kept')
     expect(await keepApart(em, 3, 1, false)).toBe('kept')
     for (const id of [1, 9, 1.5, NaN]) expect(await keepApart(em, id, 1, true), String(id)).toEqual({ refused: 'no such holiday' })
     for (const id of [9, 1.5, NaN]) expect(await keepApart(em, 3, id, true), String(id)).toEqual({ refused: 'no such exercise' })
-    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [2] }])
+    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [2], equipment: null }])
     expect(await em.fork().count(KeptApart, {})).toBe(1)
   })
 
@@ -273,7 +277,7 @@ describe('kept apart', () => {
     await em.nativeUpdate(Exercise, { id: 1 }, { archived: 1 })
     await takeOutOfPlansFrom(em, 1, '2026-12-23') // the pistols archived
     expect(await keepApart(em, 3, 1, true)).toBe('kept')
-    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [1, 2] }])
+    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [1, 2], equipment: null }])
   })
 
   test('it goes with the holiday, and with an exercise deleted for good', async () => {
@@ -282,7 +286,7 @@ describe('kept apart', () => {
     await keepApart(em, 3, 1, true)
     await keepApart(em, 3, 2, true)
     await em.nativeDelete(Exercise, { id: 1 })
-    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [2] }])
+    expect(await holidaysOf(em)).toEqual([{ id: 3, ...lanzarote, apart: [2], equipment: null }])
     await deleteHoliday(em, 3, '2026-12-23')
     expect(await em.fork().count(KeptApart, {})).toBe(0)
   })
@@ -314,8 +318,8 @@ describe('kept apart', () => {
 describe('a session kept apart: an exercise kept apart in a holiday, on its dates', () => {
   // Dips (2) kept apart on the holiday 23 Dec – 3 Jan, not on the one in March.
   const holidays = [
-    { id: 3, startsOn: '2026-12-23', endsOn: '2027-01-03', note: '', apart: [2] },
-    { id: 4, startsOn: '2027-03-01', endsOn: '2027-03-07', note: '', apart: [] },
+    { id: 3, startsOn: '2026-12-23', endsOn: '2027-01-03', note: '', apart: [2], equipment: null },
+    { id: 4, startsOn: '2027-03-01', endsOn: '2027-03-07', note: '', apart: [], equipment: null },
   ]
 
   // (Which holiday a date lies in: shared/training/holidays.test.ts.)
@@ -413,7 +417,7 @@ describe('"Last time" of a session kept apart', () => {
       return { holiday, apart: entries.map((entry) => [entry.exerciseId, entry.apart]) }
     }
     expect(await day('2026-12-30')).toEqual({
-      holiday: { id: 3, ...lanzarote, apart: [2] },
+      holiday: { id: 3, ...lanzarote, apart: [2], equipment: null },
       apart: [
         [1, false],
         [2, true],

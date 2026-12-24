@@ -205,8 +205,8 @@
   A copy's name and a changed one (`PUT /api/exercises/:id`) keep to the same limit; a longer name stored before there
   was a limit stays, and the exercise's other changes save with it.
 - **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups (the same
-  ones secondary), per-set logging, easier variation, activity and minutes, body weight, own effort, timer and rest, and
-  the same library exercise; not its plan entries, sets or milestones (`POST /api/exercises/:id/copy`).
+  ones secondary), per-set logging, easier variation, activity and minutes, body weight, own effort, timer and rest,
+  equipment and the same library exercise; not its plan entries, sets or milestones (`POST /api/exercises/:id/copy`).
 - **Library exercise** (`exercises.library_id`, sent as `libraryId`): the exercise of the library (see First run) one of
   yours is, or null for your own. Adding it from the library sets it; name, muscle groups and logging are yours to change
   and stay. Several of yours may be the same one. `PUT /api/exercises/:id` doesn't take it, so an app from before it wipes
@@ -218,7 +218,8 @@
     Exercises ("8 of yours look like library exercises", a list with a Link each, archived ones left out), and nothing is
     linked without a tap. One already linked is not suggested, nor one like a library exercise another of yours, archived
     or not, is linked to.
-  - Linking stores only the id: name, muscle groups and logging stay. `PUT /api/exercises/:id/library` with
+  - Linking stores only the id, and what the exercise needs while that isn't said (Equipment, below): name, muscle groups
+    and logging stay. Taking the link off takes neither back. `PUT /api/exercises/:id/library` with
     `{ libraryId }`, an id of the library or null to take the link off (anything else 400, no such exercise 404); it
     answers the exercise. One linked under a name the library doesn't call it by in any language shows "Library: Overhead
     press" on Exercises, with **Unlink**.
@@ -248,6 +249,22 @@
     Written for the app, from no site or dataset. Each language is a chunk of its own, loaded when an info is opened
     (`client/training/exercises/how-to.ts`) and cached by the service worker on install. When it can't be loaded (no connection before that, or a chunk gone after an update), the sheet says so,
     to check the connection or reload the app, with **Try again**, and shows the rest.
+- **Equipment** (the kinds: `shared/training/starter/equipment.ts`): three lists of the same ids, each stored
+  comma-separated, once each in the list's order, and sent as a list or null. Anything else is 400; left out of a change
+  it stays as it is, so an app from before it wipes nothing.
+  - **What an exercise needs** (`exercises.equipment`, sent as `equipment`): all of it. Null is not said, an empty list
+    needs none, and the two differ everywhere. Adding an exercise from the library sets the library's; linking one sets
+    it only while it is not said; a copy has the same. One linked before there was any (null) counts as needing what the
+    library says (`neededBy`). On Exercises each card has a line "Equipment: Barbell, Bench" ("none", "not said") that
+    opens to the kinds to tick, with "None needed" (tapped again: not said). With the last kind
+    unticked one of your own is not said again, so a kind ticked by mistake leaves nothing behind; one linked to the
+    library needs none then. "3 of yours don't say what equipment they
+    need" lists those of your own together, each with its kinds, and keeps the list as it was opened until it is closed.
+  - **Equipment you have** (Exercises, after Gyms; the person's setting `equipment`, `GET/PUT /api/settings`): your
+    usual kit. Null, until you untick something: everything. All ticked is stored as null, so a kind that comes with a
+    later version is among it.
+  - **What there is on a holiday** (`plans.equipment`, `equipment` of a holiday): null is your usual kit. Usual plans have
+    none (`plans_equipment_check`).
 - **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
   `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
   Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,
@@ -438,7 +455,8 @@
   the usual plans, "New plan" starts after the last usual one as a copy of it, a holiday's id in
   `PUT/DELETE /api/plans/:id` is 404, and a starter template goes into the usual plan of today, also during a holiday.
   `GET /api/holidays` (by start), `POST /api/holidays` and `PUT /api/holidays/:id` (the whole holiday) take
-  `{ startsOn, endsOn, note }` (`note` left out: none; trimmed) and answer `{ id, startsOn, endsOn, note, apart }`
+  `{ startsOn, endsOn, note, equipment }` (`note` left out: none; trimmed; `equipment`, what there is: left out your
+  usual kit, or as it was) and answer `{ id, startsOn, endsOn, note, apart, equipment }`
   (`apart`: the ids of the exercises it keeps apart, ascending): a day missing or no date, an end before the start or
   a note that isn't text is 400, nothing written; `DELETE /api/holidays/:id` answers 204; another person's or no
   holiday's id is 404. Its entries are a plan's, with its id as `planId` (`GET /api/plan?plan=`, `POST /api/plan`,
@@ -466,7 +484,7 @@
     archived away; pistols done as at home on 23 Dec are Last time on 6 Jan. Everything else counts them as any
     session: weekly sets, activity kcal, training days, History and records (but for whether a lift got weaker, in the
     weekly check-in's training). `GET /api/days/:date` sends `holiday`
-    (`{ id, startsOn, endsOn, note, apart }` of the holiday the date lies in, or null) and with each entry `apart` (true
+    (`{ id, startsOn, endsOn, note, apart, equipment }` of the holiday the date lies in, or null) and with each entry `apart` (true
     for a session kept apart).
   - **On the Plan page** (More → Plan, `client/training/plan/PlanPage.tsx`, the holidays' cards `HolidayCards.tsx`): a
     **Holidays** card under the plans lists them, the latest first, as "23 Dec 2026 – 3 Jan 2027 · Lanzarote", the one

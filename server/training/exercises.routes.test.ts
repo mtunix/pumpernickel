@@ -60,7 +60,7 @@ test('an exercise added from the library says which it is; a copy and a change k
   ])
 })
 
-test('linking an exercise to one of the library changes nothing else of it; null takes the link off', async () => {
+test('linking an exercise to one of the library changes nothing else of it but what it needs, not said before; null takes the link off', async () => {
   const { app } = await testApp()
   await request(app).post('/api/groups').send({ name: 'Arms' }).expect(201)
   const { body: dips } = await request(app)
@@ -69,11 +69,12 @@ test('linking an exercise to one of the library changes nothing else of it; null
     .expect(201)
   const link = (id: number, body: object) => request(app).put(`/api/exercises/${id}/library`).send(body)
 
-  await link(dips.id, { libraryId: 'dip' }).expect(200, { ...dips, libraryId: 'dip' })
-  expect((await request(app).get('/api/exercises')).body).toEqual([{ ...dips, libraryId: 'dip' }])
+  const linked = { ...dips, libraryId: 'dip', equipment: ['dip-bars'] }
+  await link(dips.id, { libraryId: 'dip' }).expect(200, linked)
+  expect((await request(app).get('/api/exercises')).body).toEqual([linked])
   for (const libraryId of ['Dip', 'dips', 7, undefined]) await link(dips.id, { libraryId }).expect(400)
   await link(99, { libraryId: 'dip' }).expect(404, { error: 'There is no such exercise.' })
-  await link(dips.id, { libraryId: null }).expect(200, dips)
+  await link(dips.id, { libraryId: null }).expect(200, { ...linked, libraryId: null })
 })
 
 test("a changed exercise's name is trimmed; a blank one or none is refused (400), nothing written", async () => {

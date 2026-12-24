@@ -1,8 +1,8 @@
 // Settings as key/value pairs (values are JSON), of two kinds:
 // - A person's (user_settings): whether their first-run setup is done and what they use the app for (setup/setup.ts),
 //   their unit system, language & format, colour theme and rest timer (GET/PUT /api/settings, More → Settings) and how
-//   the sets of secondary muscle groups count (the same route, More → Plan). Every key not listed in instanceKeys is a
-//   person's.
+//   the sets of secondary muscle groups count and what equipment they usually have (the same route, More → Plan and
+//   Exercises). Every key not listed in instanceKeys is a person's.
 // - The instance's (instance_settings), the same for everyone: the food country (food-data/country.ts, one food import
 //   for all), setup_checked (db.ts: the one-time check of the data from before the setup wizard) and
 //   instance_setup_done (setup/setup.ts: an admin finished the wizard, its instance's steps included),
@@ -13,6 +13,7 @@
 import { isLanguageSetting, type LanguageSetting } from '../../shared/locale.ts'
 import { defaultThemeId, isThemeId } from '../../shared/theme.ts'
 import { isSecondarySets, type SecondarySets } from '../../shared/training/week.ts'
+import { type Equipment, isEquipmentList } from '../../shared/training/starter/equipment.ts'
 import { isUnitSystem, type UnitSystem } from '../../shared/units.ts'
 import { defaultRestTimer, isRestTimer, type RestTimer } from '../../shared/training/rest.ts'
 import type { EntityManager } from '@mikro-orm/core'
@@ -76,4 +77,10 @@ export async function restTimerOf(em: EntityManager): Promise<RestTimer> {
 export async function secondarySetsOf(em: EntityManager): Promise<SecondarySets> {
   const counting = await getSetting<unknown>(em, 'secondary_sets')
   return isSecondarySets(counting) ? counting : 'full'
+}
+
+/** The equipment the person usually has (shared/training/starter/equipment.ts); null, until changed: everything. */
+export async function usualKitOf(em: EntityManager): Promise<Equipment[] | null> {
+  const kit = await getSetting<unknown>(em, 'equipment')
+  return isEquipmentList(kit) ? kit : null
 }

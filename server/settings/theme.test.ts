@@ -18,6 +18,7 @@ test('the theme is pumpernickel until changed, kept as any theme id, and exporte
     theme: 'rye-field',
     restTimer: 'silent',
     secondarySets: 'full',
+    equipment: null,
   })
   // a theme only another build has is kept too: the client shows its default for it
   await request(app).put('/api/settings').send({ theme: 'community-theme' }).expect(200)

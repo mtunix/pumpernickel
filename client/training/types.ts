@@ -2,6 +2,7 @@
 import type { SetDetail, Setting, SetValues, Timer } from '../../shared/training/rules.ts'
 import type { ClimbedBefore, Climbs } from '../../shared/training/climbs.ts'
 import type { Stall } from '../../shared/training/stall.ts'
+import type { Equipment } from '../../shared/training/starter/equipment.ts'
 import type { GroupWeek, WeekSources } from '../../shared/training/week.ts'
 
 export type { SetDetail, Setting, SetValues, Timer }
@@ -25,6 +26,7 @@ export type Exercise = {
   restSeconds?: number | null // the rest timer's length after a set; null = the plan's, else 2 min (missing in a list saved on the phone before)
   countsReps: boolean // held exercises (measure seconds): each set also notes the reps done in that time (hip dips)
   libraryId?: string | null // the library exercise it is (starter/exercises.ts); null: your own (missing in a list saved on the phone before)
+  equipment?: Equipment[] | null // all it needs; null: not said (missing in a list saved on the phone before)
 }
 
 /** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg or bands; or, per session, the boulders climbed. */
@@ -40,9 +42,10 @@ export type Plan = {
 
 /**
  * A holiday: a week of its own from startsOn to endsOn (both included) instead of the usual plan; its id is its plan's.
- * apart: the exercises it keeps apart from the usual progression (ids).
+ * apart: the exercises it keeps apart from the usual progression (ids). equipment: what there is; null: your usual kit
+ * (missing in one saved on the phone before).
  */
-export type Holiday = { id: number; startsOn: string; endsOn: string; note: string; apart: number[] }
+export type Holiday = { id: number; startsOn: string; endsOn: string; note: string; apart: number[]; equipment?: Equipment[] | null }
 
 export type PlanEntry = {
   id: number

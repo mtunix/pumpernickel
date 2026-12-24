@@ -5,6 +5,7 @@ import { localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { exerciseNameProblem, isSetting, isTimer, maxExerciseName } from '../../shared/training/rules.ts'
 import { isRestSeconds, restLimits } from '../../shared/training/rest.ts'
+import { equipmentProblem } from '../../shared/training/starter/equipment.ts'
 import { assertBindable } from '../platform/orm-types.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { addExercise, changeExercise, copyExercise, deleteExercise, type ExerciseChange, exercisesOf, isLibraryId, linkExercise, tracks } from './exercises.ts'
@@ -54,7 +55,7 @@ function changeProblem(body: Record<string, unknown>) {
   if (body.setting !== undefined && body.setting !== null && !isSetting(body.setting)) return t().training.setting
   if (body.restSeconds !== undefined && body.restSeconds !== null && !isRestSeconds(body.restSeconds))
     return `restSeconds is a whole number of seconds from ${restLimits.min} to ${restLimits.max}, or null.`
-  return undefined
+  return equipmentProblem(body.equipment)
 }
 
 export function registerExerciseRoutes(app: Express) {
@@ -62,14 +63,15 @@ export function registerExerciseRoutes(app: Express) {
     res.json(await exercisesOf(requestEm()))
   })
 
-  // Its name trimmed, 1–80 characters; its groups a list of ids, and which of them only help (left out: none).
+  // Its name trimmed, 1–80 characters; its groups a list of ids, and which of them only help (left out: none); what it
+  // needs (left out: not said).
   app.post('/api/exercises', async (req, res) => {
     const problem = exerciseNameProblem(req.body?.name)
     if (problem) return res.status(400).json({ error: nameError(problem, t().training.exerciseName) })
-    const groups = newGroupsProblem(req.body)
-    if (groups) return res.status(400).json({ error: groups })
-    const { name, groupIds, secondaryGroupIds } = req.body
-    res.status(201).json(await addExercise(requestEm(), { name: name.trim(), groupIds, secondaryGroupIds }))
+    const refused = newGroupsProblem(req.body) ?? equipmentProblem(req.body.equipment)
+    if (refused) return res.status(400).json({ error: refused })
+    const { name, groupIds, secondaryGroupIds, equipment } = req.body
+    res.status(201).json(await addExercise(requestEm(), { name: name.trim(), groupIds, secondaryGroupIds, equipment }))
   })
 
   app.post('/api/exercises/:id/copy', async (req, res) => {
@@ -84,8 +86,23 @@ export function registerExerciseRoutes(app: Express) {
   app.put('/api/exercises/:id', async (req, res) => {
     const problem = changeProblem(req.body)
     if (problem) return res.status(400).json({ error: problem })
-    const { name, groupIds, secondaryGroupIds, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, restSeconds, countsReps } =
-      req.body
+    const {
+      name,
+      groupIds,
+      secondaryGroupIds,
+      measure,
+      archived,
+      track,
+      assisted,
+      easier,
+      bodyweight,
+      ownEffort,
+      timer,
+      setting,
+      restSeconds,
+      countsReps,
+      equipment,
+    } = req.body
     assertBindable(measure) // (the rest are checked above, or made here)
     const change: ExerciseChange = {
       name,
@@ -102,6 +119,7 @@ export function registerExerciseRoutes(app: Express) {
       setting,
       restSeconds,
       countsReps,
+      equipment,
     }
     const exercise = await changeExercise(requestEm(), req.params.id, change, localDate())
     if ('refused' in exercise) {
