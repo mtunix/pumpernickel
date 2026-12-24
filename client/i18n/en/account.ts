@@ -105,14 +105,16 @@ export const account = {
       keep: 'Keep it',
       /** Not removable: the person's last way in. */
       last: 'Your last way to sign in: it stays until you have another (a password, another passkey or a linked login).',
-      /** The password asked to add a way in, unless the person signed in recently. */
-      password: 'Your password',
-      passwordHint: 'Not needed within 15 minutes of signing in, unless the app was switched to you since.',
       /** 403 reauth: signed in too long ago, and no password: sign in again (then adding works). */
       reauth: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then add it.',
       signInAgain: 'Sign in again with a passkey',
       signInAgainWith: (name: string) => `Sign in again with ${name}`,
     },
+  },
+  /** Asked when the server wants to be sure it is the person (accounts/proof.tsx): adding a way in, making a link. */
+  proof: {
+    password: 'Your password',
+    passwordHint: 'You signed in more than 15 minutes ago, or the app was switched to you since: to be sure it is you.',
   },
   /** AUTH=header: a proxy in front signs people in. */
   header: {

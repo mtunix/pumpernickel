@@ -207,6 +207,32 @@ test('on the routes of a signed-in person only a wrong password counts: a 403 re
   await request(app).post('/api/auth/password').set(from(fresh, ann)).send({ current: password, next: 'a new password 123' }).expect(200)
 })
 
+test('a password not given is no guess: someone with a password who sends none (the app asks it only then) counts nothing, for the address or the person; a wrong one still does, as an empty one does at the sign-in and for a new password', async () => {
+  const { orm, app, ann, bea, signIn } = await setUp({ auth: authSettings({ PUBLIC_URL: 'https://pn.example' }) })
+  const longAgo = new Date(Date.now() - 16 * 60_000) // (the password is asked then)
+  const cookies = { [ann]: await signedInCookie(orm, ann, longAgo), [bea]: await signedInCookie(orm, bea, longAgo) }
+  const post = (person: string, path: string, body: object, from = '10.0.0.1') =>
+    request(app).post(path).set('Cookie', cookies[person]).set('X-Pumpernickel-Person', person).set('X-Forwarded-For', from).send(body)
+  const refused = { error: 'The current password is wrong.' }
+  for (let i = 0; i < 6; i++)
+    for (const none of [{}, { password: '' }]) {
+      await post(bea, '/api/auth/passkeys/start', { intent: 'add', ...none }).expect(403, refused)
+      await post(bea, '/api/me/tokens', { name: 'A script', scope: 'read', ...none }).expect(403, refused)
+      await post(ann, '/api/admin/invites', { role: 'member', ...none }).expect(403, refused)
+      await post(ann, `/api/admin/users/${bea}/reset-link`, none).expect(403, refused)
+    }
+  await signIn('10.0.0.1', 'bea', password).expect(200) // the address counted nothing
+
+  // Bea's own count is empty too: 10 wrong ones, from other addresses, are all answered; the 11th try isn't.
+  for (let i = 0; i < 5; i++) {
+    await post(bea, '/api/auth/passkeys/start', { intent: 'add', password: 'not it at all' }, `10.0.1.${i}`).expect(403, refused)
+    await post(bea, '/api/auth/password', { current: '', next: 'a new password' }, `10.0.2.${i}`).expect(403, refused)
+  }
+  await post(bea, '/api/auth/passkeys/start', { intent: 'add', password }, '10.0.3.1').expect(429, tooMany)
+  for (let i = 0; i < 10; i++) await signIn('10.0.4.1', `name${i}`, '').expect(401, wrong)
+  await signIn('10.0.4.1', 'bea', password).expect(429, tooMany)
+})
+
 test('the 429 of failed sign-ins is in the language of the request', async () => {
   const { signIn } = await setUp({ rateLimit: { rules: { signIn: { limit: 1, windowMs: 60_000 } } } })
   await signIn('10.0.0.1', 'bea').expect(401)

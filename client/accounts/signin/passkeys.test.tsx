@@ -200,7 +200,8 @@ test('More → Account: adding with the password after 15 minutes (a wrong one r
   await userEvent.type(screen.getByLabelText('Password'), 'anns password')
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await screen.findByText('No passkey yet.')).toBeInTheDocument()
-  // Within 15 minutes: no password needed (the field may stay empty).
+  // Within 15 minutes: no password needed, so none asked.
+  expect(card().queryByLabelText('Your password')).not.toBeInTheDocument()
   await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
   expect(await screen.findByText('Passkey added: you can sign in with it now.')).toBeInTheDocument()
   await vi.waitFor(() => expect(card().getAllByRole('listitem')).toHaveLength(1))
@@ -210,10 +211,13 @@ test('More → Account: adding with the password after 15 minutes (a wrong one r
   expect(await within(await screen.findByRole('region', { name: 'Passkeys' })).findByRole('alert')).toHaveTextContent(
     'This device already has a passkey for you.',
   )
-  // 16 minutes later: the password (a wrong one refused).
+  // 16 minutes later: the password, asked then (a wrong one refused).
   vi.setSystemTime(Date.now() + 16 * 60_000)
   const second = fakeAuthenticator(origin) // (a security key: another authenticator)
   vi.mocked(passkeys.create).mockImplementation(async (options) => second.create(options))
+  await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
+  expect(await card().findByLabelText('Your password')).toBeInTheDocument()
+  expect(card().queryByRole('alert')).not.toBeInTheDocument() // (asked, not an error)
   await userEvent.type(card().getByLabelText('Your password'), 'not her password')
   await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
   await vi.waitFor(() => expect(card().getByRole('alert')).toHaveTextContent('The current password is wrong.'))
@@ -221,6 +225,7 @@ test('More → Account: adding with the password after 15 minutes (a wrong one r
   await userEvent.type(card().getByLabelText('Your password'), 'anns password')
   await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
   await vi.waitFor(() => expect(card().getAllByRole('listitem')).toHaveLength(2))
+  expect(card().queryByLabelText('Your password')).not.toBeInTheDocument()
   // Removing one: asked first.
   await userEvent.click(card().getAllByRole('button', { name: 'Remove Passkey' })[0])
   const dialog = within(await screen.findByRole('alertdialog'))
@@ -285,6 +290,11 @@ test('a first password (a passkey only before), more than 15 minutes after signi
   await fill()
   expect(await form.findByRole('status')).toHaveTextContent('Password changed.')
   await server.api.post('/api/auth/login').send({ username: 'bea', password: 'beas first password' }).expect(200)
+  // She has a password from now on: 16 minutes later it is what adding a passkey asks.
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
+  expect(await card().findByLabelText('Your password')).toBeInTheDocument()
+  expect(card().queryByRole('alert')).not.toBeInTheDocument()
 })
 
 test('in German', async () => {

@@ -15,32 +15,29 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { addPasskey, authConfig, passkeysHere, useMe, type AuthConfig, type PasskeyRow } from './account.ts'
+import { addPasskey, authConfig, passkeysHere, type AuthConfig, type PasskeyRow } from './account.ts'
+import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
 import { useT } from '../i18n/index.ts'
-import { HttpError } from '../offline/http.ts'
 import { Field } from './signin/Frame.tsx'
 import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './signin/Passkey.tsx'
-import { SignInAgain } from './signin/SignInAgain.tsx'
 import { useBusy } from '../common/use-busy.ts'
 import { ErrorLine } from './DeleteCard.tsx'
 import { formatMoment } from './DevicesCard.tsx'
 
 /**
  * The person's passkeys (for this address: GET /api/auth/passkeys): when added and last used, "synced" when a password
- * manager keeps it on their other devices; adding one (named after this browser; the password where it is a way in,
- * unless they signed in within 15 minutes; else "sign in again"), renaming, removing (asked first; never the last way
- * in: the server says which can go). Adding needs this page at the address passkeys work at, and a browser that has them.
+ * manager keeps it on their other devices; adding one (named after this browser; more than 15 minutes after signing in
+ * with proof that it is them: proof.tsx), renaming, removing (asked first; never the last way in: the server says which
+ * can go). Adding needs this page at the address passkeys work at, and a browser that has them.
  */
 export function PasskeysCard() {
   const all = useT().account
   const t = all.passkeys.card
-  const me = useMe()
   const [config, setConfig] = useState<AuthConfig>()
   const [rows, setRows] = useState<PasskeyRow[]>()
   const [error, setError] = useState('')
-  const [password, setPassword] = useState('')
-  const [reauth, setReauth] = useState(false)
+  const proof = useProof()
   const [added, setAdded] = useState(false)
   const [editing, setEditing] = useState<{ id: string; name: string }>()
   const [removing, setRemoving] = useState<PasskeyRow>()
@@ -60,22 +57,14 @@ export function PasskeysCard() {
 
   const add = () =>
     void run(() =>
-      attempt(
-        async () => {
-          setError('')
-          setAdded(false)
-          setReauth(false)
-          await addPasskey(me?.hasPassword ? password : undefined)
-          setPassword('')
-          setAdded(true)
-          await load()
-        },
-        (e) => {
-          if (!(e instanceof HttpError && e.reason === 'reauth')) return false
-          setReauth(true)
-          return true
-        },
-      ),
+      attempt(async () => {
+        setError('')
+        setAdded(false)
+        await addPasskey(proof.password)
+        proof.done()
+        setAdded(true)
+        await load()
+      }, proof.handled),
     )
 
   const rename = (event: React.FormEvent) => {
@@ -170,11 +159,7 @@ export function PasskeysCard() {
         )}
         {here === 'here' && (
           <>
-            {me?.hasPassword && (
-              <Field label={t.password} hint={t.passwordHint}>
-                <Input className="h-11" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              </Field>
-            )}
+            <ProofFields proof={proof} config={config} text={t.reauth} onError={setError} />
             <Button type="button" variant="outline" className="self-start" disabled={busy} onClick={add}>
               {all.passkeys.add}
             </Button>
@@ -183,7 +168,6 @@ export function PasskeysCard() {
         )}
         {config && !here && config.passkeys && <p className="text-sm text-muted-foreground">{t.unsupported}</p>}
         <PasskeysElsewhere config={config} />
-        {reauth && <SignInAgain config={config} onError={setError} onSignedIn={() => setReauth(false)} />}
         <ErrorLine error={error} />
       </CardContent>
       <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(undefined)}>

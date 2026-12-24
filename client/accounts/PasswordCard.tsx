@@ -4,12 +4,11 @@ import { CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { authConfig, type AuthConfig } from './account.ts'
+import { authConfig, type AuthConfig, meChanged, useMe } from './account.ts'
+import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
 import { useT } from '../i18n/index.ts'
-import { HttpError } from '../offline/http.ts'
 import { Field, NewPasswordFields } from './signin/Frame.tsx'
-import { SignInAgain } from './signin/SignInAgain.tsx'
 import { useBusy } from '../common/use-busy.ts'
 import { ErrorLine } from './DeleteCard.tsx'
 
@@ -20,11 +19,12 @@ import { ErrorLine } from './DeleteCard.tsx'
  */
 export function PasswordCard() {
   const t = useT().account
+  const me = useMe()
   const [config, setConfig] = useState<AuthConfig>()
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState({ next: '', again: '' })
   const [error, setError] = useState('')
-  const [reauth, setReauth] = useState(false)
+  const proof = useProof({ ownPassword: true }) // a first password is a new way in (the current one: this form's field)
   const [done, setDone] = useState('')
   const [busy, run] = useBusy()
 
@@ -39,15 +39,14 @@ export function PasswordCard() {
     void run(async () => {
       try {
         setError('')
-        setReauth(false)
         const { signedOut } = await api.post<{ signedOut: number }>('/api/auth/password', { ...(current && { current }), next: password.next })
+        proof.done()
+        if (me) meChanged({ ...me, hasPassword: true }) // (a first one: the passkeys card asks it from now on)
         setCurrent('')
         setPassword({ next: '', again: '' })
         setDone(t.password.changed(signedOut))
       } catch (e) {
-        // A first password is a new way in: more than 15 minutes after signing in, sign in again first (as for a passkey).
-        if (e instanceof HttpError && e.reason === 'reauth') setReauth(true)
-        else setError((e as Error).message)
+        if (!proof.handled(e)) setError((e as Error).message)
       }
     })
   }
@@ -64,7 +63,7 @@ export function PasswordCard() {
             <Input className="h-11" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
           </Field>
           <NewPasswordFields value={password} onChange={setPassword} />
-          {reauth && <SignInAgain config={config} text={t.password.reauth} onError={setError} onSignedIn={() => setReauth(false)} />}
+          <ProofFields proof={proof} config={config} text={t.password.reauth} onError={setError} />
           <ErrorLine error={error} />
           {done && (
             <p role="status" className="flex items-center gap-1.5 text-sm text-success">

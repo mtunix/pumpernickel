@@ -8,7 +8,7 @@ import { useT } from '../../i18n/index.ts'
 import { useBusy } from '../../common/use-busy.ts'
 import { PasskeyOutcome, usePasskeyOutcome } from './Passkey.tsx'
 
-/** text: what to do (the default: add it); onSignedIn: signed in again with a passkey (the provider leaves the page). */
+/** What proof.tsx asks someone without a password. text: what to do; onSignedIn: signed in again with a passkey (the provider leaves the page). */
 export function SignInAgain({
   config,
   text,
@@ -16,7 +16,7 @@ export function SignInAgain({
   onSignedIn,
 }: {
   config: AuthConfig | undefined
-  text?: string
+  text: string
   onError: (error: string) => void
   onSignedIn: () => void
 }) {
@@ -39,8 +39,8 @@ export function SignInAgain({
       }
     })
   return (
-    <div className="flex flex-col gap-2" role="group" aria-label={text ?? t.reauth}>
-      <p className="text-sm">{text ?? t.reauth}</p>
+    <div className="flex flex-col gap-2" role="group" aria-label={text}>
+      <p className="text-sm">{text}</p>
       <div className="flex flex-wrap gap-2">
         {passkeysHere(config) === 'here' && (
           <Button type="button" variant="outline" disabled={busy} onClick={passkey}>

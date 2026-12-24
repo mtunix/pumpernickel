@@ -35,14 +35,16 @@ const switchedInSince = (session: Pick<SignedIn, 'switchedInAt'>, since: number)
 
 /**
  * Whether session's person may add a way in now: 'ok' (signed in recently, or password is theirs), 'wrong' (a password
- * is a way in for them and password isn't it), 'reauth' (not recently, and no password that is a way in: sign in again).
+ * is a way in for them and password isn't it, or none is given), 'reauth' (not recently, and no password that is a
+ * way in: sign in again).
  */
 async function recentSignIn(em: EntityManager, settings: AuthSettings, session: SignedIn, password: unknown, now: number) {
   if (signedInRecently(session, now)) return 'ok'
   const user = await em.findOneOrFail(User, { id: session.userId }, { fields: ['passwordHash'] })
   const hash = settings.passwordLogin ? user.passwordHash : null
   if (!hash) return 'reauth'
-  return (await verifyPassword(hash, typeof password === 'string' ? password : '')).ok ? 'ok' : 'wrong'
+  if (typeof password !== 'string' || !password) return 'wrong' // (none given: refused alike, but no guess: guards.ts)
+  return (await verifyPassword(hash, password)).ok ? 'ok' : 'wrong'
 }
 
 /**

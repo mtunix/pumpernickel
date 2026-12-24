@@ -71,8 +71,6 @@ export const people = {
   },
   /** A link lets someone in: more than 15 minutes after signing in (or after a switch to them), the admin's password or a sign-in again first. */
   proof: {
-    password: 'Your password',
-    passwordHint: 'You signed in more than 15 minutes ago, or the app was switched to you since: to be sure it is you.',
     signInAgain: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then make the link.',
     submit: 'Make the link',
   },

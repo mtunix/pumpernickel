@@ -133,12 +133,14 @@ test('the setup link completed with the provider: the admin, named from the logi
   await vi.waitFor(() => expect(getAccount()).toMatchObject({ status: 'signedIn', me: { username: 'ann', displayName: 'Ann A.', role: 'admin' } }))
 })
 
-test('More → Account: linking the login (the provider, then back with what came of it), unlinking it; the last way in stays', async () => {
+test('More → Account: linking the login (the password asked 16 minutes after signing in; the provider, then back with what came of it), unlinking it; the last way in stays', async () => {
   const server = await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc() })
   await server.api
     .put('/api/setup')
     .set('Cookie', await signedInCookie(server.orm, server.ids.ann))
     .send({ done: true })
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date() })
+  onTestFinished(() => void vi.useRealTimers())
   await open('/more/account')
   const form = within(await screen.findByRole('form', { name: 'Sign in' }))
   await userEvent.type(form.getByLabelText('Username'), 'ann')
@@ -146,6 +148,11 @@ test('More → Account: linking the login (the provider, then back with what cam
   await userEvent.click(form.getByRole('button', { name: 'Sign in' }))
   const card = within(await screen.findByRole('region', { name: 'Linked sign-ins' }))
   expect(await card.findByText('No Example ID login is linked.')).toBeInTheDocument()
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect(card.queryByLabelText('Your password')).not.toBeInTheDocument()
+  await userEvent.click(card.getByRole('button', { name: 'Link my Example ID login' }))
+  await userEvent.type(await card.findByLabelText('Your password'), 'anns password')
+  expect(left).toEqual([])
   await userEvent.click(card.getByRole('button', { name: 'Link my Example ID login' }))
   expect(await atProvider(ann)).toBe('/more/account?oidc=linked')
   const linked = within(await screen.findByRole('region', { name: 'Linked sign-ins' }))
