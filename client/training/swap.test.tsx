@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { swapsOf } from './SwapSheet.tsx'
 import { TrainingPage } from './TrainingPage.tsx'
+import { type Me, setActivePerson, setPersonal } from '../common/person.ts'
 import { flush } from '../offline/queue.ts'
 import type { Exercise } from './types.ts'
 import { startTestApi } from '../testing/test-api.ts'
@@ -21,6 +22,7 @@ const today = '2026-11-02' // a Monday
  */
 async function seed() {
   const api = startTestApi()
+  setActivePerson((await api.get('/api/me').expect(200)).body as Me) // (a swap is remembered as the person's)
   for (const name of ['Shoulders', 'Quads']) await api.post('/api/groups').send({ name }).expect(201)
   const exercises = [
     ['Military press', 1, ['barbell']],
@@ -51,7 +53,7 @@ const planned = [
 ]
 const row = async (name: string) => within(await screen.findByRole('listitem', { name }))
 const openSwap = async (name = 'Military press') => {
-  await userEvent.click((await row(name)).getByRole('button', { name: `Swap ${name}` }))
+  await userEvent.click(await (await row(name)).findByRole('button', { name: `Swap ${name}` })) // (once the exercises are read)
   return within(await screen.findByRole('dialog', { name: `Swap ${name}` }))
 }
 const offered = (sheet: ReturnType<typeof within>) =>
@@ -63,10 +65,10 @@ const showAll = async (sheet: ReturnType<typeof within>) => {
 }
 
 /** Refuses the changes whose url ends as given (400), as a server does. */
-function refuse(ending: string) {
+function refuse(ending: string, method = 'PUT') {
   const answered = globalThis.fetch
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
-    init?.method === 'PUT' && String(url).endsWith(ending) ? Response.json({ error: 'No.' }, { status: 400 }) : answered(url, init),
+    init?.method === method && String(url).endsWith(ending) ? Response.json({ error: 'No.' }, { status: 400 }) : answered(url, init),
   )
 }
 
@@ -122,7 +124,7 @@ test('what you usually have decides what is ticked and offered; on a holiday wha
   expect(offered(away)).toContain('Band pressBands')
 })
 
-test('a pick skips the planned one and brings the other up as an extra; each is undone by itself, and swapped again', async () => {
+test('a pick skips the planned one and brings the other up as an extra; one tap undoes both, and it is swapped again', async () => {
   const { day } = await seed()
   render(<TrainingPage today={today} />)
   for (const time of ['first', 'again']) {
@@ -141,14 +143,172 @@ test('a pick skips the planned one and brings the other up as an extra; each is 
       ]),
     )
 
-    await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo skip' }))
-    await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: 'Remove extra' }))
+    await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo swap' }))
+    expect(screen.queryByRole('listitem', { name: 'Pike push-ups' })).not.toBeInTheDocument()
+    expect((await row('Military press')).queryByText('skipped')).not.toBeInTheDocument()
     await waitFor(async () => expect(await day(), time).toEqual(planned))
-    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Pike push-ups' })).not.toBeInTheDocument())
   }
 })
 
-test('the focus stays with what was tapped: closed, the sheet gives it back; a pick, Undo skip and Remove extra pass it on', async () => {
+const swapToPikes = async (name?: string) => {
+  const sheet = await openSwap(name)
+  await showAll(sheet)
+  await userEvent.click(sheet.getByRole('button', { name: /^Pike push-ups/ }))
+  await screen.findByRole('listitem', { name: 'Pike push-ups' })
+}
+
+test('after a reload a swap is still undone with one tap', async () => {
+  const { day } = await seed()
+  const page = render(<TrainingPage today={today} />)
+  await swapToPikes()
+  await waitFor(async () => expect(await day()).toHaveLength(3))
+  page.unmount()
+  render(<TrainingPage today={today} />)
+  await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo swap' }))
+  await waitFor(async () => expect(await day()).toEqual(planned))
+})
+
+test('once the one swapped in has sets, or is gone, only the skip is left to undo', async () => {
+  const { day } = await seed()
+  render(<TrainingPage today={today} />)
+  await swapToPikes()
+  await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: 'Log set 1' }))
+  await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo skip' }))
+  await waitFor(async () =>
+    expect(await day()).toEqual([
+      ['Military press', 0],
+      ['Squats', 0],
+      ['Pike push-ups', 'extra', 1],
+    ]),
+  )
+
+  await userEvent.click((await row('Squats')).getByRole('button', { name: /^Squats/ }))
+  await userEvent.click((await openSwap('Squats')).getByRole('button', { name: /^Bodyweight squat/ }))
+  await userEvent.click((await row('Bodyweight squat')).getByRole('button', { name: 'Remove extra' }))
+  await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Bodyweight squat' })).not.toBeInTheDocument())
+  expect((await row('Squats')).getByRole('button', { name: 'Undo skip' })).toBeInTheDocument()
+})
+
+test.each([
+  ['the skip', 'DELETE', '/exercises/1/skip'],
+  ['the extra', 'DELETE', '/extras/3'],
+])('undoing a swap is both or neither: with %s refused it stays swapped', async (_what, method, ending) => {
+  const { day } = await seed()
+  render(<TrainingPage today={today} />)
+  await swapToPikes()
+  await waitFor(async () => expect(await day()).toHaveLength(3))
+  const swapped = await day()
+  refuse(ending, method)
+  await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo swap' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Showing what is saved.')
+  await waitFor(async () => expect((await row('Military press')).getByRole('button', { name: 'Undo swap' })).toBeInTheDocument())
+  expect(await day()).toEqual(swapped)
+})
+
+/** Holds the changes back, as a phone's weak connection does, until released; answered: how many are through. */
+function holdChanges() {
+  const send = globalThis.fetch
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  const held = { answered: 0, release }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!init?.method || init.method === 'GET') return send(url, init)
+    await released
+    const answer = await send(url, init)
+    held.answered++
+    return answer
+  })
+  return held
+}
+
+test('a swap undone while it is still being sent is undone, whatever the connection', async () => {
+  const { day } = await seed()
+  render(<TrainingPage today={today} />)
+  const sheet = await openSwap()
+  const held = holdChanges()
+  await userEvent.click(sheet.getByRole('button', { name: /^Pike push-ups/ }))
+  await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo swap' }))
+  held.release()
+  await waitFor(() => expect(held.answered).toBe(4))
+  expect(await day()).toEqual(planned)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('sets logged on another device meanwhile are never taken: Undo swap and Remove extra are refused and show them', async () => {
+  const { api, day } = await seed()
+  render(<TrainingPage today={today} />)
+  await swapToPikes()
+  await waitFor(async () => expect(await day()).toHaveLength(3))
+  await api.put(`/api/days/${today}/exercises/3`).send({ setsDone: 3 }).expect(204)
+  await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo swap' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Showing what is saved.')
+  const kept = [
+    ['Military press', 'skipped', 0],
+    ['Squats', 0],
+    ['Pike push-ups', 'extra', 3],
+  ]
+  await waitFor(async () => expect(await day()).toEqual(kept))
+  expect(await (await row('Military press')).findByRole('button', { name: 'Undo skip' })).toBeInTheDocument()
+})
+
+test('× on an extra shown without sets leaves the ones logged on another device meanwhile', async () => {
+  const { api, day } = await seed()
+  await api.put(`/api/days/${today}/exercises/4`).send({ setsDone: 0 }).expect(204)
+  render(<TrainingPage today={today} />)
+  await userEvent.click((await row('Band press')).getByRole('button', { name: /^Band press/ }))
+  await api.put(`/api/days/${today}/exercises/4`).send({ setsDone: 2 }).expect(204)
+  await userEvent.click((await row('Band press')).getByRole('button', { name: 'Remove extra' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Showing what is saved.')
+  expect((await day()).slice(2)).toEqual([['Band press', 'extra', 2]])
+})
+
+test('an exercise swapped in is taken back by its own swap only: not by an earlier one it was removed from', async () => {
+  const { api, day } = await seed()
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 5, sets: '4', reps: '8', notes: '', optional: false }).expect(201)
+  render(<TrainingPage today={today} />)
+  await swapToPikes()
+  await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: 'Remove extra' }))
+  await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Pike push-ups' })).not.toBeInTheDocument())
+  await userEvent.click((await row('Z press')).getByRole('button', { name: /^Z press/ }))
+  await swapToPikes('Z press')
+  expect((await row('Z press')).getByRole('button', { name: 'Undo swap' })).toBeInTheDocument()
+  expect((await row('Military press')).getByRole('button', { name: 'Undo skip' })).toBeInTheDocument()
+  await waitFor(async () => expect(await day()).toHaveLength(4))
+})
+
+test.each(['[null]', '[{"date":1}]', '{', '"x"'])('what is stored of the swaps and is none (%s) counts for nothing', async (stored) => {
+  const { api } = await seed()
+  await api.put(`/api/days/${today}/exercises/1/skip`).send({}).expect(204)
+  setPersonal('swapped', stored)
+  render(<TrainingPage today={today} />)
+  expect((await row('Military press')).getByRole('button', { name: 'Undo skip' })).toBeInTheDocument()
+})
+
+test('an extra with sets asks before it goes with them; one without goes at once', async () => {
+  const { api, day } = await seed()
+  await api.put(`/api/days/${today}/exercises/3`).send({ setsDone: 2 }).expect(204)
+  await api.put(`/api/days/${today}/exercises/4`).send({ setsDone: 0 }).expect(204)
+  render(<TrainingPage today={today} />)
+  const remove = async () => userEvent.click((await row('Pike push-ups')).getByRole('button', { name: 'Remove extra' }))
+  const asked = async () => within(await screen.findByRole('alertdialog', { name: 'Remove Pike push-ups?' }))
+  await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: /^Pike push-ups/ }))
+  await remove()
+  expect((await asked()).getByText('Its 2 logged sets go with it.')).toBeInTheDocument()
+  await userEvent.click((await asked()).getByRole('button', { name: 'Keep' }))
+  expect((await day()).slice(2)).toEqual([
+    ['Band press', 'extra', 0],
+    ['Pike push-ups', 'extra', 2],
+  ])
+  await remove()
+  await userEvent.click((await asked()).getByRole('button', { name: 'Remove' }))
+  await waitFor(async () => expect((await day()).slice(2)).toEqual([['Band press', 'extra', 0]]))
+
+  await userEvent.click((await row('Band press')).getByRole('button', { name: /^Band press/ }))
+  await userEvent.click((await row('Band press')).getByRole('button', { name: 'Remove extra' }))
+  await waitFor(async () => expect(await day()).toEqual(planned))
+})
+
+test('the focus stays with what was tapped: closed, the sheet gives it back; a pick, Undo swap, Undo skip and Remove extra pass it on', async () => {
   const { day } = await seed()
   render(<TrainingPage today={today} />)
   await openSwap()
@@ -157,8 +317,15 @@ test('the focus stays with what was tapped: closed, the sheet gives it back; a p
 
   await userEvent.click((await openSwap()).getByRole('button', { name: /^Pike push-ups/ }))
   await waitFor(async () => expect((await row('Pike push-ups')).getByRole('button', { name: 'Log set 1' })).toHaveFocus())
+  await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo swap' }))
+  await waitFor(async () => expect((await row('Military press')).getByRole('button', { name: 'Log set 1' })).toHaveFocus())
+  await waitFor(async () => expect(await day()).toEqual(planned))
+
+  await userEvent.click((await openSwap()).getByRole('button', { name: /^Pike push-ups/ }))
+  await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: 'Log set 1' }))
   await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo skip' }))
   expect((await row('Military press')).getByRole('button', { name: /^Military press/ })).toHaveFocus() // its line, under Later today
+  await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: 'Undo set 1' }))
   await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: 'Remove extra' }))
   await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Pike push-ups' })).not.toBeInTheDocument())
   expect((await row('Military press')).getByRole('button', { name: 'Log set 1' })).toHaveFocus()
@@ -179,11 +346,13 @@ test('two swapped one after the other are both kept, and what is on the day is n
       ['Pike push-ups', 'extra', 0],
     ]),
   )
+  await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: /^Pike push-ups/ }))
+  await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: 'Log set 1' }))
   await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo skip' }))
   await userEvent.click((await row('Military press')).getByRole('button', { name: /^Military press/ }))
-  const again = await openSwap()
-  await showAll(again)
-  expect(offered(again)).not.toContain('Pike push-upsNo equipment')
+  const sheet = await openSwap()
+  await showAll(sheet)
+  expect(offered(sheet)).not.toContain('Pike push-upsNo equipment')
 })
 
 test('with sets logged already they stay: the sheet says so, the skipped line shows them', async () => {

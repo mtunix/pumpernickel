@@ -176,6 +176,7 @@ export const de: ServerMessages = {
 
   training: {
     noSuchExercise: 'Diese Übung gibt es nicht.',
+    extraHasSets: 'Für diese Übung sind an diesem Tag Sätze erfasst: entferne sie zusammen mit ihnen, oder behalte sie.',
     noSuchGroup: 'Diese Muskelgruppe gibt es nicht.',
     noSuchPlan: 'Diesen Plan gibt es nicht.',
     noSuchEntry: 'Diesen Planeintrag gibt es nicht.',

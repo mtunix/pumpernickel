@@ -218,7 +218,7 @@ them (units, language & format, adding a theme, the tests).
   `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `ClimbHistory` (the bouldering pyramid, in History), `WeekReview` (last week's
   training in the check-in), `bands.ts` (a band's
   swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look, the gym a session starts with, its boulders in short), `Swatch` (a band's or a
-  gym's colour as a dot), `EquipmentChips` (equipment to tick), `SwapSheet` (what to do instead of an exercise), `types.ts` (the API's shapes).
+  gym's colour as a dot), `EquipmentChips` (equipment to tick), `SwapSheet` (what to do instead of an exercise; `swapped.ts` the swaps made on this device, for Undo swap), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,
     `HolidayEquipment` what there is there and what to swap, `PlanEntryFields`, `VolumeCard`),
     `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are

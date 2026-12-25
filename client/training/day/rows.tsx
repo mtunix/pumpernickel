@@ -168,8 +168,8 @@ export function DoneRow({
   )
 }
 
-/** A skipped exercise, with the sets logged before it was (swapped halfway): they stay. */
-export function SkippedRow({ entry, onUndo }: { entry: DayEntry; onUndo: () => void }) {
+/** A skipped exercise, with the sets logged before it was (swapped halfway): they stay. swapped: undoing takes the swap back, not just the skip. */
+export function SkippedRow({ entry, swapped, onUndo }: { entry: DayEntry; swapped: boolean; onUndo: () => void }) {
   const t = useT()
   return (
     <li aria-label={entry.name} className="flex min-h-11 items-center gap-2.5 pr-2 pl-3.5 text-muted-foreground">
@@ -182,7 +182,7 @@ export function SkippedRow({ entry, onUndo }: { entry: DayEntry; onUndo: () => v
         </span>
       </span>
       <Button variant="ghost" size="sm" onClick={onUndo}>
-        <Undo2 /> {t.training.undoSkip}
+        <Undo2 /> {swapped ? t.training.undoSwap : t.training.undoSkip}
       </Button>
     </li>
   )

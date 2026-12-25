@@ -20,9 +20,18 @@ export const training = {
   /** The + on a row still to do: "Log set 2 of Squat" */
   logSetOf: (n: number, name: string) => `Log set ${n} of ${name}`,
   undoSkip: 'Undo skip',
+  /** Of a skipped exercise another was picked for: takes both back */
+  undoSwap: 'Undo swap',
   timer: 'Timer',
   skip: 'Skip',
   removeExtra: 'Remove extra',
+  /** What removing an extra asks first when it has sets logged */
+  removeExtraAsk: {
+    title: (name: string) => `Remove ${name}?`,
+    setsGo: (n: number) => (n === 1 ? 'Its logged set goes with it.' : `Its ${n} logged sets go with it.`),
+    keep: 'Keep',
+    confirm: 'Remove',
+  },
   /** Doing another exercise instead (training/SwapSheet.tsx): for a day, or in a holiday's week */
   swap: {
     title: (name: string) => `Swap ${name}`,

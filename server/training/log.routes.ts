@@ -1,5 +1,5 @@
 // The training log's routes (log.ts reads and writes it): the Training day of a date and what is done in it
-// (/api/days/:date: sets, set details, boulders, skips, efforts, the note), the week (/api/weeks/:date), the history
+// (/api/days/:date: sets, extras, set details, boulders, skips, efforts, the note), the week (/api/weeks/:date), the history
 // (/api/history/:date), an exercise's sessions, and the sets done as CSV (/api/export.csv).
 import type { Express, Response } from 'express'
 import type { SqlEntityManager } from '@mikro-orm/sql'
@@ -109,6 +109,18 @@ export function registerLogRoutes(app: Express) {
   app.delete('/api/days/:date/exercises/:exerciseId', async (req, res) => {
     const exerciseId = rowId(req.params.exerciseId)
     if (exerciseId !== undefined) await requestEm().nativeDelete(SetLog, { date: req.params.date, exerciseId })
+    res.status(204).end()
+  })
+
+  // Takes an extra off the date while nothing is logged of it (Undo swap, ×): the page that asks may not have seen what was
+  // logged on another device meanwhile, so it is decided here. (400, as 409 makes the phone's queue try again.)
+  app.delete('/api/days/:date/extras/:exerciseId', async (req, res) => {
+    const exerciseId = rowId(req.params.exerciseId)
+    if (exerciseId === undefined) return res.status(204).end()
+    const em = requestEm()
+    const extra = { date: req.params.date, exerciseId }
+    await em.nativeDelete(SetLog, { ...extra, setsDone: 0 })
+    if (await em.count(SetLog, extra)) return res.status(400).json({ error: t().training.extraHasSets })
     res.status(204).end()
   })
 

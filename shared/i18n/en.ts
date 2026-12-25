@@ -228,6 +228,7 @@ export const en = {
 
   training: {
     noSuchExercise: 'There is no such exercise.',
+    extraHasSets: 'Sets are logged for this exercise on this day: remove it together with them, or keep it.',
     noSuchGroup: 'There is no such muscle group.',
     noSuchPlan: 'There is no such plan.',
     noSuchEntry: 'There is no such plan entry.',

@@ -13,6 +13,7 @@ export const training: Messages['training'] = {
   badges: { extra: 'extra', newBest: 'Neue Bestleistung', skipped: 'übersprungen' },
   logSetOf: (n, name) => `Satz ${n} von ${name} eintragen`,
   undoSkip: 'Rückgängig',
+  undoSwap: 'Zurücktauschen',
   timer: 'Timer',
   skip: 'Überspringen',
   swap: {
@@ -30,6 +31,12 @@ export const training: Messages['training'] = {
     more: 'Mehr zeigen',
   },
   removeExtra: 'Extra entfernen',
+  removeExtraAsk: {
+    title: (name) => `${name} entfernen?`,
+    setsGo: (n) => (n === 1 ? 'Der erfasste Satz geht mit.' : `Die ${n} erfassten Sätze gehen mit.`),
+    keep: 'Behalten',
+    confirm: 'Entfernen',
+  },
   fold: 'Einklappen',
   lastTime: (date) => `Letztes Mal, ${date}: `,
   best: (date) => `Bestleistung, ${date}: `,

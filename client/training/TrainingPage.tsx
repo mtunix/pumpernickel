@@ -23,6 +23,7 @@ import { harderName } from './exercises/library.ts'
 import { useT } from '../i18n/index.ts'
 import { SwapSheet } from './SwapSheet.tsx'
 import { stillToDo } from './sets.ts'
+import { forgetSwap, rememberSwap, swappedIn } from './swapped.ts'
 import { AddExtraForm } from './day/AddExtraForm.tsx'
 import { EntryCard } from './day/EntryCard.tsx'
 import { FinishCard } from './day/FinishCard.tsx'
@@ -62,6 +63,9 @@ function useOnVisible(run: () => void) {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
 }
+
+/** A change and the one that takes it back. */
+type TakenBack = { change: PendingWrite; back: PendingWrite }
 
 /** The Training tab. The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at today. */
 export function TrainingPage({ today, ...props }: { today: string; date?: string; onDateChange?: (date: string) => void }) {
@@ -185,7 +189,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   }
 
   /**
-   * A change that takes the button tapped away (Undo skip, Remove extra, Undo set, Skip) hands the focus on: to the
+   * A change that takes the button tapped away (Undo skip, Undo swap, Remove extra, Undo set, Skip) hands the focus on: to the
    * exercise's line or its Log button, wherever it is then, else to the Log button on top, else to "Add an extra".
    */
   function focusStaysWith(exerciseId: number) {
@@ -235,41 +239,77 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     open(exerciseId)
   }
 
-  function removeExtra(exerciseId: number) {
+  /** Takes an extra off the day, with the sets its card has shown (and asked about), never with others. */
+  function removeExtra({ exerciseId, setsDone }: DayEntry) {
     focusStaysWith(exerciseId)
     endRestOf(exerciseId)
-    send(api.send(writes.sets({ date, exerciseId }, null)), { reload: true, afterwards: week.reload })
+    const at = { date, exerciseId }
+    const refused = swapForgotten(exerciseId)
+    send(api.send(setsDone ? writes.sets(at, null) : writes.removeExtra(at)), { reload: true, afterwards: week.reload, refused })
   }
 
   function setSkipped(exerciseId: number, skipped: boolean) {
     focusStaysWith(exerciseId)
     if (skipped) restAfterSkip(exerciseId)
-    send(writes.skip({ date, exerciseId }, skipped), { afterwards: week.reload })
+    send(writes.skip({ date, exerciseId }, skipped), { afterwards: week.reload, refused: swapForgotten(exerciseId) })
+  }
+
+  /** Forgets the swap an exercise is part of, as it is taken back; answers what to do when that is refused. */
+  function swapForgotten(exerciseId: number) {
+    const swap = forgetSwap(date, exerciseId)
+    return () => {
+      if (swap) rememberSwap(swap)
+      focusStaysWith(exerciseId)
+    }
   }
 
   /**
    * Another exercise instead of a planned one, for this day: it is skipped and the other added as an extra, two changes
-   * shown at once. Either refused, neither stays. Each is undone as any skip and extra. The sets logged already stay.
+   * shown at once. Either refused, neither stays. undoSwap takes both back. The sets logged already stay.
    */
   function swap(exerciseId: number, instead: Exercise) {
     if (!exerciseOf(instead.id)) setExercises((list) => [...list, instead]) // just added from the library
     exercisesRead.reload()
     const added = { date, exerciseId: instead.id }
-    const extra = writes.sets(added, 0, instead.name)
-    const skip = writes.skip({ date, exerciseId }, true)
-    async function both() {
-      await api.send(extra)
-      try {
-        await api.send(skip)
-      } catch (refused) {
-        await api.send(writes.sets(added, null))
-        throw refused
-      }
-    }
-    day.show(extra)
-    day.show(skip)
-    send(both(), { reload: true, afterwards: week.reload })
+    const planned = { date, exerciseId }
+    rememberSwap({ date, exerciseId, instead: instead.id })
+    sendBoth(
+      { change: writes.sets(added, 0, instead.name), back: writes.removeExtra(added) },
+      { change: writes.skip(planned, true), back: writes.skip(planned, false) },
+      () => void forgetSwap(date, exerciseId),
+    )
     open(instead.id)
+  }
+
+  /** Takes a swap back: the one swapped in (without sets, swapped.ts) goes, the planned one is to do again and comes up. */
+  function undoSwap(exerciseId: number, insteadId: number) {
+    focusStaysWith(exerciseId)
+    const planned = { date, exerciseId }
+    const added = { date, exerciseId: insteadId }
+    sendBoth(
+      { change: writes.removeExtra(added), back: writes.sets(added, 0, exerciseOf(insteadId)?.name) },
+      { change: writes.skip(planned, false), back: writes.skip(planned, true) },
+      swapForgotten(exerciseId),
+    )
+    open(exerciseId)
+  }
+
+  /**
+   * Two changes of the day shown at once, both or neither: with one refused, the other is taken back. Both are handed to
+   * the queue at once, so what is tapped next is sent after them, not in between (a swap undone while it is still sent).
+   */
+  function sendBoth(first: TakenBack, second: TakenBack, refused: () => void) {
+    async function both() {
+      const pair = [first, second]
+      const answers = await Promise.allSettled(pair.map(({ change }) => api.send(change)))
+      const failed = answers.find((answer) => answer.status === 'rejected')
+      if (!failed) return
+      for (const [i, { back }] of pair.entries()) if (answers[i].status === 'fulfilled') await api.send(back)
+      throw failed.reason
+    }
+    day.show(first.change)
+    day.show(second.change)
+    send(both(), { reload: true, afterwards: week.reload, refused })
   }
 
   const exerciseOf = (exerciseId: number) => exercises.find((exercise) => exercise.id === exerciseId)
@@ -378,7 +418,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         onSaveTimer={(timer) => saveTimer(entry.exerciseId, timer)}
         onSaveSetting={(value, before) => saveSetting(entry.exerciseId, value, before)}
         onAddSetting={(setting) => saveExerciseSetting(entry.exerciseId, setting)}
-        onRemove={() => removeExtra(entry.exerciseId)}
+        onRemove={() => removeExtra(entry)}
         onSkip={(skipped) => setSkipped(entry.exerciseId, skipped)}
         onExerciseAdded={exercisesRead.reload}
         onSwap={exerciseOf(entry.exerciseId) && (() => setSwapping(entry.exerciseId))}
@@ -472,9 +512,15 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
             <section className={cn(later.length > 0 && 'border-t')}>
               <SectionTitle>{t.training.doneSection(finished.length)}</SectionTitle>
               <ul className="divide-y">
-                {finished.map((entry) =>
-                  entry.skipped ? (
-                    <SkippedRow key={entry.exerciseId} entry={entry} onUndo={() => setSkipped(entry.exerciseId, false)} />
+                {finished.map((entry) => {
+                  const instead = swappedIn(date, entry, entries)
+                  return entry.skipped ? (
+                    <SkippedRow
+                      key={entry.exerciseId}
+                      entry={entry}
+                      swapped={instead !== undefined}
+                      onUndo={() => (instead === undefined ? setSkipped(entry.exerciseId, false) : undoSwap(entry.exerciseId, instead))}
+                    />
                   ) : expanded.includes(entry.exerciseId) ? (
                     card(entry, 'inline')
                   ) : (
@@ -487,8 +533,8 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
                       climbedBefore={shownDay.climbedBefore}
                       onOpen={() => setExpanded((ids) => [...ids, entry.exerciseId])}
                     />
-                  ),
-                )}
+                  )
+                })}
               </ul>
             </section>
           )}

@@ -165,7 +165,20 @@ export function EntryCard({
   const climbs = entry.climbs ?? []
   const climbing = track === 'climbs' || climbs.length > 0
   const another = track === 'climbs' && entry.setsDone > 0 // another session the same day
-  const goWithSet = entry.setsDone === 1 ? climbs : [] // the boulders the last set takes with it (climbsWithin)
+  // What is asked first where something noted goes along: the boulders, with their session (climbsWithin); an extra's sets.
+  const sessionGoes = climbs.length
+    ? {
+        title: tt.climbs.undoSessionTitle,
+        text: tt.climbs.bouldersGo(climbs.reduce((sum, row) => sum + row.flashes + row.sends + row.tries, 0)),
+        keep: tt.climbs.keepSession,
+        confirm: tt.climbs.confirmUndo,
+      }
+    : undefined
+  const ask = tt.removeExtraAsk
+  const setsGo =
+    entry.setsDone > 0 && track !== 'climbs'
+      ? { title: ask.title(entry.name), text: ask.setsGo(entry.setsDone), keep: ask.keep, confirm: ask.confirm }
+      : undefined
   const suggestion = suggestedSet(entry)
   const nextTyped: TypedSet = {
     ...(typedNext ?? typedOf(suggestion, units)),
@@ -331,11 +344,11 @@ export function EntryCard({
             )}
             {done && <CircleCheck role="img" aria-label={tt.done} className="mt-1 size-5 shrink-0 text-success" />}
             {entry.extra && (
-              <TakeSessionBack climbs={climbs} onTakeBack={onRemove}>
+              <AskFirst question={sessionGoes ?? setsGo} onConfirm={onRemove}>
                 <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.removeExtra}>
                   <X />
                 </Button>
-              </TakeSessionBack>
+              </AskFirst>
             )}
             {onFold && (
               <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.fold} onClick={onFold}>
@@ -518,11 +531,11 @@ export function EntryCard({
           {(entry.setsDone > 0 || hasDetails) && (
             <div className="-my-1 flex justify-center gap-1">
               {entry.setsDone > 0 && (
-                <TakeSessionBack climbs={goWithSet} onTakeBack={() => onChange(entry.setsDone - 1)}>
+                <AskFirst question={entry.setsDone === 1 ? sessionGoes : undefined} onConfirm={() => onChange(entry.setsDone - 1)}>
                   <Button variant="ghost" size="sm" className={cn('text-muted-foreground', climbing && 'h-11')}>
                     <Undo2 /> {track === 'climbs' ? tt.climbs.undoSession : tt.undoSet(entry.setsDone)}
                   </Button>
-                </TakeSessionBack>
+                </AskFirst>
               )}
               {hasDetails && (
                 <Button
@@ -606,22 +619,23 @@ export function EntryCard({
   )
 }
 
-/** A button that takes a session out of the day: with boulders noted it asks first, since they go with it. */
-function TakeSessionBack({ climbs, onTakeBack, children }: { climbs: readonly Climbs[]; onTakeBack: () => void; children: React.ReactElement }) {
-  const t = useT().training.climbs
-  if (!climbs.length) return <Slot.Root onClick={onTakeBack}>{children}</Slot.Root>
+type Question = { title: string; text: string; keep: string; confirm: string }
+
+/** A button that takes something out of the day: with a question it asks first, as what was noted goes with it. */
+function AskFirst({ question, onConfirm, children }: { question: Question | undefined; onConfirm: () => void; children: React.ReactElement }) {
+  if (!question) return <Slot.Root onClick={onConfirm}>{children}</Slot.Root>
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t.undoSessionTitle}</AlertDialogTitle>
-          <AlertDialogDescription>{t.bouldersGo(climbs.reduce((sum, row) => sum + row.flashes + row.sends + row.tries, 0))}</AlertDialogDescription>
+          <AlertDialogTitle>{question.title}</AlertDialogTitle>
+          <AlertDialogDescription>{question.text}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t.keepSession}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onTakeBack}>
-            {t.confirmUndo}
+          <AlertDialogCancel>{question.keep}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={onConfirm}>
+            {question.confirm}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

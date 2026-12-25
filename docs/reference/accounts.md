@@ -669,6 +669,7 @@ and the food data, but only an admin changes the country or starts the import.
 | Language | `language` | `person:<id>:language` | `language`: the last chosen on the device, for the sign-in page |
 | Theme | `theme` | `person:<id>:theme` | `theme`: as the language |
 | The rest timer's setting, the rest under way | – | `person:<id>:rest-timer`, `person:<id>:rest` | |
+| The swaps made on Training, for Undo swap | – | `person:<id>:swapped` | |
 | The Monday check-in closed | `check-in-dismissed` | `person:<id>:check-in-dismissed` | |
 | The server's version last seen | `appVersion` | `appVersion` | yes (not a person's) |
 | The offline queue, temporary ids, saved foods and suggestions | IndexedDB `training-offline` | IndexedDB `pumpernickel-offline-<id>` | |

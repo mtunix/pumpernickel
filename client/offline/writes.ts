@@ -272,6 +272,19 @@ const kinds = {
       },
     },
   },
+  /** An extra taken off its day while it has no set; the server refuses it when it has one by then. */
+  extra: {
+    label: 'sets',
+    methods: ['DELETE'],
+    path: 'days/:date/extras/:exerciseId',
+    effects: {
+      training(day, write, date) {
+        if (write.params.date !== date) return
+        const exerciseId = Number(write.params.exerciseId)
+        day.entries = day.entries.filter((e) => e.exerciseId !== exerciseId || !e.extra || e.setsDone > 0)
+      },
+    },
+  },
   skip: {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
@@ -424,6 +437,8 @@ export const writes = {
   /** name: an extra exercise's, shown while it waits. */
   sets: (at: AtExercise, setsDone: number | null, name?: string) =>
     setsDone === null ? make(kinds.sets, 'DELETE', at) : make(kinds.sets, 'PUT', at, { setsDone }, name === undefined ? undefined : { name }),
+  /** Takes an extra without sets off the day (sets null: whatever it has). */
+  removeExtra: (at: AtExercise) => make(kinds.extra, 'DELETE', at),
   setDetail: (at: AtExercise & { setNumber: number }, values: SetValues) => make(kinds.setDetail, 'PUT', at, values),
   /** The boulders of one colour, the whole row (all 0: none). */
   climbs: (at: AtExercise, { colourId, ...counts }: Climbs) => make(kinds.climbs, 'PUT', { ...at, colourId }, counts),

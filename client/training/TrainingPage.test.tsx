@@ -1153,6 +1153,7 @@ describe('rest timer', () => {
     await userEvent.click(extra.getByRole('button', { name: logSet }))
     expect(bar()).toBeInTheDocument()
     await userEvent.click(extra.getByRole('button', { name: 'Remove extra' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' })) // (its set goes with it)
     expect(bar()).not.toBeInTheDocument()
   })
 

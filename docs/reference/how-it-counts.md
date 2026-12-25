@@ -44,7 +44,7 @@
   and Details (the done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
   "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
   to note log a set with +), "Done · 4" (sets on the right; tap to open it in place, Fold closes it; skipped ones with
-  Undo skip) and "Add an extra" (a sheet from the bottom: filter, one tap adds it). Then effort (rows without a header, a one-line note) and "This week" (one row per
+  Undo skip or, swapped, Undo swap) and "Add an extra" (a sheet from the bottom: filter, one tap adds it). Then effort (rows without a header, a one-line note) and "This week" (one row per
   group with its bar, the 3 furthest behind; "All 12" shows all with scale and legend).
 - A week runs Monday to Sunday. The weekly aim per muscle group is 8–12 sets (the "goldilocks" zone,
   `weeklyZone` in `client/training/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
@@ -301,9 +301,16 @@
     that is unticked already, what stays ticked counts as there. One tap swaps: the planned one is skipped and the other
     added as an extra, on top. These are two changes of the offline queue, shown together: the extra is sent first,
     and when either is refused neither stays. (Made offline, each is sent later by itself; one refused then is shown as
-    any change is, the other stays.) Undo skip and the extra's × take back one each. The sheet closed, the focus is back on
+    any change is, the other stays.) **Undo swap** on the skipped line takes both back with one tap, both or neither again,
+    and the planned one is on top. The device remembers what was swapped for what (`client/training/swapped.ts`, the last
+    20, `person:<id>:swapped`), as the server knows only a skip and an extra. Once the other has a set or a boulder, was
+    removed, or on another device, the line says Undo skip, and that and the extra's × take back one each. The × asks
+    first when the extra has sets logged ("Remove Pike push-up?", "Its 2 logged sets go with it."), or a session its
+    boulders; a bouldering session without any goes at once. Undo swap, and × on an extra shown without sets, never take
+    what was logged on another device meanwhile: the server refuses them then (`DELETE /api/days/:date/extras/:exerciseId`).
+    The sheet closed, the focus is back on
     the arrows; after a swap it is on the new one's Log button (on a holiday on the next Swap), and what takes its own
-    button away (Undo skip, ×, Undo set, Skip) hands it to the exercise's line or Log button. One of the library is added to
+    button away (Undo skip, Undo swap, ×, Undo set, Skip) hands it to the exercise's line or Log button. One of the library is added to
     yours first, which needs a connection; without one the sheet stays open and says so, and nothing is swapped.
   - Sets logged before the swap stay and count; the skipped line shows them ("2 sets"). The sheet says so. An extra has
     no target, so a swapped-in exercise shows no "0 / 4 sets" and no next-step hint for the plan's reps, and the

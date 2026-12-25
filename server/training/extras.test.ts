@@ -221,3 +221,22 @@ describe('database', () => {
     rmSync(path)
   })
 })
+
+test('an extra is taken off its day only while nothing is logged of it: a set or a session logged meanwhile stays', async () => {
+  const app = await withExercises()
+  const day = async () => {
+    const { entries } = (await request(app).get('/api/days/2026-11-20').expect(200)).body as { entries: { exerciseId: number; setsDone: number }[] }
+    return entries.map(({ exerciseId, setsDone }) => [exerciseId, setsDone])
+  }
+  await request(app).put('/api/days/2026-11-20/exercises/3').send({ setsDone: 0 }).expect(204)
+  await request(app).delete('/api/days/2026-11-20/extras/3').set('X-Pumpernickel', '1').expect(204)
+  expect(await day()).toEqual([])
+  await request(app).delete('/api/days/2026-11-20/extras/3').set('X-Pumpernickel', '1').expect(204) // gone already: as wanted
+
+  await request(app).put('/api/days/2026-11-20/exercises/3').send({ setsDone: 2 }).expect(204)
+  await request(app)
+    .delete('/api/days/2026-11-20/extras/3')
+    .set('X-Pumpernickel', '1')
+    .expect(400, { error: 'Sets are logged for this exercise on this day: remove it together with them, or keep it.' })
+  expect(await day()).toEqual([[3, 2]])
+})

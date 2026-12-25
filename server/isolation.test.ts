@@ -418,6 +418,7 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     call('delete', `/api/days/${date}/efforts/${aPull}`),
     refused(404, call('put', `/api/days/${date}/exercises/${aPull}/setting`, { value: 5 })),
     call('delete', `/api/days/${date}/exercises/${aPull}`),
+    call('delete', `/api/days/${date}/extras/${aPull}`), // (hers has sets, which would be a 400: not a word of it)
     refused(400, call('post', '/api/milestones', { date, exerciseId: aPull, reps: 1, note: 'Bea' })),
     refused(404, call('put', `/api/milestones/${a.milestone}`, { date, note: 'Bea took it' })),
     refused(400, call('put', `/api/milestones/${b.milestone}`, { date, exerciseId: aPull, reps: 1 })),
