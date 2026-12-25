@@ -312,6 +312,39 @@ test('a token reaches none of another person’s training: their plan, its entri
   expect((await request(app).get(`/api/exercises/${pistols}/sessions`).set('Cookie', anns).expect(200)).body).toEqual([]) // nothing of hers written
 })
 
+test('a write token changes and links none of another person’s exercises, nor their gym (404), and changes its own person’s settings only', async () => {
+  const { orm, app, ann, dips, writes } = await training()
+  const anns = await signedInCookie(orm, ann)
+  const pistols = (await request(app).post('/api/exercises').set('Cookie', anns).send({ name: 'Pistols', groupIds: [] }).expect(201)).body
+  const gym = (
+    await request(app)
+      .post('/api/gyms')
+      .set('Cookie', anns)
+      .send({ name: 'Boulder hall', colours: [{ name: 'Yellow', swatch: 'yellow' }] })
+      .expect(201)
+  ).body
+  const settings = (await request(app).get('/api/settings').set('Cookie', anns).expect(200)).body
+  const change = { name: 'Mine now', groupIds: [], measure: 'reps', archived: true }
+  await request(app).put(`/api/exercises/${pistols.id}`).set(writes).send(change).expect(404)
+  await request(app).put(`/api/exercises/${pistols.id}/library`).set(writes).send({ libraryId: 'pistol-squat' }).expect(404)
+  await request(app)
+    .put(`/api/gyms/${gym.id}`)
+    .set(writes)
+    .send({ ...gym, name: 'Mine now' })
+    .expect(404)
+  await request(app)
+    .put('/api/settings')
+    .set(writes)
+    .send({ equipment: ['bands'] })
+    .expect(200)
+  expect((await request(app).get('/api/exercises').set('Cookie', anns).expect(200)).body).toEqual([pistols])
+  expect((await request(app).get('/api/gyms').set('Cookie', anns).expect(200)).body).toEqual([gym])
+  expect((await request(app).get('/api/settings').set('Cookie', anns).expect(200)).body).toEqual(settings)
+  // Its own person's: changed. Deleting one stays closed.
+  await request(app).put(`/api/exercises/${dips}`).set(writes).send({ name: 'Ring dips', groupIds: [], measure: 'reps', archived: false }).expect(200)
+  await request(app).delete(`/api/exercises/${dips}`).set(writes).set('X-Pumpernickel', '1').expect(403, outOfScope)
+})
+
 test('a read token reaches every training read; a training write is read-only to it as any change is (403)', async () => {
   const { app, dips, reads, writes } = await training()
   const day = '/api/days/2026-12-23'
@@ -328,6 +361,8 @@ test('a read token reaches every training read; a training write is read-only to
     '/api/plan',
     '/api/holidays',
     '/api/weeks/2026-12-23',
+    '/api/check-in/2026-12-23',
+    '/api/settings',
   ])
     await request(app).get(path).set(reads).expect(200)
   // (Read-only is checked before the routes on the list: these writes show it holds for them too.)
@@ -493,11 +528,19 @@ const tokenRoutes = [
   'GET /api/exercises',
   'POST /api/exercises',
   'POST /api/exercises/:id/copy',
+  'PUT /api/exercises/:id',
+  'PUT /api/exercises/:id/library',
+  'POST /api/setup/starter',
   'GET /api/exercises/:id/sessions',
   'GET /api/weeks/:date',
+  'GET /api/check-in/:date',
   'GET /api/groups',
   'GET /api/bands',
   'GET /api/gyms',
+  'POST /api/gyms',
+  'PUT /api/gyms/:id',
+  'GET /api/settings',
+  'PUT /api/settings',
   'GET /api/records',
   'GET /api/plans',
   'GET /api/plan',

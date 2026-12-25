@@ -101,9 +101,10 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
   /api/diary/:id`, `GET /api/days/:date/status`; and of training (How it counts) `GET /api/days/:date`, `PUT` +
   `DELETE /api/days/:date/exercises/:exerciseId`, `PUT /api/days/:date/exercises/:exerciseId/sets/:setNumber`, `PUT
   /api/days/:date/exercises/:exerciseId/climbs/:colourId`, `PUT` + `DELETE /api/days/:date/exercises/:exerciseId/skip`, `PUT` + `DELETE /api/days/:date/efforts/:exerciseId`, `PUT
-  /api/days/:date/note`, `GET` + `POST /api/exercises`, `POST /api/exercises/:id/copy`, `GET
-  /api/exercises/:id/sessions`, `GET /api/weeks/:date`, `GET /api/groups`, `GET /api/bands`, `GET /api/gyms`, `GET
-  /api/records`,
+  /api/days/:date/note`, `GET` + `POST /api/exercises`, `PUT /api/exercises/:id`, `PUT /api/exercises/:id/library`,
+  `POST /api/exercises/:id/copy`, `POST /api/setup/starter`, `GET /api/exercises/:id/sessions`, `GET
+  /api/weeks/:date`, `GET /api/check-in/:date`, `GET /api/groups`, `GET /api/bands`, `GET` + `POST /api/gyms`, `PUT
+  /api/gyms/:id`, `GET` + `PUT /api/settings`, `GET /api/records`,
   `GET /api/plans`, `GET` + `POST /api/plan`, `PUT` + `DELETE /api/plan/:id`, `PUT
   /api/plans/:id/days/:weekday/order`, `GET` + `POST /api/holidays`, `PUT` + `DELETE /api/holidays/:id`, `PUT` +
   `DELETE /api/holidays/:id/apart/:exerciseId`; a `GET` also answers `HEAD`. Each is
@@ -126,25 +127,32 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     changes which session is "Last time", and with it the next-step hint and the next set filled in; nothing logged
     changes. Making an exercise (`POST /api/exercises`, logged as a count, as the app makes one) or copying one
     (`POST /api/exercises/:id/copy`) only adds a row, which a holiday's week may need (Nordic curls instead of
-    weighted deadlifts): a leaked token can add exercises and take names, never change or delete one. The rest only
+    weighted deadlifts), as does adding from the library (`POST /api/setup/starter`, which can also fill an empty plan
+    with a template). Changing one (`PUT /api/exercises/:id`) reaches further: `track` and `measure` decide how every
+    set of it is logged and read, archiving takes it out of the plan of today and later ones (restoring it doesn't
+    put it back there: its entries are added again), and a setting removed takes its level-ups out of the milestones
+    until it is set again (its values stay). It is open so that Claude can set training up as the person can, and as
+    no logged set goes with any of it; its library link (`PUT
+    /api/exercises/:id/library`) and the gyms (`POST /api/gyms`, `PUT /api/gyms/:id`: nothing of them is ever deleted,
+    but the order of the colours is what "harder" goes by) can be put back. The settings (`GET` + `PUT /api/settings`)
+    hold the usual equipment, the rest timer and how secondary groups count, and also the units, the language and the
+    theme: all choices, none of them data. The rest only
     read, and with the training they read the body weight: `bodyKg` (the 7-day average of the date) in the day, its
     `previous` and `best`, the sessions and the records. The week (`GET /api/weeks/:date`: its start and end, per
     muscle group the sets done and still planned, and as `sources` what these are counted from: each exercise's muscle
     groups, how the person counts secondary ones, and per day its sets planned and done and whether it is skipped)
-    carries nothing more than the days and the exercises do, but for that one setting.
+    carries nothing more than the days and the exercises do, but for that one setting. The weekly check-in (`GET
+    /api/check-in/:date`) carries more of the body: the average weight at the week's end and its change, the goal and
+    the goal weight, the worked-out energy expenditure and the supplements taken.
   - **Training routes a token doesn't reach, and why** (they are done in the app): deleting an exercise
-    (`DELETE /api/exercises/:id`: its sets, plan entries and milestones go, for good); changing one (`PUT
-    /api/exercises/:id`), rare and wide: how every set of it is logged and read (`track`, `measure`, the setting), or,
-    archived, out of the plan of today and later ones (so a token can neither fix nor delete an exercise it made
-    wrong: the person does, in the app); linking one to the library (`PUT /api/exercises/:id/library`: confirmed by the
-    person); the muscle groups' writes (`POST /api/groups`, `PUT` + `DELETE
+    (`DELETE /api/exercises/:id`: its sets, plan entries and milestones go, for good; archiving it is open); the
+    muscle groups' writes (`POST /api/groups`, `PUT` + `DELETE
     /api/groups/:id`: deleting one takes it off every exercise and out of the weekly sets); the plans over time (`POST
     /api/plans`, `PUT` + `DELETE /api/plans/:id`: a moved start re-plans the days between, deleting the last plan
     deletes its week; rare); a day's setting (`PUT /api/days/:date/exercises/:exerciseId/setting`: from a date on,
     with its level-ups; rare); milestones (`GET` + `POST /api/milestones`, `PUT` + `DELETE /api/milestones/:id`:
     entered by hand, rarely; the records include them); the band writes (`POST /api/bands`, `PUT /api/bands/:id`:
-    rare; a band's range ranks every set with it anew); the gym writes (`POST /api/gyms`, `PUT /api/gyms/:id`: rare, and
-    the order of a gym's colours is what "harder" goes by); the history (`GET /api/history/:date`) and the boulders of
+    rare; a band's range ranks every set with it anew); the history (`GET /api/history/:date`) and the boulders of
     every session (`GET /api/climbs`): reads no tool needs yet, so closed by default; and `GET /api/export.csv` (every set at once, closed as the export is: a leaked `read`
     token would take the whole log in one request).
 - **Read or write**: a `read` token reaches only `GET` and `HEAD`; any other method answers `403 { error, reason:

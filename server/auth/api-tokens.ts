@@ -87,16 +87,21 @@ export const tokenRoutes = [
   'DELETE /api/days/:date/efforts/:exerciseId',
   'PUT /api/days/:date/note',
   'DELETE /api/days/:date/exercises/:exerciseId',
-  // What a day's writes name: the exercises (made or copied too, never changed or deleted), their groups and
-  // sessions, the week's sets per group, the bands, the gyms, the records.
+  // What a day's writes name: the exercises (made, copied, added from the library, changed and linked to it too, never
+  // deleted), their groups and sessions, the week's sets per group, the bands, the gyms (theirs changed too), the records.
   'GET /api/exercises',
   'POST /api/exercises',
   'POST /api/exercises/:id/copy',
+  'PUT /api/exercises/:id',
+  'PUT /api/exercises/:id/library',
+  'POST /api/setup/starter',
   'GET /api/exercises/:id/sessions',
   'GET /api/weeks/:date',
   'GET /api/groups',
   'GET /api/bands',
   'GET /api/gyms',
+  'POST /api/gyms',
+  'PUT /api/gyms/:id',
   'GET /api/records',
   // The plans' entries and a day's order, not the plans over time (training/plan.routes.ts).
   'GET /api/plans',
@@ -105,6 +110,10 @@ export const tokenRoutes = [
   'PUT /api/plan/:id',
   'DELETE /api/plan/:id',
   'PUT /api/plans/:id/days/:weekday/order',
+  // The settings (the equipment one has, the rest timer, how helping muscles count) and the weekly check-in.
+  'GET /api/settings',
+  'PUT /api/settings',
+  'GET /api/check-in/:date',
   // Holidays and what they keep apart.
   'GET /api/holidays',
   'POST /api/holidays',
