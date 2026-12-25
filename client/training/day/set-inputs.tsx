@@ -24,6 +24,7 @@ export function Stepper({
   min,
   parse,
   decimal = false,
+  quiet = false,
   onChange,
 }: {
   label: string // above it: "Reps", "kg"
@@ -33,6 +34,7 @@ export function Stepper({
   min?: number
   parse: (text: string) => number | null | undefined
   decimal?: boolean
+  quiet?: boolean // the label is only read out: something beside it says what the number is
   onChange: (text: string) => void
 }) {
   const value = parse(text)
@@ -40,13 +42,14 @@ export function Stepper({
   const t = useT().training.fields
   return (
     <div className="flex min-w-0 flex-col items-center gap-0.5">
-      <span className="stepper-label max-w-full truncate text-[11px] font-medium text-muted-foreground">{label}</span>
-      <div className="flex items-center gap-1">
+      <span className={cn(quiet ? 'sr-only' : 'max-w-full truncate text-[11px] font-medium text-muted-foreground')}>{label}</span>
+      {/* (two side by side on the smallest phones: smaller buttons, and the field takes the rest) */}
+      <div className="flex items-center gap-1 @max-[17.5rem]:w-full @max-[17.5rem]:gap-0.5">
         <Button
           type="button"
           variant="outline"
           size="icon-lg"
-          className="size-10 rounded-full"
+          className="size-10 shrink-0 rounded-full @max-[17.5rem]:size-9"
           aria-label={t.less(label)}
           disabled={typeof value !== 'number' || (min !== undefined && value - step < min)}
           onClick={() => by(-step)}
@@ -57,14 +60,24 @@ export function Stepper({
           inputMode={decimal ? 'decimal' : 'numeric'}
           enterKeyHint="done"
           autoComplete="off"
-          className="h-10 w-12 bg-background px-1 text-center text-base font-semibold tabular-nums"
+          className={cn(
+            'h-10 bg-background px-0.5 text-center text-base font-semibold tabular-nums @max-[17.5rem]:min-w-0 @max-[17.5rem]:flex-1 @max-[17.5rem]:px-0',
+            decimal ? 'w-14' : 'w-12', // "41.25" in full
+          )}
           aria-label={field}
           aria-invalid={value === undefined}
           placeholder="–"
           value={text}
           onChange={(e) => onChange(e.target.value)}
         />
-        <Button type="button" variant="outline" size="icon-lg" className="size-10 rounded-full" aria-label={t.more(label)} onClick={() => by(step)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-lg"
+          className="size-10 shrink-0 rounded-full @max-[17.5rem]:size-9"
+          aria-label={t.more(label)}
+          onClick={() => by(step)}
+        >
           <Plus />
         </Button>
       </div>

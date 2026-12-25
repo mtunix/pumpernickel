@@ -161,7 +161,8 @@ export function DoneRow({
         <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
         <NameBadges entry={entry} />
         {newBest && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}
-        <span className="min-w-0 flex-1 truncate text-right text-muted-foreground tabular-nums">{summary}</span>
+        {/* (what was climbed wraps, so its hardest colour is never cut) */}
+        <span className={cn('min-w-0 flex-1 text-right text-muted-foreground tabular-nums', climbs.length ? 'py-1 leading-tight' : 'truncate')}>{summary}</span>
       </button>
     </li>
   )

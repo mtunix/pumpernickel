@@ -33,7 +33,7 @@ test('the Training screen in German: Als Nächstes, sets with a decimal comma, t
   expect(screen.getByRole('heading', { name: 'Als Nächstes' })).toBeInTheDocument()
   expect(await card.findByText('8, 8 × 47,5 kg')).toBeInTheDocument()
   expect(card.getByText(/Letztes Mal, Mi\., 9\. Dez\./)).toBeInTheDocument()
-  expect(card.getAllByText('zuletzt 8 × 47,5')).toHaveLength(2)
+  expect(card.getAllByText('8 × 47,5')).toHaveLength(2)
   expect(card.getByText('0 / 4 Sätze')).toBeInTheDocument()
   expect(card.getByLabelText('Nächster Schritt')).toHaveTextContent('Letztes Mal hat jeder Satz 4–8 Wdh. geschafft: steigere auf 50 kg.')
 

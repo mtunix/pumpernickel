@@ -1,8 +1,22 @@
 // The exercise card of the Training screen (TrainingPage.tsx): on top, the exercise to log now; under Done, one
 // opened in its row. Its fields are in set-inputs.tsx and BandPicker.tsx, the hang timer in HangTimer.tsx.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Slot } from 'radix-ui'
-import { ArrowLeftRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, Info, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
+import {
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  CircleCheck,
+  Info,
+  Plus,
+  Timer as TimerIcon,
+  TrendingUp,
+  Trophy,
+  Undo2,
+  X,
+} from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +32,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { formatShortDay, formatWeekdayShort } from '../../common/dates.ts'
+import { focusAfter } from '../../common/focus.ts'
 import { HangTimer } from '../HangTimer.tsx'
 import { getT, useT } from '../../i18n/index.ts'
 import { SettingInputs } from '../SettingInputs.tsx'
@@ -129,6 +144,7 @@ export function EntryCard({
   const [addingSetting, setAddingSetting] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [hintOpen, setHintOpen] = useState(false) // the hint in full, not cut to one line
+  const hintText = useRef<HTMLButtonElement>(null)
   const units = useUnits()
   const unit = weightUnit(units)
   const t = useT()
@@ -148,6 +164,7 @@ export function EntryCard({
   // Boulders per colour: of a bouldering session, and of one noted before its exercise logged something else.
   const climbs = entry.climbs ?? []
   const climbing = track === 'climbs' || climbs.length > 0
+  const another = track === 'climbs' && entry.setsDone > 0 // another session the same day
   const goWithSet = entry.setsDone === 1 ? climbs : [] // the boulders the last set takes with it (climbsWithin)
   const suggestion = suggestedSet(entry)
   const nextTyped: TypedSet = {
@@ -189,6 +206,13 @@ export function EntryCard({
     .filter(Boolean)
     .join(t.sets.bandsJoin)
   const typeNext = (typed: Partial<TypedSet>) => setTypedNext({ ...nextTyped, ...typed })
+  // Whether the next set is as the hint says already: then there is nothing to use.
+  const asHinted =
+    hint?.kind === 'bands'
+      ? nextTyped.bands !== undefined && String(bandIdsOf(nextTyped.bands)) === String(bandIdsOf(hint.bands))
+      : hintKg !== undefined && parseLoad(nextTyped.kg, units) === parseLoad(loadText(hintKg, units), units)
+  /** Fills in what the hint says. Its button goes with that, so the focus goes on to the hint itself. */
+  const takeHint = (fill: () => void) => focusAfter(fill, () => hintText.current)
   // A tile per planned set (the ones over the lower end dashed), more once more are done; an extra shows the next too.
   const tiles = Array.from({ length: entry.sets ? Math.max(max, entry.setsDone) : nextSet }, (_, i) => i + 1)
 
@@ -199,10 +223,14 @@ export function EntryCard({
     setPickedBands(undefined)
   }
 
+  // One amount (reps) sits beside Log, and more get their own row, labelled. Beside Log its label is only read out, as Log
+  // names it ("12 reps"), unless there is no set to go by: then the field starts empty and says what it counts.
+  const beside = !easier && !fields.timed && !fields.kg
   const steppers = tracked
     ? [
         <Stepper
           key="reps"
+          quiet={beside && suggestion.reps !== null}
           label={seconds ? names.seconds : names.repsShort}
           field={names.of(seconds ? names.seconds : names.reps, names.nextSet)}
           text={nextTyped.reps}
@@ -249,8 +277,6 @@ export function EntryCard({
         ),
       ].filter(Boolean)
     : []
-  // One amount (reps) sits beside Log without its label (Log names it); more get their own row, labelled.
-  const beside = steppers.length === 1
   // A session kept apart (on a holiday): its Last time and hint are of the sessions kept apart (the server's previous).
   const meta = [target, entry.notes, entry.apart && tt.keptApart(entry.name)].filter(Boolean).join(' · ')
 
@@ -357,7 +383,7 @@ export function EntryCard({
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(tiles.length, 2), 4)}, minmax(0, 1fr))` }}>
               {tiles.map((n) => {
                 const doneSet = n <= entry.setsDone
                 const doneTile = tileOf(
@@ -377,7 +403,7 @@ export function EntryCard({
                   <div
                     key={n}
                     className={cn(
-                      // (taller when kg, bands and the trophy don't fit beside each other: they go on a line below)
+                      // (taller when its parts don't fit beside each other: they go on a line below, nothing is cut)
                       'flex min-h-10 min-w-0 flex-col items-center justify-center rounded-lg border px-1 py-0.5 text-center leading-tight',
                       doneSet ? 'border-success/30 bg-success/10' : n === nextSet ? 'border-primary bg-background' : 'bg-background',
                       !doneSet && n > min && 'border-dashed',
@@ -389,17 +415,23 @@ export function EntryCard({
                         !doneSet && 'font-medium text-muted-foreground',
                       )}
                     >
-                      <span className="whitespace-nowrap">{today}</span>
+                      <span>{today}</span>
                       {doneSet && doneTile.bands && <BandDots ids={doneTile.bands} bands={bands} />}
                       {doneSet && record?.setNumber === n && <Trophy role="img" aria-label={tt.badges.newBest} className="size-3 text-success" />}
                     </span>
                     {was?.bands ? (
                       <span className="flex max-w-full flex-wrap items-center justify-center gap-x-1 text-[11px] text-muted-foreground tabular-nums">
-                        <span className="whitespace-nowrap">{tt.tileWas(was.text)}</span>
+                        <span>
+                          {tt.tileWas} <span className="inline-block">{was.text}</span>
+                        </span>
                         <BandDots ids={was.bands} bands={bands} />
                       </span>
                     ) : (
-                      was?.text && <span className="max-w-full truncate text-[11px] text-muted-foreground tabular-nums">{tt.tileWas(was.text)}</span>
+                      was?.text && (
+                        <span className="max-w-full text-[11px] text-muted-foreground tabular-nums">
+                          {tt.tileWas} <span className="inline-block">{was.text}</span>
+                        </span>
+                      )
                     )}
                   </div>
                 )
@@ -411,8 +443,9 @@ export function EntryCard({
             <div className="flex items-center gap-2 rounded-lg bg-primary/10 py-1.5 pr-2.5 pl-2 text-[13px]" aria-label={tt.nextStep}>
               <TrendingUp className="size-3.5 shrink-0 text-primary" />
               <button
+                ref={hintText}
                 type="button"
-                className={cn('min-w-0 flex-1 text-left outline-none', !hintOpen && 'truncate')}
+                className={cn('min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50', !hintOpen && 'truncate')}
                 aria-expanded={hintOpen}
                 onClick={() => setHintOpen(!hintOpen)}
               >
@@ -426,13 +459,23 @@ export function EntryCard({
                   {tt.use(settingText(hint.value, setting))}
                 </Button>
               )}
-              {hintKg !== undefined && (
-                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => typeNext({ kg: loadText(hintKg, units) })}>
+              {hintKg !== undefined && !asHinted && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto shrink-0 p-0 font-semibold"
+                  onClick={() => takeHint(() => typeNext({ kg: loadText(hintKg, units) }))}
+                >
                   {hintKg === null ? t.sets.noLoad(unit) : tt.use(`${loadText(hintKg, units)} ${unit}`)}
                 </Button>
               )}
-              {hint.kind === 'bands' && (
-                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => setPickedBands(bandIdsOf(hint.bands))}>
+              {hint.kind === 'bands' && !asHinted && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto shrink-0 p-0 font-semibold"
+                  onClick={() => takeHint(() => setPickedBands(bandIdsOf(hint.bands)))}
+                >
                   {tt.use(hint.bands.length ? combinationText(hint.bands, bands) : t.sets.noBand)}
                 </Button>
               )}
@@ -441,23 +484,24 @@ export function EntryCard({
 
           {easier && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetEasier(entry.name, easier)}</div>}
           {fields.timed && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetTimed}</div>}
-          {!beside && steppers.length > 0 && <div className="grid grid-cols-2 gap-2">{steppers}</div>}
+          {!beside && steppers.length > 0 && <div className="@container grid grid-cols-2 gap-2">{steppers}</div>}
           {fields.bands && (
             <BandPicker name={names.of(names.bands, names.nextSet)} ids={nextTyped.bands} bands={bands} assisted={assisted} onChange={setPickedBands} />
           )}
           {climbing && <ClimbCounters name={entry.name} climbs={climbs} gyms={gyms} before={climbedBefore} onChange={onChangeClimbs} />}
-          <div className="flex items-center gap-2">
-            {beside && <div className="[&_.stepper-label]:sr-only">{steppers}</div>}
+          <div className={cn('flex gap-2', suggestion.reps === null ? 'items-end' : 'items-center')}>
+            {beside && steppers}
+            {/* A boulder logs its session, and hardly a day has two: once there is one, another is a small button. */}
             <Button
               data-log={entry.exerciseId}
-              size="lg"
-              variant={done ? 'outline' : 'default'}
-              className="h-11 min-w-0 flex-1 text-[15px]"
+              size={another ? 'sm' : 'lg'}
+              variant={another ? 'ghost' : done ? 'outline' : 'default'}
+              className={cn('h-11 min-w-0', another ? 'mx-auto text-muted-foreground' : 'flex-1 text-[15px]')}
               disabled={!canLog}
               onClick={addSet}
             >
-              <Check />
-              <span className="truncate">{tt.logSet(nextSet, nextLabel)}</span>
+              {another ? <Plus /> : <Check />}
+              <span className="truncate">{track !== 'climbs' ? tt.logSet(nextSet, nextLabel) : another ? tt.climbs.logAnother : tt.climbs.logSession}</span>
             </Button>
           </div>
 
@@ -466,7 +510,7 @@ export function EntryCard({
               {entry.setsDone > 0 && (
                 <TakeSessionBack climbs={goWithSet} onTakeBack={() => onChange(entry.setsDone - 1)}>
                   <Button variant="ghost" size="sm" className={cn('text-muted-foreground', climbing && 'h-11')}>
-                    <Undo2 /> {goWithSet.length ? tt.climbs.takeSessionBack : tt.undoSet(entry.setsDone)}
+                    <Undo2 /> {track === 'climbs' ? tt.climbs.undoSession : tt.undoSet(entry.setsDone)}
                   </Button>
                 </TakeSessionBack>
               )}
@@ -561,13 +605,13 @@ function TakeSessionBack({ climbs, onTakeBack, children }: { climbs: readonly Cl
       <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t.takeSessionBackTitle}</AlertDialogTitle>
+          <AlertDialogTitle>{t.undoSessionTitle}</AlertDialogTitle>
           <AlertDialogDescription>{t.bouldersGo(climbs.reduce((sum, row) => sum + row.flashes + row.sends + row.tries, 0))}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t.keepSession}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={onTakeBack}>
-            {t.confirmBack}
+            {t.confirmUndo}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

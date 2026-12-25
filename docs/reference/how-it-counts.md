@@ -35,9 +35,12 @@
   the card): the first one still to do (optional ones last), or the one tapped in "Later today". Its card shows the
   target and notes in one line (and "Kept apart from your usual Dips" for a session kept apart), the setting,
   "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
-  "was" last time's; sets over the lower end of "5–6" dashed), the hint in one line (tap for all of it), the next set
+  "was" last time's, on a second line where they don't fit beside each other; sets over the lower end of "5–6" dashed),
+  the hint in one line, what to do first (tap for all of it; its "Use 35 kg" goes while the next set says that already),
+  the next set
   with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, lb by 1 below 20 lb and 5 from there, `loadStep` in `shared/units.ts`; one amount sits beside the
-  button, more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; swap (arrows) and Skip at the top, Undo set
+  button, which says what it is, "Log set 3 · 12 reps"; without a set to go by it is empty and labelled Reps or Seconds;
+  more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; swap (arrows) and Skip at the top, Undo set
   and Details (the done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
   "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
   to note log a set with +), "Done · 4" (sets on the right; tap to open it in place, Fold closes it; skipped ones with
@@ -130,16 +133,16 @@
     the next day, so the hint stays while you train, and a past day shows what it showed then. 21 days or more after the
     last session there is none. Sessions kept apart on a holiday are a run of their own, as for Last time. Milestones
     are no sessions. An exercise that logs only its sets, or boulders, has none (`isRanked` in `shared/training/rules.ts`).
-  - **The hint** after hard sessions with kg, also with every set at the top of the range: "No progress in 4 sessions,
-    and they were hard: do a lighter week at 35 kg" ("Use 35 kg" fills the next set): 90 % of last time's heaviest set,
+  - **The hint** after hard sessions with kg, also with every set at the top of the range: "Lighter week at 35 kg: no
+    progress in 4 sessions, and they were hard" ("Use 35 kg" fills the next set): 90 % of last time's heaviest set,
     in whole − steps down from it, at least one (`lighterKg` in `shared/units.ts`: 40 → 35, 41 → 36, 10 → 9 kg, 185 →
     165 lb). With "kg added to body weight" 90 % of both, by the body weight of the day: at 80 kg +20 → +10 kg and −20
-    (help) → −25 kg; with nothing added left "do a lighter week without added weight" ("No kg" empties the field);
+    (help) → −25 kg; with nothing added left "Lighter week without added weight: …" ("No kg" empties the field);
     without a known body weight "with clearly less added weight", no number. When one step down takes off more than a
     quarter (3 kg), when all that is added is less than the 5 % (+2.5 at 80 kg), or for help without a known body weight,
     a variation.
   - Otherwise, in a stall: every set at the top → the usual next step, "go up to …", also after RPE 9+ (no "repeat once
-    more"); else "No progress in 4 sessions: try a variation, such as Archer push-up", the harder one Next step names, if
+    more"); else "Try a variation, such as Archer push-up: no progress in 4 sessions", the harder one Next step names, if
     there is one; without a name when a set was below the range, where a harder one is no help. A setting made harder since last time comes before all of
     these: it starts anew.
   - **The lighter week** goes on for 7 days from its first session: "Lighter week: stay at 35 kg" ("Use 35 kg"; "stay
@@ -169,7 +172,7 @@
   the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
   (`exercises.timer`, JSON) once changed under Settings.
 - **Rest timer** (`client/training/rest.ts`, `rest-state.ts`, `day/RestBar.tsx`): logging a set on Training starts a rest
-  bar above the bottom bar: "Rest 1:42" ("Rest 42 s" in the last minute), `+30 s` and × (Skip rest). The next set can
+  bar above the bottom bar: "Rest 1:42" ("Rest 42 s" in the last minute) over the name of the exercise it is of, `+30 s` and × (Skip rest). The next set can
   be logged meanwhile, which starts the rest again; the page scrolls the tapped button out from under the bar if it is
   there, and its end can be scrolled above the bar. At the end the bar says "Rest over" for 10 s and goes.
   - **Length**, the first there is: the exercise's own (`exercises.rest_seconds`, whole seconds from 5 to 1,800 or NULL,
@@ -429,15 +432,15 @@
   - **Boulders of a session**: an exercise whose "Per set, log" is "boulders per colour" (`track` `climbs`) asks Today
     for what was climbed, not for reps: a row per colour of the gym, with a counter each for Flash (topped at the
     first try), Sent (topped after more than one) and Tried (not topped), counting boulders, 0–99
-    (`client/training/day/ClimbCounters.tsx`). A tap adds one, with "Take back" pressed it takes one off. The session
+    (`client/training/day/ClimbCounters.tsx`). A tap adds one, with "Take boulders off" pressed it takes one off. The session
     stays what it was, one set of its planned minutes (without: its activity's per set) with its own effort: the
-    weekly sets, "x of y done" and the kcal don't change with the boulders. The first tap logs the session, "Log set
-    1" logs it without boulders; taking it back takes its boulders too, so with any noted "Take the session back" (and
-    the × of an extra) asks first; taking the last boulder off leaves it logged
+    weekly sets, "x of y done" and the kcal don't change with the boulders. The first tap logs the session, "Log
+    session" logs it without boulders; after that a small "Log another session" is for a second one that day. "Undo
+    session" takes its boulders too, so with any noted it (and the × of an extra) asks first; taking the last boulder off leaves it logged
     (`withClimbs`, `climbsWithin` in `shared/training/climbs.ts`, used by the server and the offline writes). With one
     gym the card never asks which; with several a picker starts with the one climbed in that day, else the last
-    session's, else the first. A done session reads "9 topped, hardest Blue" ("3 tried" without a top); with boulders
-    of several gyms, a part for each: "Hall: 5 topped, hardest Green · Cellar: 1 tried".
+    session's, else the first. A done session reads "up to Blue, 9 topped" ("3 tried" without a top; its line wraps, so the hardest colour is never cut); with boulders
+    of several gyms, a part for each: "Hall: up to Green, 5 topped · Cellar: 1 tried".
     Archived gyms and colours show only on a day with boulders of them. Without a gym the
     card offers to set one up: the Gyms tab with its form open and the focus in its name. Changing `track` changes nothing logged: sessions from before keep their sets and reps,
     and boulders noted stay (and show) when the exercise logs something else again.

@@ -507,6 +507,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
       {rest && restTimer !== 'off' && (
         <RestBar
           rest={rest}
+          name={exerciseOf(rest.exerciseId)?.name}
           sound={restTimer === 'sound'}
           beeper={beeper}
           tapped={tapped}

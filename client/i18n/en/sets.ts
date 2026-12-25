@@ -68,8 +68,8 @@ export const sets = {
     /** … and none last time already. */
     unassisted: (planned: string, far: string, name?: string) =>
       `Every set reached ${planned} last time without a band: try a harder variation${such(name)}${far}.`,
-    /** A stall (4 sessions or more without progress): after hard ones a lighter week, how: the next three. */
-    lighterWeek: (sessions: number, how: string) => `No progress in ${sessions} sessions, and they were hard: do a lighter week ${how}.`,
+    /** A stall (4 sessions or more without progress): after hard ones a lighter week, how: the next three. What to do comes first: on a phone the hint is cut to one line. */
+    lighterWeek: (sessions: number, how: string) => `Lighter week ${how}: no progress in ${sessions} sessions, and they were hard.`,
     lighterAt: (load: string) => `at ${load}`,
     withoutAdded: 'without added weight',
     /** Kg added to a body weight that isn't known, so no number. */
@@ -77,7 +77,7 @@ export const sets = {
     /** During the lighter week (load null: without added weight), then after it. */
     lighterStay: (load: string | null) => `Lighter week: stay ${load === null ? 'without added weight' : `at ${load}`}.`,
     backTo: (load: string) => `Last time was the lighter week: back to ${load}.`,
-    tryVariation: (sessions: number, name?: string) => `No progress in ${sessions} sessions: try a variation${such(name)}.`,
+    tryVariation: (sessions: number, name?: string) => `Try a variation${such(name)}: no progress in ${sessions} sessions.`,
     more: (planned: string, seconds: boolean) => `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
   },
 }

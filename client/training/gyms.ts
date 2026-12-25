@@ -38,8 +38,8 @@ export function newBestOf(gyms: readonly Gym[], climbs: readonly Climbs[], befor
 }
 
 /**
- * A session's boulders in short: "9 topped, hardest Blue", "3 tried"; "" for none. Climbed in several gyms, a part per
- * gym, since their colours don't compare: "Hall: 5 topped, hardest Green · Cellar: 1 tried".
+ * A session's boulders in short: "up to Blue, 9 topped", "3 tried"; "" for none. Climbed in several gyms, a part per
+ * gym, since their colours don't compare: "Hall: up to Green, 5 topped · Cellar: 1 tried".
  */
 export function climbsText(climbs: readonly Climbs[], gyms: readonly Gym[]) {
   if (!climbs.length) return ''

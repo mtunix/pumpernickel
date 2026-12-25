@@ -20,6 +20,7 @@ const overFor = 10_000
  */
 export function RestBar(props: {
   rest: Rest
+  name?: string // whose rest it is; undefined: not loaded
   sound: boolean
   beeper: Beeper
   tapped: React.RefObject<Element | null>
@@ -93,9 +94,13 @@ export function RestBar(props: {
           aria-label={t.training.rest.label}
           className="pointer-events-auto relative mx-auto flex max-w-xl items-center gap-1.5 overflow-hidden rounded-xl bg-popover py-1.5 pr-1.5 pl-3.5 max-[375px]:gap-1 max-[375px]:pl-2.5 text-popover-foreground shadow-lg ring-1 ring-foreground/15"
         >
-          <span role="timer" className="flex-1 shrink-0 font-semibold whitespace-nowrap tabular-nums">
-            {over ? t.training.rest.over : t.training.rest.left(clockText(left))}
-          </span>
+          {/* (as wide as the time: a long name is cut, never the time) */}
+          <div className="flex flex-1 shrink-0 flex-col leading-tight">
+            <span role="timer" className="font-semibold whitespace-nowrap tabular-nums">
+              {over ? t.training.rest.over : t.training.rest.left(clockText(left))}
+            </span>
+            {props.name && <span className="w-0 min-w-full truncate text-[11px] text-muted-foreground">{props.name}</span>}
+          </div>
           <span role="status" className="sr-only">
             {over ? t.training.rest.over : ''}
           </span>
@@ -103,7 +108,7 @@ export function RestBar(props: {
             <Button
               variant="ghost"
               className="h-11 px-2 text-primary max-[375px]:px-1.5"
-              aria-label={t.training.rest.keep(clockText(rest.seconds))}
+              aria-label={(props.name ? t.training.rest.keepFor : t.training.rest.keep)(clockText(rest.seconds), props.name ?? '')}
               onClick={() => onKeep(rest.seconds)}
             >
               {/* on a narrow phone a pin says it, the time stays */}

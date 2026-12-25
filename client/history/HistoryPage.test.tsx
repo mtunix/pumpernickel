@@ -274,8 +274,8 @@ describe('bouldering', () => {
     await screen.findByRole('option', { name: 'Bouldering' })
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Exercise' }), 'Bouldering')
     const rows = within(await screen.findByRole('table', { name: 'Sessions' })).getAllByRole('row')
-    expect(rows[1]).toHaveTextContent('Mon 2 Nov1 set5 topped, hardest Green')
-    expect(rows[2]).toHaveTextContent('Mon 12 Oct1 set5 topped, hardest Yellow')
+    expect(rows[1]).toHaveTextContent('Mon 2 Nov1 setup to Green, 5 topped')
+    expect(rows[2]).toHaveTextContent('Mon 12 Oct1 setup to Yellow, 5 topped')
     expect(screen.getByRole('img', { name: 'Boulders topped per session' })).toBeInTheDocument()
     page.unmount()
 

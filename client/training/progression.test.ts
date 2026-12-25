@@ -99,12 +99,14 @@ describe('in a stall (no progress in 4 sessions or more)', () => {
     expect(progressionHint(stalled('5–8', sets([6, 40], [6, 41]), true), 'reps', 'weighted')).toEqual({
       kind: 'lighter',
       kg: 36,
-      text: 'No progress in 4 sessions, and they were hard: do a lighter week at 36 kg.',
+      text: 'Lighter week at 36 kg: no progress in 4 sessions, and they were hard.',
     })
     expect(progressionHint(stalled('5–8', sets([3, 40]), true), 'reps', 'weighted')).toMatchObject({ kind: 'lighter', kg: 35 }) // below the range too
     const red: Band = { id: 1, name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1, archived: false }
     const both = sets([6, 60]).map((set) => ({ ...set, bands: [1] }))
-    expect(progressionHint(stalled('5–8', both, true), 'reps', 'weighted_bands', null, 'metric', [red])?.text).toContain('at 55 kg with the same bands.')
+    expect(progressionHint(stalled('5–8', both, true), 'reps', 'weighted_bands', null, 'metric', [red])?.text).toContain(
+      'Lighter week at 55 kg with the same bands: ',
+    )
   })
 
   test('with kg added to body weight: 90 % of both, without any added once none is left', () => {
@@ -115,11 +117,11 @@ describe('in a stall (no progress in 4 sessions or more)', () => {
     expect(hint(5, 80)).toEqual({
       kind: 'lighter',
       kg: null,
-      text: 'No progress in 4 sessions, and they were hard: do a lighter week without added weight.',
+      text: 'Lighter week without added weight: no progress in 4 sessions, and they were hard.',
     })
     expect(hint(20, null)).toEqual({
       kind: 'lighter',
-      text: 'No progress in 4 sessions, and they were hard: do a lighter week with clearly less added weight.',
+      text: 'Lighter week with clearly less added weight: no progress in 4 sessions, and they were hard.',
     })
     expect(hint(-20, null)).toMatchObject({ kind: 'variation' })
     expect(hint(2.5, 80)).toMatchObject({ kind: 'variation' }) // without it only 3 % less
@@ -134,14 +136,14 @@ describe('in a stall (no progress in 4 sessions or more)', () => {
   test('a variation names the next harder one, but not when a set was below the range', () => {
     const hint = (reps: number) =>
       progressionHint(stalled('5–8', sets([8, null], [reps, null]), false), 'reps', 'amount', null, 'metric', [], false, 'Archer push-up')?.text
-    expect(hint(5)).toBe('No progress in 4 sessions: try a variation, such as Archer push-up.')
-    expect(hint(4)).toBe('No progress in 4 sessions: try a variation.')
+    expect(hint(5)).toBe('Try a variation, such as Archer push-up: no progress in 4 sessions.')
+    expect(hint(4)).toBe('Try a variation: no progress in 4 sessions.')
     setLanguage('de-DE')
-    expect(hint(5)).toBe('Kein Fortschritt in 4 Trainings: probiere eine Variante, etwa Archer push-up.')
+    expect(hint(5)).toBe('Probiere eine Variante, etwa Archer push-up: kein Fortschritt in 4 Trainings.')
   })
 
   test('otherwise a variation, in place of one more rep and of staying only', () => {
-    const variation = { kind: 'variation', text: 'No progress in 4 sessions: try a variation.' }
+    const variation = { kind: 'variation', text: 'Try a variation: no progress in 4 sessions.' }
     expect(progressionHint(stalled('5–8', sets([6, 40]), false), 'reps', 'weighted')).toEqual(variation)
     expect(progressionHint(stalled('5–8', sets([3, 40]), false), 'reps', 'weighted')).toEqual(variation)
     expect(progressionHint(stalled('5–8', sets([6, null]), true), 'reps', 'amount')).toEqual(variation) // no kg to take off

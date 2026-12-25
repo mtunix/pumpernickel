@@ -18,7 +18,7 @@ function setUpGym() {
 }
 
 /**
- * A session's boulders: a tap on a count adds one, with "Take back" on it takes one off; each sends the colour's whole
+ * A session's boulders: a tap on a count adds one, with "Take boulders off" on it takes one off; each sends the colour's whole
  * row. With several gyms, one is shown at a time: the one climbed in today, else the last session's. An archived colour
  * is there while the session has boulders of it. Without a gym (none loaded yet: nothing), the way to set one up.
  */

@@ -47,9 +47,9 @@ export const training = {
   best: (date: string) => `Best, ${date}: `,
   /** The load as % of body weight (the percent already written): "120 % BW" */
   percentOfBody: (percent: string) => `${percent} % BW`,
-  /** In the tiles: the next set, and last time's set under today's ("was 12 × 20") */
+  /** In the tiles: the next set, and before last time's set, under today's ("was 12 × 20") */
   tileNext: 'next',
-  tileWas: (set: string) => `was ${set}`,
+  tileWas: 'was',
   nextStep: 'Next step',
   /** The hint's button: "Use 50 cm", "Use 42.5 kg" */
   use: (value: string) => `Use ${value}`,
@@ -104,24 +104,28 @@ export const training = {
     gym: 'Gym',
     /** Topped at the first try, topped after more, not topped */
     kinds: { flashes: 'Flash', sends: 'Sent', tries: 'Tried' },
-    /** A count's button: "Blue, Flash: 2"; with Take back on: "Blue, Flash: 2, take one back" */
+    /** A count's button: "Blue, Flash: 2"; with takeBack on: "Blue, Flash: 2, take one off" */
     count: (colour: string, kind: string, n: number) => `${colour}, ${kind}: ${n}`,
-    takeOne: (colour: string, kind: string, n: number) => `${colour}, ${kind}: ${n}, take one back`,
-    takeBack: 'Take back',
+    takeOne: (colour: string, kind: string, n: number) => `${colour}, ${kind}: ${n}, take one off`,
+    /** On, a tap on a count takes a boulder off: says so apart from undoing the session */
+    takeBack: 'Take boulders off',
     hardestBefore: (colour: string) => `Hardest before: ${colour}`,
     noGym: 'To note what you climb, add your gym with the colours of its boulders.',
     setUp: 'Set up your gym',
-    /** A done session in short: "9 topped, hardest Blue"; without its gym: "9 topped" */
-    topped: (n: number, hardest?: string) => (hardest ? `${n} topped, hardest ${hardest}` : `${n} topped`),
+    /** A done session in short, the hardest colour topped first: "up to Blue, 9 topped"; without its gym: "9 topped" */
+    topped: (n: number, hardest?: string) => (hardest ? `up to ${hardest}, ${n} topped` : `${n} topped`),
     tried: (n: number) => `${n} tried`,
-    /** One gym's part, climbed in several that day: "Hall: 5 topped, hardest Green" */
+    /** One gym's part, climbed in several that day: "Hall: up to Green, 5 topped" */
     inGym: (gym: string, climbed: string) => `${gym}: ${climbed}`,
-    /** Taking a session with boulders back: the button, and the question it asks first. */
-    takeSessionBack: 'Take the session back',
-    takeSessionBackTitle: 'Take the session back?',
+    /** The button that logs a session without a boulder, and the small one for a second on the same day. */
+    logSession: 'Log session',
+    logAnother: 'Log another session',
+    /** Taking a session back: the button, and the question it asks first when it has boulders. */
+    undoSession: 'Undo session',
+    undoSessionTitle: 'Undo the session?',
     bouldersGo: (n: number) => (n === 1 ? 'Its boulder goes with it.' : `Its ${n} boulders go with it.`),
     keepSession: 'Keep',
-    confirmBack: 'Take back',
+    confirmUndo: 'Undo',
   },
   /** A setting on the card (feet to hands: 55 cm) */
   setting: {
@@ -201,6 +205,8 @@ export const training = {
     more: (seconds: number) => `+${seconds} s`,
     /** Makes the rest now the exercise's own: "Keep 3:00" */
     keep: (time: string) => `Keep ${time}`,
+    /** The same button read out: "Keep 3:00 for Dips" */
+    keepFor: (time: string, name: string) => `Keep ${time} for ${name}`,
     skip: 'Skip rest',
   },
   /** The hang timer (training/HangTimer.tsx) */
