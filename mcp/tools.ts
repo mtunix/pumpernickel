@@ -1,47 +1,30 @@
-// The MCP adapter's tools: each wraps one route of the API that a token reaches (server/auth/api-tokens.ts
-// tokenRoutes), with an input schema read off the route's own checks (server/diary/*.routes.ts, your-foods.ts
-// checkFood, items.ts checkItems, shared/diary/rules.ts amountFrom; server/food-data/foods.routes.ts;
-// server/training/*.routes.ts) and a description of the app's rules the model needs (docs/reference/diary.md, "Diary";
-// docs/reference/how-it-counts.md, "How it counts"). The schemas check the shape (names, types, a real date
-// (shared/dates.ts isDate), the meal keys) and refuse a field the route doesn't know, and what a route would take as
-// something other than asked (foodId with refId, amount with portionName, portionCount without portionName: `oneWay`; a
-// set's details for a set not done: log_sets; a colour twice: log_climbs), so nothing is sent for a call that couldn't
-// mean what it says; what the values may be (a name not empty, an amount over 0, a weekday 1 to 7, …) the server checks and answers with its
-// message, which the tool shows (one definition of each rule). log_sets and log_climbs, which send a request per set or
-// colour, check each one's values first with the shared rules (setLimits, bandLimits, maxClimbs), so a value the server refuses leaves nothing
-// half written. A tool that changes a whole thing the route takes whole (a food's nutrients, a plan entry, a holiday)
-// reads it first and sends it with only the fields given changed; one that names something not there (an entry not in
-// the plan named) is a Refusal, nothing sent. Every change but an adding one (log_food, create_food, create_recipe,
+// The MCP adapter's tools (those training is set up with: setup-tools.ts; what a tool is made of: tool.ts): each wraps
+// one route of the API that a token reaches (server/auth/api-tokens.ts tokenRoutes), with an input schema read off the
+// route's own checks (server/diary/*.routes.ts, your-foods.ts checkFood, items.ts checkItems, shared/diary/rules.ts
+// amountFrom; server/food-data/foods.routes.ts; server/training/*.routes.ts) and a description of the app's rules the
+// model needs (docs/reference/diary.md, "Diary"; docs/reference/how-it-counts.md, "How it counts"). The schemas check
+// the shape (names, types, a real date (shared/dates.ts isDate), the meal keys) and refuse a field the route doesn't
+// know, and what a route would take as something other than asked (foodId with refId, amount with portionName,
+// portionCount without portionName: `oneWay`; a set's details for a set not done: log_sets; a colour twice:
+// log_climbs), so nothing is sent for a call that couldn't mean what it says; what the values may be (a name not empty,
+// an amount over 0, a weekday 1 to 7, …) the server checks and answers with its message, which the tool shows (one
+// definition of each rule). log_sets and log_climbs, which send a request per set or colour, check each one's values
+// first with the shared rules (setLimits, bandLimits, maxClimbs), so a value the server refuses leaves nothing half
+// written. A tool that changes a whole thing the route takes whole (a food's nutrients, a plan entry, a holiday) reads
+// it first and sends it with only the fields given changed; one that names something not there (an entry not in the
+// plan named) is a Refusal, nothing sent. Every change but an adding one (log_food, create_food, create_recipe,
 // add_plan_entry, create_exercise and copy_exercise: the same name again is refused, as taken) is safe to repeat: it
 // sets what it says, so the same call again changes no more (create_holiday again is refused: it would overlap the
 // first).
-import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import * as z from 'zod'
-import { isDate } from '../shared/dates.ts'
 import { nutrientKeys } from '../shared/food-data/item.ts'
 import { bandLimits } from '../shared/training/bands.ts'
 import { maxClimbs } from '../shared/training/climbs.ts'
 import { maxExerciseName, setLimits } from '../shared/training/rules.ts'
-import { equipment } from '../shared/training/starter/equipment.ts'
 import { ApiError, type Api } from './api.ts'
-
-export type Tool = {
-  name: string
-  description: string
-  inputSchema: z.ZodObject
-  /** readOnlyHint: a reading tool, the only ones a read token gets (adapter.ts). */
-  annotations: ToolAnnotations
-  run(input: Record<string, unknown>, api: Api): Promise<unknown>
-}
-
-function tool<S extends z.ZodObject>(
-  definition: Omit<Tool, 'inputSchema' | 'run'> & { inputSchema: S; run(input: z.infer<S>, api: Api): Promise<unknown> },
-): Tool {
-  return { ...definition, run: (input, api) => definition.run(input as z.infer<S>, api) }
-}
-
-/** A tool's own refusal, before it sends the change: what was named isn't there (an entry not in the plan named). */
-export class Refusal extends Error {}
+import { setupTools } from './setup-tools.ts'
+import { adds, changes, date, equipmentList, exerciseId, id, overwrites, reads, Refusal, removes, type Tool, tool } from './tool.ts'
 
 /**
  * What a tool answers: the server's JSON as text, or a refusal as a tool error: the server's (ApiError: status and
@@ -56,21 +39,9 @@ export async function callTool(tool: Tool, input: Record<string, unknown>, api: 
   }
 }
 
-// The annotations: all of them reach only the person's own server. A tool that changes something says whether it
-// takes something away (MCP's default is that it may) and whether calling it again with the same input changes no more.
-const reads: ToolAnnotations = { readOnlyHint: true, openWorldHint: false }
-const adds: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
-const changes: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
-const removes: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
-/** A change that replaces what was there (a set's details, a food's portions, a recipe's ingredients): destructive, as MCP means it. */
-const overwrites: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
-
 /** The meals of a day, by their keys (server/diary/meals.ts mealKeys). */
 const mealKeys = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
-/** An id in a path: a positive whole number (a food's foodId, a recipe's, an entry's). */
-const id = (what: string) => z.number().int().positive().describe(what)
-const date = z.string().refine(isDate, 'A date is a real day, YYYY-MM-DD.').describe('The day, YYYY-MM-DD, in the server’s time zone.')
 const meal = z.enum(mealKeys).describe('The meal: breakfast, lunch, dinner or snacks.')
 const unit = z.enum(['g', 'ml']).describe('What the food is measured in: g or ml. Its nutrients are per 100 of it, its amounts in it.')
 const per100 = 'Per 100 g or 100 ml of the food (its unit): kcal, the rest in grams (salt, not sodium).'
@@ -134,7 +105,6 @@ const snapshotRule = 'Logged diary entries keep their snapshot of the nutrients:
 // server/training/).
 
 const day = (date: string) => `/api/days/${encodeURIComponent(date)}`
-const exerciseId = id('The exercise’s id (list_exercises).')
 const planId = id('The plan’s id: a usual plan’s from list_plans, a holiday’s from list_holidays (a holiday’s id is its plan’s).')
 const holidayId = id('The holiday’s id (list_holidays).')
 const entryId = id('The entry’s id (get_plan).')
@@ -215,9 +185,6 @@ async function entryIn(api: Api, planId: number, entryId: number) {
   if (!entry) throw new Refusal(`Plan ${planId} has no entry ${entryId}: get_plan lists its entries, with their ids.`)
   return entry
 }
-
-/** Equipment as the app knows it, by its ids. */
-const equipmentList = z.array(z.enum(equipment))
 
 const trainingTools: Tool[] = [
   tool({
@@ -401,7 +368,7 @@ const trainingTools: Tool[] = [
       'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (all the muscle groups it trains, list_muscle_groups), secondaryGroupIds (those of them that only help; the others are its primary ones; get_week says what a set counts for them), measure (what a set’s reps count: reps or seconds), ' +
       'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands; weighted_bands kg and bands; climbs the boulders of a bouldering session, one set, per colour of the gym: log_climbs), assisted (with track bands: they help, as in assisted pull-ups, so less band is harder and a set without any the hardest; false: they resist, stronger is harder), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
       'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height), restSeconds (the app’s rest timer after a set; null: the plan’s “3 min rest”, else 120), countsReps (reps counted within a held set’s seconds: timedReps), libraryId (the exercise of the app’s own library it is, e.g. pull-up, whatever its name; null: none), equipment (all it needs; an empty list: nothing; null: not said, then a libraryId’s usual equipment). ' +
-      'create_exercise and copy_exercise make one; they are changed, archived and deleted in the app (More → Exercises).',
+      'create_exercise, copy_exercise and add_library_exercises make one, update_exercise changes or archives one, link_exercise links one to the library; deleting one is done in the app (More → Exercises).',
     inputSchema: z.strictObject({}),
     annotations: reads,
     run: (_input, api) => api.get('/api/exercises'),
@@ -411,8 +378,8 @@ const trainingTools: Tool[] = [
     description:
       'Makes an exercise of yours: its name (unique among yours, archived ones too) and the muscle groups it trains (list_muscle_groups). ' +
       'It starts as the app makes one: a set is logged as a count only (track sets: no reps, kg or bands), it counts as strength training for the activity kcal (3 minutes a set), with no easier variation, timer or setting. ' +
-      'An exercise logged another way (reps, seconds, kg, bands): copy_exercise of one logged that way, or the person sets it in the app (More → Exercises). ' +
-      'A token can neither change nor delete an exercise: one made wrong is the person’s to fix or archive in the app, so look first (list_exercises: it may exist already, archived too). ' +
+      'An exercise logged another way (reps, seconds, kg, bands): copy_exercise of one logged that way, or update_exercise afterwards. A common one the library has (list_library): add_library_exercises, which sets all of it. ' +
+      'A token can’t delete an exercise, only change or archive it (update_exercise), so look first (list_exercises: it may exist already, archived too). ' +
       'On an error nothing was made (a group that is none or not yours, a name you have already): put it right and ask again. ' +
       'A name you have already is refused, so asking again adds no second one. Answers the exercise, as list_exercises shows it.',
     inputSchema: z.strictObject({
@@ -439,7 +406,7 @@ const trainingTools: Tool[] = [
     name: 'copy_exercise',
     description:
       'Makes a new exercise like one of yours under another name: its muscle groups, how a set is logged (track, measure: reps, seconds, kg, bands; assisted: whether the bands help), the easier variation, the activity and its minutes a set, whether its sets show as % of body weight, its own effort, the timer, the rest after a set, what its setting is called, whether it counts reps in the time, the equipment it needs and the library exercise it is linked to. ' +
-      'Not its plan entries, sets, setting values or milestones. Pick one logged the way the new one is (Pistols for one-legged squats with reps); what differs (its groups, an easier variation it lacks) the person changes in the app. ' +
+      'Not its plan entries, sets, setting values or milestones. Pick one logged the way the new one is (Pistols for one-legged squats with reps); change what differs (its groups, an easier variation it lacks) with update_exercise. ' +
       'A name you have already is refused, so asking again adds no second one. Answers the new exercise.',
     inputSchema: z.strictObject({
       exerciseId: exerciseId.describe('The exercise to copy (list_exercises).'),
@@ -452,7 +419,7 @@ const trainingTools: Tool[] = [
     name: 'get_week',
     description:
       'The week (Monday to Sunday) of a date, as Training’s "This week": start, end, and per muscle group (id, name) setsDone (sets done that week) and setsPlanned (sets of required, not skipped entries of each day’s plan, from the date to Sunday, not done yet; from the lower end of "5–6"). ' +
-      'secondarySets is how a set counts for a group that only helps in its exercise (secondaryGroupIds in list_exercises), as the person chose in the app (More → Plan): full (as for a primary one) or half (0.5, so there are numbers like 6.5). ' +
+      'secondarySets is how a set counts for a group that only helps in its exercise (secondaryGroupIds in list_exercises), as the person chose (secondarySets in get_training_settings): full (as for a primary one) or half (0.5, so there are numbers like 6.5). ' +
       'The aim is 8–12 sets a group a week. Give today’s date for what is still to come this week: the days before the date given count as over (their planned sets are not counted).',
     inputSchema: z.strictObject({ date }),
     annotations: reads,
@@ -486,7 +453,7 @@ const trainingTools: Tool[] = [
   tool({
     name: 'list_gyms',
     description:
-      'The gyms you boulder in, archived ones too: id, name, archived and colours, each with its id, name, swatch (how it looks) and archived. The colours are the gym’s grades, easiest first: harder is later in this list, and only within one gym (never compare two gyms). Gyms are set up in the app.',
+      'The gyms you boulder in, archived ones too: id, name, archived and colours, each with its id, name, swatch (how it looks) and archived. The colours are the gym’s grades, easiest first: harder is later in this list, and only within one gym (never compare two gyms). create_gym and update_gym set them up.',
     inputSchema: z.strictObject({}),
     annotations: reads,
     run: (_input, api) => api.get('/api/gyms'),
@@ -592,7 +559,7 @@ const trainingTools: Tool[] = [
   }),
   tool({
     name: 'list_holidays',
-    description: `Your holidays, by start: id (its plan’s id: get_plan shows its week), startsOn, endsOn (both included), note, apart (the ids of the exercises it keeps apart) and equipment (what there is; null: what the person usually has, which a token can’t read). ${holidayRules}`,
+    description: `Your holidays, by start: id (its plan’s id: get_plan shows its week), startsOn, endsOn (both included), note, apart (the ids of the exercises it keeps apart) and equipment (what there is; null: what the person usually has, equipment in get_training_settings). ${holidayRules}`,
     inputSchema: z.strictObject({}),
     annotations: reads,
     run: (_input, api) => api.get('/api/holidays'),
@@ -601,7 +568,7 @@ const trainingTools: Tool[] = [
     name: 'create_holiday',
     description:
       `Plans a holiday (a time away with other kit) from startsOn to endsOn, with an optional note (where). ${holidayRules} ` +
-      'Its week starts as a copy of the usual plan in force on its first day: change only what differs with add_plan_entry, update_plan_entry and delete_plan_entry (planId: the holiday’s id), and keep_apart what is done differently there. An exercise that needs equipment missing there (list_exercises) is swapped with update_plan_entry (its exerciseId, with minutes null, and other reps when one counts reps and the other seconds): for one with the same primary muscles that needs only what is there. ' +
+      'Its week starts as a copy of the usual plan in force on its first day: change only what differs with add_plan_entry, update_plan_entry and delete_plan_entry (planId: the holiday’s id), and keep_apart what is done differently there. An exercise that needs equipment missing there (list_exercises) is swapped with update_plan_entry (its exerciseId, with minutes null, and other reps when one counts reps and the other seconds): suggest_swaps, with a date of the holiday, says for which. ' +
       'Its days may be past ones (the days already logged then follow it). One overlapping another is refused, so asking again changes nothing. Answers the holiday.',
     inputSchema: z.strictObject({
       startsOn: date.describe('Its first day, YYYY-MM-DD.'),
@@ -832,4 +799,5 @@ export const tools: Tool[] = [
     },
   }),
   ...trainingTools,
+  ...setupTools,
 ]

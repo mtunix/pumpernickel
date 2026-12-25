@@ -147,6 +147,19 @@ const requests: [string, Record<string, unknown>, string, string, unknown][] = [
   ['list_muscle_groups', {}, 'GET', '/api/groups', undefined],
   ['list_bands', {}, 'GET', '/api/bands', undefined],
   ['list_gyms', {}, 'GET', '/api/gyms', undefined],
+  [
+    'create_gym',
+    { name: 'Boulder hall', colours: [{ name: 'Yellow', swatch: 'yellow' }] },
+    'POST',
+    '/api/gyms',
+    { name: 'Boulder hall', colours: [{ name: 'Yellow', swatch: 'yellow' }] },
+  ],
+  ['link_exercise', { exerciseId: 4, libraryId: 'dip' }, 'PUT', '/api/exercises/4/library', { libraryId: 'dip' }],
+  ['link_exercise', { exerciseId: 4, libraryId: null }, 'PUT', '/api/exercises/4/library', { libraryId: null }],
+  ['get_training_settings', {}, 'GET', '/api/settings', undefined],
+  ['update_training_settings', { equipment: ['bands'], secondarySets: 'half' }, 'PUT', '/api/settings', { equipment: ['bands'], secondarySets: 'half' }],
+  ['update_training_settings', { equipment: null }, 'PUT', '/api/settings', { equipment: null }],
+  ['get_check_in', { date: '2026-12-21' }, 'GET', '/api/check-in/2026-12-21', undefined],
   ['get_sessions', { exerciseId: 4 }, 'GET', '/api/exercises/4/sessions', undefined],
   ['get_records', {}, 'GET', '/api/records', undefined],
   ['list_plans', {}, 'GET', '/api/plans', undefined],
@@ -277,6 +290,164 @@ test('log_climbs notes each colour whole (a count left out is 0) and answers the
       'Correct it and call log_climbs again with all the colours: repeating sets the same values, adding nothing.',
   )
   expect(text(await log({ colourId: 9, sends: 1 }))).toBe('Pumpernickel answered 404: There is no such colour.')
+})
+
+/** Dips (4), an exercise of one's own, and what the server answers for it. */
+const dips = {
+  id: 4,
+  name: 'Dips',
+  groupIds: [1, 2],
+  secondaryGroupIds: [2],
+  measure: 'reps',
+  track: 'weighted',
+  assisted: false,
+  easier: null,
+  bodyweight: true,
+  ownEffort: false,
+  timer: null,
+  setting: null,
+  restSeconds: null,
+  countsReps: false,
+  archived: false,
+  libraryId: null,
+  equipment: null,
+}
+
+/** A client against a server that answers these GETs, and every change with {}; ask runs a tool. */
+async function against(answers: Record<string, unknown>) {
+  const { sent, fetch } = fakeFetch(({ method, url }) =>
+    method === 'GET' && url.slice(base.length) in answers ? { body: answers[url.slice(base.length)] } : undefined,
+  )
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0
+  const ask = async (name: string, args: Record<string, unknown> = {}) => {
+    const result = await client.callTool({ name, arguments: args })
+    return { isError: !!result.isError, text: text(result), json: () => JSON.parse(text(result)) }
+  }
+  return { ask, changes: () => sentAs(sent).filter(({ method }) => method !== 'GET') }
+}
+
+test('update_exercise sends what the route needs every time and only the fields given; helping groups that can’t be, or an unknown exercise, are refused, nothing sent', async () => {
+  const { ask, changes } = await against({ '/api/exercises': [dips] })
+  await ask('update_exercise', { exerciseId: 4, restSeconds: 180, equipment: ['dip-bars'] })
+  await ask('update_exercise', { exerciseId: 4, name: 'Ring dips', archived: true })
+  await ask('update_exercise', { exerciseId: 4, groupIds: [1, 2, 3], secondaryGroupIds: [2, 3], restSeconds: null })
+  const kept = { name: 'Dips', groupIds: [1, 2], measure: 'reps', archived: false }
+  expect(changes()).toEqual([
+    { method: 'PUT', path: '/api/exercises/4', body: { ...kept, restSeconds: 180, equipment: ['dip-bars'] } },
+    { method: 'PUT', path: '/api/exercises/4', body: { ...kept, name: 'Ring dips', archived: true } },
+    { method: 'PUT', path: '/api/exercises/4', body: { ...kept, groupIds: [1, 2, 3], secondaryGroupIds: [2, 3], restSeconds: null } },
+  ])
+  expect(await ask('update_exercise', { exerciseId: 5, name: 'X' })).toMatchObject({ isError: true, text: expect.stringContaining('no exercise 5') })
+  for (const secondaryGroupIds of [[3], [1, 2]]) expect((await ask('update_exercise', { exerciseId: 4, secondaryGroupIds })).isError).toBe(true)
+  expect((await ask('update_exercise', { exerciseId: 4 })).isError).toBe(true) // nothing to change
+  expect(changes()).toHaveLength(3)
+})
+
+test('update_gym keeps what isn’t given; colours is the whole list in its order, and one left out is refused: archive it', async () => {
+  const yellow = { id: 1, name: 'Yellow', swatch: 'yellow', archived: false }
+  const blue = { id: 2, name: 'Blue', swatch: 'blue', archived: false }
+  const { ask, changes } = await against({ '/api/gyms': [{ id: 7, name: 'Hall', archived: false, colours: [yellow, blue] }] })
+  await ask('update_gym', { gymId: 7, name: 'Boulder hall' })
+  await ask('update_gym', {
+    gymId: 7,
+    colours: [
+      { id: 2, archived: true },
+      { id: 1, name: 'Light yellow' },
+      { name: 'Red', swatch: 'red' },
+    ],
+  })
+  expect(changes()).toEqual([
+    { method: 'PUT', path: '/api/gyms/7', body: { name: 'Boulder hall', archived: false, colours: [yellow, blue] } },
+    {
+      method: 'PUT',
+      path: '/api/gyms/7',
+      body: {
+        name: 'Hall',
+        archived: false,
+        colours: [
+          { ...blue, archived: true },
+          { ...yellow, name: 'Light yellow' },
+          { name: 'Red', swatch: 'red', archived: false },
+        ],
+      },
+    },
+  ])
+  const missing = await ask('update_gym', { gymId: 7, colours: [{ id: 1 }] })
+  expect(missing).toMatchObject({ isError: true, text: expect.stringContaining('Blue (2)') })
+  for (const colours of [
+    [{ id: 1 }, { id: 2 }, { id: 9 }],
+    [{ id: 1 }, { id: 2 }, { name: 'Red' }],
+  ])
+    expect((await ask('update_gym', { gymId: 7, colours })).isError).toBe(true)
+  expect((await ask('update_gym', { gymId: 8, name: 'X' })).isError).toBe(true)
+  expect(changes()).toHaveLength(2)
+})
+
+test('the library: found by other names, muscle and equipment, in the language of the settings, with which are yours; its how-to and variations', async () => {
+  const linked = { ...dips, id: 5, name: 'My pulls', libraryId: 'pull-up' }
+  const { ask } = await against({ '/api/settings': { language: 'auto' }, '/api/exercises': [dips, linked] })
+  const found = (await ask('list_library', { query: 'press ups' })).json()
+  expect(found.exercises.map(({ id }: { id: string }) => id)).toContain('push-up')
+  const pulls = (await ask('list_library', { muscleGroup: 'biceps', equipment: ['pull-up-bar'] })).json()
+  expect(pulls.exercises.length).toBeGreaterThan(0)
+  for (const { primary, needs } of pulls.exercises) {
+    expect(primary).toContain('Biceps')
+    expect(['', 'pull-up-bar']).toContain(needs.join())
+  }
+  expect((await ask('list_library', { muscleGroup: 'Wings' })).text).toContain('Quads')
+  const all = (await ask('list_library', { limit: 5 })).json()
+  expect(all.exercises).toHaveLength(5)
+  expect(all.found).toBeGreaterThan(150)
+
+  const pullUp = (await ask('get_library_exercise', { libraryId: 'pull-up' })).json()
+  expect(pullUp).toMatchObject({ id: 'pull-up', name: 'Pull-up', yours: { exerciseId: 5, linked: true } })
+  expect(pullUp.howTo.length).toBeGreaterThan(50)
+  expect(pullUp.harder.name).toBeTruthy()
+  expect((await ask('get_library_exercise', { libraryId: 'dip' })).json().yours).toEqual({ exerciseId: 4, name: 'Dips', linked: false }) // by its name
+  expect((await ask('get_library_exercise', { libraryId: 'wing-flap' })).isError).toBe(true)
+
+  const german = await against({ '/api/settings': { language: 'de-DE' }, '/api/exercises': [] })
+  const liegestuetz = (await german.ask('get_library_exercise', { libraryId: 'push-up' })).json()
+  expect(liegestuetz).toMatchObject({ name: 'Liegestütz', yours: null })
+  expect(liegestuetz.howTo).not.toBe((await ask('get_library_exercise', { libraryId: 'push-up' })).json().howTo)
+})
+
+test('add_library_exercises adds them and answers yours; one of its name linked to nothing is not added, and it says so', async () => {
+  const added = { ...dips, id: 9, name: 'Pike push-up', libraryId: 'pike-push-up' }
+  const dip = { ...dips, name: 'Dip' }
+  const { ask, changes } = await against({ '/api/settings': { language: 'en-GB' }, '/api/exercises': [dip, added] })
+  const answer = (await ask('add_library_exercises', { libraryIds: ['pike-push-up', 'dip'] })).json()
+  expect(changes()).toEqual([{ method: 'POST', path: '/api/setup/starter', body: { exercises: ['pike-push-up', 'dip'] } }])
+  expect(answer).toEqual({ exercises: [added], notLinked: [{ libraryId: 'dip', exerciseId: 4, name: 'Dip' }] })
+  expect((await ask('add_library_exercises', { libraryIds: ['wing-flap'] })).isError).toBe(true)
+  expect(changes()).toHaveLength(1)
+})
+
+test('suggest_swaps goes by what is there: the holiday’s equipment, else the usual, or what is given; not what the day has already', async () => {
+  // Worked example of the spec's swaps: with bands, a pull-up bar and a hangboard, pike push-ups for the military press.
+  const press = { ...dips, id: 1, name: 'Military press', groupIds: [3], secondaryGroupIds: [], libraryId: 'overhead-press' }
+  const day = (holiday: object | null, ...ids: number[]) => ({ holiday, entries: ids.map((exerciseId) => ({ exerciseId })) })
+  const { ask } = await against({
+    '/api/settings': { language: 'en-GB', equipment: ['dumbbells'] },
+    '/api/exercises': [press],
+    '/api/groups': [{ id: 3, name: 'Shoulders' }],
+    '/api/days/2027-02-10': day({ equipment: ['bands', 'pull-up-bar', 'hangboard'] }, 1),
+    '/api/days/2027-03-10': day(null, 1),
+    '/api/days/2027-02-11': day({ equipment: null }),
+  })
+  type Swaps = { equipment: string[]; swaps: { libraryId?: string; name: string; needs: string[] }[] }
+  const swaps = async (args: object) => (await ask('suggest_swaps', { exerciseId: 1, ...args })).json() as Swaps
+  const away = await swaps({ date: '2027-02-10' })
+  expect(away.equipment).toEqual(['bands', 'pull-up-bar', 'hangboard'])
+  expect(away.swaps.slice(0, 3).map(({ libraryId }) => libraryId)).toContain('pike-push-up')
+  for (const date of ['2027-03-10', '2027-02-11']) {
+    const home = await swaps({ date })
+    expect(home.equipment).toEqual(['dumbbells'])
+    expect(home.swaps.every(({ needs }) => needs.every((one) => one === 'dumbbells'))).toBe(true)
+  }
+  expect((await swaps({ date: '2027-02-10', equipment: [] })).swaps.every(({ needs }) => needs.length === 0)).toBe(true)
+  expect((await ask('suggest_swaps', { exerciseId: 2, date: '2027-02-10' })).isError).toBe(true)
 })
 
 test('log_sets that fails part way says what was written and what was not, and that calling it again is safe', async () => {
@@ -623,6 +794,11 @@ const readers = [
   'list_muscle_groups',
   'list_bands',
   'list_gyms',
+  'list_library',
+  'get_library_exercise',
+  'suggest_swaps',
+  'get_training_settings',
+  'get_check_in',
   'get_sessions',
   'get_records',
   'list_plans',
@@ -641,6 +817,12 @@ const writers = [
   'delete_entry',
   'log_sets',
   'log_climbs',
+  'update_exercise',
+  'link_exercise',
+  'add_library_exercises',
+  'create_gym',
+  'update_gym',
+  'update_training_settings',
   'skip_exercise',
   'unskip_exercise',
   'set_effort',
@@ -676,10 +858,12 @@ test('what replaces or takes away something says so (destructiveHint): every cha
   const { tools } = await client.listTools()
   const harmless = tools.filter((tool) => !tool.annotations?.readOnlyHint && tool.annotations?.destructiveHint === false).map((tool) => tool.name)
   expect(harmless.sort()).toEqual([
+    'add_library_exercises',
     'add_plan_entry',
     'copy_exercise',
     'create_exercise',
     'create_food',
+    'create_gym',
     'create_holiday',
     'create_recipe',
     'log_food',

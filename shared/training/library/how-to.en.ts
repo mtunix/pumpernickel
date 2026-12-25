@@ -1,7 +1,7 @@
 // How each library exercise is done, in English: how to set up, the movement, the usual mistake. Our own words, taken
 // from nowhere. An exercise counted per side says so, and one that can go wrong how to begin with it. Loaded only when a
-// person opens an exercise's info (client/training/exercises/how-to.ts): import it nowhere else, or its texts land in
-// that page's chunk. how-to.de.ts says the same in German.
+// person opens an exercise's info (client/training/exercises/how-to.ts) or asks Claude for it (mcp/setup-tools.ts):
+// import it nowhere else, and never statically, or its texts land in a page's chunk. how-to.de.ts says the same in German.
 import type { StarterExerciseId } from '../starter/exercises.ts'
 
 export type HowTo = Record<StarterExerciseId, string>

@@ -1,11 +1,11 @@
 // Shapes of the API's JSON (see server/training/).
-import type { SetDetail, Setting, SetValues, Timer } from '../../shared/training/rules.ts'
+import type { SetDetail, Setting, SetValues, Timer, Track } from '../../shared/training/rules.ts'
 import type { ClimbedBefore, Climbs } from '../../shared/training/climbs.ts'
 import type { Stall } from '../../shared/training/stall.ts'
 import type { Equipment } from '../../shared/training/starter/equipment.ts'
 import type { GroupWeek, WeekSources } from '../../shared/training/week.ts'
 
-export type { SetDetail, Setting, SetValues, Timer }
+export type { SetDetail, Setting, SetValues, Timer, Track }
 
 export type Group = { id: number; name: string }
 
@@ -15,7 +15,7 @@ export type Exercise = {
   groupIds: number[]
   secondaryGroupIds?: number[] // those of groupIds that only help, never all (missing in a list saved on the phone before)
   measure: 'reps' | 'seconds' // what the reps field of set details counts
-  track: Track
+  track: Track // what Today asks for per done set
   assisted?: boolean // with track bands: they help, less is harder (missing in a list saved on the phone before)
   easier: string | null // the easier variation each set ends with ("Box pistols"), its reps noted too; null = none
   archived: boolean // hidden from plan and pickers, history kept
@@ -28,9 +28,6 @@ export type Exercise = {
   libraryId?: string | null // the library exercise it is (starter/exercises.ts); null: your own (missing in a list saved on the phone before)
   equipment?: Equipment[] | null // all it needs; null: not said (missing in a list saved on the phone before)
 }
-
-/** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg or bands; or, per session, the boulders climbed. */
-export type Track = 'sets' | 'amount' | 'weighted' | 'bands' | 'weighted_bands' | 'climbs'
 
 /** A plan applies from startsOn until endsOn (the day before the next one starts; null: still going). */
 export type Plan = {

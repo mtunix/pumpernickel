@@ -327,7 +327,8 @@ them (units, language & format, adding a theme, the tests).
   (JSON, `Authorization: Bearer`, `X-Pumpernickel: 1` on a change; an answer that isn't 2xx throws with its status and
   the server's `{ error }`; a redirect is not followed, as fetch would make a POST a GET without its body and leave the
   token out on another origin: it throws, naming where to and that `PUMPERNICKEL_URL` should be that address; one not
-  answered within 30 s throws, saying so), `tools.ts` the tools. From the environment: `PUMPERNICKEL_URL` (needed:
+  answered within 30 s throws, saying so), `tools.ts` the tools, `setup-tools.ts` those training is set up with (below)
+  and `tool.ts` what a tool is made of. From the environment: `PUMPERNICKEL_URL` (needed:
   http or https) and `PUMPERNICKEL_TOKEN` (optional: without it, a server with `AUTH=none`). With a token the start
   asks `GET /api/me/token`: a `read` token gets only the reading tools; 401 (wrong, revoked or expired), 404 (a server
   that takes no tokens) or no answer stops the start with what to do; the token is never shown. Without one it asks
@@ -372,7 +373,8 @@ them (units, language & format, adding a theme, the tests).
   archiving, dates in the server's time zone; kg always, also when the app shows lb, and as added to the body for
   `bodyweight` exercises; a holiday's plan on its dates and keeping apart; editing the plan of today or later, a
   holiday's while on holiday); annotations: `readOnlyHint` on the readers; `destructiveHint` on every
-  change but the adding ones and `skip_exercise`, as MCP means it (what takes something away or replaces it:
+  change but the adding ones (`add_library_exercises` and `create_gym` too) and `skip_exercise`, as MCP means it (what
+  takes something away or replaces it:
   `update_food` the portions and barcodes, `update_recipe` the ingredients, `update_entry` the amount; `log_sets` drops
   a set's details with a lower sets done and replaces those given, `log_climbs` a colour's row; a note, an effort, a plan entry, a day's order, a
   holiday's dates replaced; a food archived, a skip, an entry, a holiday, a switch taken away); `idempotentHint` on
@@ -382,7 +384,20 @@ them (units, language & format, adding a theme, the tests).
   `server.test.ts` (`node mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe
   made, read, logged and its ingredient archived; a holiday made with dips kept apart and changed in its week only,
   its dips logged (3 × 15 and 13 at body weight), "Last time" on holiday and back home; the start without
-  `PUMPERNICKEL_URL`).
+  `PUMPERNICKEL_URL`), and training set up (exercises of the library, one changed and linked, a gym, the equipment, a
+  swap on holiday, the check-in).
+  Setting training up (`setup-tools.ts`): `list_library`, `get_library_exercise` (with its how-to and its easier and
+  harder variation) and `suggest_swaps` (`swapsFor`, as Training's Swap: with the holiday's equipment on its dates, else
+  the usual; `equipment` given comes before both) read the library in `shared/training/`, not a route, and ask the
+  server for what is the person's: `GET /api/exercises`, `/api/settings` (the language of its names; automatic:
+  English), and for a swap `/api/groups` and the day. `add_library_exercises` (`POST /api/setup/starter` with
+  `exercises`; it answers yours, and those not added as one of that name is linked to nothing), `update_exercise`
+  (`PUT /api/exercises/:id`: it reads the exercise first for what the route needs every time, and sends only the
+  fields given besides; helping groups that are none of its groups, or all of them, are refused, as the route would put
+  them right by itself), `link_exercise` (`PUT /api/exercises/:id/library`), `create_gym`, `update_gym` (it reads the gym first; a
+  colour missing in `colours` is refused, nothing sent), `get_training_settings` and `update_training_settings`
+  (`/api/settings`, of which they show and take only `equipment`, `restTimer` and `secondarySets`) and `get_check_in`
+  (`GET /api/check-in/:date`).
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

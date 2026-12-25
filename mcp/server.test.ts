@@ -1,5 +1,5 @@
 // The adapter as Claude Code starts it: `node mcp/server.ts`, over stdio. Against the real app (a testApp listening
-// on a free port, a real token), through the recipe flow and the holiday flow, which pin the tools' requests against
+// on a free port, a real token), through the recipe flow, the holiday flow and setting training up, which pin the tools' requests against
 // the routes that take them; and the start without PUMPERNICKEL_URL.
 import { execFile } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
@@ -155,5 +155,44 @@ test('a holiday planned with dips kept apart, and its dips logged, by the tools 
   // The person counts helping muscles as half (Plan): so does the tool.
   await request(app).put('/api/settings').set('Cookie', cookie).send({ secondarySets: 'half' }).expect(200)
   expect(await call('get_week', { date: '2026-12-23' })).toEqual(week({ setsDone: 2 }, 'half'))
+  expect(out.stderr).toBe('')
+})
+
+test('training set up by the tools against the real app: exercises of the library, one changed and linked, a gym, the equipment, a swap on holiday, the check-in', async () => {
+  const { app, orm } = await testApp({ fetch: offline }, { auth: authSettings({}) })
+  const { token } = await makeApiToken(orm.em.fork(), await firstUserId(orm.em.fork()), { name: 'Claude', scope: 'write' })
+  const { call, out } = await adapterFor(app, token)
+
+  const added = await call('add_library_exercises', { libraryIds: ['overhead-press', 'pike-push-up'] })
+  expect(added).toMatchObject({ notLinked: [], exercises: [{ libraryId: 'overhead-press' }, { libraryId: 'pike-push-up' }] })
+  const [press, pike] = added.exercises
+  // One of your own, renamed, given a rest and linked: the link fills in what it needs (nothing).
+  const own = await call('create_exercise', { name: 'Presses on the floor', groupIds: [press.groupIds[0]] })
+  await call('update_exercise', { exerciseId: own.id, name: 'Floor press-ups', restSeconds: 90, track: 'amount' })
+  expect(await call('link_exercise', { exerciseId: own.id, libraryId: 'push-up' })).toMatchObject({
+    name: 'Floor press-ups',
+    restSeconds: 90,
+    track: 'amount',
+    equipment: [],
+    libraryId: 'push-up',
+  })
+  expect((await call('get_library_exercise', { libraryId: 'push-up' })).yours).toEqual({ exerciseId: own.id, name: 'Floor press-ups', linked: true })
+
+  const gym = await call('create_gym', { name: 'Boulder hall', colours: [{ name: 'Yellow', swatch: 'yellow' }] })
+  const [yellow] = gym.colours
+  await call('update_gym', { gymId: gym.id, colours: [{ name: 'White', swatch: 'white' }, { id: yellow.id }] })
+  const [listed] = await call('list_gyms')
+  expect(listed.colours.map(({ name }: { name: string }) => name)).toEqual(['White', 'Yellow'])
+
+  // At home there is a barbell; on the holiday only bands and a pull-up bar: pike push-ups, which are yours, stand in.
+  expect(await call('update_training_settings', { equipment: ['barbell'] })).toMatchObject({ equipment: ['barbell'], secondarySets: 'full' })
+  await call('create_holiday', { startsOn: '2027-02-10', endsOn: '2027-02-18', equipment: ['bands', 'pull-up-bar'] })
+  const away = await call('suggest_swaps', { exerciseId: press.id, date: '2027-02-10' })
+  expect(away.equipment.toSorted()).toEqual(['bands', 'pull-up-bar'])
+  expect(away.swaps.slice(0, 3)).toContainEqual({ exerciseId: pike.id, name: pike.name, needs: [], measure: 'reps' })
+  expect((await call('suggest_swaps', { exerciseId: press.id, date: '2027-03-10' })).equipment).toEqual(['barbell'])
+
+  await call('log_sets', { date: '2027-02-10', exerciseId: pike.id, setsDone: 3 })
+  expect((await call('get_check_in', { date: '2027-02-15' })).training.days).toMatchObject({ done: 1 })
   expect(out.stderr).toBe('')
 })

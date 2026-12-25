@@ -28,6 +28,10 @@ export function setRange(sets: string) {
   return { min, max }
 }
 
+/** What Today asks per set (exercises.track): nothing, reps, reps and kg, reps and bands, both; or a session's boulders. */
+export const tracks = ['sets', 'amount', 'weighted', 'bands', 'weighted_bands', 'climbs'] as const
+export type Track = (typeof tracks)[number]
+
 /** The tracks whose sets say nothing about progress: no next step, no stall, no "weaker" and no new best in the check-in. */
 const unrankedTracks: readonly string[] = ['sets', 'climbs']
 

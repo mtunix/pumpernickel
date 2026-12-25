@@ -3,12 +3,12 @@
 import type { Express } from 'express'
 import { localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { exerciseNameProblem, isSetting, isTimer, maxExerciseName } from '../../shared/training/rules.ts'
+import { exerciseNameProblem, isSetting, isTimer, maxExerciseName, tracks } from '../../shared/training/rules.ts'
 import { isRestSeconds, restLimits } from '../../shared/training/rest.ts'
 import { equipmentProblem } from '../../shared/training/starter/equipment.ts'
 import { assertBindable } from '../platform/orm-types.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { addExercise, changeExercise, copyExercise, deleteExercise, type ExerciseChange, exercisesOf, isLibraryId, linkExercise, tracks } from './exercises.ts'
+import { addExercise, changeExercise, copyExercise, deleteExercise, type ExerciseChange, exercisesOf, isLibraryId, linkExercise } from './exercises.ts'
 
 /** An exercise's groups as a request gives them: a list of ids (numbers, or digits as text; none: an empty list). */
 const isGroupIds = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => typeof id === 'number' || typeof id === 'string')

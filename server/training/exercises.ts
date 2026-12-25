@@ -3,17 +3,13 @@
 // routes in exercises.routes.ts. Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate,
 // nativeDelete) and read with find.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
-import { exerciseNameProblem, type Setting, type Timer } from '../../shared/training/rules.ts'
+import { exerciseNameProblem, type Setting, type Timer, type Track } from '../../shared/training/rules.ts'
 import { type Equipment, equipmentIn, equipmentText } from '../../shared/training/starter/equipment.ts'
 import { neededOnceLinked, starterExercises } from '../../shared/training/starter/exercises.ts'
 import { plainRows, rowId } from '../platform/orm-types.ts'
 import { DayEffort, Exercise, ExerciseGroup, SetLog } from './entities.ts'
 import { type Refusal, takeOutOfPlansFrom } from './plan.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
-
-/** What Today asks per set (exercises.track): nothing, reps, reps and kg, reps and bands, both; or a session's boulders. */
-export const tracks = ['sets', 'amount', 'weighted', 'bands', 'weighted_bands', 'climbs'] as const
-export type Track = (typeof tracks)[number]
 
 /** An exercise's fields as the routes checked and converted what was sent; one left out stays as it is. */
 export type ExerciseChange = {
