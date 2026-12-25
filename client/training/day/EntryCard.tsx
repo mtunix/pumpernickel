@@ -171,9 +171,6 @@ export function EntryCard({
     ...(typedNext ?? typedOf(suggestion, units)),
     bands: pickedBands === undefined ? suggestedBands(entry, bands, assisted) : pickedBands,
   }
-  // undefined: a field holds no number (yet), or an assisted set's bands are not picked, so nothing is logged
-  const nextValues = valuesOf(nextTyped, fields, units)
-  const canLog = !tracked || nextValues !== undefined
   const canSkip = entry.setsDone === 0 && !entry.extra
   const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
   // done sets to correct, or a setting to add (kept open while it is filled in: its name alone already saves it)
@@ -187,6 +184,9 @@ export function EntryCard({
   const newBest = !!record || !!newBestOf(gyms ?? [], climbs, climbedBefore)
   const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands, assisted, harder, exercise?.bodyweight ? { kg: bodyKg } : null)
   const hintKg = hint && 'kg' in hint ? hint.kg : undefined // null: without any added
+  // undefined: a field holds no number (yet), or an assisted set's bands are not picked, so nothing is logged
+  const nextValues = valuesOf(nextTyped, fields, units, undefined, [suggestion.weightKg, hintKg])
+  const canLog = !tracked || nextValues !== undefined
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null

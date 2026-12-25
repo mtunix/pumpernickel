@@ -302,7 +302,7 @@ function MilestoneForm({
       date,
       exerciseId: chosen?.id ?? null,
       reps: chosen ? (parseAmount(reps) ?? null) : null,
-      weightKg: chosen ? (parseKg(kg, units) ?? null) : null,
+      weightKg: chosen ? (parseKg(kg, units, milestone?.weightKg) ?? null) : null,
       note: note.trim(),
     })
   }

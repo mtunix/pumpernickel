@@ -52,12 +52,19 @@ export const typedOf = (values: SetValues, units: UnitSystem = getUnits()): Type
  * The values of a set as typed, an empty field's null; undefined while one of its fields holds no number (yet), or an
  * assisted set says neither its bands nor that it had none (logged without, it would be the best there is). What
  * the exercise has no field for is not read: it stays as in `stored` (kg noted before the exercise changed to bands).
+ * filledKg: the kg the field may have been filled from (a next set's: those suggested, the hint's), kept exactly (parseKg).
  */
-export function valuesOf(typed: TypedSet, fields: SetFields, units: UnitSystem = getUnits(), stored: SetValues = noValues): SetValues | undefined {
+export function valuesOf(
+  typed: TypedSet,
+  fields: SetFields,
+  units: UnitSystem = getUnits(),
+  stored: SetValues = noValues,
+  filledKg: readonly (number | null | undefined)[] = [stored.weightKg],
+): SetValues | undefined {
   const reps = parseAmount(typed.reps)
   const easierReps = fields.easier ? parseAmount(typed.easier) : stored.easierReps
   const timedReps = fields.timed ? parseAmount(typed.timed) : stored.timedReps
-  const weightKg = fields.kg ? parseKg(typed.kg, units) : stored.weightKg
+  const weightKg = fields.kg ? parseKg(typed.kg, units, ...filledKg) : stored.weightKg
   if (fields.assisted && typed.bands === undefined) return undefined
   if (reps === undefined || easierReps === undefined || timedReps === undefined || weightKg === undefined) return undefined
   return { reps, weightKg, easierReps, timedReps, bands: (fields.bands ? typed.bands : stored.bands) ?? null }

@@ -161,8 +161,8 @@ function BandForm({ band, onSave, onCancel }: { band?: Band; onSave: (band: Band
   const [to, setTo] = useState(band && band.maxKg !== band.minKg ? loadText(band.maxKg, units) : '')
   const [owned, setOwned] = useState(band?.owned ?? 1)
 
-  const minKg = parseKg(from, units)
-  const toKg = parseKg(to, units)
+  const minKg = parseKg(from, units, band?.minKg)
+  const toKg = parseKg(to, units, band?.maxKg)
   const maxKg = toKg === null ? minKg : toKg // empty: one value
   const input = { name: name.trim(), colour, minKg, maxKg, owned }
   const valid = isBand(input)

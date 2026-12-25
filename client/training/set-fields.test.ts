@@ -45,6 +45,17 @@ test('kg are typed in the unit shown and kept as kg', () => {
   expect(valuesOf({ ...typed, kg: '185' }, all, 'imperial')?.weightKg).toBeCloseTo(83.9146, 4)
 })
 
+test('kg not typed stay exactly as they were, though lb show them rounded: noted in kg, or the ones suggested', () => {
+  const stored = set({ reps: 8, weightKg: 84 })
+  const shown = typedOf(stored, 'imperial')
+  expect(shown.kg).toBe('185.19') // 84.00077 kg
+  expect(valuesOf({ ...shown, reps: '9' }, all, 'imperial', stored)).toEqual({ ...stored, reps: 9 })
+  expect(valuesOf({ ...shown, reps: '9' }, all, 'imperial', undefined, [60, 84])).toEqual({ ...stored, reps: 9 }) // the next set
+  expect(valuesOf({ ...shown, kg: '185,19' }, all, 'imperial', stored)).toEqual(stored) // the same, typed with a comma
+  expect(valuesOf({ ...shown, kg: '185' }, all, 'imperial', stored)?.weightKg).toBeCloseTo(83.9146, 4)
+  expect(valuesOf({ ...shown, kg: '' }, all, 'imperial', stored)?.weightKg).toBeNull()
+})
+
 test.each([
   ['reps', { reps: '12x' }],
   ['the easier reps', { easier: '4.5' }],

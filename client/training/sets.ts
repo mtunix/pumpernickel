@@ -74,10 +74,14 @@ export function parseLoad(text: string, units: UnitSystem = getUnits()) {
   return /^-?\d{1,4}(\.\d{1,2})?$/.test(trimmed) && isKg(shownToKg(Number(trimmed), units)) ? Number(trimmed) : undefined
 }
 
-/** A load as typed, in kg: typed in lb it is the exact kg (185 lb = 83.91458… kg), so it shows as typed again. */
-export function parseKg(text: string, units: UnitSystem = getUnits()) {
+/**
+ * A load as typed, in kg: typed in lb it is the exact kg (185 lb = 83.91458… kg), so it shows as typed again. filled: the
+ * kg the field may have been filled from. The one it shows is kept exactly: 84 kg are 185.19 lb, which would be 84.0008 kg.
+ */
+export function parseKg(text: string, units: UnitSystem = getUnits(), ...filled: (number | null | undefined)[]) {
   const shown = parseLoad(text, units)
-  return typeof shown === 'number' ? shownToKg(shown, units) : shown
+  if (typeof shown !== 'number') return shown
+  return filled.find((kg) => kg != null && shown === parseLoad(loadText(kg, units), units)) ?? shownToKg(shown, units)
 }
 
 /** Reps and the easier variation's reps of a set: "4 + 4"; just "4" without easier reps, "–" for not noted. */

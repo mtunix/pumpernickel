@@ -3,6 +3,7 @@ import { userEvent } from '@testing-library/user-event'
 import { TrainingPage } from './TrainingPage.tsx'
 import { showTestPerson, startTestApi } from '../testing/test-api.ts'
 import { forgetKept } from '../common/person.ts'
+import { setUnits } from '../common/units.ts'
 import { flush } from '../offline/queue.ts'
 import { setRest, setRestTimer } from './rest-state.ts'
 
@@ -457,7 +458,7 @@ describe('an exercise that tracks reps and kg', () => {
     const api = await seedPullUps()
     render(<TrainingPage today="2026-11-02" />)
     const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
-    const kg = pushUps.getByRole('textbox', { name: 'kg of next set' })
+    const kg = await pushUps.findByRole('textbox', { name: 'kg of next set' })
     await pushUps.findByRole('button', { name: 'Log set 1 · 8 × 20 kg' })
     await userEvent.type(kg, ',')
     expect(kg).toHaveAttribute('aria-invalid', 'true')
@@ -613,7 +614,7 @@ describe('an exercise that tracks reps and bands', () => {
     const hint = await pushUps.findByLabelText('Next step')
     expect(hint).toHaveTextContent('Every set reached 4–8 reps last time: go up to Red + Red + Blue (25–55 kg).')
     await userEvent.click(within(hint).getByRole('button', { name: 'Use Red + Red + Blue' }))
-    const next = within(pushUps.getByRole('group', { name: 'Bands of next set' }))
+    const next = within(await pushUps.findByRole('group', { name: 'Bands of next set' }))
     expect(next.getByText('Red + Red + Blue · 25–55 kg')).toBeInTheDocument()
     expect(pushUps.getByRole('button', { name: 'Log set 1 · 10 × Red + Red + Blue' })).toBeInTheDocument()
   })
@@ -626,7 +627,7 @@ describe('an exercise that tracks reps and bands', () => {
     render(<TrainingPage today="2026-11-02" />)
     const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
     expect(await pushUps.findByRole('img', { name: 'Red + Red + Blue' })).toBeInTheDocument() // set 1's tile
-    const next = within(pushUps.getByRole('group', { name: 'Bands of next set' }))
+    const next = within(await pushUps.findByRole('group', { name: 'Bands of next set' }))
     expect(next.getByText('Red + Red + Blue · 25–55 kg')).toBeInTheDocument()
     expect(next.getByRole('button', { name: 'Green' })).toBeDisabled() // a fourth band
     expect(next.getByRole('button', { name: 'Blue' })).toBeEnabled() // (to take it off)
@@ -903,8 +904,8 @@ test('a weighted exercise shows its best so far and marks a set that beats it as
   render(<TrainingPage today="2026-11-02" />)
 
   const pullUps = await screen.findByRole('listitem', { name: 'Weighted pull-ups' })
+  const kg = await within(pullUps).findByRole('textbox', { name: 'kg of next set' }) // (once the exercises are read)
   expect(pullUps).toHaveTextContent('Best, 28 May: 1 × 36 kg')
-  const kg = within(pullUps).getByRole('textbox', { name: 'kg of next set' })
   await userEvent.type(kg, '30')
   await userEvent.click(within(pullUps).getByRole('button', { name: logSet }))
   expect(within(pullUps).queryByText('New best')).not.toBeInTheDocument()
@@ -989,6 +990,34 @@ describe('progression and % of body weight', () => {
     expect(within(hint).getByRole('button', { name: /^Lighter week/ })).toHaveFocus()
     await userEvent.type(kg, '.5')
     expect(within(hint).getByRole('button', { name: 'Use 35 kg' })).toBeInTheDocument()
+  })
+
+  test('in lb, the load the hint fills in is logged as its exact kg: no new best for the same 84 kg', async () => {
+    const api = await seedMondayPlan()
+    setUnits('imperial')
+    await api.put('/api/settings').send({ units: 'imperial' }).expect(200)
+    await api
+      .put('/api/exercises/1')
+      .send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted', archived: false })
+      .expect(200)
+    for (const [date, weightKg] of [
+      ['2026-09-21', 84],
+      ['2026-09-28', 84],
+      ['2026-10-05', 84],
+      ['2026-10-12', 84],
+      ['2026-10-19', 84],
+      ['2026-10-26', 75],
+    ] as const) {
+      await api.put(`/api/days/${date}/exercises/1`).send({ setsDone: 1 })
+      await api.put(`/api/days/${date}/exercises/1/sets/1`).send({ reps: 6, weightKg })
+      await api.put(`/api/days/${date}/efforts/0`).send({ rpe: 9 })
+    }
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    await userEvent.click(within(await pushUps.findByLabelText('Next step')).getByRole('button', { name: 'Use 185.19 lb' }))
+    await userEvent.click(pushUps.getByRole('button', { name: logSet }))
+    await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toMatchObject([{ reps: 6, weightKg: 84 }]))
+    expect(pushUps.queryByRole('img', { name: 'New best' })).not.toBeInTheDocument()
   })
 
   test('the lighter week of kg added to body weight: "No kg" empties the field once none is left', async () => {
