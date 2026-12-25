@@ -185,6 +185,7 @@ test('a new passkey is refused without user verification, from another origin, f
     { uv: false },
     { origin: 'https://evil.example' },
     { origin: 'http://pn.example' },
+    { topOrigin: 'https://evil.example' }, // our page in another site's frame
     { rpId: 'evil.example' },
     { type: 'webauthn.get' },
   ] as Knobs[]) {
@@ -193,7 +194,7 @@ test('a new passkey is refused without user verification, from another origin, f
     expect(answer.body).toEqual({ error: "The passkey couldn't be checked. Try again.", reason: 'failed' })
   }
   expect(logged).toEqual(
-    ['no user verification', 'another origin', 'another origin', 'another RP ID', 'another ceremony'].map(
+    ['no user verification', 'another origin', 'another origin', 'another origin', 'another RP ID', 'another ceremony'].map(
       (why) => `Passkey: a new passkey was refused (add): ${why}.`,
     ),
   )

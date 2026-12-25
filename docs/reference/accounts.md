@@ -333,8 +333,8 @@ has the server). Not asked: removing a passkey or a login (not the last way in),
 deleting one's own account without a password (it asks the password where there is one; someone without one can delete from any session of theirs, also an old one: the account
 is only marked deleted, and an admin can undo it for 30 days).
 
-**Passkeys** (`server/auth/passkeys.ts`, WebAuthn with `@simplewebauthn/server` 13.3.3, the page
-`@simplewebauthn/browser` 13.2.2; both MIT):
+**Passkeys** (`server/auth/passkeys.ts`, WebAuthn with `@simplewebauthn/server` 14.2.0, the page
+`@simplewebauthn/browser` 14.2.0; both MIT):
 
 - **When on**: with `AUTH=accounts`, `PASSKEYS` not `false`, and a `PUBLIC_URL` WebAuthn works at: `https://` with a
   domain name, or `http://localhost` (or `*.localhost`); never an IP address. Its hostname is the **RP ID** (the domain
@@ -353,7 +353,7 @@ is only marked deleted, and an admin can undo it for 30 days).
   type, the algorithm (ES256, EdDSA, RS256) and **user verification** (required: a passkey stands for a password, so
   holding the device is not enough). Attestation is `none` (no device model checked or kept); synced passkeys are
   fine. Resident keys are asked for (`residentKey: required`, so signing in needs no username), but the server can't
-  check that the authenticator made one (it asks no `credProps`); one that didn't works only where the browser knows
+  check that the authenticator made one (the browser's word for it, `credProps`, isn't signed and isn't read); one that didn't works only where the browser knows
   it.
 - **Intents**: `signin` (discoverable: no username; the passkey is found by its credential id among those for this RP
   ID; its user handle (the UTF-8 of the person's id), when sent, must be its person's; the signature; then the counter: above the

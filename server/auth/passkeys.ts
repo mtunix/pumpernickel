@@ -29,7 +29,6 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
   type AuthenticationResponseJSON,
-  type AuthenticatorTransportFuture,
   type RegistrationResponseJSON,
   type VerifiedRegistrationResponse,
 } from '@simplewebauthn/server'
@@ -87,7 +86,7 @@ type Flow = {
 /** The id a passkey stores for its person (WebAuthn's user.id, its user handle): the UTF-8 bytes of their UUID. */
 const userHandleOf = (userId: string) => new TextEncoder().encode(userId)
 
-const transportsOf = (row: { transports?: string | null }) => (row.transports ? (JSON.parse(row.transports) as AuthenticatorTransportFuture[]) : undefined)
+const transportsOf = (row: { transports?: string | null }) => (row.transports ? (JSON.parse(row.transports) as string[]) : undefined)
 
 /** A passkey as the person's list shows it. */
 const listed = (row: PasskeyRow, removable: boolean) => ({
@@ -132,7 +131,7 @@ export function refusalOf(error: unknown) {
   const message = error instanceof Error ? error.message : ''
   const kinds: [RegExp, string][] = [
     [/^Unexpected \w+ response challenge|^Custom challenge verifier/, "not the flow's challenge"],
-    [/^Unexpected \w+ response origin/, 'another origin'],
+    [/^Unexpected (response origin|(cross-origin response )?top origin)|^Detected cross-origin response/, 'another origin'],
     [/^Unexpected RP ID hash/, 'another RP ID'],
     [/^User verification/, 'no user verification'],
     [/^User (presence|not present)/, 'no user presence'],

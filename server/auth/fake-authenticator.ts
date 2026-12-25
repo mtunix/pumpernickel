@@ -30,6 +30,8 @@ export type FakeCredential = {
 /** How one answer is made (each knob makes it wrong in one way); the authenticator's defaults otherwise. */
 export type Knobs = {
   origin?: string
+  /** The page that shows the origin's in a frame (then the client data says crossOrigin). */
+  topOrigin?: string
   rpId?: string
   /** User verification done (the UV flag). Default true. */
   uv?: boolean
@@ -87,7 +89,8 @@ function authenticatorData(rpId: string, flags: number, counter: number, atteste
   return Buffer.concat([head, Buffer.alloc(16), length, attested.id, Buffer.from(attested.cose)])
 }
 
-const clientData = (type: string, challenge: string, origin: string) => Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }))
+const clientData = (type: string, challenge: string, origin: string, topOrigin?: string) =>
+  Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: topOrigin !== undefined, topOrigin }))
 
 /** An authenticator answering for pages at origin (and RP ID rpId: origin's host by default). */
 export function fakeAuthenticator(origin: string, rpId = new URL(origin).hostname): FakeAuthenticator {
@@ -122,7 +125,7 @@ export function fakeAuthenticator(origin: string, rpId = new URL(origin).hostnam
         rawId: credential.id,
         type: 'public-key',
         response: {
-          clientDataJSON: b64url(clientData(knobs.type ?? 'webauthn.create', options.challenge, knobs.origin ?? origin)),
+          clientDataJSON: b64url(clientData(knobs.type ?? 'webauthn.create', options.challenge, knobs.origin ?? origin, knobs.topOrigin)),
           attestationObject: b64url(attestationObject),
           transports: ['internal', 'hybrid'],
         },
@@ -141,7 +144,7 @@ export function fakeAuthenticator(origin: string, rpId = new URL(origin).hostnam
       const counter = knobs.counter ?? credential.counter
       const flags = flagsOf({ uv: knobs.uv ?? true, backedUp: credential.backedUp, attested: false })
       const authData = authenticatorData(knobs.rpId ?? credential.rpId, flags, counter)
-      const data = clientData(knobs.type ?? 'webauthn.get', options.challenge, knobs.origin ?? origin)
+      const data = clientData(knobs.type ?? 'webauthn.get', options.challenge, knobs.origin ?? origin, knobs.topOrigin)
       const key = knobs.foreignKey ? generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey : credential.privateKey
       const signature = sign('sha256', Buffer.concat([authData, createHash('sha256').update(data).digest()]), key) // DER
       const userHandle = knobs.userHandle === undefined ? credential.userHandle : knobs.userHandle
