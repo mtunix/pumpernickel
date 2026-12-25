@@ -73,18 +73,19 @@ export function ClimbCounters({
         )}
         {best && <span className="ml-auto truncate">{t.hardestBefore(colourLabel(best, gym.colours))}</span>}
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,4rem)] items-center gap-1.5">
+      {/* The name gets the room first: the counters narrow from 64 px to 44 for it, and a longer name takes two lines. */}
+      <div className="@container grid grid-cols-[minmax(0,1fr)_repeat(3,clamp(2.75rem,calc((100%-7.75rem)/3),4rem))] items-center gap-x-1 gap-y-1.5">
         <span />
         {climbKinds.map((kind) => (
-          <span key={kind} aria-hidden="true" className="text-center text-xs text-muted-foreground">
+          <span key={kind} aria-hidden="true" className="text-center text-[11px] whitespace-nowrap text-muted-foreground @max-[18rem]:text-[10px]">
             {t.kinds[kind]}
           </span>
         ))}
         {colours.map((colour) => (
           <div key={colour.id} role="group" aria-label={colour.name} className="contents">
-            <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+            <span className="flex min-w-0 items-center gap-1.5 text-sm leading-tight font-medium @max-[16rem]:gap-1 @max-[16rem]:text-[13px] @max-[16rem]:tracking-tight">
               <Swatch fill={swatchFills[colour.swatch]} />
-              <span className="truncate">{colour.name}</span>
+              <span className="line-clamp-2 min-w-0 wrap-anywhere">{colour.name}</span>
             </span>
             {climbKinds.map((kind) => {
               const count = rowOf(colour.id)[kind]
@@ -92,7 +93,10 @@ export function ClimbCounters({
                 <Button
                   key={kind}
                   variant="outline"
-                  className={cn('h-11 text-base tabular-nums', count > 0 ? 'border-success/30 bg-success/10 font-semibold' : 'text-muted-foreground')}
+                  className={cn(
+                    'h-11 gap-0.5 px-0 text-base tabular-nums',
+                    count > 0 ? 'border-success/30 bg-success/10 font-semibold' : 'text-muted-foreground',
+                  )}
                   aria-label={(takingBack ? t.takeOne : t.count)(colour.name, t.kinds[kind], count)}
                   disabled={takingBack ? count === 0 : count >= maxClimbs}
                   onClick={() => tap(colour.id, kind)}
