@@ -143,7 +143,7 @@ export function EntryCard({
   const [timerOpen, setTimerOpen] = useState(false)
   const [addingSetting, setAddingSetting] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
-  const [hintOpen, setHintOpen] = useState(false) // the hint in full, not cut to one line
+  const [hintOpen, setHintOpen] = useState(false) // the hint in full, not cut to two lines
   const hintText = useRef<HTMLButtonElement>(null)
   const units = useUnits()
   const unit = weightUnit(units)
@@ -440,20 +440,29 @@ export function EntryCard({
           </div>
 
           {hint && (
-            <div className="flex items-center gap-2 rounded-lg bg-primary/10 py-1.5 pr-2.5 pl-2 text-[13px]" aria-label={tt.nextStep}>
-              <TrendingUp className="size-3.5 shrink-0 text-primary" />
-              <button
-                ref={hintText}
-                type="button"
-                className={cn('min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50', !hintOpen && 'truncate')}
-                aria-expanded={hintOpen}
-                onClick={() => setHintOpen(!hintOpen)}
-              >
-                {hint.text}
-                {hintKg != null && exercise?.bodyweight && bodyKg
-                  ? ` (${tt.percentOfBody(formatNumber(percentOfBody(hintKg, bodyKg) ?? 0, { digits: 0 }))})`
-                  : ''}
-              </button>
+            // On a small phone its button goes below the text, which would have too little room beside it.
+            <div
+              className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 rounded-lg bg-primary/10 py-1.5 pr-2.5 pl-2 text-[13px]"
+              aria-label={tt.nextStep}
+            >
+              <div className="flex min-w-[min(100%,15rem)] flex-1 items-center gap-2">
+                <TrendingUp className="size-3.5 shrink-0 text-primary" />
+                <button
+                  ref={hintText}
+                  type="button"
+                  className={cn(
+                    'min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                    !hintOpen && 'line-clamp-2',
+                  )}
+                  aria-expanded={hintOpen}
+                  onClick={() => setHintOpen(!hintOpen)}
+                >
+                  {hint.text}
+                  {hintKg != null && exercise?.bodyweight && bodyKg
+                    ? ` (${tt.percentOfBody(formatNumber(percentOfBody(hintKg, bodyKg) ?? 0, { digits: 0 }))})`
+                    : ''}
+                </button>
+              </div>
               {hint.kind === 'setting' && (
                 <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => onSaveSetting(hint.value)}>
                   {tt.use(settingText(hint.value, setting))}
@@ -489,14 +498,15 @@ export function EntryCard({
             <BandPicker name={names.of(names.bands, names.nextSet)} ids={nextTyped.bands} bands={bands} assisted={assisted} onChange={setPickedBands} />
           )}
           {climbing && <ClimbCounters name={entry.name} climbs={climbs} gyms={gyms} before={climbedBefore} onChange={onChangeClimbs} />}
-          <div className={cn('flex gap-2', suggestion.reps === null ? 'items-end' : 'items-center')}>
+          <div className={cn('flex flex-wrap justify-center gap-2', suggestion.reps === null ? 'items-end' : 'items-center')}>
             {beside && steppers}
+            {/* Its label in full: beside the field where it fits, else on a line of its own. */}
             {/* A boulder logs its session, and hardly a day has two: once there is one, another is a small button. */}
             <Button
               data-log={entry.exerciseId}
               size={another ? 'sm' : 'lg'}
               variant={another ? 'ghost' : done ? 'outline' : 'default'}
-              className={cn('h-11 min-w-0', another ? 'mx-auto text-muted-foreground' : 'flex-1 text-[15px]')}
+              className={cn('h-11 max-w-full min-w-0', another ? 'text-muted-foreground' : 'grow text-[15px]')}
               disabled={!canLog}
               onClick={addSet}
             >

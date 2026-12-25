@@ -36,10 +36,10 @@
   target and notes in one line (and "Kept apart from your usual Dips" for a session kept apart), the setting,
   "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
   "was" last time's, on a second line where they don't fit beside each other; sets over the lower end of "5–6" dashed),
-  the hint in one line, what to do first (tap for all of it; its "Use 35 kg" goes while the next set says that already),
+  the hint in at most two lines, what to do first (tap for all of it; its "Use 35 kg" goes while the next set says that already),
   the next set
   with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, lb by 1 below 20 lb and 5 from there, `loadStep` in `shared/units.ts`; one amount sits beside the
-  button, which says what it is, "Log set 3 · 12 reps"; without a set to go by it is empty and labelled Reps or Seconds;
+  button, which says what it is, "Log set 3 · 12 reps", and goes on a line of its own where that doesn't fit; without a set to go by it is empty and labelled Reps or Seconds;
   more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; swap (arrows) and Skip at the top, Undo set
   and Details (the done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
   "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
