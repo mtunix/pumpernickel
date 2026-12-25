@@ -7,7 +7,7 @@ import { trainingSources, trainingSourcesFrom } from '../training/index.ts'
 import { curatedCodes } from './curated.ts'
 import { fromTraining, type TrainingInputs } from '../../shared/activities/from-training.ts'
 import type { EntityManager } from '@mikro-orm/core'
-import { groupBy, plainRows, rowId } from '../platform/orm-types.ts'
+import { batches, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { Activity, TrainingMinutes } from './entities.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
@@ -119,8 +119,15 @@ export async function insertActivity(em: EntityManager, activity: NewActivity) {
   return Number(await em.insert(Activity, activity))
 }
 
-/** Every manual activity's id and date. */
-export const activityIdsAndDates = (em: EntityManager) => plainRows(em, Activity, {}, { fields: ['id', 'date'] })
+/** Adds many, a statement per batch; returns their ids in the order given. */
+export async function insertActivities(em: EntityManager, activities: NewActivity[]) {
+  const ids: number[] = []
+  for (const batch of batches(activities)) ids.push(...(await em.insertMany(Activity, batch)).map(Number))
+  return ids
+}
+
+/** Every manual activity's id, date and note. */
+export const activityIdsAndDates = (em: EntityManager) => plainRows(em, Activity, {}, { fields: ['id', 'date', 'note'] })
 
 /** Deletes a manual activity; an id no activity has deletes nothing. */
 export async function deleteActivity(em: EntityManager, id: number) {

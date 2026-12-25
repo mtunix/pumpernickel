@@ -11,12 +11,12 @@ export {
   entryIdsAndDates,
   firstLoggedDate,
   hasEntries,
-  insertEntry,
-  isMarked,
+  insertEntries,
+  keepIncomplete,
   loggedDates,
   loggedOrComplete,
   mealsLoggedOn,
-  setDayComplete,
+  setDaysComplete,
 } from './diary.ts'
 export type { NewEntry } from './diary.ts'
 export { meals } from './meals.ts'

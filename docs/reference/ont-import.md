@@ -4,7 +4,8 @@ More → Data → Import from OpenNutriTracker. In ONT: Settings → Export / Im
 the zip; the **dry run** shows the counts per type, the date range, the dates that clash with your data (per type:
 skip those dates or replace yours), activities matched only approximately, and ONT's goals (shown, never applied).
 What an import does is worked out once (`actionsOf` in `server/import-ont/import.ts`): the dry run counts it, the import
-carries it out. The dry run comes before the choice per type, so its counts are those of an import that replaces every
+carries it out, writing the entries, activities, weigh-ins and marks of days 200 rows a statement (10,000 entries took
+3 s, where one by one 3,000 took 14 s, while nobody else could write). The dry run comes before the choice per type, so its counts are those of an import that replaces every
 clash (a weigh-in in place of yours counts as a clash, not as new); skipping leaves out the clashing dates' items, and
 a deleted food only they need.
 "Mark imported days complete" is off by default (then the imported days without a mark are marked incomplete, so
@@ -40,6 +41,9 @@ with a fixture built from them (`server/import-ont/fixtures/`).
 - **Idempotent**: every imported entry, activity, food and weigh-in is recorded in `imported_items` (source, kind, ONT id
   or the weigh-in's date → row);
   importing again skips them, also those you deleted since (they don't come back; a deleted food is made again only when
-  a new entry needs it). Intakes with a blank id get one from a hash of their
+  a new entry needs it). SQLite gives a new row the id of the last one once that is deleted, so a recorded row counts as
+  the import's only if it was made before it was recorded (`created_at`, `imported_at`; an activity: if its note
+  starts with "ONT: ", as notes never change; one of yours with such a note and such an id is taken for the import's). Else it is one of yours: its date clashes like any other of yours, and a
+  food of yours is never taken for ONT's. Intakes with a blank id get one from a hash of their
   fields, as ONT does. Not imported: tracked-day totals, favourites, activity templates, photos.
 - `node server/import-ont/fixture-zip.ts json out.zip` writes the fixture as a zip to try it in the app.

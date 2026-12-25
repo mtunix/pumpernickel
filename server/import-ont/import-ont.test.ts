@@ -5,6 +5,7 @@ import { Activity } from '../activities/entities.ts'
 import type { createApp } from '../app.ts'
 import { completePastDays } from '../diary/diary.ts'
 import { DayStatus, DiaryEntry, Food, FoodBarcode, FoodPortion } from '../diary/entities.ts'
+import { addDays } from '../../shared/dates.ts'
 import { nutrientKeys } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { Weight } from '../body/entities.ts'
@@ -13,7 +14,7 @@ import { matchActivity } from './import.ts'
 import { ImportedItem } from './entities.ts'
 import { ontDay, parseCsv } from './ont.ts'
 import { send } from '../testing/requests.ts'
-import { testApp } from '../testing/test-databases.ts'
+import { captureQueries, testApp } from '../testing/test-databases.ts'
 import { userEm } from '../platform/owner.ts'
 import { firstUserId } from '../platform/users.ts'
 
@@ -270,6 +271,100 @@ describe('the import does what the dry run says', () => {
   })
 })
 
+describe('a row of yours that took the id of a deleted imported one is yours (SQLite gives the last id again)', () => {
+  /** The rows of a kind the import remembers, by id. */
+  const idsOf = async (em: EntityManager, kind: string) => (await plainRows(em, ImportedItem, { kind }, { fields: ['rowId'] })).map((row) => row.rowId)
+
+  test('an entry and an activity: their date clashes, and replacing takes them', async () => {
+    const { app, em } = await setup()
+    await upload(app, '', ontFixtureZip('csv')).expect(200) // one activity and three entries, all on the 5th
+    for (const { id } of await plainRows(em(), DiaryEntry, {}, { fields: ['id'] })) await send(app, 'delete', `/api/diary/${id}`)
+    for (const { id } of await plainRows(em(), Activity, {}, { fields: ['id'] })) await send(app, 'delete', `/api/activities/${id}`)
+    await send(app, 'post', '/api/days/2026-10-05/diary', { meal: 'lunch', quick: { name: 'Mine', nutrients: { kcal: 500 } } })
+    await send(app, 'put', '/api/weights/2026-10-05', { kg: 80 }) // (the kcal need it)
+    await send(app, 'post', '/api/days/2026-10-05/activities', { code: '12150', minutes: 10, note: 'Mine' })
+    if (em().getPlatform() instanceof SqlitePlatform) {
+      expect(await idsOf(em(), 'intake')).toContain((await plainRows(em(), DiaryEntry, {}, { fields: ['id'] }))[0].id)
+      expect(await idsOf(em(), 'activity')).toContain((await plainRows(em(), Activity, {}, { fields: ['id'] }))[0].id)
+    }
+
+    const files = fixtureFiles('json')
+    const activities = JSON.parse(files['user_activity.json'])
+    const zip = zipFiles({ ...files, 'user_activity.json': JSON.stringify([...activities, { ...activities[0], id: 'one-more-on-the-5th' }]) })
+    const dry = (await upload(app, '?dryRun=1', zip).expect(200)).body
+    expect(dry.diary.conflictDates).toEqual(['2026-10-05'])
+    expect(dry.activities.conflictDates).toEqual(['2026-10-05'])
+    await upload(app, '?diary=replace&activities=replace', zip).expect(200)
+    expect(await em().count(DiaryEntry, { name: 'Mine' })).toBe(0)
+    expect(await em().count(Activity, { note: 'Mine' })).toBe(0)
+  })
+
+  test("an imported activity stays the import's: another one on its date is no clash, and replacing leaves it", async () => {
+    const { app, em } = await setup()
+    await upload(app, '', ontFixtureZip('csv')).expect(200) // one activity, on the 5th
+    const [first] = await plainRows(em(), Activity, {}, { fields: ['id'] })
+    const files = fixtureFiles('json')
+    const activities = JSON.parse(files['user_activity.json'])
+    const zip = zipFiles({ ...files, 'user_activity.json': JSON.stringify([...activities, { ...activities[0], id: 'one-more-on-the-5th' }]) })
+    expect((await upload(app, '?dryRun=1', zip).expect(200)).body.activities.conflictDates).toEqual([])
+    await upload(app, '?activities=replace', zip).expect(200)
+    expect((await plainRows(em(), Activity, {}, { fields: ['id'] })).map((row) => row.id)).toContain(first.id)
+  })
+
+  test('a food: the entries that need the deleted one get it made again, not yours', async () => {
+    const { app, em } = await setup()
+    await upload(app, '', ontFixtureZip('csv')).expect(200) // the soup, with one entry
+    for (const { id } of await plainRows(em(), DiaryEntry, {}, { fields: ['id'] })) await send(app, 'delete', `/api/diary/${id}`)
+    for (const { id } of await plainRows(em(), Food, {}, { fields: ['id'] })) await send(app, 'delete', `/api/your-foods/${id}`)
+    await send(app, 'post', '/api/your-foods', { name: 'Mine', unit: 'g', nutrients: { kcal: 100 }, portions: [], barcodes: [] })
+
+    expect((await upload(app, '', ontFixtureZip()).expect(200)).body.foods).toBe(2)
+    const foods = new Map((await plainRows(em(), Food, {}, { fields: ['id', 'name'] })).map((food) => [food.id, food.name]))
+    const entries = await plainRows(em(), DiaryEntry, { foodId: { $ne: null } }, { fields: ['name', 'foodId'] })
+    expect(entries.map((entry) => foods.get(entry.foodId!))).toEqual(entries.map((entry) => entry.name))
+  })
+})
+
+test('years of logging are written in batches: more of it takes hardly more statements, in the order logged', async () => {
+  const { app, em, orm } = await setup()
+  const files = fixtureFiles('json')
+  const [intake] = JSON.parse(files['user_intake.json'])
+  const [activity] = JSON.parse(files['user_activity.json'])
+  const at = (row: object, i: number) => JSON.parse(JSON.stringify({ ...row, id: `many-${i}` }).replaceAll(/2026-10-0\d/g, addDays('2025-01-01', i % 100)))
+  const many = <T>(count: number, of: (i: number) => T) => Array.from({ length: count }, (_, i) => of(i))
+  const zip = zipFiles({
+    'user_intake.json': JSON.stringify(many(1000, (i) => at(intake, i))),
+    'user_activity.json': JSON.stringify(many(100, (i) => at(activity, i))),
+    'weight_log.json': JSON.stringify(many(100, (i) => ({ date: addDays('2025-01-01', i), weightKg: 80 }))),
+  })
+  const queries = captureQueries(orm)
+  const { body } = await upload(app, '?markComplete=1', zip).expect(200)
+  const sent = queries.length
+  expect(body).toMatchObject({ entries: 1000, activities: 100, weights: 100, completeDays: 100 })
+  expect(sent).toBeLessThan(150)
+  const day = await plainRows(em(), DiaryEntry, { date: '2025-01-01' }, { fields: ['id', 'sort'], orderBy: { id: 'asc' } })
+  expect(day.map((entry) => entry.sort)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  const remembered = await plainRows(em(), ImportedItem, { kind: 'intake', key: { $in: many(10, (i) => `many-${i * 100}`) } }, { orderBy: { rowId: 'asc' } })
+  expect(remembered.map((item) => [item.key, item.rowId])).toEqual(day.map((entry, i) => [`many-${i * 100}`, entry.id]))
+})
+
+test('entries go after those already in their meal', async () => {
+  const { app, em } = await setup()
+  await upload(app, '').expect(200)
+  const files = fixtureFiles('json')
+  const intakes = JSON.parse(files['user_intake.json'])
+  const more = ['one-more', 'and-another'].map((id) => ({ ...intakes[0], id }))
+  const [first] = await plainRows(em(), DiaryEntry, { name: 'Kernige Haferflocken' }, { fields: ['date', 'meal'] })
+  const meal = () => plainRows(em(), DiaryEntry, { date: first.date, meal: first.meal }, { fields: ['id', 'sort'], orderBy: { sort: 'asc', id: 'asc' } })
+  const before = await meal()
+  expect(before.map((entry) => entry.sort)).toEqual([1, 2])
+
+  await upload(app, '', zipFiles({ ...files, 'user_intake.json': JSON.stringify([...intakes, ...more]) })).expect(200)
+  const after = await meal()
+  expect(after.slice(0, 2)).toEqual(before)
+  expect(after.map((entry) => entry.sort)).toEqual([1, 2, 3, 4])
+})
+
 test('a recipe never logged in ONT becomes one of your foods too', async () => {
   const { app } = await setup()
   const files = fixtureFiles('json')
@@ -313,6 +408,19 @@ test('marks the imported days complete on request', async () => {
   const { app } = await setup()
   expect((await upload(app, '?markComplete=1')).body.completeDays).toBe(3)
   expect((await request(app).get('/api/days/2026-10-06/status')).body.complete).toBe(true)
+})
+
+test('without the request, a day marked complete already stays complete; the others are incomplete, not completed for being over', async () => {
+  const { app, em } = await setup()
+  await send(app, 'put', '/api/days/2026-10-06/status', { complete: true })
+  await upload(app, '').expect(200)
+  await completePastDays(em())
+  const marks = await plainRows(em(), DayStatus, {}, { fields: ['date', 'complete'], orderBy: { date: 'asc' } })
+  expect(marks.map(({ date, complete }) => [date, complete])).toEqual([
+    ['2026-10-05', 0],
+    ['2026-10-06', 1],
+    ['2026-10-07', 0],
+  ])
 })
 
 test('an imported food and diary entry look like ones made in the app', async () => {

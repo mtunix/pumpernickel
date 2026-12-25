@@ -10,12 +10,17 @@ import type { EntityManager } from '@mikro-orm/core'
 import { waterLog, type WaterLog } from '../supplements/index.ts'
 import { addDays } from '../../shared/dates.ts'
 import { slope } from '../../shared/energy.ts'
-import { plainRows } from '../platform/orm-types.ts'
+import { batches, plainRows } from '../platform/orm-types.ts'
 import { Weight } from './entities.ts'
 
 /** Stores the weigh-in of date, replacing one there. */
 export async function putWeighIn(em: EntityManager, date: string, kg: number) {
   await em.upsert(Weight, { date, kg })
+}
+
+/** The same for many dates, a statement per batch. */
+export async function putWeighIns(em: EntityManager, weighIns: { date: string; kg: number }[]) {
+  for (const batch of batches(weighIns)) await em.upsertMany(Weight, batch)
 }
 
 /** Every weigh-in, as date and kg. */

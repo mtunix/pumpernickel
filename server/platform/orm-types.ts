@@ -176,3 +176,11 @@ export function groupBy<T, K>(items: T[], key: (item: T) => K) {
   }
   return groups
 }
+
+/** How many rows one statement writes (batches): enough that a statement's own time no longer counts, and its SQL stays small. */
+const batchSize = 200
+
+/** items in batches, for insertMany and upsertMany: each is one statement, where a row by itself is several. */
+export function batches<T>(items: T[]) {
+  return Array.from({ length: Math.ceil(items.length / batchSize) }, (_, i) => items.slice(i * batchSize, (i + 1) * batchSize))
+}

@@ -13,7 +13,7 @@ import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
 import { meals, type MealKey } from './meals.ts'
 import { noNutrients, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
-import { compareText, groupBy, plainRows, rowId, sqliteSum } from '../platform/orm-types.ts'
+import { batches, compareText, groupBy, plainRows, rowId, sqliteSum } from '../platform/orm-types.ts'
 import { DayStatus, DiaryEntry, FoodPortion } from './entities.ts'
 
 export { isDate } from '../../shared/dates.ts'
@@ -143,13 +143,8 @@ export async function loggedOrComplete(em: EntityManager, date: string) {
   return logged || complete
 }
 
-/** Every entry's id and date. */
-export const entryIdsAndDates = (em: EntityManager) => plainRows(em, DiaryEntry, {}, { fields: ['id', 'date'] })
-
-/** Whether date is marked either way, complete or not. */
-export async function isMarked(em: EntityManager, date: string) {
-  return (await plainRows(em, DayStatus, { date }, { fields: ['date'] })).length > 0
-}
+/** Every entry's id and date, and when it was made. */
+export const entryIdsAndDates = (em: EntityManager) => plainRows(em, DiaryEntry, {}, { fields: ['id', 'date', 'createdAt'] })
 
 /** Whether date is marked complete. */
 export async function isComplete(em: EntityManager, date: string) {
@@ -192,9 +187,29 @@ export type NewEntry = {
 
 /** Adds an entry at the end of its meal; returns its id. The routes and combos log through here. */
 export async function insertEntry(em: EntityManager, entry: NewEntry) {
+  return em.insert(DiaryEntry, newRow(entry, await nextSort(em, entry.date, entry.meal), now()))
+}
+
+/** Adds many entries, each at the end of its meal in the order given, a statement per batch; returns their ids in that order. */
+export async function insertEntries(em: EntityManager, entries: NewEntry[], createdAt = now()) {
+  const place = (entry: { date: string; meal: string }) => `${entry.date} ${entry.meal}`
+  const last = new Map<string, number>()
+  for (const row of await plainRows(em, DiaryEntry, {}, { fields: ['date', 'meal', 'sort'] }))
+    last.set(place(row), Math.max(last.get(place(row)) ?? 0, row.sort))
+  const rows = entries.map((entry) => {
+    const sort = (last.get(place(entry)) ?? 0) + 1
+    last.set(place(entry), sort)
+    return newRow(entry, sort, createdAt)
+  })
+  const ids: number[] = []
+  for (const batch of batches(rows)) ids.push(...(await em.insertMany(DiaryEntry, batch)))
+  return ids
+}
+
+/** An entry as it is stored, at sort in its meal. */
+function newRow(entry: NewEntry, sort: number, createdAt: string) {
   const { date, meal, foodId, name, brand, amount, unit, portionName, portionCount, nutrients } = entry
-  const sort = await nextSort(em, date, meal)
-  return em.insert(DiaryEntry, {
+  return {
     date,
     meal,
     foodId,
@@ -206,10 +221,10 @@ export async function insertEntry(em: EntityManager, entry: NewEntry) {
     portionCount,
     ...nutrients,
     kcal: nutrients.kcal!, // every entry has it (quickFrom, foods' own)
-    createdAt: now(),
+    createdAt,
     sort,
     comboId: entry.comboId ?? null,
-  })
+  }
 }
 
 /** Deletes an entry; an id no entry has deletes nothing. */
@@ -223,8 +238,29 @@ export async function deleteEntry(em: EntityManager, id: number) {
  * day is still completed once it is over (completePastDays); unmarking an earlier day keeps it incomplete.
  */
 export async function setDayComplete(em: EntityManager, date: string, complete: boolean, today = localDate()) {
-  if (!complete && date >= today) return void (await em.nativeDelete(DayStatus, { date }))
-  await em.upsert(DayStatus, { date, complete: complete ? 1 : 0 })
+  await setDaysComplete(em, [date], complete, today)
+}
+
+/** The same for many dates, a statement per batch. */
+export async function setDaysComplete(em: EntityManager, dates: string[], complete: boolean, today = localDate()) {
+  const unmarked = complete ? [] : dates.filter((date) => date >= today)
+  if (unmarked.length) await em.nativeDelete(DayStatus, { date: { $in: unmarked } })
+  const marked = dates.filter((date) => complete || date < today)
+  for (const batch of batches(marked))
+    await em.upsertMany(
+      DayStatus,
+      batch.map((date) => ({ date, complete: complete ? 1 : 0 })),
+    )
+}
+
+/** Marks those of the dates that are over and have no mark incomplete, so they aren't completed for being over (completePastDays). */
+export async function keepIncomplete(em: EntityManager, dates: string[], today = localDate()) {
+  for (const batch of batches(dates.filter((date) => date < today)))
+    await em.upsertMany(
+      DayStatus,
+      batch.map((date) => ({ date, complete: 0 })),
+      { onConflictAction: 'ignore' },
+    )
 }
 
 /**
