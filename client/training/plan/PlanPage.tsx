@@ -1,7 +1,7 @@
 // More → Plan: the plans (which is shown, starting a new one), the holidays (HolidayCards.tsx: each a week of its own,
 // shown in the same editor), an empty plan's starter plans, the volume card (VolumeCard.tsx) and a card per weekday
 // with its entries (PlanEntryFields.tsx).
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -21,7 +21,7 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader 
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { AppSettings } from '../../app/app-settings.ts'
-import { api } from '../../common/api.ts'
+import { api, isSavedCopy } from '../../common/api.ts'
 import { usePageData } from '../../common/page-data.ts'
 import type { Exercise, Group, Holiday, Plan, PlanEntry } from '../types.ts'
 import type { TrainingActivity } from '../../energy/nutrition-types.ts'
@@ -49,6 +49,9 @@ const noActivities: TrainingActivity[] = []
 
 /** Your exercises with those just added that they don't have yet. */
 const withAdded = (exercises: Exercise[], added: Exercise[]) => [...exercises, ...added.filter(({ id }) => !exercises.some((exercise) => exercise.id === id))]
+
+/** The switches of an exercise a holiday keeps apart that the holidays may not say yet (PlanPage's switching). */
+type Switching = { sent?: { apart: boolean; number: number }; done?: { apart: boolean; before: Holiday[] | undefined } }
 
 export function PlanPage() {
   const t = useT()
@@ -81,11 +84,12 @@ export function PlanPage() {
   const activitiesRead = usePageData<TrainingActivity[]>('/api/training-activities')
   const activities = activitiesRead.data ?? noActivities
   const usualKit = usePageData<Partial<AppSettings>>('/api/settings').data?.equipment ?? null // (not loaded: everything)
-  // The keep-apart switches on their way, by holiday and exercise ("3/2"): the state switched to, laid over what the
-  // holidays say until they are read after the server has it (through: the answer then shown); a refused one goes at
-  // once. Numbered, so only the latest switch of an exercise counts.
-  const [switching, setSwitching] = useState<Record<string, { apart: boolean; switch: number; through?: Holiday[] }>>({})
+  // The keep-apart switches, by holiday and exercise ("3/2"), laid over what the holidays say. sent: the latest one on
+  // its way (numbered: only that one's answer ends it); refused, it goes at once. done: the last one the server has,
+  // until the holidays are read after it (before: those shown when it was done).
+  const [switching, setSwitching] = useState<Record<string, Switching>>({})
   const switches = useRef(0)
+  const lastSwitch = useRef<Record<string, Promise<unknown>>>({}) // of each: its next one is sent after it, so the last tap counts
   const holidaysShown = useRef(holidaysRead.data)
   holidaysShown.current = holidaysRead.data
   // What the holiday shown keeps apart, as shown on its entries and in its list alike.
@@ -154,14 +158,34 @@ export function PlanPage() {
   /** What a holiday keeps apart as shown: what the holidays say, with the switches on their way laid over it. */
   function apartOf(holiday: Holiday) {
     const apart = new Set(holiday.apart)
-    for (const [key, change] of Object.entries(switching)) {
+    for (const [key, { sent, done }] of Object.entries(switching)) {
       const [holidayId, exerciseId] = key.split('/').map(Number)
-      if (holidayId !== holiday.id || (change.through && change.through !== holidaysRead.data)) continue
+      const change = sent ?? (done && notReadSince(done.before) ? done : undefined)
+      if (holidayId !== holiday.id || !change) continue
       if (change.apart) apart.add(exerciseId)
       else apart.delete(exerciseId)
     }
     return [...apart]
   }
+
+  /** Whether the server's holidays are not read since these were: the same are shown, or only the phone's saved copy. */
+  function notReadSince(before: Holiday[] | undefined) {
+    return before === holidaysRead.data || isSavedCopy(holidaysRead.data)
+  }
+
+  // Once read from the server a switch is done with, so what the holidays say later shows, whoever changed it.
+  useEffect(() => {
+    if (isSavedCopy(holidaysRead.data)) return
+    setSwitching((last) => {
+      const entries = Object.entries(last)
+      if (!entries.some(([, { done }]) => done && done.before !== holidaysRead.data)) return last
+      return Object.fromEntries(
+        entries
+          .map(([key, { sent, done }]) => [key, { sent, done: done?.before === holidaysRead.data ? done : undefined }] as const)
+          .filter(([, { sent, done }]) => sent || done),
+      )
+    })
+  }, [holidaysRead.data])
 
   /**
    * Keeps an exercise apart on the holiday shown, or no longer: one switch per exercise, shown at once on every entry
@@ -173,16 +197,16 @@ export function PlanPage() {
     const key = `${shownHoliday.id}/${exerciseId}`
     const url = `/api/holidays/${shownHoliday.id}/apart/${exerciseId}`
     const number = ++switches.current
-    setSwitching((last) => ({ ...last, [key]: { apart, switch: number } }))
-    const request = apart ? api.put(url, undefined) : api.delete(url)
+    setSwitching((last) => ({ ...last, [key]: { ...last[key], sent: { apart, number } } }))
+    const send = () => (apart ? api.put(url, undefined) : api.delete(url))
+    const request = (lastSwitch.current[key] ?? Promise.resolve()).then(send)
+    lastSwitch.current[key] = request.catch(() => {}) // (refused: the next one is sent all the same)
     void holidaysRead.save(request)
     const ok = await entries.save(request, { reload: false })
-    const through = holidaysShown.current // (the holidays as shown before the read after it)
+    const before = holidaysShown.current // (the read after it is still on its way)
     setSwitching((last) => {
-      if (last[key]?.switch !== number) return last // switched again since: that one counts
-      if (ok) return { ...last, [key]: { ...last[key], through } }
-      const { [key]: _refused, ...others } = last
-      return others
+      const { sent, done } = last[key] ?? {}
+      return { ...last, [key]: { sent: sent?.number === number ? undefined : sent, done: ok ? { apart, before } : done } }
     })
   }
 

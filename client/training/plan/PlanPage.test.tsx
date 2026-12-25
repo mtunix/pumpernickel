@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { PlanPage } from './PlanPage.tsx'
+import { notifySynced } from '../../offline/status.ts'
 import { startTestApi } from '../../testing/test-api.ts'
 
 async function seed() {
@@ -668,10 +669,11 @@ describe('holidays', () => {
     await shownApart('Dips', true)
   })
 
-  test('on, then off before the on is through: what shows is what the server ends with, on the entries and in the list alike', async () => {
+  test('on, then off before the on is through: sent one after the other, so off it is, on the server, the entries and in the list alike', async () => {
     const api = await seed()
     const { id } = (await api.post('/api/holidays').send(lanzarote)).body
-    const release = holdRequest('PUT', `/api/holidays/${id}/apart/2`) // the on arrives after the off
+    const release = holdRequest('PUT', `/api/holidays/${id}/apart/2`) // the on is slow
+    const sent = recordWrites()
     render(<PlanPage />)
     await screen.findByRole('region', { name: 'Holiday' })
     const entrySwitch = async () => within(await screen.findByRole('group', { name: 'Dips' })).getByRole('switch', { name: 'Done differently here' })
@@ -680,9 +682,93 @@ describe('holidays', () => {
     await userEvent.click(await entrySwitch())
     release()
 
+    await vi.waitFor(() => expect(sent.map(({ request }) => request)).toEqual(['PUT', 'DELETE'].map((method) => `${method} /api/holidays/${id}/apart/2`)))
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([]))
+    await vi.waitFor(async () => expect(await entrySwitch()).not.toBeChecked())
+    expect(screen.queryByRole('list', { name: 'Kept apart' })).not.toBeInTheDocument()
+  })
+
+  /** What the Dips' switch shows, each time it changes, from now on. */
+  async function watchDips() {
+    const dips = within(await screen.findByRole('group', { name: 'Dips' })).getByRole('switch', { name: 'Done differently here' })
+    const shown = [dips.getAttribute('aria-checked')]
+    const observer = new MutationObserver(() => shown.at(-1) !== dips.getAttribute('aria-checked') && shown.push(dips.getAttribute('aria-checked')))
+    observer.observe(dips, { attributes: true })
+    onTestFinished(() => observer.disconnect())
+    return { dips, shown }
+  }
+
+  test('a switch that is through stays as switched while the holidays read after it are the ones saved on the phone', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    render(<PlanPage />)
+    const { dips, shown } = await watchDips()
+    const toApi = globalThis.fetch
+    const before = await (await toApi('/api/holidays')).json()
+    let connected = false
+    let read = 0
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url !== '/api/holidays' || connected) return toApi(url, init)
+      read++
+      return Response.json(before, { headers: { 'X-Served-From': 'cache' } }) // as sw.js does, the connection too slow
+    })
+
+    await userEvent.click(dips)
     await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([2]))
-    await vi.waitFor(async () => expect(await entrySwitch()).toBeChecked())
-    expect(within(screen.getByRole('list', { name: 'Kept apart' })).getByRole('switch', { name: 'Dips' })).toBeChecked()
+    await vi.waitFor(() => expect(read).toBeGreaterThan(0))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(shown).toEqual(['false', 'true'])
+
+    // Once the server answers, what it says shows again: switched off elsewhere meanwhile.
+    connected = true
+    await api.delete(`/api/holidays/${id}/apart/2`).set('X-Pumpernickel', '1')
+    act(() => notifySynced())
+    await vi.waitFor(() => expect(shown).toEqual(['false', 'true', 'false']))
+  })
+
+  test('on, then off, the answer to the on slow and the holidays read the ones saved on the phone: it stays off', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    render(<PlanPage />)
+    const { dips, shown } = await watchDips()
+    const toApi = globalThis.fetch
+    const before = await (await toApi('/api/holidays')).json()
+    let answer = () => {}
+    const answered = new Promise<void>((resolve) => (answer = resolve))
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === '/api/holidays') return Response.json(before, { headers: { 'X-Served-From': 'cache' } })
+      const response = await toApi(url, init)
+      if (init?.method === 'PUT' && url === `/api/holidays/${id}/apart/2`) await answered // taken, its answer on the way
+      return response
+    })
+
+    await userEvent.click(dips)
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([2]))
+    await userEvent.click(dips)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    answer()
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([]))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(shown).toEqual(['false', 'true', 'false'])
+  })
+
+  test('a refused switch goes back to the one before it, not to what showed before that', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    render(<PlanPage />)
+    const { dips, shown } = await watchDips()
+    const release = holdRequest('GET', '/api/holidays') // read after the first switch: slow
+    holdRequest('DELETE', `/api/holidays/${id}/apart/2`, () => Response.json({ error: 'Not saved.' }, { status: 400 }))()
+
+    await userEvent.click(dips)
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([2]))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await userEvent.click(dips)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
+    await vi.waitFor(() => expect(shown).toEqual(['false', 'true', 'false', 'true'])) // not read again yet
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(shown).toEqual(['false', 'true', 'false', 'true'])
   })
 
   test('the kept-apart list switches one off, also an exercise no longer in the holiday (archived)', async () => {

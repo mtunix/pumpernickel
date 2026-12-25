@@ -556,7 +556,9 @@
     "Its sets aren't 'Last time' for your usual plan; the hint follows earlier holiday sessions."), which keeps its
     exercise apart (`PUT`) or no longer (`DELETE`); those entries are tagged "kept apart". A switch's change (here or
     in the list) shows at once on every entry of it and in the list, and goes back when refused or offline, saying
-    why. A usual plan's entries have no switch, and an entry's own writes never send `apart`. An ended holiday keeps
+    why: to the last switch the server took. The switches of one exercise are sent one after another, so the last tap
+    counts. While the page is open, one the server took stays as switched until the holidays are read from it again; the
+    phone's saved copy (a slow connection) may be from before. A usual plan's entries have no switch, and an entry's own writes never send `apart`. An ended holiday keeps
     its week as it was, read-only (its entries, their switches, order, adding and removing; the server would take the
     writes, as for ended plans), but its dates, note and what it keeps apart still change: dates picked wrong, a
     holiday added afterwards to keep last week's dips apart. Delete is gone (the server answers 409). English (US) says

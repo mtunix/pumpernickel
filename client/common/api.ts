@@ -12,6 +12,12 @@ const seen = new Map<string, unknown>()
 
 keptOfPerson(() => seen.clear())
 
+/** The answers given that are the phone's saved copy (isSavedCopy). */
+const savedCopies = new WeakSet<object>()
+
+/** Whether an answer of get is the phone's saved copy, which may be from before the last change the server took. */
+export const isSavedCopy = (answer: unknown) => typeof answer === 'object' && answer !== null && savedCopies.has(answer)
+
 const overlay: OverlayContext = { realId, seen: (url) => seen.get(url) }
 
 /**
@@ -21,6 +27,7 @@ const overlay: OverlayContext = { realId, seen: (url) => seen.get(url) }
  */
 async function get<T>(url: string): Promise<T> {
   let data: unknown
+  let fromCache = false
   const asked = activePerson()?.id ?? null // whose answer it is (send's X-Pumpernickel-Person)
   try {
     const response = await send('GET', url)
@@ -29,7 +36,7 @@ async function get<T>(url: string): Promise<T> {
     // kept for neither the session nor offline use (it would land among the new person's), and the page that asked is
     // gone.
     if ((activePerson()?.id ?? null) !== asked) throw new Error(getT().offline.errors.otherPerson)
-    const fromCache = response.headers.get('X-Served-From') === 'cache'
+    fromCache = response.headers.get('X-Served-From') === 'cache'
     setStatus({ online: !fromCache, stale: fromCache })
     seen.set(url, data)
     if (!fromCache) keepForOffline(url, data)
@@ -38,15 +45,23 @@ async function get<T>(url: string): Promise<T> {
     if (!limited && !isNetworkError(error)) throw error
     setStatus(limited ? { stale: true } : { online: false, stale: true })
     data = (await offlineAnswer(url)) ?? seen.get(url)
+    fromCache = true
     if (data === undefined) throw limited ? error : new Error(getT().offline.errors.notLoaded)
   }
   await queueLoaded() // just after a reload the saved queue may not be read yet
   const writes = pendingWrites()
-  if (!writes.length) return data as T
+  if (!writes.length) return marked(data as T)
   // The energy overlay works out "eaten" from the day's diary as loaded: load it first if this session hasn't yet
   // (e.g. the app opened with changes waiting; Today loads both at once and the energy may answer first).
   for (const needed of needsBefore(url)) if (!seen.has(needed)) await get(needed).catch(() => {})
-  return applyPending(url, structuredClone(data), writes, overlay) as T
+  return marked(applyPending(url, structuredClone(data), writes, overlay) as T)
+
+  function marked(answer: T) {
+    if (typeof answer !== 'object' || answer === null) return answer
+    if (fromCache) savedCopies.add(answer)
+    else savedCopies.delete(answer) // (kept in seen, and given again)
+    return answer
+  }
 }
 
 /** The answer of a url with one queueable change laid over it, as it shows until the server has it (a copy). */
