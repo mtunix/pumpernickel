@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { Archive, ArchiveRestore, CircleAlert, Copy, Info, Library, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -18,8 +17,11 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader 
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
+import { exercisesTabNames, type ExercisesTab } from '../../app/router.ts'
 import { api } from '../../common/api.ts'
+import { focusAfter } from '../../common/focus.ts'
 import { usePageData, type PageData } from '../../common/page-data.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import { BandsCard } from './BandsCard.tsx'
@@ -67,7 +69,48 @@ function withPerSet(exercise: Exercise, choice: string): Exercise {
   return { ...exercise, track, measure, countsReps: !notesSets(track) ? exercise.countsReps : reps === 'reps' }
 }
 
-export function ExercisesPage() {
+/**
+ * More → Exercises: tabs for the exercises (with the muscle groups and the archive), your bands, your gyms and the
+ * equipment you have. The tab is `tab` with `onTabChange` (the app keeps it in the URL), else its own. addGym: Gyms opens
+ * with the form for one, if there is none yet.
+ */
+export function ExercisesPage(props: { tab?: ExercisesTab; onTabChange?: (tab: ExercisesTab) => void; addGym?: boolean }) {
+  const t = useT().exercises.tabs
+  const [ownTab, setOwnTab] = useState<ExercisesTab>('exercises')
+  const setTab = props.onTabChange ?? setOwnTab
+  return (
+    <Tabs
+      value={props.tab ?? ownTab}
+      onValueChange={(value) => {
+        const next = exercisesTabNames.find((name) => name === value)
+        if (next) setTab(next)
+      }}
+    >
+      <TabsList className="w-full">
+        {exercisesTabNames.map((name) => (
+          <TabsTrigger key={name} value={name}>
+            {t[name]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <TabsContent value="exercises">
+        <ExercisesTab />
+      </TabsContent>
+      <TabsContent value="bands">
+        <BandsCard />
+      </TabsContent>
+      <TabsContent value="gyms">
+        <GymsCard add={props.addGym} />
+      </TabsContent>
+      <TabsContent value="equipment">
+        <KitCard />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+/** The exercises, the muscle groups and the archived exercises. */
+function ExercisesTab() {
   const all = useT()
   const t = all.exercises
   const unit = weightUnit(useUnits())
@@ -278,12 +321,6 @@ export function ExercisesPage() {
         </CardFooter>
       </Card>
 
-      <BandsCard />
-
-      <GymsCard />
-
-      <KitCard />
-
       <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises} onAdded={reload} />
 
       {archived.length > 0 && (
@@ -339,9 +376,10 @@ function Suggestions(props: {
 
   function link({ exercise, libraryId }: { exercise: Exercise; libraryId: string }) {
     const after = props.suggestions.slice(props.suggestions.findIndex((other) => other.exercise.id === exercise.id) + 1)
-    flushSync(() => props.onLink(exercise, libraryId)) // the list without it (and without another like it)
-    const next = after.map((other) => links.current.get(other.exercise.id)).find(Boolean)
-    ;(next ?? summary.current ?? props.next.current)?.focus()
+    focusAfter(
+      () => props.onLink(exercise, libraryId), // the list without it (and without another like it)
+      () => after.map((other) => links.current.get(other.exercise.id)).find(Boolean) ?? summary.current ?? props.next.current,
+    )
   }
 
   return (

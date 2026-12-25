@@ -67,7 +67,7 @@ export const training: Messages['training'] = {
     noBands: 'Keine Bänder',
     noBand: 'Kein Band',
     pickBands: 'Wähle die Bänder, die helfen, oder „Kein Band“',
-    noBandsYet: 'Noch keine Bänder: füge deine unter Mehr → Übungen hinzu.',
+    noBandsYet: 'Noch keine Bänder: füge deine unter Mehr → Übungen → Bänder hinzu.',
   },
   climbs: {
     group: (name) => `Boulder: ${name}`,

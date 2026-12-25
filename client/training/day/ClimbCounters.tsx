@@ -11,6 +11,12 @@ import { useT } from '../../i18n/index.ts'
 import { colourLabel, gymsOffered, gymShown, swatchFills } from '../gyms.ts'
 import { Swatch } from '../Swatch.tsx'
 
+/** To the form for a gym (Exercises, Gyms), from the top of that page. */
+function setUpGym() {
+  navigate({ tab: 'more', page: 'exercises', exercisesTab: 'gyms', addGym: true })
+  window.scrollTo?.({ top: 0 })
+}
+
 /**
  * A session's boulders: a tap on a count adds one, with "Take back" on it takes one off; each sends the colour's whole
  * row. With several gyms, one is shown at a time: the one climbed in today, else the last session's. An archived colour
@@ -40,7 +46,7 @@ export function ClimbCounters({
     return (
       <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
         {t.noGym}
-        <Button variant="outline" onClick={() => navigate({ tab: 'more', page: 'exercises' })}>
+        <Button variant="outline" onClick={setUpGym}>
           {t.setUp}
         </Button>
       </div>

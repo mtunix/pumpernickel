@@ -109,7 +109,13 @@ export function App() {
           {tab === 'history' && <HistoryPage today={today} />}
           {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
           {tab === 'more' && morePage === 'plan' && <PlanPage />}
-          {tab === 'more' && morePage === 'exercises' && <ExercisesPage />}
+          {tab === 'more' && morePage === 'exercises' && (
+            <ExercisesPage
+              tab={route.exercisesTab ?? 'exercises'}
+              onTabChange={(exercisesTab) => change({ exercisesTab, addGym: undefined })}
+              addGym={route.addGym}
+            />
+          )}
           {tab === 'more' && morePage === 'foods' && <FoodsPage tab={route.foodsTab ?? 'foods'} onTabChange={(foodsTab) => change({ foodsTab })} />}
           {tab === 'more' && morePage === 'profile' && (
             <div className="flex flex-col gap-4">

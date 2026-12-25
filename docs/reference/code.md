@@ -198,7 +198,7 @@ them (units, language & format, adding a theme, the tests).
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
   `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time),
-  `NotLoaded` (a page or card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More →
+  `focus.ts` (where the focus goes when a change takes away what has it), `NotLoaded` (a page or card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More →
   Foods), `LineChart`.
 - `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
   `test-foods.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
@@ -223,7 +223,7 @@ them (units, language & format, adding a theme, the tests).
     `HolidayEquipment` what there is there and what to swap, `PlanEntryFields`, `VolumeCard`),
     `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
-  - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which; `muscles.ts` what a tap on
+  - `exercises/`: `ExercisesPage` (its tabs; exercises, muscle groups and which belongs to which; `muscles.ts` what a tap on
     one does and the library's for a linked exercise), `ExerciseActivityFields` (each exercise's activity, for From
     training), `ExerciseEquipment` (what an exercise needs), `KitCard` (the equipment you have), `BandsCard` (the bands
     you own), `GymsCard` (the gyms you boulder in and their colours), `ExerciseInfo`

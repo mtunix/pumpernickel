@@ -26,12 +26,14 @@ const equipment: Record<Equipment, string> = {
 
 export const exercises = {
   title: 'Exercises',
+  tabs: { exercises: 'Exercises', bands: 'Bands', gyms: 'Gyms', equipment: 'Equipment' },
   description:
     'Tap the muscle groups each exercise trains: once for a main one, twice for one that helps. A set counts for all of them, or as half for the helping ones if you choose so under Plan.',
   addFromLibrary: 'Add from library',
   library: {
     found: (n: number) => (n === 1 ? '1 of yours looks like a library exercise' : `${n} of yours look like library exercises`),
-    foundText: 'Linking only notes which one it is, so it is not offered again. Its name, muscle groups and logging stay as they are.',
+    foundText:
+      'Linking notes which one it is, so it is not offered again, and fills in the equipment it needs if that is not said yet. Its name, muscle groups and logging stay as they are.',
     list: 'Exercises to link',
     in: (name: string) => `Library: ${name}`,
     unlink: 'Unlink',
@@ -69,7 +71,7 @@ export const exercises = {
   /** The "How exercises work" fold-out; unit: kg or lb. Names in quotes are the labels below each exercise. */
   howTitle: 'How exercises work',
   how: (unit: string) =>
-    `Per set, log says what Today asks for per set (reps, seconds, ${unit}: it suggests the next set from the one before or last time). With an easier variation each set is noted as reps + easier reps, like 4 pistols + 4 box pistols; "seconds + reps in that time" notes both, like 12 hip dips in a 45 s side plank. Below that: the activity a done set counts as, and its minutes incl. rest. "${unit} added to body weight" also shows sets as % of body weight (pull-ups, hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest (bouldering). "Harder by" names what makes it harder without ${unit}, like feet to hands in cm on pike push-ups, and the step of one level-up: Today keeps its value from the day you change it, and records count the harder setting first. With bands, "Bands help" is for exercises they make easier, like assisted pull-ups: the next step is less band, then none. "Boulders per colour" is for bouldering: Today counts what you flashed, sent and tried in the colours of your gym (Gyms, below), and the session stays one set. "Rest after a set" is how long the rest timer runs. Copy makes a new exercise with the same settings.`,
+    `Per set, log says what Today asks for per set (reps, seconds, ${unit}: it suggests the next set from the one before or last time). With an easier variation each set is noted as reps + easier reps, like 4 pistols + 4 box pistols; "seconds + reps in that time" notes both, like 12 hip dips in a 45 s side plank. Below that: the activity a done set counts as, and its minutes incl. rest. "${unit} added to body weight" also shows sets as % of body weight (pull-ups, hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest (bouldering). "Harder by" names what makes it harder without ${unit}, like feet to hands in cm on pike push-ups, and the step of one level-up: Today keeps its value from the day you change it, and records count the harder setting first. With bands, "Bands help" is for exercises they make easier, like assisted pull-ups: the next step is less band, then none. "Boulders per colour" is for bouldering: Today counts what you flashed, sent and tried in the colours of your gym (on the Gyms tab), and the session stays one set. "Rest after a set" is how long the rest timer runs. Copy makes a new exercise with the same settings.`,
   empty: 'No exercises yet. Add common ones from the library, or type a name below.',
   name: 'Exercise name',
   archiveTitle: (name: string) => `Archive "${name}"?`,

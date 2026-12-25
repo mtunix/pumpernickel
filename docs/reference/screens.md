@@ -60,11 +60,14 @@ choices (buttons, the selected tab or option, Up next and the next set, links, m
 grid and kcal bars use the theme's ramp. Warnings stay amber (the offline banner has an amber border so it reads as a
 warning on the warm backgrounds), errors red.
 
+**Exercises** (More) has four tabs: Exercises (your exercises, the muscle groups, the archive), Bands, Gyms and Equipment (what
+you usually have), so none is below the list of all exercises.
+
 **Rest timer** (More → Settings, below Theme): Off, Silent (default) or With sound, see How it counts, "Rest timer".
 
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/app/router.ts`, no library):
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
-`/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
-new history entry; another day or Foods tab replaces it (back leaves the page instead of stepping through days). "Back"
+`/more/foods/<recipes|combos>`, `/more/exercises/<bands|gyms|equipment>` (`gyms?add=1`: with the form for a first gym open), `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
+new history entry; another day or another tab of Foods or Exercises replaces it (back leaves the page instead of stepping through days). "Back"
 in the header steps back to More when you came from there. The server (`server/platform/client.ts`) and the service worker answer
 every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.

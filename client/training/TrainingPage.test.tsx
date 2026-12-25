@@ -1625,7 +1625,7 @@ describe('bouldering, with the colours of the gym', () => {
     render(<TrainingPage today="2026-11-02" />)
     const bouldering = await card()
     await userEvent.click(await bouldering.findByRole('button', { name: 'Set up your gym' }))
-    expect(window.location.pathname).toBe('/more/exercises')
+    expect(window.location.pathname + window.location.search).toBe('/more/exercises/gyms?add=1')
     await userEvent.click(bouldering.getByRole('button', { name: 'Log set 1' }))
     await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].setsDone).toBe(1))
   })

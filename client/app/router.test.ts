@@ -19,6 +19,10 @@ test('every route has its own URL and comes back from it', () => {
     [{ tab: 'more', page: 'foods' }, '/more/foods'],
     [{ tab: 'more', page: 'foods', foodsTab: 'recipes' }, '/more/foods/recipes'],
     [{ tab: 'more', page: 'foods', foodsTab: 'combos' }, '/more/foods/combos'],
+    [{ tab: 'more', page: 'exercises', exercisesTab: 'bands' }, '/more/exercises/bands'],
+    [{ tab: 'more', page: 'exercises', exercisesTab: 'gyms' }, '/more/exercises/gyms'],
+    [{ tab: 'more', page: 'exercises', exercisesTab: 'gyms', addGym: true }, '/more/exercises/gyms?add=1'],
+    [{ tab: 'more', page: 'exercises', exercisesTab: 'equipment' }, '/more/exercises/equipment'],
   ]
   for (const [route, url] of routes) {
     expect(routeUrl(route)).toBe(url)
@@ -35,8 +39,10 @@ test('unknown or broken URLs fall back to the nearest page', () => {
   expect(parse('/history?date=2026-12-14')).toEqual({ tab: 'history' })
   expect(parse('/more/nothing')).toEqual({ tab: 'more' })
   expect(parse('/more/plan/extra')).toEqual({ tab: 'more', page: 'plan' })
-  expect(parse('/more/plan/recipes')).toEqual({ tab: 'more', page: 'plan' }) // tabs are Foods' only
+  expect(parse('/more/plan/recipes')).toEqual({ tab: 'more', page: 'plan' }) // tabs are Foods' and Exercises' own
   expect(parse('/more/foods/foods')).toEqual({ tab: 'more', page: 'foods' })
+  expect(parse('/more/exercises/recipes')).toEqual({ tab: 'more', page: 'exercises' })
+  expect(parse('/more/exercises/bands?add=1')).toEqual({ tab: 'more', page: 'exercises', exercisesTab: 'bands' })
   expect(parse('/training/')).toEqual({ tab: 'training' })
   // A date only belongs to Today and Training.
   expect(routeUrl({ tab: 'history', date: '2026-12-14' })).toBe('/history')

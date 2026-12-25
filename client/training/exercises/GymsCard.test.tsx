@@ -80,6 +80,34 @@ test('adds a gym: choosing how a colour looks names it, a row left empty is none
   ])
 })
 
+test('opened to add one, the form is there with the focus in its name; saved, the focus goes on to Add gym', async () => {
+  await withGyms()
+  const page = render(<GymsCard add />)
+  const form = within(await screen.findByRole('form', { name: 'New gym' }))
+  expect(form.getByRole('textbox', { name: 'Name of the gym' })).toHaveFocus()
+  await userEvent.keyboard('Hall')
+  await userEvent.selectOptions(form.getByRole('combobox', { name: 'Looks' }), 'White')
+  await userEvent.click(form.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('button', { name: 'Add gym' })).toHaveFocus()
+  await lineOf('Hall')
+  page.unmount()
+  render(<GymsCard add />) // with one there already it just shows it
+  await lineOf('Hall')
+  expect(screen.queryByRole('form')).not.toBeInTheDocument()
+})
+
+test('a changed gym’s form closed, saved or not, the focus is back on its button', async () => {
+  await withGyms(hall, { ...hall, name: 'Cellar' })
+  render(<GymsCard />)
+  for (const way of ['Save', 'Cancel']) {
+    await userEvent.click(within(await lineOf('Cellar')).getByRole('button', { name: 'Edit Cellar' }))
+    const form = screen.getByRole('form', { name: 'Edit gym' })
+    expect(form).toHaveFocus()
+    await userEvent.click(within(form).getByRole('button', { name: way }))
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Edit Cellar' })).toHaveFocus())
+  }
+})
+
 test('edits a gym in place: a colour moved to easier, one archived and restored, a new one taken out again', async () => {
   const api = await withGyms(hall)
   render(<GymsCard />)

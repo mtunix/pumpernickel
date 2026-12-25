@@ -95,7 +95,7 @@ export const training = {
     /** Assisted exercises (the bands help): a chip for a set without one, and what to do before anything is picked. */
     noBand: 'No band',
     pickBands: 'Pick the bands that help, or No band',
-    noBandsYet: 'No bands yet: add yours under More → Exercises.',
+    noBandsYet: 'No bands yet: add yours under More → Exercises → Bands.',
   },
   /** What was climbed in a session (training/day/ClimbCounters.tsx); colours are the user's, as named in their gym. */
   climbs: {

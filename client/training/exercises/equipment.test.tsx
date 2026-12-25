@@ -70,7 +70,7 @@ describe('the equipment you have', () => {
   test('everything until you untick something; everything ticked again is everything, later kinds too', async () => {
     const { api } = await seed()
     const saved = async () => (await api.get('/api/settings')).body.equipment
-    render(<ExercisesPage />)
+    render(<ExercisesPage tab="equipment" />)
     const barbell = (await kit()).getByRole('checkbox', { name: 'Barbell' })
     expect((await kit()).getAllByRole('checkbox', { checked: true })).toHaveLength(17)
     await userEvent.click(barbell)
@@ -82,7 +82,7 @@ describe('the equipment you have', () => {
 
   test('two quick taps are both kept, after "Untick all"', async () => {
     const { api } = await seed()
-    render(<ExercisesPage />)
+    render(<ExercisesPage tab="equipment" />)
     const chips = await kit()
     await userEvent.click(screen.getByRole('button', { name: 'Untick all' }))
     await userEvent.click(chips.getByRole('checkbox', { name: 'Bands' }))

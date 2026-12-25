@@ -466,15 +466,28 @@ test('a setting names what makes an exercise harder without kg, its unit and whi
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[0].setting).toBeNull())
 })
 
-test('the bands you own and the gyms you boulder in are on the page too, after the muscle groups', async () => {
+test('the bands you own, the gyms you boulder in and the equipment you have are on tabs of their own', async () => {
   const api = await seed()
   await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2 })
   render(<ExercisesPage />)
+  const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+  await screen.findByRole('heading', { name: 'Exercises' })
+  expect(headings()).toEqual(['Exercises', 'Muscle groups'])
 
+  await userEvent.click(screen.getByRole('tab', { name: 'Bands' }))
   const bands = await screen.findByRole('list', { name: 'Bands' })
   expect(within(bands).getByRole('listitem', { name: 'Red' })).toHaveTextContent('Red7–16 kg× 2')
-  const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
-  expect(headings.slice(0, 4)).toEqual(['Exercises', 'Muscle groups', 'Bands', 'Gyms'])
+  expect(headings()).toEqual(['Bands'])
+  await userEvent.click(screen.getByRole('tab', { name: 'Gyms' }))
+  expect(headings()).toEqual(['Gyms'])
+  await userEvent.click(screen.getByRole('tab', { name: 'Equipment' }))
+  expect(await screen.findByRole('group', { name: 'Equipment you have' })).toBeInTheDocument()
+})
+
+test('sent to add a gym, the page opens on Gyms with the form', async () => {
+  await seed()
+  render(<ExercisesPage tab="gyms" addGym />)
+  expect(within(await screen.findByRole('form', { name: 'New gym' })).getByRole('textbox', { name: 'Name of the gym' })).toHaveFocus()
 })
 
 test('exercises that look like library ones are linked one by one; a link under another name can be taken off again', async () => {

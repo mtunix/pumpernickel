@@ -2,12 +2,14 @@ import type { Messages } from '../en/index.ts'
 
 export const exercises: Messages['exercises'] = {
   title: 'Übungen',
+  tabs: { exercises: 'Übungen', bands: 'Bänder', gyms: 'Hallen', equipment: 'Ausrüstung' },
   description:
     'Tippe die Muskelgruppen an, die jede Übung trainiert: einmal für einen Hauptmuskel, zweimal für einen, der mithilft. Ein Satz zählt für alle, oder halb für die mithelfenden, wenn du das unter Plan so wählst.',
   addFromLibrary: 'Aus der Bibliothek',
   library: {
     found: (n) => (n === 1 ? '1 deiner Übungen sieht wie eine aus der Bibliothek aus' : `${n} deiner Übungen sehen wie welche aus der Bibliothek aus`),
-    foundText: 'Verknüpfen merkt sich nur, welche es ist, damit sie nicht noch einmal angeboten wird. Name, Muskelgruppen und Erfassung bleiben, wie sie sind.',
+    foundText:
+      'Verknüpfen merkt sich, welche es ist, damit sie nicht noch einmal angeboten wird, und trägt die nötige Ausrüstung ein, wenn sie noch nicht angegeben ist. Name, Muskelgruppen und Erfassung bleiben, wie sie sind.',
     list: 'Übungen zum Verknüpfen',
     in: (name) => `Bibliothek: ${name}`,
     unlink: 'Verknüpfung lösen',
@@ -56,7 +58,7 @@ export const exercises: Messages['exercises'] = {
   },
   howTitle: 'So funktionieren Übungen',
   how: (unit) =>
-    `„Pro Satz erfassen“ legt fest, was „Heute“ pro Satz abfragt (Wiederholungen, Sekunden, ${unit}: Es schlägt den nächsten Satz aus dem vorigen oder dem letzten Mal vor). Mit einer leichteren Variante wird jeder Satz als Wiederholungen + leichtere Wiederholungen notiert, etwa 4 Pistols + 4 Box-Pistols; „Sekunden + Wdh. in der Zeit“ notiert beides, etwa 12 Hip Dips in 45 s Seitstütz. Darunter: die Aktivität, als die ein erledigter Satz zählt, und ihre Minuten inkl. Pause. „${unit} zusätzlich zum Körpergewicht“ zeigt Sätze auch in % des Körpergewichts (Klimmzüge, Hängen); „Eigene Anstrengung“ gibt der Übung ihre eigene RPE pro Tag, getrennt vom Rest (Bouldern). „Schwerer durch“ nennt, was sie ohne ${unit} schwerer macht, etwa Füße zu Händen in cm bei Pike-Push-ups, und den Schritt einer Stufe: „Heute“ behält den Wert ab dem Tag, an dem du ihn änderst, und Rekorde zählen die schwerere Einstellung zuerst. Bei Bändern ist „Bänder helfen“ für Übungen, die sie leichter machen, etwa unterstützte Klimmzüge: Der nächste Schritt ist weniger Band, dann keins. „Boulder je Farbe“ ist fürs Bouldern: „Heute“ zählt, was du geflasht, geschafft und versucht hast, in den Farben deiner Halle (unten bei „Hallen“), und die Session bleibt ein Satz. „Pause nach einem Satz“ ist die Länge des Pausentimers. Kopieren legt eine neue Übung mit denselben Einstellungen an.`,
+    `„Pro Satz erfassen“ legt fest, was „Heute“ pro Satz abfragt (Wiederholungen, Sekunden, ${unit}: Es schlägt den nächsten Satz aus dem vorigen oder dem letzten Mal vor). Mit einer leichteren Variante wird jeder Satz als Wiederholungen + leichtere Wiederholungen notiert, etwa 4 Pistols + 4 Box-Pistols; „Sekunden + Wdh. in der Zeit“ notiert beides, etwa 12 Hip Dips in 45 s Seitstütz. Darunter: die Aktivität, als die ein erledigter Satz zählt, und ihre Minuten inkl. Pause. „${unit} zusätzlich zum Körpergewicht“ zeigt Sätze auch in % des Körpergewichts (Klimmzüge, Hängen); „Eigene Anstrengung“ gibt der Übung ihre eigene RPE pro Tag, getrennt vom Rest (Bouldern). „Schwerer durch“ nennt, was sie ohne ${unit} schwerer macht, etwa Füße zu Händen in cm bei Pike-Push-ups, und den Schritt einer Stufe: „Heute“ behält den Wert ab dem Tag, an dem du ihn änderst, und Rekorde zählen die schwerere Einstellung zuerst. Bei Bändern ist „Bänder helfen“ für Übungen, die sie leichter machen, etwa unterstützte Klimmzüge: Der nächste Schritt ist weniger Band, dann keins. „Boulder je Farbe“ ist fürs Bouldern: „Heute“ zählt, was du geflasht, geschafft und versucht hast, in den Farben deiner Halle (im Tab „Hallen“), und die Session bleibt ein Satz. „Pause nach einem Satz“ ist die Länge des Pausentimers. Kopieren legt eine neue Übung mit denselben Einstellungen an.`,
   empty: 'Noch keine Übungen. Füge gängige aus der Bibliothek hinzu oder gib unten einen Namen ein.',
   name: 'Name der Übung',
   archiveTitle: (name) => `„${name}“ archivieren?`,

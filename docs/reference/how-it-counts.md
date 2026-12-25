@@ -263,7 +263,7 @@
     unticked one of your own is not said again, so a kind ticked by mistake leaves nothing behind; one linked to the
     library needs none then. "3 of yours don't say what equipment they
     need" lists those of your own together, each with its kinds, and keeps the list as it was opened until it is closed.
-  - **Equipment you have** (Exercises, after Gyms; the person's setting `equipment`, `GET/PUT /api/settings`): your
+  - **Equipment you have** (Exercises → Equipment; the person's setting `equipment`, `GET/PUT /api/settings`): your
     usual kit. Null, until you untick something: everything. All ticked is stored as null, so a kind that comes with a
     later version is among it.
   - **What there is on a holiday** (`plans.equipment`, `equipment` of a holiday): null is your usual kit. Usual plans have
@@ -312,7 +312,7 @@
     its own per set. Each is confirmed by itself; there is no
     "swap all". The usual plan stays, and so does what the holiday keeps apart (by exercise: the new one isn't, until
     it is switched on). Exercises that don't say what they need are named below. A refused change says why and goes back.
-- **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
+- **Bands** (More → Exercises → Bands; `bands` table, `server/training/bands.ts`,
   `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
   Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,
   green, blue, purple, black or grey), the range printed on it (`min_kg`–`max_kg`: the pull grows as it stretches;
@@ -405,7 +405,7 @@
     - History charts the heaviest set (or % of body weight), the best set's bands by name in the tooltip; the sessions
       show the reps and kg of the sets with the same bands together, then those bands as a chip. The CSV fills both
       columns.
-- **Gyms** (More → Exercises → Gyms, after the bands; `gyms` and `gym_colours` tables, `server/training/gyms.ts`,
+- **Gyms** (More → Exercises → Gyms; `gyms` and `gym_colours` tables, `server/training/gyms.ts`,
   `client/training/exercises/GymsCard.tsx`): the gyms you boulder in, each with the colours it marks its boulders
   with, easiest first. A colour is the grade, and it means what that gym means by it: no other scale is stored or
   shown, and "harder" is a later place in the list of one gym, never compared between two. A gym has a name (trimmed,
@@ -439,7 +439,7 @@
     session's, else the first. A done session reads "9 topped, hardest Blue" ("3 tried" without a top); with boulders
     of several gyms, a part for each: "Hall: 5 topped, hardest Green · Cellar: 1 tried".
     Archived gyms and colours show only on a day with boulders of them. Without a gym the
-    card offers to set one up. Changing `track` changes nothing logged: sessions from before keep their sets and reps,
+    card offers to set one up: the Gyms tab with its form open and the focus in its name. Changing `track` changes nothing logged: sessions from before keep their sets and reps,
     and boulders noted stay (and show) when the exercise logs something else again.
     A tap sends the colour's row as the page knows it plus one. So Training loads its day and week again when it comes
     back to the front (nothing typed or waiting to be sent, and only from the server: the saved answer may be older than

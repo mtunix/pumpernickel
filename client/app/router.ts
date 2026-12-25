@@ -6,12 +6,13 @@
 //   /more/<page>          a page behind More (plan, exercises, foods, profile, supplements, data, settings, about,
 //                         account; users: an admin's)
 //   /more/foods/<tab>     Foods on its Recipes or Combos tab
+//   /more/exercises/<tab> Exercises on its Bands, Gyms or Equipment tab; gyms?add=1 with the form for a first gym open
 //   /welcome              the first-run setup (full screen, no bottom bar; App opens it once for a new install)
 // Outside the app (Root.tsx): the sign-in page, at any address while nobody is signed in (after signing in, the page of
 // that address opens); /setup/admin?token=… (the admin's setup link from the server's log), /login/link?token=… (a
 // sign-in link from the command line), /invite?token=… (an admin's invite) and /reset?token=… (an admin's reset link),
 // whoever is signed in.
-// Opening a page adds a history entry; another day or another Foods tab replaces it (back leaves the page, not the day).
+// Opening a page adds a history entry; another day or another tab of Foods or Exercises replaces it (back leaves the page, not the day).
 // The server and the service worker answer every such path with index.html (server/platform/client.ts, client/sw.js).
 import { useSyncExternalStore } from 'react'
 
@@ -24,6 +25,9 @@ export type MorePageName = (typeof morePageNames)[number]
 export const foodsTabNames = ['foods', 'recipes', 'combos'] as const
 export type FoodsTab = (typeof foodsTabNames)[number]
 
+export const exercisesTabNames = ['exercises', 'bands', 'gyms', 'equipment'] as const
+export type ExercisesTab = (typeof exercisesTabNames)[number]
+
 export type Route = {
   /** A tab of the bottom bar, or the first-run setup. */
   tab: Tab | 'welcome'
@@ -33,6 +37,10 @@ export type Route = {
   page?: MorePageName
   /** The tab of More → Foods; none: its first. */
   foodsTab?: FoodsTab
+  /** The tab of More → Exercises; none: its first. */
+  exercisesTab?: ExercisesTab
+  /** On its Gyms tab: with the form for a gym open, if there is none yet. */
+  addGym?: boolean
 }
 
 const isDate = (value: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -49,6 +57,12 @@ export function parseRoute(url: { pathname: string; search: string }): Route {
   if (first !== 'more') return { tab: 'today' }
   const page = oneOf(morePageNames, second)
   if (!page) return { tab: 'more' }
+  if (page === 'exercises') {
+    const exercisesTab = oneOf(exercisesTabNames, third)
+    if (!exercisesTab || exercisesTab === 'exercises') return { tab: 'more', page }
+    const addGym = exercisesTab === 'gyms' && new URLSearchParams(url.search).has('add')
+    return { tab: 'more', page, exercisesTab, ...(addGym && { addGym }) }
+  }
   const foodsTab = page === 'foods' ? oneOf(foodsTabNames, third) : undefined
   return foodsTab && foodsTab !== 'foods' ? { tab: 'more', page, foodsTab } : { tab: 'more', page }
 }
@@ -60,6 +74,8 @@ export function routeUrl(route: Route): string {
   if (route.tab !== 'more') return `/${route.tab}${query}`
   if (!route.page) return '/more'
   if (route.page === 'foods' && route.foodsTab && route.foodsTab !== 'foods') return `/more/foods/${route.foodsTab}`
+  if (route.page === 'exercises' && route.exercisesTab && route.exercisesTab !== 'exercises')
+    return `/more/exercises/${route.exercisesTab}${route.exercisesTab === 'gyms' && route.addGym ? '?add=1' : ''}`
   return `/more/${route.page}`
 }
 
