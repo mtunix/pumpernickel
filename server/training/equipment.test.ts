@@ -52,14 +52,17 @@ describe('what an exercise needs', () => {
     expect((await request(app).post(`/api/exercises/${dips.id}/copy`).send({ name: 'Bar dips' }).expect(201)).body.equipment).toEqual([])
   })
 
-  test('linking to the library fills it in only when it is not said; taking the link off leaves it', async () => {
+  test('linking to the library fills it in only when it is not said; it goes with the link, what was changed stays', async () => {
     const { app, dips, put } = await withDips()
     const link = async (libraryId: string | null) =>
       (await request(app).put(`/api/exercises/${dips.id}/library`).send({ libraryId }).expect(200)).body.equipment
     expect(await link('dip')).toEqual(['dip-bars'])
-    expect(await link(null)).toEqual(['dip-bars'])
+    expect(await link('dip')).toEqual(['dip-bars']) // sent again: the same
+    expect(await link('overhead-press')).toEqual(['barbell']) // linked to the wrong one: the right one's
+    expect(await link(null)).toBeNull()
     await put({ ...dips, equipment: [] }).expect(200) // between two chairs
     expect(await link('dip')).toEqual([])
+    expect(await link(null)).toEqual([])
   })
 
   test('one added from the library says what it needs, also when that is nothing', async () => {

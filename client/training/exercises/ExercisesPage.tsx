@@ -36,7 +36,7 @@ import { notesSets } from '../sets.ts'
 import { LibrarySheet } from '../../setup/LibrarySheet.tsx'
 import { exerciseNameProblem, maxExerciseName } from '../../../shared/training/rules.ts'
 import { isRestSeconds, restLimits } from '../../../shared/training/rest.ts'
-import { neededBy } from '../../../shared/training/starter/exercises.ts'
+import { neededOnceLinked } from '../../../shared/training/starter/exercises.ts'
 import { localStarter } from '../../../shared/training/starter/localized.ts'
 import { librarySuggestions } from '../../../shared/training/starter/match.ts'
 import { getLocale, type Messages, useT } from '../../i18n/index.ts'
@@ -191,8 +191,7 @@ function ExercisesTab() {
   const suggestions = librarySuggestions(byName).filter(({ exercise }) => !exercise.archived) // (an archived one's link counts)
 
   function link(exercise: Exercise, libraryId: string | null) {
-    // (its equipment, if not said, is the library's from then on: the server fills it in)
-    const linked = { libraryId, equipment: exercise.equipment ?? neededBy({ libraryId }) }
+    const linked = { libraryId, equipment: neededOnceLinked(exercise, libraryId) } // (as the server does)
     setExercises((list) => list.map((other) => (other.id === exercise.id ? { ...other, ...linked } : other)))
     return save(api.put(`/api/exercises/${exercise.id}/library`, { libraryId }))
   }

@@ -64,6 +64,18 @@ test('one ticked by mistake and unticked is not said again; a linked one unticke
   await waitFor(async () => expect(await saved(0)).toEqual([]))
 })
 
+test('what came with the link to the library goes with it, shown at once', async () => {
+  const { api, saved } = await seed()
+  await api.put('/api/exercises/2/library').send({ libraryId: 'overhead-press' }).expect(200) // the wrong one for Rows
+  expect(await saved(1)).toEqual(['barbell'])
+  render(<ExercisesPage />)
+  const rows = within(await screen.findByRole('group', { name: 'Rows' }))
+  expect(rows.getByText('Equipment: Barbell')).toBeInTheDocument()
+  await userEvent.click(rows.getByRole('button', { name: /^Unlink/ }))
+  expect(rows.getByText('Equipment: not said')).toBeInTheDocument()
+  await waitFor(async () => expect(await saved(1)).toBeNull())
+})
+
 describe('the equipment you have', () => {
   const kit = async () => within(await screen.findByRole('group', { name: 'Equipment you have' }))
 

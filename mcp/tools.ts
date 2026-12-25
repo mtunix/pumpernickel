@@ -438,7 +438,7 @@ const trainingTools: Tool[] = [
   tool({
     name: 'copy_exercise',
     description:
-      'Makes a new exercise like one of yours under another name: its muscle groups, how a set is logged (track, measure: reps, seconds, kg, bands; assisted: whether the bands help), the easier variation, the activity and its minutes a set, whether its sets show as % of body weight, its own effort, the timer, the rest after a set, what its setting is called and whether it counts reps in the time. ' +
+      'Makes a new exercise like one of yours under another name: its muscle groups, how a set is logged (track, measure: reps, seconds, kg, bands; assisted: whether the bands help), the easier variation, the activity and its minutes a set, whether its sets show as % of body weight, its own effort, the timer, the rest after a set, what its setting is called, whether it counts reps in the time, the equipment it needs and the library exercise it is linked to. ' +
       'Not its plan entries, sets, setting values or milestones. Pick one logged the way the new one is (Pistols for one-legged squats with reps); what differs (its groups, an easier variation it lacks) the person changes in the app. ' +
       'A name you have already is refused, so asking again adds no second one. Answers the new exercise.',
     inputSchema: z.strictObject({

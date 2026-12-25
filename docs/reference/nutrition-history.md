@@ -21,7 +21,7 @@
     - "4 of 5 days": `done` the days with sets, `planned` those with a planned exercise by the plan in force on each day
       (a holiday's, a new plan's), counted as Training counts "x of y done": a skipped one is left out, an optional one
       counts once it is done. A day on which sets were done counts as planned too when all it had planned was skipped,
-      as by a swap: a swap alone never makes more days done than planned. A session moved to a free day counts as a day done, so more can be done than planned ("5
+      as by a swap, if any of that was required: optional ones never make a day planned by being skipped. A session moved to a free day counts as a day done, so more can be done than planned ("5
       days, 4 planned"); without any planned "3 days". A week before the first plan started has no plan here until it has sets.
     - "Below 8 sets: Calves 0, Hamstrings 4 and 2 more": the 3 muscle groups furthest behind, below the weekly zone
       (`weeklyZone`), from `groups`, the week's sets as `/api/weeks/:date` counts them from its Monday on (`setsPlanned`:

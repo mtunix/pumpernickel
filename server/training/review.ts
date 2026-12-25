@@ -22,7 +22,7 @@ const weeksBefore = 4
 type Named = { exerciseId: number; name: string }
 
 export type TrainingReview = {
-  days: { done: number; planned: number } // with sets done; planned (isPlanned, or done with something planned skipped)
+  days: { done: number; planned: number } // with sets done; planned (isPlanned, or done with something required skipped)
   groups: GroupWeek[] // planned: what was left undone
   bests: (Named & SetValues & { setting: number | null })[] // the record of each exercise that went up
   stalled: (Named & { sessions: number; since: string })[]
@@ -43,9 +43,9 @@ export async function trainingReview(em: EntityManager, from: string, to: string
     !skipped && entriesOn(date, exerciseId).some((entry) => entry.optional === 0 || isDone(setsDone, entry.sets))
   const done = new Set(sources.days.filter((day) => day.setsDone > 0).map((day) => day.date))
   const planned = new Set(sources.days.filter(isPlanned).map((day) => day.date))
-  // Something else done instead of what was planned (a swap): a planned day too.
+  // Something else done instead of what was planned (a swap): a planned day too, unless all of that was optional.
   const skips = await em.find(SkippedExercise, { date: { $in: [...done] } })
-  for (const { date, exerciseId } of skips) if (entriesOn(date, exerciseId).length) planned.add(date)
+  for (const { date, exerciseId } of skips) if (entriesOn(date, exerciseId).some((entry) => entry.optional === 0)) planned.add(date)
   // The first plan covers the days before it started too (planIdIn), but nobody missed those: a week before it, with
   // nothing done, has no plan either.
   const isBefore = (date: string) => date < calendar.plans[0].startsOn && !holidayOn(calendar.holidays, date)

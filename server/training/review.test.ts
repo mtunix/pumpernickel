@@ -335,8 +335,8 @@ describe('beside a swap: skipped after some sets, another done instead', () => {
     await em.insert(SkippedExercise, { date: '2026-12-16', exerciseId: dips }) // skipped, and nothing done instead
     await em.insert(SkippedExercise, { date: '2026-12-20', exerciseId: pistols }) // optional, dips instead
     await log(em, '2026-12-20', dips, 1, 8, 20)
-    expect((await lastWeek(em))!.days).toEqual({ done: 2, planned: 3 }) // Monday, Friday and Sunday
+    expect((await lastWeek(em))!.days).toEqual({ done: 2, planned: 2 }) // Monday and Friday: Sunday had nothing it asked for
     await log(em, '2026-12-15', dips, 1, 8, 20)
-    expect((await lastWeek(em))!.days).toEqual({ done: 3, planned: 3 })
+    expect((await lastWeek(em))!.days).toEqual({ done: 3, planned: 2 })
   })
 })

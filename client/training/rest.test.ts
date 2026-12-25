@@ -49,8 +49,11 @@ describe('which sets start it', () => {
 
   test('not after a session logged as an extra: one without anything to note per set', () => {
     expect(startsRest(logged(1, false, 'sets'), day(entry(1, ''), entry(2, '3')), today)).toBe(false)
-    expect(startsRest(logged(1, false, 'climbs'), day(entry(1, ''), entry(2, '3')), today)).toBe(false) // bouldering
     expect(startsRest(logged(1, false, 'sets'), day(entry(1, '4')), today)).toBe(true) // planned: sets that are only counted
+  })
+
+  test('never after bouldering, however many sessions are planned: a set of it is a whole one', () => {
+    for (const planned of ['', '1', '2', '1–2']) expect(startsRest(logged(1, false, 'climbs'), day(entry(1, planned), entry(2, '3')), today)).toBe(false)
   })
 
   test('not once nothing is left to do that day', () => {

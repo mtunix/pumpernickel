@@ -184,8 +184,9 @@
     a change on More → Exercises does the same (what to log per set goes as one: `track`, `measure`, `countsReps`;
     so do the muscle groups and which of them help).
   - **It does not start** on another date than today, for a set the hang timer logged (it has its own rest; starting the
-    hang timer ends the rest), after a session (an exercise planned as `1` set, such as bouldering, or an extra with
-    nothing to note per set or with boulders, `track` `sets` or `climbs`), or once nothing is left to do that day: no exercise still to do, optional
+    hang timer ends the rest), after a session (one with boulders, `track` `climbs`, however many sets
+    are planned: each is a whole session; an exercise planned as `1` set; an extra with nothing to note per set, `track`
+    `sets`), or once nothing is left to do that day: no exercise still to do, optional
     ones included, and no more of this one, up to the upper end of "5–6". Any other extra has no planned sets, so one
     more may always follow.
   - **It ends** early with a set that starts no rest, with the first boulder of a session (which logs it), with Undo set of its exercise (another's leaves it), removing the
@@ -225,7 +226,9 @@
     linked without a tap. One already linked is not suggested, nor one like a library exercise another of yours, archived
     or not, is linked to.
   - Linking stores only the id, and what the exercise needs while that isn't said (Equipment, below): name, muscle groups
-    and logging stay. Taking the link off takes neither back. `PUT /api/exercises/:id/library` with
+    and logging stay. Taking the link off, or linking to another one, takes the equipment back while it is still what the
+    old one needs (a new one then fills in its own); equipment you changed stays (`neededOnceLinked` in
+    `shared/training/starter/exercises.ts`). `PUT /api/exercises/:id/library` with
     `{ libraryId }`, an id of the library or null to take the link off (anything else 400, no such exercise 404); it
     answers the exercise. One linked under a name the library doesn't call it by in any language shows "Library: Overhead
     press" on Exercises, with **Unlink**.
@@ -306,7 +309,7 @@
     no target, so a swapped-in exercise shows no "0 / 4 sets" and no next-step hint for the plan's reps, and the
     week's "+N planned" is less until its sets are done. The rest timer goes on. The activity kcal count those sets too
     (From training in [Body & energy](body-and-energy.md)), a session cut short like that is none without progress (see
-    Stall), and the day counts as planned in the weekly check-in.
+    Stall), and the day counts as planned in the weekly check-in (unless only optional ones were skipped).
   - **For a holiday** (`client/training/plan/HolidayEquipment.tsx`, on the holiday's card while it has not ended):
     "Equipment there: Pull-up bar, Bands" opens to the kinds to tick, from what you usually have until one is changed;
     "As usual" goes back to that. Under it the entries of its week that need something else ("Monday · Military press",

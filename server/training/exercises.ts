@@ -5,7 +5,7 @@
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { exerciseNameProblem, type Setting, type Timer } from '../../shared/training/rules.ts'
 import { type Equipment, equipmentIn, equipmentText } from '../../shared/training/starter/equipment.ts'
-import { starterExercises } from '../../shared/training/starter/exercises.ts'
+import { neededOnceLinked, starterExercises } from '../../shared/training/starter/exercises.ts'
 import { plainRows, rowId } from '../platform/orm-types.ts'
 import { DayEffort, Exercise, ExerciseGroup, SetLog } from './entities.ts'
 import { type Refusal, takeOutOfPlansFrom } from './plan.ts'
@@ -37,10 +37,10 @@ export type ExerciseChange = {
 /** Only the timer's own fields are stored. */
 const pickTimer = ({ work, reps, restRep, restSet }: Timer): Timer => ({ work, reps, restRep, restSet })
 
-const libraryNeeds = new Map(starterExercises.map((exercise) => [exercise.id, exercise.needs]))
+const libraryIds = new Set(starterExercises.map((exercise) => exercise.id))
 
 /** Whether id is a library exercise's in this version. */
-export const isLibraryId = (id: unknown): id is string => typeof id === 'string' && libraryNeeds.has(id)
+export const isLibraryId = (id: unknown): id is string => typeof id === 'string' && libraryIds.has(id)
 
 /** An exercise's muscle groups as the API sends them: all of them, and those that only help (never all). */
 export type Muscles = { groupIds: number[]; secondaryGroupIds: number[] }
@@ -233,14 +233,17 @@ export async function changeExercise(
 
 /**
  * Links an exercise to the library exercise it is, or to none (null). What it needs is filled in from the library while
- * it is not said; nothing else of it changes.
+ * it is not said, and goes with the link again while it is still that (neededOnceLinked); nothing else of it changes.
  */
 export async function linkExercise(em: EntityManager, id: unknown, libraryId: string | null): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
   const row = rowId(id)
   return em.transactional(async (em) => {
-    if (row === undefined || !(await em.nativeUpdate(Exercise, { id: row }, { libraryId }))) return { refused: 'no such exercise' } as const
-    const needs = libraryId === null ? undefined : libraryNeeds.get(libraryId)
-    if (needs) await em.nativeUpdate(Exercise, { id: row, equipment: null }, { equipment: equipmentText(needs) })
+    if (row === undefined) return { refused: 'no such exercise' } as const
+    // (not kept by the em: the exercise answered is read after the change)
+    const before = await em.findOne(Exercise, { id: row }, { disableIdentityMap: true })
+    if (!before) return { refused: 'no such exercise' } as const
+    const needs = neededOnceLinked({ equipment: equipmentIn(before.equipment), libraryId: before.libraryId }, libraryId)
+    await em.nativeUpdate(Exercise, { id: row }, { libraryId, equipment: needs && equipmentText(needs) })
     return exerciseOf((await em.findOne(Exercise, { id: row }))!, await exerciseMuscles(em, row))
   })
 }

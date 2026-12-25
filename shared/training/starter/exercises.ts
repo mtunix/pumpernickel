@@ -6,7 +6,7 @@
 //   02022 calisthenics, moderate (3.8 MET): push-ups, pull-ups, lunges
 //   02024 calisthenics, light (2.8 MET): planks and other holds
 //   15537 rock climbing, low-to-moderate (5.8 MET): a bouldering session is one set of 90 min
-import type { Equipment } from './equipment.ts'
+import { type Equipment, equipmentText } from './equipment.ts'
 import type { StarterGroup } from './groups.ts'
 
 /** How a body moves in an exercise: two of one pattern can stand in for each other. */
@@ -1962,3 +1962,13 @@ const needsOf = new Map<string, Equipment[]>(starterExercises.map(({ id, needs }
  */
 export const neededBy = ({ equipment, libraryId }: { equipment?: Equipment[] | null; libraryId?: string | null }) =>
   equipment ?? (libraryId ? needsOf.get(libraryId) : undefined) ?? null
+
+/**
+ * What an exercise says it needs once it is linked to another library exercise, or to none (null): what is still the
+ * old one's goes with the old link, and what isn't said is the new one's. What the person changed stays.
+ */
+export function neededOnceLinked({ equipment, libraryId }: { equipment?: Equipment[] | null; libraryId?: string | null }, next: string | null) {
+  const old = libraryId ? needsOf.get(libraryId) : undefined
+  const own = equipment && old && equipmentText(equipment) === equipmentText(old) ? null : equipment
+  return own ?? (next ? needsOf.get(next) : undefined) ?? null
+}

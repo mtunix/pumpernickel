@@ -74,7 +74,7 @@ test('linking an exercise to one of the library changes nothing else of it but w
   expect((await request(app).get('/api/exercises')).body).toEqual([linked])
   for (const libraryId of ['Dip', 'dips', 7, undefined]) await link(dips.id, { libraryId }).expect(400)
   await link(99, { libraryId: 'dip' }).expect(404, { error: 'There is no such exercise.' })
-  await link(dips.id, { libraryId: null }).expect(200, { ...linked, libraryId: null })
+  await link(dips.id, { libraryId: null }).expect(200, dips) // what came with the link goes with it
 })
 
 test("a changed exercise's name is trimmed; a blank one or none is refused (400), nothing written", async () => {
