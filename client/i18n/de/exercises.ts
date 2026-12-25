@@ -36,6 +36,12 @@ export const exercises: Messages['exercises'] = {
     harder: 'Schwerer',
     yours: (archived) => `Du hast sie${archived ? ', archiviert' : ' schon'}`,
     notLoaded: 'Die Anleitung konnte nicht geladen werden. Prüf deine Verbindung oder lade die App neu.',
+    figure: {
+      label: (name) => `Figur bei der Übung: ${name}`,
+      hint: 'Ziehen dreht sie, Antippen nennt den Muskel.',
+      play: 'Abspielen',
+      pause: 'Anhalten',
+    },
     equipment: {
       barbell: 'Langhantel',
       'trap-bar': 'Trap-Bar',

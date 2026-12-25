@@ -66,6 +66,13 @@ export const exercises = {
     harder: 'Harder',
     yours: (archived: boolean) => `You have it${archived ? ', archived' : ''}`,
     notLoaded: "How it is done couldn't be loaded. Check your connection, or reload the app.",
+    /** The moving figure (training/figure/Figure.tsx). */
+    figure: {
+      label: (name: string) => `Figure doing: ${name}`,
+      hint: 'Drag to turn it, tap a muscle for its name.',
+      play: 'Play',
+      pause: 'Pause',
+    },
     equipment,
   },
   /** The "How exercises work" fold-out; unit: kg or lb. Names in quotes are the labels below each exercise. */

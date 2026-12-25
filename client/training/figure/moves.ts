@@ -1,0 +1,36 @@
+// The movement of every library exercise, by its id (shared/training/starter/exercises.ts): figure.test.ts fails when one
+// is missing or couldn't be done for real (check.ts).
+import type { Move } from './types.ts'
+import { squats } from './moves/squats.ts'
+import { lunges } from './moves/lunges.ts'
+import { hinges } from './moves/hinges.ts'
+import { legs } from './moves/legs.ts'
+import { pushes } from './moves/pushes.ts'
+import { pushups } from './moves/pushups.ts'
+import { presses } from './moves/presses.ts'
+import { raises } from './moves/raises.ts'
+import { arms } from './moves/arms.ts'
+import { rows } from './moves/rows.ts'
+import { pulls } from './moves/pulls.ts'
+import { rotation } from './moves/rotation.ts'
+import { grips } from './moves/grips.ts'
+import { brace } from './moves/brace.ts'
+import { core } from './moves/core.ts'
+
+export const moves: Record<string, Move> = {
+  ...squats,
+  ...lunges,
+  ...hinges,
+  ...legs,
+  ...pushes,
+  ...pushups,
+  ...presses,
+  ...raises,
+  ...arms,
+  ...rows,
+  ...pulls,
+  ...rotation,
+  ...grips,
+  ...brace,
+  ...core,
+}

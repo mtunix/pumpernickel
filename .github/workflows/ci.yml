@@ -45,6 +45,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Check the exercise figures
+        run: npm run figures:check
+
       - name: Check licences
         run: npm run licenses:check
 

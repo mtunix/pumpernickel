@@ -141,6 +141,13 @@ test("the library's how-to texts are only loaded when an info is opened, a chunk
   expect(new Set(loads.map(({ to }) => to)).size).toBe(2)
 })
 
+test("the exercise figure's movements and body are only loaded by its worker, off the page's thread", () => {
+  const heavy = /^client\/training\/figure\/(moves|mesh|muscles|skeleton|stance|gear|figure|check)(\.ts|\/)/
+  const loads = imports.filter(({ from, to, runtime }) => runtime && heavy.test(to) && !heavy.test(from) && !isTestCode(from) && from.startsWith('client/'))
+  expect([...new Set(loads.map(({ from }) => from))]).toEqual(['client/training/figure/poses.worker.ts'])
+  expect(imports.filter(({ to }) => to === 'client/training/figure/poses.worker.ts').filter(({ runtime }) => runtime)).toEqual([])
+})
+
 test('mcp/ imports only mcp/, shared/ and packages', () => {
   // Type imports count too. The MCP adapter reaches the server through its HTTP API only, as any program with a token
   // does, so the API keeps one definition of each rule (what the routes check). Its tests are exempt, as everywhere:

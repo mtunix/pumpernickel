@@ -8,6 +8,8 @@ One file per part, in this order:
 
 - [How it counts](reference/how-it-counts.md): training: muscle groups and weekly sets, the training day, plans over
   time, holidays, progression and records.
+- [Exercise figure](reference/figure.md): the anatomical figure that shows how each library exercise is done, what its
+  movements keep to, and how to add one.
 - [Screens](reference/screens.md): the bottom bar and More, units, language & format and themes.
 - [First run](reference/first-run.md): a new database, the setup and the starter data.
 - [Body & energy](reference/body-and-energy.md): the profile and its versions, weigh-ins, waist, the energy math and

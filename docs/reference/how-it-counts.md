@@ -238,7 +238,8 @@
     language (of two for the same muscle, Chest and Brust, the one it has already, else the first); those with a name of
     your own stay as they are (the line names only the library's), and the library's you don't have are left out. With no
     group for one of its primary muscles nothing is offered. The focus then is on the exercise's first group.
-  - **Info** (`client/training/exercises/ExerciseInfo.tsx`): a centred sheet with how the exercise is done, its main and
+  - **Info** (`client/training/exercises/ExerciseInfo.tsx`): a centred sheet with a figure doing the exercise
+    ([figure.md](figure.md)), how it is done, its main and
     other muscles, its equipment and its variations, all as the library has them, and "Counted: per side" where its
     number is for one side. It opens from the i of each exercise in Add from library, from **How to do it** of a linked
     exercise on Exercises, and from a linked exercise's name on its Training card (the name, with an i behind it, as a

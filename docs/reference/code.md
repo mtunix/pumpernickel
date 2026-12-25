@@ -229,6 +229,11 @@ them (units, language & format, adding a theme, the tests).
     you own), `GymsCard` (the gyms you boulder in and their colours), `ExerciseInfo`
     (how a library exercise is done, its muscles, equipment and variations; its texts through `how-to.ts`),
     `library.ts` (the library's names in the language shown, and which of yours a library exercise is).
+  - `figure/`: the anatomical figure that does each library exercise (figure.md): `Figure` what the page shows, `stage.ts`
+    playing it on a canvas, `render.ts` the drawing (WebGL 2), `player.ts` its timing, `poses.worker.ts` the worker that
+    works the poses out; only that one loads `moves.ts` + `moves/` (every exercise's movement), `skeleton.ts`,
+    `muscles.ts`, `mesh.ts` (the body's surface), `gear.ts` and `stance.ts` (`scripts/architecture.test.ts` checks it).
+    `check.ts` finds what couldn't be done for real; `muscle-names.ts` the muscles' names per language.
 - `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;
   its `toolbar` holds the Scan button), `FoodSearch`, `UsualCard`, `AmountStep` (amount, portion, meal, preview),
   `ComboStep` (logging a combo), `FoodForm` (own food / correction), `FoodsPage` (tabs) with `RecipesPanel` and
@@ -416,7 +421,7 @@ them (units, language & format, adding a theme, the tests).
   typed `Messages['<namespace>']` as in `de/`), add it to `loaders` in `client/i18n/index.ts` and to `localeNames`,
   copy `shared/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the
   starter content (`shared/training/starter/de.ts` as the model) and the how-to texts (`shared/training/library/`, a
-  loader in `client/training/exercises/how-to.ts`), then run `npm run typecheck`: every missing text is an error.
+  loader in `client/training/exercises/how-to.ts`) and the muscles' names (`client/training/figure/muscle-names.ts`), then run `npm run typecheck`: every missing text is an error.
 - **Adding a theme**: copy `client/themes/rye-field.theme.ts` to `client/themes/<id>.theme.ts`, set `id` to `<id>`
   and a `name`, change the colours, then run `npm run typecheck` (a missing colour is an error) and `npm test` (the
   contrast checks). It shows in More → Settings without any other change.

@@ -1,4 +1,4 @@
-// What the library knows of an exercise: how it is done, its muscles, its equipment and the next easier and harder
+// What the library knows of an exercise: a figure doing it, how it is done, its muscles, its equipment and the next easier and harder
 // variation, to add with a tap. Opened from Add from library, and for an exercise of yours linked to the library from
 // Exercises and from its card on Training.
 import { useState } from 'react'
@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@
 import { variationsOf } from '../../../shared/training/library/families.ts'
 import { api } from '../../common/api.ts'
 import { useT } from '../../i18n/index.ts'
+import { Figure } from '../figure/Figure.tsx'
 import { useHowTo } from './how-to.ts'
 import { isNamedAsLibrary, libraryExercise, sameName, yoursOf } from './library.ts'
 import type { Exercise } from '../types.ts'
@@ -49,6 +50,7 @@ function InfoContent({ libraryId, name, have, onAdded }: Info) {
         <SheetDescription className="sr-only">{t.description}</SheetDescription>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+        <Figure key={libraryId} libraryId={libraryId} name={name ?? exercise.name} />
         <HowToText libraryId={libraryId} />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
           {facts.map(([label, value]) => (
@@ -78,7 +80,9 @@ function HowToText({ libraryId }: { libraryId: string }) {
       </div>
     )
   return (
-    <p className="min-h-24 text-[15px] leading-relaxed">{texts ? texts[libraryId] : <span className="text-muted-foreground">{all.common.loading}</span>}</p>
+    <p className="min-h-24 shrink-0 text-[15px] leading-relaxed">
+      {texts ? texts[libraryId] : <span className="text-muted-foreground">{all.common.loading}</span>}
+    </p>
   )
 }
 

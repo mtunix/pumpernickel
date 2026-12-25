@@ -21,6 +21,7 @@
     "test:related": "node scripts/test-related.ts",
     "e2e": "npm run build && playwright test",
     "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p scripts && tsc --noEmit -p mcp && tsc --noEmit -p e2e",
+    "figures:check": "node scripts/figure.ts check",
     "licenses:check": "node scripts/check-licenses.ts",
     "migrations": "node scripts/migrations.ts",
     "screenshots": "npm run build && node scripts/screenshots.ts",
