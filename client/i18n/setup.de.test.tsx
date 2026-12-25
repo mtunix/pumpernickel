@@ -114,7 +114,7 @@ test('More → Plan in German: weekday names, rest days, the plan range and the 
   expect(volume.getByText('Geplante Sätze pro Muskelgruppe: 0 von 2 im Zielbereich 8–12.')).toBeInTheDocument()
   expect(volume.getByRole('group', { name: 'Triceps' })).toHaveTextContent('Von Dips 16.')
   const back = within(volume.getByRole('group', { name: 'Back' }))
-  expect(back.getByText('4 Sätze hinzufügen, z. B.:')).toBeInTheDocument()
+  expect(back.getByText('Füge 4 Sätze von einer davon hinzu:')).toBeInTheDocument()
   const days = back.getByRole('combobox', { name: 'Tag für Pull-ups' })
   expect(
     within(days)

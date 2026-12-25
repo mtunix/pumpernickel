@@ -98,7 +98,7 @@ test('weekly volume: groups below the zone get exercises to add, groups above sh
   expect(await volume.findByText(/0 of 2 in the 8–12 zone/)).toBeInTheDocument()
   expect(volume.getByRole('group', { name: 'Triceps' })).toHaveTextContent('From Dips 16.')
   const back = within(volume.getByRole('group', { name: 'Back' }))
-  expect(back.getByText('Add 4 sets, e.g.:')).toBeInTheDocument()
+  expect(back.getByText('Add 4 sets of one of these:')).toBeInTheDocument()
   const [first, second] = back.getAllByRole('listitem')
   expect(first).toHaveTextContent('Lock-offsnew in the plan')
   expect(second).toHaveTextContent('Pull-upsalready planned')
@@ -144,7 +144,7 @@ test('an exercise that counts half is added with the sets it takes, said with ea
 
   const triceps = within(await screen.findByRole('group', { name: 'Triceps' }))
   expect(triceps.getByText('6.5')).toBeInTheDocument() // 4 + 5 halves
-  expect(triceps.getByText('Add, e.g.:')).toBeInTheDocument()
+  expect(triceps.getByText('Add one of these:')).toBeInTheDocument()
   expect(triceps.getAllByRole('listitem').map((item) => item.querySelector('div')?.textContent)).toEqual([
     'Pushdowns2 sets · already planned',
     'Dips3 sets · already planned · counts half',

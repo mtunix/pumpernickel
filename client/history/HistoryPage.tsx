@@ -53,7 +53,7 @@ export function HistoryPage({ today }: { today: string }) {
 function WeekHeader({ start }: { start: string }) {
   const [day, month] = formatShortDay(start).split(' ')
   return (
-    <th scope="col" className="px-0.5 pb-1 text-center text-[11px] leading-tight font-normal text-muted-foreground">
+    <th scope="col" className="pb-1 text-center text-[11px] leading-tight font-normal text-muted-foreground max-[374px]:text-[10px] max-[374px]:tracking-tight">
       {day}
       <br />
       {month}
@@ -87,10 +87,11 @@ function GroupWeeks({ history }: { history: History }) {
         <CardDescription>{t.description(weeklyZone.min, weeklyZone.max)}</CardDescription>
       </CardHeader>
       <CardContent>
-        <table aria-label={t.table} className="w-full border-separate border-spacing-0.5 text-sm">
+        {/* The weeks share what the names leave, however small the phone: this week, the last one, is never cut off. */}
+        <table aria-label={t.table} className="w-full table-fixed border-separate border-spacing-0.5 text-sm">
           <thead>
             <tr>
-              <th scope="col">
+              <th scope="col" className="w-[30%]">
                 <span className="sr-only">{t.group}</span>
               </th>
               {history.weeks.map((week) => (
@@ -101,7 +102,7 @@ function GroupWeeks({ history }: { history: History }) {
           <tbody>
             {groups.map((group, row) => (
               <tr key={group.id}>
-                <th scope="row" className="pr-2 text-left text-xs leading-tight font-normal">
+                <th scope="row" className="pr-0.5 text-left text-xs leading-tight font-normal wrap-anywhere hyphens-auto max-[374px]:text-[11px]">
                   {group.name}
                 </th>
                 {history.weeks.map((week) => {
@@ -113,7 +114,10 @@ function GroupWeeks({ history }: { history: History }) {
                       key={week.start}
                       aria-label={`${cell}${zone ? zoneLabel[zone] : ''}`}
                       title={cell}
-                      className={cn('h-7 min-w-7 rounded-md text-center text-xs font-medium tabular-nums', zone ? zoneStyle[zone] : 'text-muted-foreground')}
+                      className={cn(
+                        'h-7 rounded-md text-center text-xs font-medium tabular-nums max-[374px]:text-[10px] max-[374px]:tracking-tight',
+                        zone ? zoneStyle[zone] : 'text-muted-foreground',
+                      )}
                     >
                       {sets ? formatNumber(sets) : '·'}
                     </td>

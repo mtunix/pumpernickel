@@ -474,7 +474,7 @@
   the group as a primary one first, then those that push no group above 12, then ones not planned yet; one that only
   helps says "counts half" when it does), each addable to a day with the sets it takes to reach 8 (the missing ones by
   what one of its sets counts for the group, rounded up, at most 4: at 6.5 / 8 it is 2 sets, or 3 of one that counts
-  half) and the reps it is planned with elsewhere. The number is above them ("Add 2 sets, e.g.:"), or with each when
+  half) and the reps it is planned with elsewhere. The number is above them ("Add 2 sets of one of these:"), or with each when
   they differ. Groups above list where their sets come from.
 - **Plans over time** (top of More → Plan, `plans` table, `server/training/plan.ts`): a plan applies from its start
   date until the day before the next one starts (no end date stored, so no gaps or overlaps); the first plan also

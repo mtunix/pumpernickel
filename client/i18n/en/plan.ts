@@ -156,8 +156,8 @@ export const plan = {
     optional: (sets: string) => ` (+${sets} optional)`,
     noExercise: 'No exercise trains it yet (More → Exercises).',
     /** Before the exercises to add; addSome when they take different numbers of sets, each then says its own */
-    addSets: (n: number) => `Add ${n} ${n === 1 ? 'set' : 'sets'}, e.g.:`,
-    addSome: 'Add, e.g.:',
+    addSets: (n: number) => `Add ${n} ${n === 1 ? 'set' : 'sets'} of one of these:`,
+    addSome: 'Add one of these:',
     alreadyPlanned: 'already planned',
     newInPlan: 'new in the plan',
     alreadyAbove: (group: string) => `${group} already above`,
