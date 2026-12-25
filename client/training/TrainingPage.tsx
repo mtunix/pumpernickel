@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import type { AppSettings } from '../app/app-settings.ts'
 import { api } from '../common/api.ts'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
+import { useFocusWhenLost } from '../common/focus.ts'
 import { usePageData } from '../common/page-data.ts'
 import { pendingWrites } from '../offline/queue.ts'
 import { getStatus } from '../offline/status.ts'
@@ -21,6 +22,7 @@ import { NotLoaded } from '../common/NotLoaded.tsx'
 import { harderName } from './exercises/library.ts'
 import { useT } from '../i18n/index.ts'
 import { SwapSheet } from './SwapSheet.tsx'
+import { stillToDo } from './sets.ts'
 import { AddExtraForm } from './day/AddExtraForm.tsx'
 import { EntryCard } from './day/EntryCard.tsx'
 import { FinishCard } from './day/FinishCard.tsx'
@@ -75,6 +77,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   const beeper = useBeeper()
   const tapped = useRef<Element | null>(null) // the button tapped last (RestBar keeps it in view)
   const page = useRef<HTMLDivElement>(null)
+  const whenFocusLost = useFocusWhenLost()
   const t = useT()
 
   // The day's changes are shown at once and sent through the queue (offline/queue.ts), one after another, so a quick
@@ -130,6 +133,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
 
   /** Sets done; with values, the new last set's reps/kg (or bands) too (logging a set of an exercise that tracks them). */
   function changeSetsDone(exerciseId: number, setsDone: number, values?: SetValues, byHangTimer = false) {
+    if (!byHangTimer) focusStaysWith(exerciseId) // (Undo set 1 goes with the set, a line's + with the last one)
     const started = restAfter(exerciseId, setsDone, byHangTimer)
     flushDetails() // typed reps of a set that is now taken back reach the server first, so they go with it
     // Refused, the set is not there any more, nor its rest (unless a later set started another).
@@ -180,6 +184,17 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     ;(log(`="${exerciseId}"`) ?? log(''))?.focus({ preventScroll: !byKey })
   }
 
+  /**
+   * A change that takes the button tapped away (Undo skip, Remove extra, Undo set, Skip) hands the focus on: to the
+   * exercise's line or its Log button, wherever it is then, else to the Log button on top, else to "Add an extra".
+   */
+  function focusStaysWith(exerciseId: number) {
+    whenFocusLost(() => {
+      const places = [`[data-row="${exerciseId}"]`, `[data-log="${exerciseId}"]:not(:disabled)`, '[data-log]:not(:disabled)', '[data-add-extra]']
+      return places.map((place) => page.current?.querySelector<HTMLElement>(place)).find(Boolean)
+    })
+  }
+
   // Reps and kg are saved while typing: a moment after the last key, at once when the field is left, the day changes
   // or the page closes. Shown right away, so closing and opening a card shows them.
   const pendingDetails = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>())
@@ -221,11 +236,13 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   }
 
   function removeExtra(exerciseId: number) {
+    focusStaysWith(exerciseId)
     endRestOf(exerciseId)
     send(api.send(writes.sets({ date, exerciseId }, null)), { reload: true, afterwards: week.reload })
   }
 
   function setSkipped(exerciseId: number, skipped: boolean) {
+    focusStaysWith(exerciseId)
     if (skipped) restAfterSkip(exerciseId)
     send(writes.skip({ date, exerciseId }, skipped), { afterwards: week.reload })
   }
@@ -318,7 +335,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   }
 
   const entries = shownDay?.entries ?? []
-  const toDo = entries.filter((entry) => !entry.skipped && !isDone(entry))
+  const toDo = stillToDo(entries)
   // The exercise to log now: the one picked or being logged (it stays once done, to correct its last set or go on to
   // the next), else the first one still to do, optional ones last.
   const firstToDo = toDo.find((entry) => !entry.optional) ?? toDo[0]
@@ -382,6 +399,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
 
   function onTap(event: React.MouseEvent) {
     tapped.current = (event.target as Element).closest('button')
+    whenFocusLost() // what an earlier tap waits for no longer counts
     if (rest && restTimer === 'sound') beeper.unlock() // (after a reload there was no tap yet to allow the sound)
   }
 

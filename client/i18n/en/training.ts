@@ -29,7 +29,7 @@ export const training = {
     /** sets: those logged already */
     forDay: (sets: number) =>
       `For this day only: it is skipped, and the one you pick is added as an extra.${sets ? ` Its ${sets === 1 ? 'logged set stays' : `${sets} logged sets stay`}.` : ''}`,
-    untick: 'Untick what is missing:',
+    untick: 'Tick what is there, untick what is missing:',
     instead: 'Instead',
     noEquipment: 'No equipment',
     notSaid: 'Equipment not said',

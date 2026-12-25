@@ -1,7 +1,7 @@
 import type { Band } from '../../shared/training/bands.ts'
 import { setRange } from '../../shared/training/rules.ts'
-import { detailsLabel, parseAmount, parseKg, recordGain, setLabel, suggestedBands, suggestedSet } from './sets.ts'
-import type { SetDetail } from './types.ts'
+import { detailsLabel, parseAmount, parseKg, recordGain, setLabel, stillToDo, suggestedBands, suggestedSet } from './sets.ts'
+import type { DayEntry, SetDetail } from './types.ts'
 
 test.each([
   ['4', { min: 4, max: 4 }],
@@ -11,6 +11,23 @@ test.each([
   ['', { min: 1, max: 1 }], // logged, but no longer planned
 ])('planned sets "%s" mean %o', (sets, range) => {
   expect(setRange(sets)).toEqual(range)
+})
+
+test('what is still to do, in the order to do it: the plan’s, an extra before the optional ones', () => {
+  const entry = (name: string, change: Partial<DayEntry> = {}) =>
+    ({ name, sets: '4', setsDone: 0, optional: false, extra: false, skipped: false, ...change }) as DayEntry
+  const extra = { sets: '', extra: true }
+  const names = (...entries: DayEntry[]) => stillToDo(entries).map(({ name }) => name)
+  const day = [entry('Squats'), entry('Calves', { optional: true }), entry('Dips'), entry('Rows', { setsDone: 4 }), entry('Curls', { skipped: true })]
+  expect(names(...day)).toEqual(['Squats', 'Calves', 'Dips'])
+  expect(names(...day, entry('Pike push-ups', extra), entry('Hangs', extra), entry('Bouldering', { ...extra, setsDone: 1 }))).toEqual([
+    'Squats',
+    'Pike push-ups',
+    'Hangs',
+    'Calves',
+    'Dips',
+  ])
+  expect(names(entry('Squats'), entry('Hangs', extra))).toEqual(['Squats', 'Hangs'])
 })
 
 test('set details in short', () => {

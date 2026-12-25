@@ -1,7 +1,7 @@
 // What the library knows of an exercise: how it is done, its muscles, its equipment and the next easier and harder
 // variation, to add with a tap. Opened from Add from library, and for an exercise of yours linked to the library from
 // Exercises and from its card on Training.
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Check, Plus, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
@@ -21,21 +21,9 @@ type Info = {
 
 /** A sheet over the page or over Add from library, which stay as they are underneath, with what is typed in them. */
 export function ExerciseInfo({ open, onOpenChange, ...info }: Info & { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const opener = useRef<Element | null>(null) // what gets the focus back
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="center"
-        className="mx-auto max-h-[80dvh] max-w-xl gap-0 overflow-hidden outline-none"
-        onOpenAutoFocus={(event) => {
-          opener.current = document.activeElement
-          focusSheet(event)
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          if (opener.current instanceof HTMLElement) opener.current.focus({ preventScroll: true })
-        }}
-      >
+      <SheetContent side="center" className="mx-auto max-h-[80dvh] max-w-xl gap-0 overflow-hidden outline-none" onOpenAutoFocus={focusSheet}>
         <InfoContent {...info} />
       </SheetContent>
     </Sheet>

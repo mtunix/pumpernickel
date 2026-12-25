@@ -121,6 +121,25 @@ describe('Add from library', () => {
   })
 })
 
+test('Add from library, closed, gives the focus back to its button; opened from the empty list of extras, to Add an extra', async () => {
+  startTestApi()
+  const page = render(<ExercisesPage />)
+  const library = await screen.findByRole('button', { name: 'Add from library' })
+  await userEvent.click(library)
+  await screen.findByRole('dialog')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(library).toHaveFocus())
+  page.unmount()
+
+  render(<TrainingPage today="2026-12-07" />)
+  const add = await screen.findByRole('button', { name: 'Add an extra' })
+  await userEvent.click(add)
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add from library' }))
+  await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName(/library/))
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(add).toHaveFocus())
+})
+
 test('Add from library says which exercises count per side', async () => {
   startTestApi()
   render(<ExercisesPage />)

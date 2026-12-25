@@ -54,7 +54,7 @@ export function SwapSheet(
     clearsReps?: boolean // the pick loses the planned reps when it counts something else (reps, seconds): said beside it
     onPick: (exercise: Exercise) => void
     onClose: () => void
-    focusAfter?: () => void // after a pick, when the button that opened the sheet is gone
+    focusAfter?: () => void // after a pick, when the button that opened the sheet goes with it
   },
 ) {
   const last = useRef(props.exercise) // still shown while the sheet closes

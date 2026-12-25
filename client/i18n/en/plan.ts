@@ -58,8 +58,9 @@ export function holidayTexts(holiday: 'holiday' | 'vacation') {
         instead: (name: string) => `Instead: ${name}`,
         swap: 'Swap',
         swapOn: (name: string, weekday: string) => `Swap ${name} on ${weekday}`,
-        forEntry: (weekday: string) =>
-          `On ${weekday} in this ${holiday}’s week. The new one takes over the sets, and the reps unless it says otherwise. Your usual plan doesn’t change.`,
+        /** minutes: the entry's minutes in all, which the new one doesn't take over (null: none) */
+        forEntry: (weekday: string, minutes: number | null) =>
+          `On ${weekday} in this ${holiday}’s week. The new one takes over the sets, and the reps unless it says otherwise. ${minutes === null ? '' : `Its ${minutes} minutes in all go with it: the new one counts its own. `}Your usual plan doesn’t change.`,
         allFit: 'Everything in its week works with it.',
         /** names: the exercises that don't say what they need */
         unsaid: (names: string) => `Not said what they need: ${names}. Fill it in on Exercises.`,

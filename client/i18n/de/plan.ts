@@ -85,8 +85,8 @@ export const plan: Messages['plan'] = {
       instead: (name) => `Stattdessen: ${name}`,
       swap: 'Tauschen',
       swapOn: (name, weekday) => `${name} am ${weekday} tauschen`,
-      forEntry: (weekday) =>
-        `Am ${weekday} in dieser Urlaubswoche. Die neue Übung übernimmt die Sätze, und die Wiederholungen, wenn nichts anderes dabeisteht. Dein üblicher Plan ändert sich nicht.`,
+      forEntry: (weekday, minutes) =>
+        `Am ${weekday} in dieser Urlaubswoche. Die neue Übung übernimmt die Sätze, und die Wiederholungen, wenn nichts anderes dabeisteht. ${minutes === null ? '' : `Die ${minutes} Minuten insgesamt fallen weg: Die neue zählt ihre eigenen. `}Dein üblicher Plan ändert sich nicht.`,
       allFit: 'Mit dem, was dort ist, geht alles aus dieser Woche.',
       unsaid: (names) => `Nicht angegeben, was sie brauchen: ${names}. Trag es unter Übungen ein.`,
     },

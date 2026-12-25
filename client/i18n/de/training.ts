@@ -19,7 +19,7 @@ export const training: Messages['training'] = {
     title: (name) => `${name} tauschen`,
     forDay: (sets) =>
       `Nur für diesen Tag: Sie wird übersprungen, und die gewählte kommt als Extra dazu.${sets ? ` ${sets === 1 ? 'Ihr erfasster Satz bleibt' : `Ihre ${sets} erfassten Sätze bleiben`}.` : ''}`,
-    untick: 'Wähle ab, was fehlt:',
+    untick: 'Wähle an, was da ist, und ab, was fehlt:',
     instead: 'Stattdessen',
     noEquipment: 'Keine Ausrüstung',
     notSaid: 'Ausrüstung nicht angegeben',

@@ -5,6 +5,7 @@ import { Library, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
+import { focusAfter } from '../../common/focus.ts'
 import { useT } from '../../i18n/index.ts'
 import type { Exercise } from '../types.ts'
 
@@ -21,6 +22,7 @@ export function AddExtraForm(props: {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
   const wanted = query.trim().toLocaleLowerCase()
   const shown = props.exercises.filter((exercise) => exercise.name.toLocaleLowerCase().includes(wanted))
   const t = useT().training.extra
@@ -33,6 +35,8 @@ export function AddExtraForm(props: {
   return (
     <div className={props.className}>
       <button
+        ref={opener}
+        data-add-extra
         type="button"
         className="flex min-h-11 w-full items-center gap-2.5 px-3.5 text-left text-muted-foreground outline-none focus-visible:underline"
         onClick={() => show(true)}
@@ -82,7 +86,10 @@ export function AddExtraForm(props: {
                   variant="outline"
                   className="h-11 text-foreground"
                   onClick={() => {
-                    show(false)
+                    focusAfter(
+                      () => show(false),
+                      () => opener.current, // so the library gives it back to there
+                    )
                     props.onOpenLibrary?.()
                   }}
                 >

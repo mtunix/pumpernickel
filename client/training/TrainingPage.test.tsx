@@ -872,6 +872,17 @@ test('the field says what it counts until there is a set to go by', async () => 
   expect(dips.getByText('Seconds')).toHaveClass('sr-only') // the button says it: "Log set 2 · 30 s"
 })
 
+test('after Undo set, and after Skip, the focus is on the button to go on with', async () => {
+  await seedMondayPlan()
+  render(<TrainingPage today="2026-11-02" />)
+  const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+  await userEvent.click(pushUps.getByRole('button', { name: 'Log set 1' }))
+  await userEvent.click(pushUps.getByRole('button', { name: 'Undo set 1' }))
+  expect(pushUps.getByRole('button', { name: 'Log set 1' })).toHaveFocus()
+  await userEvent.click(pushUps.getByRole('button', { name: 'Skip' }))
+  expect(within(screen.getByRole('listitem', { name: 'Bulgarian split squats' })).getByRole('button', { name: 'Log set 1' })).toHaveFocus()
+})
+
 test('does not offer archived exercises as extras', async () => {
   const api = await seedMondayPlan()
   await api.put('/api/exercises/3').send({ name: 'Dips', groupIds: [1], measure: 'reps', archived: true })

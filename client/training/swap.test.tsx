@@ -108,6 +108,7 @@ test('what you usually have decides what is ticked and offered; on a holiday wha
   const home = await openSwap()
   await showAll(home)
   expect(home.getByRole('checkbox', { name: 'Barbell' })).not.toBeChecked()
+  expect(home.getByText('Tick what is there, untick what is missing:')).toBeInTheDocument() // unticked already
   expect(offered(home)).not.toContain('Band pressBands')
   page.unmount()
 
@@ -145,6 +146,23 @@ test('a pick skips the planned one and brings the other up as an extra; each is 
     await waitFor(async () => expect(await day(), time).toEqual(planned))
     await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Pike push-ups' })).not.toBeInTheDocument())
   }
+})
+
+test('the focus stays with what was tapped: closed, the sheet gives it back; a pick, Undo skip and Remove extra pass it on', async () => {
+  const { day } = await seed()
+  render(<TrainingPage today={today} />)
+  await openSwap()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(async () => expect((await row('Military press')).getByRole('button', { name: 'Swap Military press' })).toHaveFocus())
+
+  await userEvent.click((await openSwap()).getByRole('button', { name: /^Pike push-ups/ }))
+  await waitFor(async () => expect((await row('Pike push-ups')).getByRole('button', { name: 'Log set 1' })).toHaveFocus())
+  await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo skip' }))
+  expect((await row('Military press')).getByRole('button', { name: /^Military press/ })).toHaveFocus() // its line, under Later today
+  await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: 'Remove extra' }))
+  await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Pike push-ups' })).not.toBeInTheDocument())
+  expect((await row('Military press')).getByRole('button', { name: 'Log set 1' })).toHaveFocus()
+  expect(await day()).toEqual(planned)
 })
 
 test('two swapped one after the other are both kept, and what is on the day is not offered again', async () => {

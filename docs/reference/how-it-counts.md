@@ -32,7 +32,7 @@
 - The Training screen starts with
   one line for the date, "Today" and "4 / 6" (under it on a holiday's dates its tag, see Holidays), over a segment per
   exercise. Then one exercise on top ("Up next" in
-  the card): the first one still to do (optional ones last), or the one tapped in "Later today". Its card shows the
+  the card): the first one still to do (optional ones last, an extra without a set before them), or the one tapped in "Later today". Its card shows the
   target and notes in one line (and "Kept apart from your usual Dips" for a session kept apart), the setting,
   "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
   "was" last time's, on a second line where they don't fit beside each other; sets over the lower end of "5–6" dashed),
@@ -293,12 +293,14 @@
     push-up, Band overhead press, Elevated pike push-up; for single-leg Romanian deadlifts (dumbbells) Band Romanian
     deadlift, Band leg curl, Nordic curl negatives, which come second when they are yours.
   - **For a day**: the arrows beside Skip on a card of Training (planned, not done yet) open a sheet
-    (`client/training/SwapSheet.tsx`) with what the exercise needs, to untick what is missing, and what to do instead: six
+    (`client/training/SwapSheet.tsx`) with what the exercise needs, to tick what is there and untick what is missing, and what to do instead: six
     at first, then more. There is what you usually have, on a holiday what there is there; what is missing by
     that is unticked already, what stays ticked counts as there. One tap swaps: the planned one is skipped and the other
     added as an extra, on top. These are two changes of the offline queue, shown together: the extra is sent first,
     and when either is refused neither stays. (Made offline, each is sent later by itself; one refused then is shown as
-    any change is, the other stays.) Undo skip and the extra's × take back one each. One of the library is added to
+    any change is, the other stays.) Undo skip and the extra's × take back one each. The sheet closed, the focus is back on
+    the arrows; after a swap it is on the new one's Log button (on a holiday on the next Swap), and what takes its own
+    button away (Undo skip, ×, Undo set, Skip) hands it to the exercise's line or Log button. One of the library is added to
     yours first, which needs a connection; without one the sheet stays open and says so, and nothing is swapped.
   - Sets logged before the swap stay and count; the skipped line shows them ("2 sets"). The sheet says so. An extra has
     no target, so a swapped-in exercise shows no "0 / 4 sets" and no next-step hint for the plan's reps, and the
@@ -312,7 +314,7 @@
     entry's place (`PUT /api/plan/:id`) with its sets, reps and notes. Its reps are cleared when one of the two counts
     reps and the other seconds (10–12 reps are no 10–12 s); the sheet says so beside each such exercise. Its minutes in
     all are always cleared: they were the old exercise's (165 min of bouldering are none of dead hangs), the new one counts
-    its own per set. Each is confirmed by itself; there is no
+    its own per set; the sheet says so for an entry that has any. Each is confirmed by itself; there is no
     "swap all". The usual plan stays, and so does what the holiday keeps apart (by exercise: the new one isn't, until
     it is switched on). Exercises that don't say what they need are named below. A refused change says why and goes back.
 - **Bands** (More → Exercises → Bands; `bands` table, `server/training/bands.ts`,

@@ -106,7 +106,7 @@ export function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntr
   return (
     <li aria-label={entry.name} className="flex items-center gap-2.5 pr-2 pl-3.5">
       <StatusRing entry={entry} />
-      <button type="button" className={rowButton} onClick={onOpen}>
+      <button data-row={entry.exerciseId} type="button" className={rowButton} onClick={onOpen}>
         <span className="truncate font-semibold">{entry.name}</span>
         <NameBadges entry={entry} />
         {summary && <span className="truncate text-muted-foreground before:mr-1 before:content-['·']">{summary}</span>}
@@ -157,7 +157,7 @@ export function DoneRow({
   return (
     <li aria-label={entry.name} className="flex items-center gap-2.5 pr-3 pl-3.5">
       <StatusRing entry={entry} />
-      <button type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
+      <button data-row={entry.exerciseId} type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
         <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
         <NameBadges entry={entry} />
         {newBest && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}

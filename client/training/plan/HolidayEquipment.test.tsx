@@ -94,6 +94,7 @@ test('the entries that need something else are listed with the best swap; each i
     [5, 1],
     [5, 3],
   ]) // nothing before a pick
+  expect(sheet.queryByText(/minutes in all/)).not.toBeInTheDocument() // it has none
   await userEvent.click(sheet.getByRole('button', { name: /^Pike push-ups/ }))
 
   await missing('1 exercise doesn’t work there')
@@ -112,6 +113,24 @@ test('the entries that need something else are listed with the best swap; each i
   const plan = async () => (await api.get('/api/plan?plan=2')).body[0]
   await waitFor(async () => expect(await plan()).toMatchObject({ exerciseId: 4, sets: '4', reps: '6–80', notes: 'Slow' }))
   expect((await api.get('/api/plan?plan=1')).body[0]).toMatchObject({ exerciseId: 1 }) // the usual plan stays
+})
+
+test('the focus goes back to Swap when the sheet closes; after a pick to the next one, after the last to the equipment', async () => {
+  await seed(['bands', 'pull-up-bar', 'hangboard'])
+  render(<PlanPage />)
+  const swap = (weekday: string) => screen.findByRole('button', { name: `Swap Military press on ${weekday}` })
+  await userEvent.click(await swap('Monday'))
+  await userEvent.keyboard('{Escape}')
+  await waitFor(async () => expect(await swap('Monday')).toHaveFocus())
+  for (const [weekday, next] of [
+    ['Monday', () => swap('Friday')],
+    ['Friday', async () => (await card()).getByText('Equipment there: Pull-up bar, Bands, Hangboard')],
+  ] as const) {
+    await userEvent.click(await swap(weekday))
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Swap Military press' })).getByRole('button', { name: /^Pike push-ups/ }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: `Swap Military press on ${weekday}` })).not.toBeInTheDocument())
+    await waitFor(async () => expect(await next()).toHaveFocus())
+  }
 })
 
 test('its minutes in all go with the old exercise; its reps too when the new one counts seconds, which the sheet says', async () => {
@@ -138,6 +157,7 @@ test('its minutes in all go with the old exercise; its reps too when the new one
     const list = await waitFor(async () => within((await card()).getByRole('list', { name: /work there/ })))
     await userEvent.click(list.getByRole('button', { name: `Swap Military press on ${weekday}` }))
     const sheet = within(await screen.findByRole('dialog', { name: 'Swap Military press' }))
+    expect(sheet.getByText(/Its 40 minutes in all go with it: the new one counts its own\./)).toBeInTheDocument()
     const cleared = 'Counts seconds: the reps are cleared'
     expect(sheet.getByRole('button', { name: /^Wall handstand/ })).toHaveTextContent(cleared)
     expect(sheet.getByRole('button', { name: /^Pike push-ups/ })).not.toHaveTextContent(cleared)

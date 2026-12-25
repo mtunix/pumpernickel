@@ -1,9 +1,10 @@
 // What there is on a holiday and what of its week doesn't work with it (HolidayCards.tsx), each to swap one by one.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { type Equipment, equipment, equipmentText, fits } from '../../../shared/training/starter/equipment.ts'
 import { neededBy } from '../../../shared/training/starter/exercises.ts'
 import { weekdayName } from '../../common/dates.ts'
+import { useFocusWhenLost } from '../../common/focus.ts'
 import { useT } from '../../i18n/index.ts'
 import { EquipmentChips, useEquipmentText } from '../EquipmentChips.tsx'
 import { type SwapChoices, SwapSheet, swapsOf } from '../SwapSheet.tsx'
@@ -32,6 +33,9 @@ export function HolidayEquipment(
   const text = useEquipmentText()
   const [chosen, setChosen] = useState<{ list: Equipment[] | null }>() // shown until the holiday says so
   const [swapping, setSwapping] = useState<number>() // the entry whose sheet is open
+  const picked = useRef(0) // the place in the list of the one swapped last
+  const block = useRef<HTMLDivElement>(null)
+  const whenFocusLost = useFocusWhenLost()
   const saved = holiday.equipment ?? null
   useEffect(() => {
     setChosen((last) => (last && same(last.list, saved) ? undefined : last))
@@ -66,8 +70,14 @@ export function HolidayEquipment(
   const open = missing.find(({ entry }) => entry.id === swapping) // (no longer missing: the sheet closes)
   const ticked = have ?? equipment
 
+  /** The Swap button in the place of the one swapped (the next entry's once it is gone), else the last, else the equipment. */
+  function afterSwap(at: number) {
+    const buttons = [...(block.current?.querySelectorAll<HTMLElement>('[data-swap]') ?? [])]
+    return buttons[at] ?? buttons.at(-1) ?? block.current?.querySelector('summary')
+  }
+
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={block} className="flex flex-col gap-2">
       <details className="text-sm">
         <summary className="cursor-pointer font-medium">{there ? t.there(text(there)) : t.asUsual}</summary>
         <div className="mt-2 flex flex-col gap-2">
@@ -99,7 +109,13 @@ export function HolidayEquipment(
                   <span className="text-xs text-muted-foreground">{t.lacks(text(lacks))}</span>
                   <span className="text-xs text-muted-foreground">{best ? t.instead(best.name) : all.training.swap.none}</span>
                 </span>
-                <Button variant="outline" size="sm" aria-label={t.swapOn(exercise.name, weekdayName(entry.weekday))} onClick={() => setSwapping(entry.id)}>
+                <Button
+                  data-swap
+                  variant="outline"
+                  size="sm"
+                  aria-label={t.swapOn(exercise.name, weekdayName(entry.weekday))}
+                  onClick={() => setSwapping(entry.id)}
+                >
                   {t.swap}
                 </Button>
               </li>
@@ -113,10 +129,16 @@ export function HolidayEquipment(
       <SwapSheet
         {...(open?.choices ?? { exercises, groups, have, onDay: [] })}
         exercise={open?.exercise}
-        text={open ? t.forEntry(weekdayName(open.entry.weekday)) : ''}
+        text={open ? t.forEntry(weekdayName(open.entry.weekday), open.entry.minutes) : ''}
         clearsReps={!!open?.entry.reps}
-        onPick={(instead) => props.onSwap(open!.entry, instead)}
+        onPick={(instead) => {
+          const at = missing.indexOf(open!)
+          picked.current = at
+          whenFocusLost(() => afterSwap(at)) // the entry goes once the server has the swap
+          props.onSwap(open!.entry, instead)
+        }}
         onClose={() => setSwapping(undefined)}
+        focusAfter={() => afterSwap(picked.current)?.focus()}
       />
     </div>
   )

@@ -1,6 +1,6 @@
 // How the Training screen shows and reads sets. What a set means (done, which details are kept, what a set may
 // hold) is in shared/training/rules.ts, shared with the server.
-import { isKg, isRanked, isReps, setRange } from '../../shared/training/rules.ts'
+import { isDone, isKg, isRanked, isReps, setRange } from '../../shared/training/rules.ts'
 import { getT } from '../i18n/index.ts'
 import type { DayEntry, Exercise, SetDetail, Setting, Track } from './types.ts'
 import { formatWeight, getUnits, inputNumber, kgToShown, shownToKg, type UnitSystem, weightUnit } from '../common/units.ts'
@@ -18,6 +18,18 @@ export function setsLabel(setsDone: number, sets: string) {
   const t = getT().sets
   if (!sets) return t.done(setsDone)
   return t.ofPlanned(setsDone, sets, setRange(sets).max)
+}
+
+/**
+ * What of a day is still to do, in the order to do it: the plan's, and the extras without a set before the first optional
+ * entry (one swapped in is in place of a planned one). The server has the extras after the whole plan.
+ */
+export function stillToDo(entries: readonly DayEntry[]) {
+  const left = entries.filter((entry) => !entry.skipped && !isDone(entry.setsDone, entry.sets))
+  const [planned, extras] = [left.filter((entry) => !entry.extra), left.filter((entry) => entry.extra)]
+  const optional = planned.findIndex((entry) => entry.optional)
+  const at = optional < 0 ? planned.length : optional
+  return [...planned.slice(0, at), ...extras, ...planned.slice(at)]
 }
 
 /** A setting's value (or a detail as a field holds it), to 2 decimals: "55", "22.5" ("22,5" in German). */
