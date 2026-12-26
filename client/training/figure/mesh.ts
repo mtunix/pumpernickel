@@ -3,7 +3,7 @@
 import { type Muscle, muscles } from './muscles.ts'
 import { type Spot, clearBall, clearTrunk, fingertip, girth, outward, place, solve, standard } from './skeleton.ts'
 import { type BoneName, type Gear, type Pose, type Side, type Skeleton, sides } from './types.ts'
-import { type V, X, Y, add, at, clamp, cos, cross, dot, len, mix, mul, norm, reject, sin, smooth, sub, sum } from './vec.ts'
+import { type V, add, at, clamp, cos, cross, dot, len, mix, mul, norm, reject, sin, smooth, sub, sum } from './vec.ts'
 
 /** What a point is of, for the shader (render.ts). */
 export const surface = { muscle: 0, body: 1, metal: 2, plate: 3, pad: 4, bone: 5, band: 6, cable: 7, wood: 8, wall: 9, stack: 10, color: 11 }
@@ -142,8 +142,10 @@ class Mesher {
     }
   }
   /** Pairs of radius and height turned about an axis. */
-  lathe(c: V, axis: V, profile: [number, number][], kind: number, seg = 28, ref?: V) {
-    const N = norm(reject(ref ?? (Math.abs(axis[1]) > 0.5 ? X : Y), axis))
+  lathe(c: V, axis: V, profile: [number, number][], kind: number, seg = 28) {
+    // Its points start from one and the same direction in every pose, so the drawing can blend them: one that lies far
+    // from the planes in which equipment tips (level, ahead, sideways).
+    const N = norm(reject(askew, axis))
     this.hard(
       profile.map(([r, h]) => ({ p: add(c, mul(axis, h)), N, w: r, h: r })),
       axis,
@@ -152,6 +154,8 @@ class Mesher {
     )
   }
 }
+
+const askew = norm([1, 1, 1])
 
 const circles = new Map<number, [number, number][]>()
 /** The j-th of `seg` points of a circle; `square` below 1 pushes it towards a square. */

@@ -248,7 +248,9 @@ export type Spot = ['B' | 'D' | 'S' | 'P' | 'H' | 'Q' | 'F' | 'E' | 'W' | 'T' | 
 /** How far the forearm's lower end is turned with the hand. */
 const turned = (k: Skeleton, s: Side) => {
   const [fore, hand] = [k.F[`F${s}`], k.F[`W${s}`]]
-  return Math.atan2(-dot(hand.Z, fore.X), dot(hand.Z, fore.Z))
+  const angle = Math.atan2(-dot(hand.Z, fore.X), dot(hand.Z, fore.Z))
+  // From 20° with the palm turned up as far as it goes over -90° (the thumb up) to -195°, the palm down and past it.
+  return angle > Math.PI / 2 ? angle - 2 * Math.PI : angle
 }
 
 export function place(k: Skeleton, s: Side, [n, x, y, z]: Spot): V {

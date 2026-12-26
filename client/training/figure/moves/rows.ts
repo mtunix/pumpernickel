@@ -486,7 +486,6 @@ export const rows: Record<string, Move> = {
 
   'ring-row': {
     kind: 'lift',
-    keys: 18,
     yaw: -34,
     pitch: 8,
     main: back,

@@ -142,7 +142,7 @@ test("the library's how-to texts are only loaded when an info is opened, a chunk
 })
 
 test("the exercise figure's movements and body are only loaded by its worker, off the page's thread", () => {
-  const heavy = /^client\/training\/figure\/(moves|mesh|muscles|skeleton|stance|gear|figure|check)(\.ts|\/)/
+  const heavy = /^client\/training\/figure\/(moves|mesh|muscles|skeleton|stance|gear|figure|pace|check)(\.ts|\/)/
   const loads = imports.filter(({ from, to, runtime }) => runtime && heavy.test(to) && !heavy.test(from) && !isTestCode(from) && from.startsWith('client/'))
   expect([...new Set(loads.map(({ from }) => from))]).toEqual(['client/training/figure/poses.worker.ts'])
   expect(imports.filter(({ to }) => to === 'client/training/figure/poses.worker.ts').filter(({ runtime }) => runtime)).toEqual([])

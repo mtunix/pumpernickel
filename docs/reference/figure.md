@@ -8,8 +8,8 @@ This file is what the figure keeps to, and how to add or change a movement. The 
 
 ## In the app
 
-- It stands above the how-to text, in the app's light or dark colours, and starts to play once all of its poses are there;
-  until then it stands in the first one. **Pause** and **Play** are on it. A device set to less motion shows it standing
+- It stands above the how-to text, in the app's light or dark colours, and starts to play once every other of its poses
+  is there, while the rest is still worked out; until then it stands in the first one. **Pause** and **Play** are on it. A device set to less motion shows it standing
   until Play.
 - Dragging sideways (or the arrow keys) turns it; a tap on a muscle lights that one alone and names it, in the app's
   language, and a tap beside it lights the trained ones again.
@@ -17,8 +17,8 @@ This file is what the figure keeps to, and how to add or change a movement. The 
   (`one`); of the obliques the side that holds the trunk up (`flank`: the lower one in a side plank, the one away from a
   weight in one hand).
 - A worker (`poses.worker.ts`, two of them) works the poses out, so the page stays quick; it holds all movements and is
-  cached on install, like the other chunks. The page draws them with WebGL 2, only while the figure is in sight, with
-  fewer pixels when the chip can't keep up. Closing the info frees both.
+  cached on install, like the other chunks. The page draws them with WebGL 2, its edges smoothed, only while the figure
+  is in sight, with fewer pixels when the chip can't keep up. Closing the info frees both.
 - Without WebGL 2 or workers, when the chip gives up, or for an exercise this version has no figure for, there is no
   figure, and the text stays.
 
@@ -28,8 +28,9 @@ This file is what the figure keeps to, and how to add or change a movement. The 
   show it, and never shows the mistake the text warns of.
 - It could be done for real. `node scripts/figure.ts check <id>` finds what couldn't: something that must touch hovers;
   body, equipment and floor go through each other; a joint bends farther than it does; the weight isn't over what the
-  figure stands on; a cable changes its length; a band is slack, or runs through the body; a bone flips. All
-  of them are errors.
+  figure stands on; a cable changes its length; a band is slack, or runs through the body; a bone flips; a
+  joint jerks as it is played (its speed changes by more than 0.8 m/s from one fiftieth of a second to the next). All of
+  them are errors.
 - The equipment is what the exercise needs (`needs`), at its real size, held the way it is held, resting on something or
   held by someone. A band is tight all the time. A cable runs over its wheels to plates that rise by as much as it is
   pulled out. A machine's handles, pads and levers turn about its pivots and move the weight.
@@ -39,7 +40,7 @@ This file is what the figure keeps to, and how to add or change a movement. The 
   most of the back; equipment doesn't hide the movement. A movement of the hands or the shoulders alone fills the picture
   (`frame`), and a muscle that lies deep shows through what is in front of it (`through`: the subscapularis, which turns the
   arm inwards).
-- Where the how-to asks for a pause ("hold briefly"), the figure rests at the turning point (`rest`, about 1 s; else 0.35 s).
+- Where the how-to asks for a pause ("hold briefly"), the figure rests at the turning point (`rest`, about 1 s; else 0.25 s).
 
 ## Room and units
 
@@ -64,9 +65,15 @@ right side, half ahead. `pitch` is how far from above.
   (a negative: lowered slowly, then stepped up again), it is a loop too, most of its round the slow way down.
 - `path`: there and back over a long way with stations in between (a get-up): 0 to 1 is the way there.
 
-The drawing blends between `keys` poses, so a bone may turn at most about 25 degrees from one to the next: give a big or
-fast movement more keys (16, 24). Let quantities change smoothly: `mix(a, b, t)` for what goes evenly, `smooth(t)` for what
-starts and ends softly; no jumps, no `t > 0.5 ?`. The player already eases t, so don't ease everything again.
+How fast t runs is not up to `pose`: the player spreads a movement over its time by how far the body really goes
+(`pace.ts`), with a soft start and end, so no stretch of it is rushed through and nothing needs easing again. Only a loop
+keeps its own time: there t runs evenly. Let quantities change smoothly: `mix(a, b, t)` for what goes evenly, `smooth(t)`
+for what starts and ends softly; no jumps, no `t > 0.5 ?`, and no `Math.max(0, …)` where it cuts a way off at once. A leg
+or an arm that comes straight snaps the last bit: let the hips follow the foot, keep the knee a little bent, and take
+`within` (`stance.ts`) for a hand at arm's length.
+
+The drawing blends between `keys` poses (24; a path 40), spread by the same way, so a bone may turn at most about 25 degrees
+from one to the next: give a long movement or a quick loop more.
 
 `rest` is how long it stays at the turning point, where the how-to asks for a pause.
 
@@ -124,7 +131,8 @@ cable, a band, a strap, a wall, a bar it hangs from or a machine's pad holds the
 Name all of it: feet, hips, back, head, knees, forearms, a hand on the hip (`'thigh R'`, `'hips'`).
 
 A step (a lunge, walking) is a controlled fall: say when in `steps`, and only then may the weight be anywhere between both
-feet instead of over the one on the floor.
+feet instead of over the one on the floor. A roll off the back onto an elbow or the seat is carried by its own swing: say
+when in `swing`, and for that moment the weight may be up to 10 cm beside what the figure lies on.
 
 ## Working on one
 

@@ -88,7 +88,9 @@ function walking(u: number, z: number): Foot {
   ]
   // on the floor the toes stay flat while the heel comes up
   const toes = tip > 0 ? tip * (w > onFloor ? smooth(swing * 3) : 0) : tip
-  const ball: V = [0.235 - back, 0.013 + lift + 0.177 * Math.max(0, sin(-tip)), z]
+  // toes up it stands on the heel: rounded a little, or the foot would jerk in the air as it tips over
+  const heelDown = (Math.hypot(sin(tip), 0.03) - sin(tip) - 0.03) / 2
+  const ball: V = [0.235 - back, 0.013 + lift + 0.177 * (w > onFloor || tip < 0 ? Math.max(0, heelDown) : 0), z]
   const ankle = sum(ball, mul(ahead, -0.125), mul(down, -0.06))
   return {
     ankle,
@@ -124,7 +126,8 @@ function closedRound([x, y]: [number, number], r: number): [number, number, numb
   return [0.031, 0.026, 0.029].map((length, i) => {
     const [dx, dy] = [x - px, y - py]
     const angle = (Math.atan2(dx, dy) - Math.asin(Math.min(1, r / Math.hypot(dx, dy)))) * (180 / Math.PI)
-    const bend = clamp(angle - last, 0, [90, 105, 75][i])
+    // (a finger curls on past pointing back at the wrist, where the angle starts again from the other side)
+    const bend = clamp(((angle - last + 540) % 360) - 180, 0, [90, 105, 75][i])
     last += bend
     px += length * sin(last)
     py += length * cos(last)
@@ -438,7 +441,7 @@ export const grips: Record<string, Move> = {
       const of = (s: Side) => (s > 0 ? t : t + 0.5)
       return {
         // over the foot that stands: the right one's middle is at 0.3
-        pel: [0.01, 0.917 - 0.008 * Math.cos(4 * Math.PI * (t - 0.05)), 0.02 * wave(0.3)],
+        pel: [0.01, 0.912 - 0.008 * Math.cos(4 * Math.PI * (t - 0.05)), 0.02 * wave(0.3)],
         p: 3,
         turn: 4 * wave(0.55),
         twist: -5 * wave(0.55),

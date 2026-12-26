@@ -40,7 +40,8 @@ const feetFlat = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'hee
 
 /**
  * The way of a sit-up: the shoulders come first, then the back piece by piece, at last the hips roll up on the seat. The
- * spine is curled all the way before the lower back lets go of the floor, so the weight comes over the seat at once.
+ * spine is curled all the way as the lower back lets go of the floor: there the roll itself carries the weight over the
+ * seat, a good centimetre of the way.
  */
 function sitUp(t: number) {
   const chest = table([-84.5, -67, -50, -37, -29, -20, -11, -4, 2, 6, 8], t)
@@ -48,7 +49,7 @@ function sitUp(t: number) {
   return {
     p: chest - bend,
     bend,
-    from: mix(0.1, 0.05, clamp(t / 0.4)) - 0.065 * smooth((t - 0.385) / 0.02),
+    from: mix(0.1, 0.05, clamp(t / 0.4)) - 0.065 * smooth((t - 0.3) / 0.2),
     pel: [table([0, 0, 0, 0, 0, 0.02, 0.045, 0.07, 0.095, 0.115, 0.13], t), table([0.1403, 0.1402, 0.1402, 0.1393, 0.1355], t), 0] as V,
     head: chest + mix(-7.5, 45, smooth(t * 3)) - 20 * smooth(t * 2 - 1),
     nod: mix(-0.02, 0.03, smooth(t * 4)),
@@ -111,9 +112,9 @@ export const core: Record<string, Move> = {
   },
   'sit-up': {
     kind: 'lift',
+    swing: [[0.3, 0.42]],
     yaw: 24,
     pitch: 14,
-    keys: 16,
     main: ['abs', 'obliques'],
     help: [],
     touch: { hips: 'floor', ...feetFlat, head: [['floor', 0, 0]], 'upper back': [['floor', 0, 0]] },
@@ -135,7 +136,6 @@ export const core: Record<string, Move> = {
     held: 'the heavy dumbbells over the feet',
     yaw: 24,
     pitch: 14,
-    keys: 16,
     main: ['abs', 'obliques'],
     help: [],
     touch: {
@@ -220,7 +220,7 @@ export const core: Record<string, Move> = {
     touch: { 'hand L': 'floor', 'hand R': 'floor', 'ball L': [['floor', 0, 0.5]], 'ball R': [['floor', 0.5, 1]] },
     pose(t) {
       // the right knee in and out, then the left one; the hips stay level with the shoulders
-      const drive = (s: Side) => Math.max(0, sin(360 * (s > 0 ? t : t - 0.5))) ** 2
+      const drive = (s: Side) => Math.max(0, sin(360 * (s > 0 ? t : t - 0.5))) ** 2.6
       const p = 86
       const pel: V = [-0.488, 0.543, 0]
       return {
@@ -291,7 +291,6 @@ export const core: Record<string, Move> = {
     kind: 'lift',
     yaw: 32,
     frame: hangFrame,
-    keys: 16,
     held: 'the bar',
     main: ['abs', 'obliques'],
     help: [],
@@ -310,7 +309,6 @@ export const core: Record<string, Move> = {
     kind: 'lift',
     yaw: 32,
     frame: hangFrame,
-    keys: 16,
     held: 'the bar',
     main: ['abs', 'obliques'],
     help: [],

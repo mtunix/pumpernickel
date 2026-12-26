@@ -128,3 +128,19 @@ test('a pose that is not a number is named, not crashed on', () => {
     }),
   ).toEqual([expect.stringMatching(/^not a number .* @0$/)])
 })
+
+test('a body that rolls over on its own swing may be off its balance then, by a hand’s breadth at most', () => {
+  const leaning = (x: number): Partial<Pose> => ({ pel: [x, 0.8, 0] })
+  const falls = expect.stringMatching(/^would fall/)
+  expect(problems(leaning(0.3))).toContainEqual(falls)
+  expect(problems(leaning(0.3), { swing: [[0, 1]] })).not.toContainEqual(falls)
+  expect(problems(leaning(0.3), { swing: [[0.2, 0.8]] })).toContainEqual(falls) // (looked at only at 0 and 1)
+  expect(problems(leaning(0.4), { swing: [[0, 1]] })).toContainEqual(falls)
+})
+
+test('a body that jerks as it is played', () => {
+  const sinking = (way: (t: number) => number) => problems((t) => ({ pel: [0, 0.915 - 0.06 * way(t), 0] }))
+  const jerks = expect.stringMatching(/^the .* jerks by \d\.\d m\/s /)
+  expect(sinking((t) => t)).not.toContainEqual(jerks)
+  expect(sinking((t) => (t < 0.5 ? 0 : 1))).toContainEqual(jerks)
+})

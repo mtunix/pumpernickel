@@ -1,8 +1,8 @@
 import { anchor, arc, band, bench, box, disc, dumbbell, level, line, rod, step, wall, weightStack } from '../gear.ts'
-import { ankleUp, hang, hipsOver, onBall, plant, wristUp } from '../stance.ts'
+import { ankleUp, hang, hipsOver, onBall, plant, within, wristUp } from '../stance.ts'
 import { type Axes, type Foot, type Gear, type Move, type Pose, type Side, type Skeleton, sides } from '../types.ts'
 import { shoeOf, size } from '../skeleton.ts'
-import { type V, X, Y, Z, add, at, clamp, cos, front, lean, len, mix, mul, norm, reach, reject, sin, smooth, sub, sum } from '../vec.ts'
+import { type V, X, Y, Z, add, at, clamp, cos, front, lean, mix, mul, norm, reach, reject, sin, smooth, sub, sum } from '../vec.ts'
 
 const calves = ['calves']
 const down: V = [0, -1, 0]
@@ -437,8 +437,7 @@ export const legs: Record<string, Move> = {
         point: (s) => norm(add(mul(lean(p), 1 - near), [near, 0, -s * 0.12])),
         hand: (s, k) => {
           const onFloor: V = [mix(0.99, 0.6, step(s)), wristUp + 0.06 * sin(180 * step(s)), s * 0.25]
-          const to = sub(at(k.B(0.22, 0.36, s * 0.2), onFloor, near), k.sh(s))
-          return add(k.sh(s), mul(to, Math.min(1, 0.54 / len(to))))
+          return within(k.sh(s), at(k.B(0.22, 0.36, s * 0.2), onFloor, near))
         },
         elbow: (s) => add(mul(lean(p), -1), [0, 0.3 * near, s * 0.7]),
         leg: () => [mul(lean(thigh), -1), [-1, 0, 0]],
@@ -656,7 +655,7 @@ export const legs: Record<string, Move> = {
     kind: 'lift',
     yaw: -24,
     pitch: 5,
-    frame: { at: [0.31, 0.8, 0], size: 1.55 }, // the feet and calves are what moves
+    frame: { at: [0.36, 0.9, 0], size: 1.95 }, // near the feet and calves, which are what moves
     main: calves,
     help: [],
     held: 'the back rest',

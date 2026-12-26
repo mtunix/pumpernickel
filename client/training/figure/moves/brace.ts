@@ -1,5 +1,5 @@
 import { anchor, band, bench, box, cableStation, disc, dumbbell, kettlebell, level, line, rod } from '../gear.ts'
-import { ankleUp, hang, onBall, plant, wristUp } from '../stance.ts'
+import { ankleUp, hang, onBall, plant, within, wristUp } from '../stance.ts'
 import type { Foot, Gear, Move, Pose, Side, Skeleton } from '../types.ts'
 import { shoeOf, size } from '../skeleton.ts'
 import { type V, X, Y, Z, add, at, clamp, cos, cross, dot, front, lean, len, mix, mul, norm, reject, sin, smooth, spin, sub, sum, table } from '../vec.ts'
@@ -252,18 +252,12 @@ const stations: Station[] = [
   // on the back
   { at: 0, hips: [-0.006, 0.1425, 0], up: [-0.997, -0.08, 0], belly: [0, 1, 0], bend: 3, from: 0.1, side: 0, twist: 0 },
   // curled up off the shoulders, the lower back still down
-  { at: 0.04, hips: [0.01, 0.158, -0.044], up: [-0.964, -0.255, 0.069], belly: [-0.094, 0.989, -0.117], bend: 40, from: 0.1, side: 2, twist: -7 },
+  { at: 0.04, hips: [0.01, 0.161, -0.044], up: [-0.964, -0.255, 0.069], belly: [-0.094, 0.989, -0.117], bend: 40, from: 0.1, side: 2, twist: -7 },
   // a push of the foot rolls it over to the free side, onto the elbow: for a moment only the swing carries it
-  { at: 0.062, hips: [-0.016, 0.188, -0.015], up: [-0.957, -0.273, 0.098], belly: [-0.103, 0.711, -0.696], bend: 68, from: 0.08, side: 14, twist: -30 },
-  { at: 0.077, hips: [-0.026, 0.1855, -0.045], up: [-0.99, 0.008, -0.14], belly: [-0.171, 0.718, -0.675], bend: 75, from: 0.07, side: 8, twist: -41 },
-  { at: 0.091, hips: [0.038, 0.198, -0.057], up: [-0.963, 0.086, -0.256], belly: [-0.201, 0.616, -0.762], bend: 67, from: 0.03, side: 7, twist: -35 },
-  { at: 0.102, hips: [0.022, 0.194, -0.113], up: [-0.962, 0.169, -0.214], belly: [-0.003, 0.741, -0.672], bend: 68, from: 0.07, side: 0, twist: -15 },
-  { at: 0.11, hips: [-0.024, 0.1845, -0.081], up: [-0.949, 0.234, -0.198], belly: [0.12, 0.733, -0.669], bend: 71, from: 0.07, side: -1, twist: -19 },
+  { at: 0.077, hips: [-0.004, 0.189, -0.04], up: [-0.965, -0.06, -0.09], belly: [-0.12, 0.72, -0.68], bend: 66, from: 0.07, side: 6, twist: -32 },
   // the shoulder over the elbow, and the back straightens
-  { at: 0.124, hips: [-0.014, 0.183, -0.101], up: [-0.942, 0.203, -0.26], belly: [0.018, 0.776, -0.63], bend: 64, from: 0.08, side: 1, twist: -12 },
-  { at: 0.138, hips: [-0.02, 0.18, -0.056], up: [-0.81, 0.463, -0.361], belly: [0.248, 0.756, -0.606], bend: 35, from: 0.06, side: -7, twist: -14 },
-  { at: 0.147, hips: [0.001, 0.186, -0.024], up: [-0.771, 0.505, -0.404], belly: [0.269, 0.762, -0.613], bend: 26, from: 0.04, side: -9, twist: -12 },
-  { at: 0.155, hips: [0.028, 0.1805, -0.001], up: [-0.71, 0.56, -0.42], belly: [0.318, 0.748, -0.583], bend: 20, from: 0.03, side: -9, twist: -10 },
+  { at: 0.115, hips: [0.008, 0.186, -0.05], up: [-0.915, 0.26, -0.25], belly: [0.1, 0.76, -0.64], bend: 55, from: 0.06, side: -1, twist: -18 },
+  { at: 0.165, hips: [0.028, 0.1805, -0.001], up: [-0.71, 0.56, -0.42], belly: [0.318, 0.748, -0.583], bend: 20, from: 0.03, side: -9, twist: -10 },
   // on the straight arm, sitting
   { at: 0.26, hips: [0.03, 0.164, -0.03], up: [-0.524, 0.783, -0.336], belly: [0.779, 0.572, -0.259], bend: 12, from: 0.04, side: 0, twist: -8 },
   // the weight over to the hand and the feet, before the hips let go of the floor
@@ -286,12 +280,10 @@ function through(t: number, value: (station: Station) => number) {
   let i = 0
   while (i < stations.length - 2 && stations[i + 1].at <= t) i++
   const u = clamp((t - stations[i].at) / (stations[i + 1].at - stations[i].at))
-  return table(stations.map(value), (i + evenly(u)) / (stations.length - 1))
+  // (it comes to rest at the last)
+  return table(stations.map(value), (i + (i < stations.length - 2 ? evenly(u) : smooth(u))) / (stations.length - 1))
 }
 const throughV = (t: number, value: (station: Station) => V): V => [0, 1, 2].map((i) => through(t, (s) => value(s)[i])) as V
-
-/** The place for a wrist, or as far on the way to it as a straight arm goes. */
-const within = (shoulder: V, wrist: V) => at(shoulder, wrist, Math.min(1, 0.546 / len(sub(wrist, shoulder))))
 
 /** The free arm resting on the floor from the elbow to the hand, for where the shoulder is: near their spots, at the bones' lengths. */
 function onElbow(shoulder: V) {
@@ -310,7 +302,7 @@ function onElbow(shoulder: V) {
 function rising(t: number) {
   const angles = anglesOf({ up: throughV(t, (s) => norm(s.up)), belly: throughV(t, (s) => norm(s.belly)) })
   const pel = throughV(t, (s) => s.hips)
-  const [kneeling, upright] = [stations[14].at, stations[16].at]
+  const [kneeling, upright] = [stations.at(-4)!.at, stations.at(-2)!.at]
   if (t > kneeling && t < upright) {
     // the hips turn about the knee that is on the floor
     const hip = add(pel, mul(inRoom([0, 0, 1], angles), -0.088))
@@ -358,6 +350,7 @@ export const brace: Record<string, Move> = {
     main: ['abs', 'obliques', 'shoulders'],
     help: ['glutes'],
     steps: [[0.795, 0.885]],
+    swing: [[0.045, 0.12]],
     touch: {
       'hand R': 'kettlebell',
       'forearm R': 'kettlebell',
@@ -366,8 +359,8 @@ export const brace: Record<string, Move> = {
       hips: [['floor', 0, 0.29]],
       'upper back': [['floor', 0, 0]],
       head: [['floor', 0, 0]],
-      'elbow L': [['floor', 0, 0.15]],
-      'hand L': [['floor', 0, 0.59]],
+      'elbow L': [['floor', 0, 0.11]],
+      'hand L': [['floor', 0, 0.56]],
       'heel L': [
         ['floor', 0, 0.39],
         ['floor', 0.91, 1],
@@ -380,8 +373,8 @@ export const brace: Record<string, Move> = {
     },
     pose(t) {
       const body = rising(t)
-      const off = smooth((t - 0.595) / 0.11) // the free hand leaves the floor
-      const sweep = evenly((t - 0.395) / 0.135) // the straight leg goes back under the hips
+      const off = smooth((t - 0.572) / 0.125) // the free hand leaves the floor
+      const sweep = smooth((t - 0.385) / 0.15) // the straight leg goes back under the hips
       const step = smooth((t - 0.785) / 0.11) // and at last steps up beside the other
       const back = norm([-0.2, 0, 1]) // of the lifted hand and forearm: the ball hangs there
       // the free hand: its wrist a little higher while the forearm lies
@@ -399,7 +392,8 @@ export const brace: Record<string, Move> = {
         palm: (s) => (s > 0 ? mul(back, -1) : norm(at([0.18 * lying, -1, 0.12 * lying], [0.2, 0, 1], off))),
         point: (s) => (s > 0 ? [0.21 * back[0], 1, 0.21 * back[2]] : norm(at([0.55, -0.05 - 0.12 * lying, -0.83], [0.1, -1, 0], off))),
         axis: (s) => (s > 0 ? [1, 0, 0.2] : undefined),
-        hand: (s, k) => (s > 0 ? add(k.sh(1), [0, 0.62, 0]) : within(k.sh(-1), at(planted(k), free(k), off))),
+        hand: (s, k) =>
+          s > 0 ? add(k.sh(1), [0, 0.62, 0]) : off ? within(k.sh(-1), add(at(planted(k), free(k), off), [0, 0.08 * sin(180 * off), 0])) : planted(k),
         elbow: (s, k) =>
           s > 0 ? [-0.3, 0, 1] : at(sub(onElbow(k.sh(-1)).elbow, at(k.sh(-1), planted(k), 0.5)), [-0.3, 0, -0.15], smooth((t - 0.162) / 0.105)),
         foot: (s) => {
@@ -523,7 +517,7 @@ export const brace: Record<string, Move> = {
       const u = (t * 2) % 1
       const [reach, over] = [smooth((u - 0.02) / 0.17), smooth((u - 0.12) / 0.17)] // first back past the other arm, then over to the handle
       const pull = smooth((u - 0.32) / 0.32)
-      const [clear, back] = [smooth((u - 0.65) / 0.13), smooth((u - 0.74) / 0.23)] // off the handle, then ahead to the floor
+      const [clear, back] = [smooth((u - 0.66) / 0.12), smooth((u - 0.74) / 0.23)] // off the handle, then ahead to the floor
       const holding = u > 0.29 && u < 0.66
       const working = smooth(u / 0.25) * smooth((1 - u) / 0.3)
       const bell: V = [-0.235, 0.057, one * mix(-0.22, 0.26, pull)]
@@ -535,12 +529,14 @@ export const brace: Record<string, Move> = {
         return { point: tilt(point), palm: tilt(add(mul([point[1], -point[0], 0], cos(90 * w)), [0, 0, -one * sin(90 * w)])) }
       }
       const grasp = turned(1)
-      const there = over - smooth((u - 0.655) / 0.07) // the hand opens before it lifts
+      const there = smooth((u - 0.23) / 0.06) - smooth((u - 0.655) / 0.05) // it closes once it is there, and opens before it lifts
       const hand = turned(smooth(u / 0.29) - smooth((u - 0.67) / 0.31))
-      const onHandle = sum(bell, mul(grasp.palm, -0.028), mul(grasp.point, -0.058))
+      // clear of the handle by a finger's breadth until the hand closes, and again once it opens
+      const near = smooth((u - 0.2) / 0.09) - smooth((u - 0.66) / 0.02)
+      const onHandle = sum(bell, mul(grasp.palm, mix(-0.032, -0.02, near)), mul(grasp.point, u < 0.5 ? mix(-0.11, -0.075, near) : -0.075))
       const wrist: V = [
         onHandle[0] * (reach - back ** 1.6),
-        mix(wristUp, onHandle[1] + (u < 0.5 ? 0.06 * (1 - over) : 0.008 + 0.13 * clear), u < 0.5 ? reach : 1 - back) +
+        mix(wristUp, onHandle[1] + (u < 0.5 ? 0.085 * (1 - over) : 0.138 * clear), u < 0.5 ? reach : 1 - back) +
           0.08 * Math.sin(Math.PI * reach) +
           0.13 * Math.sin(Math.PI * back),
         u < 0.5 ? mix(one * 0.16, onHandle[2], over) : mix(mix(onHandle[2], one * 0.335, clear), one * 0.16, back),
@@ -790,7 +786,7 @@ export const brace: Record<string, Move> = {
       const legs = Math.cos(4 * Math.PI * t) // highest over the straight leg, lowest with both feet down
       const swing = 16 * Math.cos(2 * Math.PI * (t - 0.02))
       return {
-        pel: [0.06, 0.917 - 0.014 * legs, 0.018 * Math.sin(2 * Math.PI * (t + 0.02)) - 0.055],
+        pel: [0.06, 0.911 - 0.012 * legs, 0.018 * Math.sin(2 * Math.PI * (t + 0.02)) - 0.055],
         p: 2,
         side: -2,
         turn: 0,
@@ -842,7 +838,6 @@ export const brace: Record<string, Move> = {
   'cable-wood-chop': {
     kind: 'lift',
     yaw: 66,
-    keys: 16,
     main: ['obliques'],
     help: ['abs'],
     held: 'the cable',
@@ -858,7 +853,6 @@ export const brace: Record<string, Move> = {
   'band-wood-chop': {
     kind: 'lift',
     yaw: 66,
-    keys: 16,
     main: ['obliques'],
     help: ['abs'],
     held: 'the band',

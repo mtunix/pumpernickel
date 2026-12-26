@@ -62,3 +62,33 @@ test.each<[string, Partial<Pose>]>([
   }
   expect(through).toHaveLength(0)
 })
+
+/** How far the surface goes from one pose to a slightly different one, at most. */
+const farthest = (a: Pose, b: Pose, of: (id: number, index: number) => boolean = () => true) => {
+  const [from, to] = [build(a, true), build(b)]
+  let most = 0
+  for (let i = 0; i < from.points; i++)
+    if (of(from.info![i * 8 + 2], i)) most = Math.max(most, Math.hypot(...[0, 1, 2].map((q) => from.places[i * 6 + q] - to.places[i * 6 + q])))
+  return most
+}
+
+test('the forearm’s muscles don’t unwind as the palm turns past facing down', () => {
+  // The arm is held out level ahead; `past` turns the palm on from facing the floor.
+  const held = (past: number) =>
+    pose({
+      arm: () => [
+        [1, 0, 0],
+        [1, 0, 0.001],
+      ],
+      elbow: (s) => [0, -1, s * 0.001],
+      palm: (s) => [0, -Math.cos(past), s * Math.sin(past)],
+    })
+  expect(farthest(held(-0.03), held(0.03), (id) => id > 0 && muscles[(id - 1) >> 1].g === 'forearms')).toBeLessThan(0.006) // 0.06 rad of at most 5 cm
+})
+
+test('a round thing’s points stay where they are on it, whichever way it is tipped', () => {
+  const plate = (tipped: number) =>
+    pose({ gear: () => [{ kind: 'disc', part: 'plate', mat: 'plate', c: [1, 1, 0], axis: [Math.cos(tipped), Math.sin(tipped), 0], r: 0.2, h: 0.02 }] })
+  const body = build(pose({})).points
+  for (const tipped of [-0.55, 0.5, 1.5]) expect(farthest(plate(tipped), plate(tipped + 0.1), (_, i) => i >= body)).toBeLessThan(0.05)
+})

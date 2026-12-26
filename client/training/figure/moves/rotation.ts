@@ -208,7 +208,7 @@ export const rotation: Record<string, Move> = {
     touch: standing,
     pose(t) {
       // elbows out to shoulder height, forearms turned up about them, then the press
-      const raised = 12 + 76 * smooth(t / 0.36) + 80 * smooth((t - 0.66) / 0.34)
+      const raised = 12 + 76 * smooth(t / 0.36) + 80 * smooth((t - 0.58) / 0.42)
       const turned = 8 + 172 * smooth((t - 0.26) / 0.46)
       return {
         pel: [0, 0.922, 0],

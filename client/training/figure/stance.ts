@@ -52,6 +52,14 @@ export function hang(k: Skeleton, s: Side, x: number, z: number, long = 0.62): V
   return [x, sh[1] - Math.sqrt(Math.max(0.01, long * long - (x - sh[0]) ** 2 - (z - sh[2]) ** 2)), z]
 }
 
+/** The place for a wrist, or as far on the way to it as a nearly straight arm goes: it slows down there, it doesn't stop at once. */
+export function within(shoulder: V, wrist: V, most = 0.546): V {
+  const way = sub(wrist, shoulder)
+  const [long, soft] = [len(way), 0.008]
+  const near = most - soft
+  return long <= near ? wrist : add(shoulder, mul(way, (near + soft * (1 - Math.exp((near - long) / soft))) / long))
+}
+
 /** Where the hips are when a leg stands on `ankle`, its knee bent by so many degrees and its shin leaning ahead by so many. */
 export function hipsOver(ankle: V, shin: number, knee: number, ahead: V = X): V {
   const a = norm(ahead)

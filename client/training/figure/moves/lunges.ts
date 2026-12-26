@@ -58,8 +58,8 @@ function forward(t: number, lean: number[]): Pick<Pose, 'pel' | 'p' | 'head' | '
   const p = table(lean, t)
   return {
     pel: [
-      table([0, 0.015, 0.16, 0.42, 0.505, 0.545, 0.56], t),
-      table([0.925, 0.915, 0.865, 0.765, 0.665, 0.575, 0.505], t),
+      table([0, 0.015, 0.18, 0.45, 0.52, 0.55, 0.56], t),
+      table([0.92, 0.905, 0.85, 0.75, 0.66, 0.575, 0.505], t),
       table([0, -0.05, -0.045, -0.02, 0, 0.01, 0.01], t),
     ],
     p,
@@ -73,7 +73,7 @@ function forward(t: number, lean: number[]): Pick<Pose, 'pel' | 'p' | 'head' | '
 }
 const forwardTouch: Move['touch'] = {
   'ball L': 'floor',
-  'heel L': [['floor', 0, 0.1]],
+  'heel L': [['floor', 0, 0.08]],
   'heel R': [
     ['floor', 0, stride.off],
     ['floor', stride.land, 1],
@@ -89,7 +89,7 @@ const forwardTouch: Move['touch'] = {
  * `round` = 0…2, it stands ahead at 0 and the body passes over it; then it is the back foot, whose heel comes up; it leaves
  * the floor at 1 + off, swings past and lands on its heel at 1 + land.
  */
-const walk = { long: 0.88, off: 0.26, land: 0.72, ahead: 0.34 }
+const walk = { long: 0.88, off: 0.26, land: 0.77, ahead: 0.34 }
 function walkingFoot(s: Side, round: number): Foot {
   const { way, up } = swing(round, 1 + walk.off, 1 + walk.land, 0.09)
   const on: V = [walk.ahead - walk.long * round + 2 * walk.long * way, up, s * 0.1]
@@ -132,7 +132,7 @@ export const lunges: Record<string, Move> = {
   },
   'reverse-lunge': {
     kind: 'rep',
-    keys: 16,
+    seconds: 5,
     yaw: 30,
     main: ['quads', 'glutes'],
     help: [],
@@ -154,8 +154,8 @@ export const lunges: Record<string, Move> = {
         ...handsOnHips,
         // the weight goes over the standing foot before the other one leaves the floor
         pel: [
-          table([0, -0.01, -0.06, -0.19, -0.26, -0.29, -0.3], t),
-          table([0.925, 0.915, 0.88, 0.785, 0.685, 0.585, 0.505], t),
+          table([0, -0.01, -0.08, -0.24, -0.285, -0.297, -0.3], t),
+          table([0.92, 0.905, 0.86, 0.755, 0.665, 0.58, 0.505], t),
           table([0, 0.05, 0.05, 0.035, 0.02, 0.015, 0.015], t),
         ],
         p: table([1, 3, 6, 9, 8, 6, 5], t),
@@ -168,7 +168,7 @@ export const lunges: Record<string, Move> = {
   },
   'forward-lunge': {
     kind: 'rep',
-    keys: 18,
+    seconds: 5,
     yaw: 30,
     main: ['quads', 'glutes'],
     help: [],
@@ -179,7 +179,7 @@ export const lunges: Record<string, Move> = {
   },
   'dumbbell-lunge': {
     kind: 'rep',
-    keys: 18,
+    seconds: 5,
     yaw: 42,
     main: ['quads', 'glutes'],
     help: [],
@@ -190,7 +190,7 @@ export const lunges: Record<string, Move> = {
   },
   'barbell-lunge': {
     kind: 'rep',
-    keys: 18,
+    seconds: 5,
     yaw: 34,
     main: ['quads', 'glutes'],
     help: [],
@@ -221,7 +221,7 @@ export const lunges: Record<string, Move> = {
     touch: {
       'ball R': [
         ['floor', 0, 0.5 + walk.off / 2],
-        ['floor', 0.95, 1],
+        ['floor', 0.97, 1],
       ],
       'heel R': [
         ['floor', 0, 0.21],
@@ -229,7 +229,7 @@ export const lunges: Record<string, Move> = {
       ],
       'ball L': [
         ['floor', 0, walk.off / 2],
-        ['floor', 0.45, 1],
+        ['floor', 0.47, 1],
       ],
       'heel L': [['floor', walk.land / 2, 0.71]],
     },
@@ -279,7 +279,7 @@ export const lunges: Record<string, Move> = {
   },
   'lateral-lunge': {
     kind: 'rep',
-    keys: 18,
+    seconds: 5,
     yaw: 62,
     main: ['quads', 'glutes'],
     help: [],
@@ -289,11 +289,11 @@ export const lunges: Record<string, Move> = {
       'ball L': 'floor',
       'heel L': 'floor',
       'ball R': [
-        ['floor', 0, 0.1],
+        ['floor', 0, 0.08],
         ['floor', 0.5, 1],
       ],
       'heel R': [
-        ['floor', 0, 0.1],
+        ['floor', 0, 0.08],
         ['floor', 0.5, 1],
       ],
     },
@@ -304,8 +304,8 @@ export const lunges: Record<string, Move> = {
       return {
         pel: [
           table([0, 0, -0.01, -0.06, -0.14, -0.215, -0.27], t),
-          table([0.925, 0.92, 0.86, 0.785, 0.725, 0.67, 0.625], t),
-          table([0, -0.045, 0.09, 0.37, 0.49, 0.57, 0.61], t),
+          table([0.92, 0.91, 0.85, 0.77, 0.715, 0.667, 0.625], t),
+          table([0, -0.045, 0.12, 0.41, 0.51, 0.575, 0.61], t),
         ],
         p,
         head: p * 0.4,
@@ -324,7 +324,6 @@ export const lunges: Record<string, Move> = {
   },
   'dumbbell-step-up': {
     kind: 'lift',
-    keys: 16,
     yaw: -8,
     main: ['quads', 'glutes'],
     help: [],
@@ -333,11 +332,11 @@ export const lunges: Record<string, Move> = {
       'ball R': 'box',
       'heel R': 'box',
       'ball L': [
-        ['floor', 0, 0.16],
+        ['floor', 0, 0.08],
         ['box', 1, 1],
       ],
       'heel L': [
-        ['floor', 0, 0.16],
+        ['floor', 0, 0.08],
         ['box', 1, 1],
       ],
     },
@@ -345,12 +344,14 @@ export const lunges: Record<string, Move> = {
     pose(t) {
       const top = 0.4
       const p = table([10, 28, 29, 22, 13, 5, 2], t)
+      const up = table([0.905, 0.91, 1.03, 1.155, 1.255, 1.305, 1.327], t)
+      const off = smooth((t - 0.08) / 0.12) // the free foot leaves the floor
       const over = table([0, 0.088, 0.092, 0.09, 0.088, 0.08, 0.0], t) // the hips over the foot on the box
       return {
         ...dumbbellsHanging,
         // wide enough for the thigh to pass
         hand: (s, k) => hang(k, s, k.sh(s)[0] + 0.02, over + s * 0.31, 0.6205),
-        pel: [table([0.05, 0.135, 0.17, 0.22, 0.265, 0.29, 0.3], t), table([0.905, 0.91, 1.03, 1.155, 1.255, 1.305, 1.327], t), over],
+        pel: [table([0.05, 0.135, 0.17, 0.22, 0.265, 0.29, 0.3], t), up, over],
         p,
         head: p * 0.4,
         // the free foot stays flat until the other leg lifts it: no push from the floor. Then it goes up
@@ -358,10 +359,14 @@ export const lunges: Record<string, Move> = {
         foot: (s) =>
           s > 0
             ? plant(s, [0.3, top, 0.1], { out: 5 })
-            : plant(s, [table([0, 0, -0.03, -0.03, 0.1, 0.26, 0.3], t), Math.max(0, table([0, 0, 0.12, 0.34, 0.46, 0.44, top], t)), -0.1], {
-                heel: Math.max(0, table([0, 0, 22, 32, 24, 8, 0], t)),
-                out: 5,
-              }),
+            : plant(
+                s,
+                [table([0, 0, -0.03, -0.03, 0.1, 0.26, 0.3], t), (up - 0.905) * off + table([0, 0.012, 0.012, 0.09, 0.11, 0.04, -0.022], t) * off, -0.1],
+                {
+                  heel: table([0, 0, 22, 32, 24, 8, 0], t) * off,
+                  out: 5,
+                },
+              ),
         knee: (s) => (s > 0 ? [1, 0.5, 0.02] : [1, 0.2, -0.08]),
         gear: (k) => [...step([0.42, 0, 0], top, [0.2, 0.28], 'box'), ...dumbbells(k)],
       }

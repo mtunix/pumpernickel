@@ -127,12 +127,11 @@ async function photograph(list: { id: string }[], size: number, dark: boolean) {
         const renderer = new F.Renderer(canvas)
         for (const { id, t, yaw, pitch, zoom, centre } of list) {
           const move = F.moves[id]
-          const keys = F.keysOf(move)
           const figure = F.figureOf(move)
-          renderer.show(figure, keys)
+          renderer.show(figure, 1)
           renderer.pose(0, figure.places)
-          for (const i of new Set([Math.floor(t * keys), Math.ceil(t * keys)])) if (i) renderer.pose(i, F.build(move.pose(i / keys)).places)
-          renderer.draw(t, { yaw: yaw ?? move.yaw, pitch: pitch ?? move.pitch ?? 12, zoom, centre }, size, size * 0.85, 2, F.figureColors[dark ? 'dark' : 'light'])
+          renderer.pose(1, F.build(move.pose(t)).places)
+          renderer.draw(1, { yaw: yaw ?? move.yaw, pitch: pitch ?? move.pitch ?? 12, zoom, centre }, size, size * 0.85, 2, F.figureColors[dark ? 'dark' : 'light'])
           const cell = document.createElement('canvas')
           cell.width = canvas.width
           cell.height = canvas.height

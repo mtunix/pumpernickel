@@ -142,9 +142,9 @@ export type Move = {
   kind: 'rep' | 'lift' | 'hold' | 'loop' | 'path'
   /** Seconds of one round (default: rep and lift 4, loop 2.4, path 16). */
   seconds?: number
-  /** Seconds it rests at the turning point, where the how-to asks for a pause (default 0.35). */
+  /** Seconds it rests at the turning point, where the how-to asks for a pause (default 0.25). */
   rest?: number
-  /** Poses worked out along it (default 12; loop 20, path 40); the drawing blends between them. */
+  /** Poses worked out along it, spread by how far the body goes (default 24; path 40); the drawing blends between them. */
   keys?: number
   /** Where it is looked at from: 90 from ahead of it, 0 from its right, 180 from its left, -90 from behind; and down. */
   yaw: number
@@ -171,6 +171,11 @@ export type Move = {
    * one in the air too. Only while a foot is off the floor.
    */
   steps?: [number, number][]
+  /**
+   * It rolls over on its own swing between these t (off the back onto an elbow or the seat): its weight may then be up to
+   * 10 cm beside what it lies on. Only for as long as the roll takes.
+   */
+  swing?: [number, number][]
   /** No floor in sight. */
   air?: boolean
   pose: (t: number) => Pose

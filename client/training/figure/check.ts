@@ -1,10 +1,12 @@
 // Whether a movement could be done for real: what must touch touches, nothing goes through anything, joints bend only as
-// far as they do, the weight is over the feet, cables keep their length and bands stay tight. For figure.test.ts and
+// far as they do, the weight is over the feet, cables keep their length, bands stay tight and nothing jerks. For figure.test.ts and
 // scripts/figure.ts; the app doesn't load it.
-import { keysOf } from './figure.ts'
+import { secondsOf, spread } from './figure.ts'
 import { lengthOf } from './gear.ts'
 import { muscles } from './muscles.ts'
 import { type Mesh, build, surface } from './mesh.ts'
+import { along, paceOf } from './pace.ts'
+import { positionAt } from './player.ts'
 import { girth, solve } from './skeleton.ts'
 import { type Gear, type Move, type Region, type Side, type Skeleton, sides } from './types.ts'
 import { D, type V, add, at, clamp, cross, dot, len, mul, norm, reject, sub } from './vec.ts'
@@ -376,7 +378,8 @@ export function check(move: Move, { steps = 8 }: { steps?: number } = {}): Repor
       if (move.steps?.some(([from, to]) => t >= from - 1e-6 && t <= to + 1e-6))
         for (let i = 0; i < mesh.body; i++) if (/^(ball|heel|toes) /.test(region[i])) support.push([places[i * 6], places[i * 6 + 2]])
       const out = support.length ? outside(c, support) : 9
-      if (out > 0.005)
+      const swings = move.swing?.some(([from, to]) => t >= from - 1e-6 && t <= to + 1e-6)
+      if (out > (swings ? 0.1 : 0.005))
         problem(
           'balance',
           out,
@@ -436,6 +439,7 @@ export function check(move: Move, { steps = 8 }: { steps?: number } = {}): Repor
   }
 
   jumps(move, problem)
+  jerks(move, problem)
   if (move.kind === 'loop') {
     const [a, b] = [solve(move.pose(0)), solve(move.pose(1))]
     const off = Math.max(...Object.keys(a.F).map((n) => len(sub(a.F[n as 'D'].o, b.F[n as 'D'].o))))
@@ -587,12 +591,39 @@ function through(k: Skeleton, mesh: Mesh, region: Region[], problem: (key: strin
   }
 }
 
+const parts = { D: 'chest', S: 'shoulder', F: 'elbow', W: 'wrist', K: 'knee', A: 'ankle' }
+
+/**
+ * Joints whose speed changes at once as it is played: a limb that snaps straight, a foot that stops dead, a pose that
+ * jumps. A quick start or a landing foot stays below 0.7 m/s from one fiftieth of a second to the next.
+ */
+function jerks(move: Move, problem: (key: string, how: number, text: string) => void) {
+  const frame = 1 / 50
+  const [seconds, pace] = [secondsOf(move), paceOf(move)]
+  const before: Record<string, V[]> = {}
+  for (let i = 0; i <= Math.round(seconds / frame) + 1; i++) {
+    const way = positionAt(move.kind, seconds, i * frame, move.rest)
+    const t = move.kind === 'loop' || move.kind === 'hold' ? way : along(pace.way, pace.times, way)
+    const { F } = solve(move.pose(t))
+    for (const name of Object.keys(F) as (keyof typeof F)[]) {
+      const part = parts[name[0] as keyof typeof parts]
+      if (!part) continue
+      const [a, b] = (before[name] ??= [])
+      const now = F[name].o
+      const jerk = b ? len(sub(add(a, now), mul(b, 2))) / frame : 0
+      const which = name === 'D' ? part : `${part} ${LR(name.endsWith('-1') ? -1 : 1)}`
+      if (jerk > 0.8) problem(`jerk ${name}`, jerk, `the ${which} jerks by ${jerk.toFixed(1)} m/s as it is played @${+t.toFixed(3)}`)
+      before[name] = b ? [b, now] : [...before[name], now]
+    }
+  }
+}
+
 /** Bones that turn too far from one worked-out pose to the next: a flip, or too few poses for the drawing to blend. */
 function jumps(move: Move, problem: (key: string, how: number, text: string) => void) {
-  const n = keysOf(move)
+  const { times } = spread(move)
   let last = solve(move.pose(0))
-  for (let i = 1; i <= n; i++) {
-    const k = solve(move.pose(i / n))
+  for (let i = 1; i < times.length; i++) {
+    const k = solve(move.pose(times[i]))
     for (const name of Object.keys(k.F) as (keyof typeof k.F)[]) {
       const [a, b] = [last.F[name], k.F[name]]
       const turn = Math.max(deg(a.X, b.X), deg(a.Y, b.Y), deg(a.Z, b.Z))
@@ -600,7 +631,7 @@ function jumps(move: Move, problem: (key: string, how: number, text: string) => 
         problem(
           `jump ${name}`,
           turn,
-          `bone ${name} turns ${turn.toFixed(0)}° between t ${((i - 1) / n).toFixed(2)} and ${(i / n).toFixed(2)}: a flip, or give it more keys`,
+          `bone ${name} turns ${turn.toFixed(0)}° between t ${times[i - 1].toFixed(2)} and ${times[i].toFixed(2)}: a flip, or give it more keys`,
         )
     }
     last = k

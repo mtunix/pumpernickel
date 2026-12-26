@@ -231,8 +231,9 @@ them (units, language & format, adding a theme, the tests).
     `library.ts` (the library's names in the language shown, and which of yours a library exercise is).
   - `figure/`: the anatomical figure that does each library exercise (figure.md): `Figure` what the page shows, `stage.ts`
     playing it on a canvas, `render.ts` the drawing (WebGL 2), `player.ts` its timing, `poses.worker.ts` the worker that
-    works the poses out; only that one loads `moves.ts` + `moves/` (every exercise's movement), `skeleton.ts`,
-    `muscles.ts`, `mesh.ts` (the body's surface), `gear.ts` and `stance.ts` (`scripts/architecture.test.ts` checks it).
+    works the poses out; only that one loads `moves.ts` + `moves/` (every exercise's movement), `pace.ts` (how a movement
+    is spread over its time), `skeleton.ts`, `muscles.ts`, `mesh.ts` (the body's surface), `gear.ts` and `stance.ts`
+    (`scripts/architecture.test.ts` checks it).
     `check.ts` finds what couldn't be done for real; `muscle-names.ts` the muscles' names per language.
 - `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;
   its `toolbar` holds the Scan button), `FoodSearch`, `UsualCard`, `AmountStep` (amount, portion, meal, preview),

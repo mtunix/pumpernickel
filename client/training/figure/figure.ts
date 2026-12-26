@@ -2,12 +2,22 @@
 // its poses, which muscles show as worked, and what to fit the picture round.
 import { type MuscleGroup, muscles } from './muscles.ts'
 import { build } from './mesh.ts'
+import { along, paceOf } from './pace.ts'
 import { solve } from './skeleton.ts'
 import { type Figure, type Gear, type Move, type Side, type Skeleton, sides } from './types.ts'
 import { type V, add, clamp, mul } from './vec.ts'
 
 /** Poses worked out along a movement; the drawing blends between them. */
-export const keysOf = (move: Move) => move.keys ?? { rep: 12, lift: 12, hold: 4, loop: 20, path: 40 }[move.kind]
+export const keysOf = (move: Move) => move.keys ?? { rep: 24, lift: 24, hold: 4, loop: 24, path: 40 }[move.kind]
+/** The t of each stored pose, and for a loop which of them shows t = 0…1 (evenly spaced; the others go by the way). */
+export function spread(move: Move) {
+  const keys = keysOf(move)
+  const { times, way } = paceOf(move)
+  return {
+    times: Array.from({ length: keys + 1 }, (_, i) => along(way, times, i / keys)),
+    round: move.kind === 'loop' ? Array.from({ length: 97 }, (_, i) => along(times, way, i / 96)) : undefined,
+  }
+}
 /** Seconds of one round. */
 export const secondsOf = (move: Move) => move.seconds ?? { rep: 4, lift: 4, hold: 5, loop: 2.4, path: 16 }[move.kind]
 

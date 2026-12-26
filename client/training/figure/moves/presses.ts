@@ -100,7 +100,6 @@ export const presses: Record<string, Move> = {
   'overhead-press': {
     kind: 'lift',
     yaw: 40,
-    keys: 16,
     main: ['Deltoid, front', 'Deltoid, side'],
     help: ['triceps'],
     touch: { ...feetFlat, 'shoulder L': [['barbell', 0, 0]], 'shoulder R': [['barbell', 0, 0]] },
@@ -133,7 +132,6 @@ export const presses: Record<string, Move> = {
   'dumbbell-shoulder-press': {
     kind: 'lift',
     yaw: 48,
-    keys: 16,
     main: ['Deltoid, front', 'Deltoid, side'],
     help: ['triceps'],
     touch: feetFlat,
@@ -157,7 +155,6 @@ export const presses: Record<string, Move> = {
   'arnold-press': {
     kind: 'lift',
     yaw: 40,
-    keys: 20,
     main: ['Deltoid, front', 'Deltoid, side'],
     help: ['triceps'],
     touch: { ...feetFlat, hips: 'bench', 'upper back': 'bench' },
@@ -183,7 +180,6 @@ export const presses: Record<string, Move> = {
     kind: 'lift',
     yaw: 44,
     pitch: 10,
-    keys: 16,
     main: ['Deltoid, front', 'Deltoid, side'],
     help: ['triceps'],
     touch: { ...feetFlat, hips: 'seat', 'upper back': 'seat' },
@@ -208,7 +204,6 @@ export const presses: Record<string, Move> = {
   'band-overhead-press': {
     kind: 'lift',
     yaw: 44,
-    keys: 16,
     main: ['Deltoid, front', 'Deltoid, side'],
     help: ['triceps'],
     touch: { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' },
@@ -234,7 +229,6 @@ export const presses: Record<string, Move> = {
   'pike-push-up': {
     kind: 'rep',
     yaw: 24,
-    keys: 16,
     main: ['Deltoid, front', 'Deltoid, side'],
     help: ['triceps'],
     touch: { ...onHands, 'ball L': 'floor', 'ball R': 'floor' },
@@ -243,7 +237,6 @@ export const presses: Record<string, Move> = {
   'elevated-pike-push-up': {
     kind: 'rep',
     yaw: 24,
-    keys: 16,
     main: ['Deltoid, front', 'Deltoid, side'],
     help: ['triceps'],
     touch: { ...onHands, 'ball L': 'step', 'ball R': 'step' },
@@ -253,7 +246,6 @@ export const presses: Record<string, Move> = {
     kind: 'rep',
     yaw: 14,
     pitch: 8,
-    keys: 16,
     main: ['Deltoid, front', 'Deltoid, side'],
     help: ['triceps'],
     touch: { ...onHands, 'heel L': 'wall', 'heel R': 'wall', head: [['cushion', 1, 1]] },

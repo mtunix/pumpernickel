@@ -14,20 +14,22 @@ precision highp float;layout(location=0)in vec3 p0;layout(location=1)in vec3 n0;
 vec3 place(){return mix(p0,p1,f)*${ROOM}.;}`
 const vertexShader =
   vertexHead +
-  `uniform vec3 rt,up,cam,ctr;uniform vec4 F;uniform vec2 size;centroid out vec3 P,N;centroid out vec2 uv;flat out vec4 I;flat out vec2 T;flat out float H;
-void main(){vec3 p=place();P=p;N=mix(n0,n1,f);uv=sa.xy;I=vec4(sa.zw,sb.xy);T=sb.zw;H=hl;vec3 q=p;gl_Position=vec4((F.y+dot(q,rt)*F.x)/size.x*2.-1.,1.-(F.z-dot(q,up)*F.x)/size.y*2.,-dot(q-ctr,cam)/6.,1.);}`
+  `uniform vec3 rt,up,cam,ctr;uniform vec4 F;uniform vec2 size;centroid out vec3 P,N;out vec3 Q;out vec2 uv;flat out vec4 I;flat out vec2 T;flat out float H;
+void main(){vec3 p=place();P=Q=p;N=mix(n0,n1,f);uv=sa.xy;I=vec4(sa.zw,sb.xy);T=sb.zw;H=hl;vec3 q=p;gl_Position=vec4((F.y+dot(q,rt)*F.x)/size.x*2.-1.,1.-(F.z-dot(q,up)*F.x)/size.y*2.,-dot(q-ctr,cam)/6.,1.);}`
 const depthVertexShader = vertexHead + `uniform mat3 M;uniform vec4 C;void main(){vec3 q=M*(place()-C.xyz)/C.w;gl_Position=vec4(q.xy*.98,-q.z,1.);}`
 const depthFragmentShader = `#version 300 es
 precision mediump float;void main(){}`
 // (Depths asked of a shadow map stop at 1, its far end: a chip that keeps the map in floats would shade the floor beyond.)
+// (Edges are smoothed: at one, light and shadow are asked for at a place that is on the surface (`centroid`), slopes at the
+// pixel's own middle, or they would be off there and glint.)
 const fragmentShader = `#version 300 es
-precision highp float;precision highp sampler2DShadow;centroid in vec3 P,N;centroid in vec2 uv;flat in vec4 I;flat in vec2 T;flat in float H;out vec4 o;
+precision highp float;precision highp sampler2DShadow;centroid in vec3 P,N;in vec3 Q;in vec2 uv;flat in vec4 I;flat in vec2 T;flat in float H;out vec4 o;
 uniform sampler2DShadow keyT,skyT;uniform mat3 KM,SM[${SKY}];uniform vec4 C;uniform vec3 cam,cBody,cFlesh,cTen,cTenOn,cHit,cHelp,cGear,cShade;uniform float dark,pick;uniform int mode;
 float key(vec3 p,float r){vec3 q=KM*(p-C.xyz)/C.w;if(max(abs(q.x),abs(q.y))>.99)return 1.;vec3 u=vec3(q.xy*.49+.5,min(-q.z*.5+.5-.0015,1.));float s=0.;
- for(int i=0;i<12;i++){float a=float(i)*2.4,d=sqrt((float(i)+.5)/12.)*r;s+=texture(keyT,u+vec3(cos(a)*d,sin(a)*d,0.));}return s/12.;}
+ int m=mode==2?12:7;for(int i=0;i<m;i++){float a=float(i)*2.4,d=sqrt((float(i)+.5)/float(m))*r;s+=texture(keyT,u+vec3(cos(a)*d,sin(a)*d,0.));}return s/float(m);}
 float sky(vec3 p,vec3 n,float r){float s=0.,w=0.;for(int i=0;i<${SKY};i++){vec3 d=vec3(SM[i][0].z,SM[i][1].z,SM[i][2].z);float c=max(dot(n,d),0.);c*=mode==2?c*c:1.;w+=c;if(c<=0.)continue;vec3 q=SM[i]*(p-C.xyz)/C.w;float v=1.;
   if(max(abs(q.x),abs(q.y))<.97){vec3 u=vec3(q.xy*.49+.5,min(-q.z*.5+.5-.006,1.));vec2 g=vec2(float(i%4),float(i/4)),k=vec2(4.,3.);
-   int m=mode==2?14:4;float rr=mode==2?min(r/max(dot(n,d),.3),.1):r;v=0.;for(int j=0;j<m;j++){float t=mode==2?float(j)*2.4+float(i)*.7:float(j)*1.571+float(i)*.7;vec2 e=vec2(cos(t),sin(t))*rr*(mode==2?sqrt((float(j)+.5)/14.):1.);v+=texture(skyT,vec3((g+clamp(u.xy+e,.004,.996))/k,u.z));}v/=float(m);}
+   int m=mode==2?14:2;float rr=mode==2?min(r/max(dot(n,d),.3),.1):r;v=0.;for(int j=0;j<m;j++){float t=mode==2?float(j)*2.4+float(i)*.7:float(j)*3.1416+float(i)*.7;vec2 e=vec2(cos(t),sin(t))*rr*(mode==2?sqrt((float(j)+.5)/14.):1.);v+=texture(skyT,vec3((g+clamp(u.xy+e,.004,.996))/k,u.z));}v/=float(m);}
   s+=c*v;}return w>0.?s/w:1.;}
 float hash(float x){return fract(sin(x*91.17)*4373.5);}
 float strand(float x){float i=floor(x),t=fract(x);return mix(.35,1.,hash(i))*(1.-pow(abs(t*2.-1.),3.));}
@@ -46,7 +48,7 @@ void main(){
   c=mix(fl,te,ten);spec=mix(.10,.28,ten);gl=mix(16.,34.,ten);rel=(st*fine*.00035+bu*big*.0008)*(1.-ten*.6);
   float side=abs(sin(uv.x*6.2832));cav=mix(.80,1.,smoothstep(.0,.5,side));}
  else if(kind<1.5){c=mix(cBody*.93,cFlesh*vec3(.70,.62,.57),I.z>.5?.9:0.);spec=.04;}else if(kind<2.5){c=mix(cGear,vec3(.84,.80,.76),.6);spec=.5;gl=40.;}else if(kind<3.5){c=cGear*(uv.y>.06&&uv.y<.166?.82:1.);spec=.12;}else if(kind<4.5){c=cGear*.8;}else if(kind<5.5){c=mix(cTen,cBody,.35);spec=.12;}else if(kind<6.5){c=mix(cGear,vec3(.52,.36,.62),.8);spec=.16;}else if(kind<7.5){c=cGear*.55;spec=.3;}else if(kind<8.5){c=mix(cGear,vec3(.74,.56,.38),.75);spec=.08;}else if(kind<9.5){c=mix(cGear,cBody,.55);spec=.02;}else if(kind<10.5){c=cGear*.62;spec=.14;}else{c=mix(cGear,vec3(.30,.50,.55),.7);spec=.12;}
- if(rel>0.){vec3 dx=dFdx(P),dy=dFdy(P),r1=cross(dy,n),r2=cross(n,dx);float det=dot(dx,r1);vec3 g=sign(det)*(dFdx(rel)*r1+dFdy(rel)*r2);b=normalize(abs(det)*n-g);}
+ if(rel>0.){vec3 dx=dFdx(Q),dy=dFdy(Q),r1=cross(dy,n),r2=cross(n,dx);float det=dot(dx,r1);vec3 g=sign(det)*(dFdx(rel)*r1+dFdy(rel)*r2);g*=min(1.,1.5*abs(det)/max(length(g),1e-20));b=normalize(abs(det)*n-g);}
  vec3 L=vec3(KM[0].z,KM[1].z,KM[2].z),p=P+n*.010;float nl=dot(b,L),k=key(p,.004)*smoothstep(-.05,.35,dot(n,L)),a=.11+.89*sky(p,n,.004),up=.5+.5*b.y;
  float amb=a*mix(.52,1.,up)+.34*(1.-up);vec3 li=vec3(.88,.85,.83)*amb+vec3(.46,.43,.38)*max(nl,0.)*k;
  c*=li*mix(vec3(.80,.67,.61),vec3(1),clamp((a+.35*(1.-up))*cav,0.,1.));c*=mix(.86,1.,cav);
@@ -111,7 +113,7 @@ export class Renderer {
 
   /** Throws when the browser has no WebGL 2, or its chip can't run the shaders. */
   constructor(canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false })
+    const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true })
     if (!gl) throw new Error('No WebGL 2')
     this.gl = gl
     this.main = this.program(vertexShader, fragmentShader)
@@ -235,11 +237,11 @@ export class Renderer {
     this.poses[i] = b
   }
 
-  /** Sets the two poses round t up to be blended, and answers how much of the second. */
-  private bind(t: number) {
+  /** Sets the two poses round `step` up to be blended, and answers how much of the second. */
+  private bind(step: number) {
     const { gl, poses } = this
     const keys = poses.length - 1
-    const x = clamp(t) * keys
+    const x = clamp(step, 0, keys)
     let i = Math.min(keys - 1, Math.floor(x))
     let j = i + 1
     while (i > 0 && !poses[i]) i--
@@ -266,10 +268,10 @@ export class Renderer {
     return j === i ? 0 : (x - i) / (j - i)
   }
 
-  private shadows(t: number, light: V) {
+  private shadows(step: number, light: V) {
     const { gl, depth, keyMap, skyMap } = this
-    const f = this.bind(t)
-    const key = [t, light.join(), this.poses.filter(Boolean).length].join('|')
+    const f = this.bind(step)
+    const key = [step, light.join(), this.poses.filter(Boolean).length].join('|')
     if (key === this.shadowsOf) return f
     this.shadowsOf = key
     gl.useProgram(depth.p)
@@ -292,31 +294,54 @@ export class Renderer {
     return f
   }
 
-  /** Draws the figure at t on a canvas of w × h CSS pixels, `density` device pixels each; `picked`: only this muscle (index) lit. */
-  draw(t: number, look: Look, w: number, h: number, density: number, colors: Colors, picked?: number) {
-    this.paint(t, look, w, h, density, colors, picked, false)
+  /** Draws the figure at stored pose `step` (a fraction: between two) on a canvas of w × h CSS pixels, `density` device pixels each; `picked`: only this muscle (index) lit. */
+  draw(step: number, look: Look, w: number, h: number, density: number, colors: Colors, picked?: number) {
+    this.paint(step, look, w, h, density, colors, picked, false)
   }
 
   /** The muscle (its index in muscles.ts) at a place of the picture, if any. */
-  at(x: number, y: number, t: number, look: Look, w: number, h: number, colors: Colors): number | undefined {
+  at(x: number, y: number, step: number, look: Look, w: number, h: number, colors: Colors): number | undefined {
     const { gl } = this
-    this.paint(t, look, w, h, 1, colors, undefined, true)
+    // On a picture of its own: the canvas smooths its edges, and a mean of two muscles' numbers is a third muscle's.
+    const [picture, ...layers] = [gl.createFramebuffer(), gl.createRenderbuffer(), gl.createRenderbuffer()] as const
+    this.shadows(step, this.light(look)) // (draws on pictures of its own too, so before this one is bound)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, picture)
+    for (const [i, [format, place]] of (
+      [
+        [gl.RGBA8, gl.COLOR_ATTACHMENT0],
+        [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
+      ] as const
+    ).entries()) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, layers[i])
+      gl.renderbufferStorage(gl.RENDERBUFFER, format, Math.round(w), Math.round(h))
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, layers[i])
+    }
+    this.paint(step, look, w, h, 1, colors, undefined, true)
     const q = new Uint8Array(4)
     gl.readPixels(Math.round(x), Math.round(h) - 1 - Math.round(y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, q)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.deleteFramebuffer(picture)
+    for (const layer of layers) gl.deleteRenderbuffer(layer)
     const id = q[0] + q[1] * 256
     return q[2] > 200 && id > 0 ? (id - 1) >> 1 : undefined
   }
 
-  private paint(t: number, look: Look, w: number, h: number, density: number, colors: Colors, picked: number | undefined, ids: boolean) {
+  /** Where the light comes from: over the viewer's left shoulder, also when the figure is turned. */
+  private light({ yaw, pitch }: Look) {
+    const { right } = camera([], { yaw, pitch }, 1, 1)
+    const behind: V = [Math.sin(yaw * D), 0, Math.cos(yaw * D)]
+    return norm(add(add(mul(right, -0.42), [0, 1, 0]), mul(behind, 0.5))).map((v) => Math.round(v * 50) / 50) as V
+  }
+
+  private paint(step: number, look: Look, w: number, h: number, density: number, colors: Colors, picked: number | undefined, ids: boolean) {
     const { gl, main, figure } = this
     if (!figure || !this.poses[0]) return
     const [W, H] = [Math.round(w * density), Math.round(h * density)]
     const view = camera(figure.outline, look, w, h, figure.frame)
-    const y = look.yaw * D
-    const light = norm(add(add(mul(view.right, -0.42), [0, 1, 0]), mul([Math.sin(y), 0, Math.cos(y)], 0.5))).map((v) => Math.round(v * 50) / 50) as V
-    const f = this.shadows(t, light)
+    const light = this.light(look)
+    const f = this.shadows(step, light)
     const canvas = gl.canvas
-    if (canvas.width !== W || canvas.height !== H) {
+    if (!ids && (canvas.width !== W || canvas.height !== H)) {
       canvas.width = W
       canvas.height = H
     }

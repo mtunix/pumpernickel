@@ -2,7 +2,7 @@
 // it, and says which muscle is where. What the page shows round it is Figure.tsx's.
 import { figureColors } from './colors.ts'
 import type { MuscleName } from './muscle-names.ts'
-import { positionAt } from './player.ts'
+import { firstToLast, positionAt } from './player.ts'
 import type { Answer, Order } from './poses.worker.ts'
 import { Renderer } from './render.ts'
 import type { Move } from './types.ts'
@@ -11,7 +11,7 @@ export type StageOptions = {
   id: string
   dark: boolean
   playing: boolean
-  /** The figure stands there; later: all of its poses do, so it can move. */
+  /** The figure stands there; later: enough of its poses do for it to move. */
   onShown: () => void
   onReady: () => void
   /** The figure can't be shown after all (no worker, or the graphics chip gave up). */
@@ -34,7 +34,9 @@ function start(canvas: HTMLCanvasElement, options: StageOptions): Stage {
   const renderer = new Renderer(canvas)
   const crew = Array.from({ length: workers }, () => new Worker(new URL('./poses.worker.ts', import.meta.url), { type: 'module' }))
   let { dark, playing } = options
-  let figure: { keys: number; move: { kind: Move['kind']; seconds: number; rest?: number; yaw: number; pitch: number }; muscles: MuscleName[] } | undefined
+  let figure:
+    | { keys: number; round?: number[]; move: { kind: Move['kind']; seconds: number; rest?: number; yaw: number; pitch: number }; muscles: MuscleName[] }
+    | undefined
   let missing = Infinity
   const early: { index: number; places: Float32Array }[] = [] // poses that came before the figure they belong to
   let [yaw, t, clock, picked] = [0, 0, 0, undefined as number | undefined]
@@ -44,6 +46,14 @@ function start(canvas: HTMLCanvasElement, options: StageOptions): Stage {
 
   const size = () => [canvas.clientWidth, canvas.clientHeight] as const
   const colors = () => figureColors[dark ? 'dark' : 'light']
+  /** Which stored pose (a fraction: between two) shows it now. */
+  const shown = () => {
+    const { keys, round } = figure!
+    if (!round) return t * keys
+    const x = t * (round.length - 1)
+    const i = Math.min(round.length - 2, Math.floor(x))
+    return (round[i] + (round[i + 1] - round[i]) * (x - i)) * keys
+  }
   const look = () => ({ yaw, pitch: figure!.move.pitch })
   const put = ({ index, places }: { index: number; places: Float32Array }) => {
     renderer.pose(index, places)
@@ -65,7 +75,7 @@ function start(canvas: HTMLCanvasElement, options: StageOptions): Stage {
         return
       }
       figure = data
-      missing = data.keys
+      missing = firstToLast(data.keys).enough
       yaw = data.move.yaw
       renderer.show(data.figure, data.keys)
       renderer.pose(0, data.places)
@@ -93,7 +103,7 @@ function start(canvas: HTMLCanvasElement, options: StageOptions): Stage {
     if (!dirty) return
     dirty = false
     const density = Math.min(2.5, Math.max(2, window.devicePixelRatio || 1)) * (playing ? share : 1)
-    renderer.draw(t, look(), w, h, density, colors(), picked)
+    renderer.draw(shown(), look(), w, h, density, colors(), picked)
   }
   frame = requestAnimationFrame(tick)
 
@@ -126,7 +136,7 @@ function start(canvas: HTMLCanvasElement, options: StageOptions): Stage {
     pick(x, y) {
       if (!figure) return
       const [w, h] = size()
-      picked = renderer.at(x, y, t, look(), w, h, colors())
+      picked = renderer.at(x, y, shown(), look(), w, h, colors())
       dirty = true
       return picked === undefined ? undefined : figure.muscles[picked]
     },
