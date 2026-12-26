@@ -101,6 +101,21 @@ test('the weigh-in field follows a change of units while it shows: never a numbe
   expect(screen.getByRole('textbox', { name: 'Weigh-in (lb)' })).toHaveValue('176.37') // 80 / 0.45359237
 })
 
+test('a weigh-in left as it shows in lb keeps its exact kg', async () => {
+  const api = await imperialApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  await api.put('/api/weights/2026-11-10').send({ kg: 84 })
+  render(<TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  const field = await screen.findByRole('textbox', { name: 'Weigh-in (lb)' })
+  expect(field).toHaveValue('185.19') // read back: 84.0008 kg
+
+  const sent = vi.spyOn(globalThis, 'fetch')
+  await userEvent.click(screen.getByRole('button', { name: 'Update' }))
+  const saved = () => sent.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]?.body
+  await waitFor(() => expect(saved()).toBeDefined())
+  expect(JSON.parse(String(saved()))).toMatchObject({ kg: 84 })
+})
+
 test('a set in lb: last time, the next step and + in lb steps; stored as kg', async () => {
   const api = await imperialApi()
   await api.post('/api/groups').send({ name: 'Back' })

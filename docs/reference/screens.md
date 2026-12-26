@@ -17,7 +17,7 @@ amount step and the entry sheet (g/ml can still be picked; a portion stays by na
 name has one: "1 cup, chopped (5.64 oz)", "1 portion (40 g)"), and shown in oz in the meals,
 the one-tap buttons (the steady amount converted, e.g. "+ 8 fl oz"), the usual card, combo items, recipe ingredients,
 cooked weight and portion weight. Nutrients stay per 100 g, and the own-food form takes g/ml. kcal stay kcal. A typed value is stored as its exact metric value (185 lb = 83.91458845 kg, 5′ 11″ = 180.34 cm, 3 oz =
-85.05 g), so it shows as typed again; a converted profile field, recipe or combo amount, or the load of a set, a milestone or a band's range left as shown keeps its stored
+85.05 g), so it shows as typed again; a converted profile field, recipe or combo amount, a weigh-in, or the load of a set, a milestone or a band's range left as shown keeps its stored
 value. The server's
 messages with weights or lengths follow the setting too (limits rounded inwards: "between 44.1 and 881.8 lb"). The
 client keeps the setting in localStorage (the person's own on that device, see Accounts and sign-in, "The app"), so a

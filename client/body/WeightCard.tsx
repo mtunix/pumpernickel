@@ -148,11 +148,14 @@ function WeighInForm(props: { weighIn: number | null; onSave: (kg: number) => Pr
   const units = useUnits()
   const unit = weightUnit(units)
   // as typed: in lb the exact kg is stored, so 185 lb shows as 185 again
-  const [value, setValue] = useState(props.weighIn === null ? '' : inputNumber(kgToShown(props.weighIn, units), 2))
+  const shown = props.weighIn === null ? '' : inputNumber(kgToShown(props.weighIn, units), 2)
+  const [value, setValue] = useState(shown)
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    props.onSave(shownToKg(parseNumber(value), units))
+    // left as shown it stays exact: 84 kg are 185.19 lb, which would be 84.0008 kg
+    const same = props.weighIn !== null && parseNumber(value) === parseNumber(shown)
+    props.onSave(same ? props.weighIn! : shownToKg(parseNumber(value), units))
   }
 
   return (
