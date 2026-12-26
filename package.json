@@ -1,6 +1,6 @@
 {
   "name": "pumpernickel",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Training log and nutrition tracker, self-hosted",
   "license": "AGPL-3.0-or-later",
