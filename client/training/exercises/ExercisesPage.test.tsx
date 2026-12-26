@@ -487,7 +487,8 @@ test('the bands you own, the gyms you boulder in and the equipment you have are 
 test('sent to add a gym, the page opens on Gyms with the form', async () => {
   await seed()
   render(<ExercisesPage tab="gyms" addGym />)
-  expect(within(await screen.findByRole('form', { name: 'New gym' })).getByRole('textbox', { name: 'Name of the gym' })).toHaveFocus()
+  const name = within(await screen.findByRole('form', { name: 'New gym' })).getByRole('textbox', { name: 'Name of the gym' })
+  await waitFor(() => expect(name).toHaveFocus()) // (an effect gives it, a moment after the form is there)
 })
 
 test('exercises that look like library ones are linked one by one; a link under another name can be taken off again', async () => {
