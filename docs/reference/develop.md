@@ -97,13 +97,14 @@ the check could not run (its arguments, the base, no `node_modules`, a report vi
 disk?); 130 when stopped; else 0. The old code runs with today's `node_modules`; a base with other migrations makes the
 PGlite tests' saved copy (`server/testing/test-pglite.ts`) again, once.
 
-**Screenshots** (`scripts/screenshots.ts`; `npm run screenshots` builds the app first): the README's six pictures of
+**Screenshots** (`scripts/screenshots.ts`; `npm run screenshots` builds the app first): the README's nine pictures of
 the app (`docs/screenshots/*.png`). It starts a throwaway instance as below, on port 3931 with the `dist/` it built,
 and seeds it (`scripts/demo-data.ts`): it signs in as the made-up admin and walks the setup (the Full body starter
 plan), then adds six weeks of made-up data through the API (weigh-ins, the plan's sets with a step up each week, four
 weeks of meals from foods of its own, creatine and vitamin D), the same numbers every run. It photographs Today, the
-meals, a training day and History's nutrition, weight and muscle groups in a phone-sized Chromium (Pixel 7, twice the
-pixels, en-GB, the service worker blocked). Never with anyone's real data. Run on the same day, it writes the same
+meals, a training day, History's nutrition, weight and muscle groups and the info of three library exercises (their
+figures standing, as with less motion) in a phone-sized Chromium (Pixel 7, twice the pixels, en-GB, the service worker
+blocked). Never with anyone's real data. Run on the same day, it writes the same
 files byte for byte.
 
 **A throwaway instance** (`scripts/dev-instance.ts`, `scripts/shot.ts`; for agents, the `run-app` skill in
