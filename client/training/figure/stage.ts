@@ -57,7 +57,8 @@ function start(canvas: HTMLCanvasElement, options: StageOptions): Stage {
   const look = () => ({ yaw, pitch: figure!.move.pitch })
   const put = ({ index, places }: { index: number; places: Float32Array }) => {
     renderer.pose(index, places)
-    dirty = true
+    // (Only for a pose it stands in: drawing is dear on a slow chip, and all of them come in while it waits to move.)
+    if (Math.abs(index - shown()) < 1) dirty = true
     if (--missing === 0) options.onReady()
   }
 

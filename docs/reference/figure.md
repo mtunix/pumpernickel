@@ -18,7 +18,7 @@ This file is what the figure keeps to, and how to add or change a movement. The 
   weight in one hand).
 - A worker (`poses.worker.ts`, two of them) works the poses out, so the page stays quick; it holds all movements and is
   cached on install, like the other chunks. The page draws them with WebGL 2, its edges smoothed, only while the figure
-  is in sight, with fewer pixels when the chip can't keep up. Closing the info frees both.
+  is in sight and only when the picture changes, with fewer pixels when the chip can't keep up. Closing the info frees both.
 - Without WebGL 2 or workers, when the chip gives up, or for an exercise this version has no figure for, there is no
   figure, and the text stays.
 
