@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../../common/api.ts'
 import { usePageData } from '../../common/page-data.ts'
+import { useDraft } from '../../common/use-draft.ts'
 import { useT } from '../../i18n/index.ts'
 import type { CompendiumActivity, TrainingActivity } from '../../energy/nutrition-types.ts'
 import { formatNumber, inputNumber, parseNumber } from '../../common/units.ts'
@@ -20,6 +21,7 @@ export function useTrainingActivities(onError: (message: string) => void) {
   const reload = read.reload
 
   async function save(changed: TrainingActivity) {
+    const before = settings.find((s) => s.exerciseId === changed.exerciseId)
     setSettings((list) => list.map((s) => (s.exerciseId === changed.exerciseId ? changed : s)))
     // Through the hook's save: no read answered before it then replaces it (a refusal is read again).
     let refusal = ''
@@ -27,7 +29,11 @@ export function useTrainingActivities(onError: (message: string) => void) {
       refusal = e.message
       throw e
     })
-    if (!(await read.save(request, { reload: false }))) onError(refusal)
+    const saved = await read.save(request, { reload: false })
+    if (saved) return true
+    onError(refusal)
+    setSettings((list) => list.map((s) => (s === changed && before ? before : s)))
+    return false
   }
 
   return {
@@ -41,7 +47,7 @@ export function useTrainingActivities(onError: (message: string) => void) {
 export function ExerciseActivityFields(props: {
   setting: TrainingActivity | undefined
   options: CompendiumActivity[]
-  onSave: (changed: TrainingActivity) => void
+  onSave: (changed: TrainingActivity) => Promise<boolean> // false: refused
 }) {
   const t = useT().exercises.activity
   const { setting } = props
@@ -65,33 +71,24 @@ export function ExerciseActivityFields(props: {
         ))}
       </NativeSelect>
       {setting.activityCode !== null && (
-        <MinutesInput key={setting.minutesPerSet} minutes={setting.minutesPerSet} onSave={(minutesPerSet) => props.onSave({ ...setting, minutesPerSet })} />
+        <MinutesInput minutes={setting.minutesPerSet} onSave={(minutesPerSet) => props.onSave({ ...setting, minutesPerSet })} />
       )}
     </div>
   )
 }
 
 /** Minutes per set incl. rest, saved when the field loses focus. */
-function MinutesInput(props: { minutes: number; onSave: (minutes: number) => void }) {
+function MinutesInput(props: { minutes: number; onSave: (minutes: number) => Promise<boolean> }) {
   const t = useT().exercises.activity
-  const [value, setValue] = useState(inputNumber(props.minutes))
-
-  function save() {
-    const minutes = parseNumber(value)
-    if (!Number.isFinite(minutes) || minutes < 0) return setValue(inputNumber(props.minutes))
-    if (minutes !== props.minutes) props.onSave(minutes)
-  }
-
+  const { field } = useDraft({ minutes: inputNumber(props.minutes) }, ({ minutes }) => props.onSave(parseNumber(minutes)), {
+    tidy({ minutes: text }, saved) {
+      const minutes = parseNumber(text)
+      return Number.isFinite(minutes) && minutes >= 0 ? { minutes: inputNumber(minutes) } : saved
+    },
+  })
   return (
     <label className="flex shrink-0 items-center gap-1">
-      <Input
-        aria-label={t.minutes}
-        inputMode="decimal"
-        className="h-7 w-14 text-right"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={save}
-      />
+      <Input aria-label={t.minutes} inputMode="decimal" className="h-7 w-14 text-right" {...field('minutes')} />
       {t.perSet}
     </label>
   )

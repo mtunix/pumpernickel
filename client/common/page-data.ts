@@ -32,7 +32,10 @@ export type PageData<T> = {
    * read in the background once the changes have settled, for the phone's saved copy only (saved-copies.ts).
    */
   save: (change: PendingWrite | Promise<unknown>, options?: { reload?: boolean; answer?: boolean }) => Promise<boolean>
-  /** Shows a queueable change on the loaded data before the server has it, sent some other way (Today's save). */
+  /**
+   * Shows a queueable change on the loaded data before the server has it, sent some other way (Today's save) or later
+   * (reps being typed). A read already on its way is answered without it: it is laid over that answer too.
+   */
   show: (write: PendingWrite) => void
   /** Loads again, e.g. after a change sent some other way. */
   reload: () => void
@@ -67,6 +70,7 @@ export function usePageData<T>(
   Object.assign(current.current, { url, loaded, options })
   const sending = useRef(new Set<Promise<unknown>>()) // this hook's saves on their way
   const reading = useRef(false) // the latest read is on its way
+  const shownMeanwhile = useRef<PendingWrite[]>([]) // by show since then: the answer to come lacks them
   const poll = useRef<{ on: boolean; timer?: ReturnType<typeof setTimeout> }>({ on: false }) // on: the page is there
 
   /** An answer of url to show. */
@@ -89,6 +93,7 @@ export function usePageData<T>(
     if (url === null) return setLoaded(undefined) // nothing to load (yet); an answer on its way is dropped, the last forgotten
     options.beforeRead?.()
     reading.current = true
+    shownMeanwhile.current = []
     Promise.all(sending.current)
       .then(() => api.get<T>(url))
       .then(
@@ -96,7 +101,10 @@ export function usePageData<T>(
           if (request !== current.current.request) return
           reading.current = false
           if (!isSavedCopy(data)) copyCurrent(url)
-          answered(url, data)
+          answered(
+            url,
+            shownMeanwhile.current.reduce((data, write) => withWrite(url, data, write), data),
+          )
         },
         (error: Error) => {
           if (request !== current.current.request) return
@@ -119,6 +127,7 @@ export function usePageData<T>(
   useOnSynced(reload)
 
   function show(write: PendingWrite) {
+    if (reading.current) shownMeanwhile.current.push(write)
     setLoaded((loaded) => (loaded?.url === current.current.url ? { url: loaded.url, data: withWrite(loaded.url, loaded.data, write) } : loaded))
   }
 

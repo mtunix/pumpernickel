@@ -33,7 +33,7 @@ const few = 6
 /**
  * What the exercise needs, to untick what is missing, and what can be done instead with the rest and everything else
  * that is there. One tap swaps it: onPick gets one of yours, added from the library first if it wasn't, and the sheet
- * closes; a refused addition keeps it open and says why.
+ * closes; a refused addition keeps it open and says why. Closed while one is being added, nothing is swapped.
  */
 export function SwapSheet(
   props: SwapChoices & {
@@ -47,6 +47,9 @@ export function SwapSheet(
 ) {
   const last = useRef(props.exercise) // still shown while the sheet closes
   if (props.exercise) last.current = props.exercise
+  const open = useRef(props.exercise)
+  open.current = props.exercise
+  const shown = last.current
   const picked = useRef(false)
   if (props.exercise) picked.current = false
   return (
@@ -61,11 +64,13 @@ export function SwapSheet(
           props.focusAfter()
         }}
       >
-        {last.current && (
+        {shown && (
           <SwapList
             {...props}
-            exercise={last.current}
+            key={shown.id}
+            exercise={shown}
             onPick={(exercise) => {
+              if (open.current?.id !== shown.id) return
               picked.current = true
               props.onPick(exercise)
               props.onClose()

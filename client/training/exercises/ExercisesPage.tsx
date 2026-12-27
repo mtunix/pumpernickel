@@ -21,8 +21,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { exercisesTabNames, type ExercisesTab } from '../../app/router.ts'
 import { api } from '../../common/api.ts'
-import { focusAfter } from '../../common/focus.ts'
+import { focusAfter, useFocusWhenRowGoes } from '../../common/focus.ts'
+import { useInTurn } from '../../common/in-turn.ts'
 import { usePageData, type PageData } from '../../common/page-data.ts'
+import { useBusy } from '../../common/use-busy.ts'
+import { useDraft } from '../../common/use-draft.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import { BandsCard } from './BandsCard.tsx'
 import { ExerciseInfo } from './ExerciseInfo.tsx'
@@ -119,6 +122,15 @@ function ExercisesTab() {
   const [error, setError] = useState('')
   const [libraryOpen, setLibraryOpen] = useState(false)
   const addFromLibrary = useRef<HTMLButtonElement>(null)
+  const exerciseList = useRef<HTMLDivElement>(null)
+  const groupList = useRef<HTMLUListElement>(null)
+  const archive = useRef<HTMLUListElement>(null)
+  const addStandardGroups = useRef<HTMLButtonElement>(null)
+  const exerciseGoes = useFocusWhenRowGoes(exerciseList, () => addFromLibrary.current)
+  const groupGoes = useFocusWhenRowGoes(groupList, () => addStandardGroups.current)
+  const archivedGoes = useFocusWhenRowGoes(archive, () => addFromLibrary.current)
+  const [adding, runAdding] = useBusy() // the standard muscle groups
+  const inTurn = useInTurn()
   const training = useTrainingActivities(setError)
 
   const groupsRead = usePageData<Group[]>('/api/groups')
@@ -140,9 +152,9 @@ function ExercisesTab() {
 
   /**
    * Sends a change that is already shown, through the list's save (no read answered before it then replaces it). If
-   * the server refuses it, says why and shows what the server has.
+   * the server refuses it, says why, takes it back (refused) and shows what the server has.
    */
-  async function save(request: Promise<unknown>, list: PageData<unknown> = exercisesRead) {
+  async function save(request: Promise<unknown>, list: PageData<unknown> = exercisesRead, refused = () => {}) {
     let refusal = ''
     const saved = await list.save(
       request.catch((e: Error) => {
@@ -152,8 +164,10 @@ function ExercisesTab() {
       { reload: false },
     )
     setError(refusal)
-    if (!saved) reload()
-    return saved
+    if (saved) return true
+    refused()
+    reload()
+    return false
   }
 
   /** Sends an addition or deletion, then shows the result. */
@@ -177,12 +191,15 @@ function ExercisesTab() {
     const muscles = before && (groupIds !== before.groupIds || secondaryGroupIds !== before.secondaryGroupIds) ? { secondaryGroupIds } : {}
     // Show the change right away, so a quick second tick builds on the first.
     setExercises((list) => list.map((exercise) => (exercise.id === changed.id ? changed : exercise)))
-    return save(api.put(`/api/exercises/${changed.id}`, { name, groupIds, measure, archived, ...perSet, ...muscles, ...change }))
+    const request = inTurn(() => api.put(`/api/exercises/${changed.id}`, { name, groupIds, measure, archived, ...perSet, ...muscles, ...change }))
+    return save(request, exercisesRead, () => setExercises((list) => list.map((exercise) => (exercise === changed && before ? before : exercise))))
   }
 
   function saveGroup(changed: Group) {
+    const before = groups.find((group) => group.id === changed.id)
     setGroups((list) => list.map((group) => (group.id === changed.id ? changed : group)))
-    return save(api.put(`/api/groups/${changed.id}`, changed), groupsRead)
+    const refused = () => setGroups((list) => list.map((group) => (group === changed && before ? before : group)))
+    return save(api.put(`/api/groups/${changed.id}`, changed), groupsRead, refused)
   }
 
   const byName = [...exercises].sort((a, b) => a.name.localeCompare(b.name, getLocale(), { sensitivity: 'base' })) // A–Z
@@ -193,7 +210,7 @@ function ExercisesTab() {
   function link(exercise: Exercise, libraryId: string | null) {
     const linked = { libraryId, equipment: neededOnceLinked(exercise, libraryId) } // (as the server does)
     setExercises((list) => list.map((other) => (other.id === exercise.id ? { ...other, ...linked } : other)))
-    return save(api.put(`/api/exercises/${exercise.id}/library`, { libraryId }))
+    return save(inTurn(() => api.put(`/api/exercises/${exercise.id}/library`, { libraryId })))
   }
 
   return (
@@ -215,7 +232,7 @@ function ExercisesTab() {
             </Button>
           </CardAction>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
+        <CardContent ref={exerciseList} className="flex flex-col gap-3">
           <details className="text-sm text-muted-foreground">
             <summary className="cursor-pointer font-medium text-foreground">{t.howTitle}</summary>
             <p className="mt-2">{t.how(unit)}</p>
@@ -236,7 +253,11 @@ function ExercisesTab() {
                     description={t.deleteText(!!exercise.libraryId)}
                     actionLabel={all.common.delete}
                     destructive
-                    onConfirm={() => saveAndReload(api.delete(`/api/exercises/${exercise.id}?unused=1`))}
+                    goes={exercise.id}
+                    onConfirm={() => {
+                      exerciseGoes(exercise.id)
+                      void saveAndReload(api.delete(`/api/exercises/${exercise.id}?unused=1`))
+                    }}
                   />
                 ) : (
                   <ConfirmButton
@@ -245,7 +266,11 @@ function ExercisesTab() {
                     title={t.archiveTitle(exercise.name)}
                     description={t.archiveText}
                     actionLabel={all.common.archive}
-                    onConfirm={() => saveExercise({ ...exercise, archived: true })}
+                    goes={exercise.id}
+                    onConfirm={() => {
+                      exerciseGoes(exercise.id)
+                      void saveExercise({ ...exercise, archived: true })
+                    }}
                   />
                 )}
               </div>
@@ -269,11 +294,7 @@ function ExercisesTab() {
               </label>
               {notesSets(exercise.track) && <EasierInput easier={exercise.easier} onSave={(easier) => saveExercise({ ...exercise, easier })} />}
               {notesSets(exercise.track) && <SettingInputs setting={exercise.setting} onSave={(setting) => saveExercise({ ...exercise, setting })} />}
-              <RestInput
-                key={`rest ${exercise.restSeconds}`}
-                rest={exercise.restSeconds ?? null}
-                onSave={(restSeconds) => saveExercise({ ...exercise, restSeconds })}
-              />
+              <RestInput rest={exercise.restSeconds ?? null} onSave={(restSeconds) => saveExercise({ ...exercise, restSeconds })} />
               <ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />
               <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {(exercise.track === 'weighted' || exercise.track === 'weighted_bands') && (
@@ -305,12 +326,18 @@ function ExercisesTab() {
           {loaded && groups.length === 0 && (
             <div className="flex flex-col items-start gap-2">
               <p className="text-sm text-muted-foreground">{t.groups.empty(localStarter().groups.join(', '))}</p>
-              <Button variant="outline" className="h-11" onClick={() => saveAndReload(api.post('/api/setup/starter', { groups: true }))}>
+              <Button
+                ref={addStandardGroups}
+                variant="outline"
+                className="h-11"
+                disabled={adding}
+                onClick={() => runAdding(() => saveAndReload(api.post('/api/setup/starter', { groups: true })))}
+              >
                 <Plus /> {t.groups.addStandard}
               </Button>
             </div>
           )}
-          <ul aria-label={t.groups.title} className="flex flex-col gap-2">
+          <ul ref={groupList} aria-label={t.groups.title} className="flex flex-col gap-2">
             {groups.map((group) => (
               <li key={group.id} className="flex items-center gap-2">
                 <NameInput label={t.groups.name} name={group.name} onSave={(name) => saveGroup({ ...group, name })} />
@@ -321,7 +348,11 @@ function ExercisesTab() {
                   description={t.groups.deleteText}
                   actionLabel={all.common.delete}
                   destructive
-                  onConfirm={() => saveAndReload(api.delete(`/api/groups/${group.id}`))}
+                  goes={group.id}
+                  onConfirm={() => {
+                    groupGoes(group.id)
+                    void saveAndReload(api.delete(`/api/groups/${group.id}`))
+                  }}
                 />
               </li>
             ))}
@@ -341,7 +372,7 @@ function ExercisesTab() {
             <CardDescription>{t.archive.description}</CardDescription>
           </CardHeader>
           <CardContent>
-            <ul aria-label={t.archive.list} className="flex flex-col gap-1">
+            <ul ref={archive} aria-label={t.archive.list} className="flex flex-col gap-1">
               {archived.map((exercise) => (
                 <li key={exercise.id} className="flex items-center gap-2">
                   <span className="flex-1 text-muted-foreground">{exercise.name}</span>
@@ -349,7 +380,11 @@ function ExercisesTab() {
                     variant="ghost"
                     size="sm"
                     aria-label={t.archive.restoreName(exercise.name)}
-                    onClick={() => saveExercise({ ...exercise, archived: false })}
+                    data-goes={exercise.id}
+                    onClick={() => {
+                      archivedGoes(exercise.id)
+                      void saveExercise({ ...exercise, archived: false })
+                    }}
                   >
                     <ArchiveRestore /> {t.archive.restore}
                   </Button>
@@ -360,7 +395,10 @@ function ExercisesTab() {
                     description={t.archive.deleteText}
                     actionLabel={all.common.delete}
                     destructive
-                    onConfirm={() => saveAndReload(api.delete(`/api/exercises/${exercise.id}`))}
+                    onConfirm={() => {
+                      archivedGoes(exercise.id)
+                      void saveAndReload(api.delete(`/api/exercises/${exercise.id}`))
+                    }}
                   />
                 </li>
               ))}
@@ -564,10 +602,13 @@ function CopyButton(props: { name: string; onCopy: (name: string) => Promise<boo
   const t = all.exercises.copy
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
+  const [busy, run] = useBusy()
 
-  async function submit(event: React.FormEvent) {
+  function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (await props.onCopy(name.trim())) setOpen(false)
+    void run(async () => {
+      if (await props.onCopy(name.trim())) setOpen(false)
+    })
   }
 
   return (
@@ -600,7 +641,7 @@ function CopyButton(props: { name: string; onCopy: (name: string) => Promise<boo
           />
           <AlertDialogFooter>
             <AlertDialogCancel type="button">{all.common.cancel}</AlertDialogCancel>
-            <Button type="submit" disabled={!!exerciseNameProblem(name)}>
+            <Button type="submit" disabled={busy || !!exerciseNameProblem(name)}>
               <Copy /> {t.copy}
             </Button>
           </AlertDialogFooter>
@@ -618,13 +659,14 @@ function ConfirmButton(props: {
   description: string
   actionLabel: string
   destructive?: boolean
+  goes?: number // the id of the row that goes with it, unless another of its buttons has it (useFocusWhenRowGoes)
   onConfirm: () => void
 }) {
   const t = useT()
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={props.buttonLabel}>
+        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={props.buttonLabel} data-goes={props.goes}>
           {props.icon}
         </Button>
       </AlertDialogTrigger>
@@ -644,22 +686,15 @@ function ConfirmButton(props: {
   )
 }
 
-/** A name that is saved when the field loses focus, and put back if saving is refused. */
+/** A name, saved when its field is left. */
 function NameInput(props: { label: string; name: string; maxLength?: number; onSave: (name: string) => Promise<boolean> }) {
-  const [value, setValue] = useState(props.name)
-
-  async function save() {
-    if (value !== props.name && !(await props.onSave(value))) setValue(props.name)
-  }
-
+  const { field } = useDraft({ name: props.name }, ({ name }) => props.onSave(name))
   return (
     <Input
       aria-label={props.label}
       className="-ml-2.5 flex-1 border-transparent bg-transparent font-medium shadow-none hover:border-input focus-visible:border-ring dark:bg-transparent"
-      value={value}
       maxLength={props.maxLength}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={save}
+      {...field('name')}
     />
   )
 }
@@ -670,25 +705,13 @@ function NameInput(props: { label: string; name: string; maxLength?: number; onS
  */
 function EasierInput(props: { easier: string | null; onSave: (easier: string | null) => Promise<boolean> }) {
   const t = useT().exercises.easier
-  const [value, setValue] = useState(props.easier ?? '')
-
-  async function save() {
-    const easier = value.trim() || null
-    if (easier === props.easier) return setValue(easier ?? '')
-    if (!(await props.onSave(easier))) setValue(props.easier ?? '')
-  }
-
+  const { field } = useDraft({ easier: props.easier ?? '' }, ({ easier }) => props.onSave(easier || null), {
+    tidy: ({ easier }) => ({ easier: easier.trim() }),
+  })
   return (
     <label className="flex items-center gap-2 text-xs text-muted-foreground">
       <span className="shrink-0">{t.then}</span>
-      <Input
-        aria-label={t.label}
-        placeholder={t.placeholder}
-        className="h-8 flex-1 text-sm"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={save}
-      />
+      <Input aria-label={t.label} placeholder={t.placeholder} className="h-8 flex-1 text-sm" {...field('easier')} />
     </label>
   )
 }
@@ -696,15 +719,13 @@ function EasierInput(props: { easier: string | null; onSave: (easier: string | n
 /** How long the rest timer runs after a set, in seconds; empty: as planned. Saved when the field is left, if it is a rest. */
 function RestInput(props: { rest: number | null; onSave: (rest: number | null) => Promise<boolean> }) {
   const t = useT().exercises.rest
-  const kept = props.rest === null ? '' : String(props.rest)
-  const [text, setText] = useState(kept)
-  const rest = text.trim() === '' ? null : Number(text)
-  const ok = rest === null || isRestSeconds(rest)
-
-  async function save() {
-    if (ok && rest !== props.rest && !(await props.onSave(rest))) setText(kept)
-  }
-
+  const seconds = (text: string) => (text.trim() === '' ? null : Number(text))
+  const isRest = (rest: number | null) => rest === null || isRestSeconds(rest)
+  const { values, field } = useDraft({ rest: String(props.rest ?? '') }, ({ rest }) => props.onSave(seconds(rest)), {
+    valid: ({ rest }) => isRest(seconds(rest)),
+    tidy: ({ rest }) => ({ rest: String(seconds(rest) ?? '') }),
+  })
+  const ok = isRest(seconds(values.rest))
   return (
     <label className="flex items-center gap-2 text-xs text-muted-foreground">
       <span className="shrink-0">{t.label}</span>
@@ -714,9 +735,7 @@ function RestInput(props: { rest: number | null; onSave: (rest: number | null) =
         placeholder={t.placeholder}
         className="h-8 w-40 text-sm text-foreground tabular-nums"
         aria-invalid={!ok}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={save}
+        {...field('rest')}
       />
       s{!ok && <span className="text-destructive">{t.limits(restLimits.min, restLimits.max)}</span>}
     </label>
@@ -726,10 +745,13 @@ function RestInput(props: { rest: number | null; onSave: (rest: number | null) =
 /** A field plus button that adds something by name; the field is emptied once it was added. */
 function AddForm(props: { label: string; buttonLabel: string; maxLength?: number; onAdd: (name: string) => Promise<boolean> }) {
   const [name, setName] = useState('')
+  const [busy, run] = useBusy()
 
-  async function submit(event: React.FormEvent) {
+  function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (await props.onAdd(name)) setName('')
+    void run(async () => {
+      if (await props.onAdd(name)) setName('')
+    })
   }
 
   return (
@@ -743,7 +765,7 @@ function AddForm(props: { label: string; buttonLabel: string; maxLength?: number
         onChange={(e) => setName(e.target.value)}
         required
       />
-      <Button type="submit" variant="outline">
+      <Button type="submit" variant="outline" disabled={busy}>
         <Plus /> {props.buttonLabel}
       </Button>
     </form>

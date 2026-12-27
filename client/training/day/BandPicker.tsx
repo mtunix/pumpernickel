@@ -17,7 +17,8 @@ const pressed =
 /**
  * A set's bands as chips: a tap adds one more of a band, while they have more of it and the set has fewer than 3;
  * else it takes that band off. Archived bands are offered only to take them off a set that has them. Of an assisted
- * exercise (the bands help) a set can be without any too: "No band" is a chip of its own.
+ * exercise (the bands help) a set can be without any too: "No band" is a chip of its own, and only that one says so. The
+ * last band tapped off is a mistake taken back, not a set without help, which would count as the better one.
  */
 export function BandPicker({
   name,
@@ -30,7 +31,7 @@ export function BandPicker({
   ids: number[] | null | undefined // sorted; null: none; undefined: not picked yet
   bands: readonly Band[] // all of the person's, archived ones too
   assisted?: boolean
-  onChange: (ids: number[] | null) => void
+  onChange: (ids: number[] | null | undefined) => void // undefined: the last band taken off where they help, not picked (yet)
 }) {
   const units = useUnits()
   const t = useT().training.fields
@@ -48,7 +49,8 @@ export function BandPicker({
 
   function tap(band: Band) {
     const more = !band.archived && count(band.id) < band.owned && chosen.length < bandLimits.perSet
-    onChange(bandIdsOf(more ? [...chosen, band.id] : chosen.filter((id) => id !== band.id)))
+    const next = bandIdsOf(more ? [...chosen, band.id] : chosen.filter((id) => id !== band.id))
+    onChange(assisted && !next?.length ? undefined : next)
   }
 
   return (

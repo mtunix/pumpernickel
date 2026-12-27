@@ -4,9 +4,9 @@ import type { Exercise } from './types.ts'
 
 export type { Timer }
 
-/** The rest between sets the plan's reps name, in seconds: "10 s, 3 min rest" → 180; null when they name none. */
+/** The rest between sets the plan's reps name, in seconds: "10 s, 3 min rest" (or "Pause", in German) → 180; null when they name none. */
 export function plannedRest(plannedReps: string) {
-  const rest = plannedReps.toLowerCase().match(/(\d+(?:[.,]\d+)?)\s*min\s*rest/)
+  const rest = plannedReps.toLowerCase().match(/(\d+(?:[.,]\d+)?)\s*min\s*(?:rest|pause)/)
   return rest && Math.round(Number(rest[1].replace(',', '.')) * 60)
 }
 
@@ -21,7 +21,7 @@ export function timerFor(exercise: Pick<Exercise, 'timer'> | undefined, plannedR
   if (onOff) {
     const work = Number(onOff[1])
     const restRep = Number(onOff[2])
-    const minutes = text.match(/(\d+)\s*min(?!\s*rest)/)
+    const minutes = text.match(/(\d+)\s*min(?!\s*(?:rest|pause))/)
     const reps = minutes ? Math.max(1, Math.round((Number(minutes[1]) * 60) / (work + restRep))) : 6
     return { work, reps, restRep, restSet: 180 }
   }

@@ -98,8 +98,20 @@ export function NameBadges({ entry, record = false }: { entry: DayEntry; record?
 const rowButton = 'flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:underline'
 
 /** An exercise still to do in one line: tapping it brings it up; one without reps to note logs a set from here. */
-export function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntry; exercise?: Exercise; onOpen: () => void; onLogSet: () => void }) {
-  const quick = (exercise?.track ?? 'sets') === 'sets'
+export function LaterRow({
+  entry,
+  exercise,
+  loading,
+  onOpen,
+  onLogSet,
+}: {
+  entry: DayEntry
+  exercise?: Exercise
+  loading: boolean // the exercises are not known yet
+  onOpen: () => void
+  onLogSet: () => void
+}) {
+  const quick = !loading && (exercise?.track ?? 'sets') === 'sets'
   const t = useT()
   const setting = settingText(entry.setting?.value, exercise?.setting)
   const summary = [entry.setsDone ? setsLabel(entry.setsDone, entry.sets) : targetOf(entry), setting].filter(Boolean).join(' · ')
@@ -129,7 +141,7 @@ export function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntr
   )
 }
 
-/** A done exercise in one line, what was done on the right; tapping it opens it here, to correct or add a set. */
+/** A done exercise, what was done below its name, in full; tapping it opens it here, to correct or add a set. */
 export function DoneRow({
   entry,
   exercise,
@@ -157,12 +169,19 @@ export function DoneRow({
   return (
     <li aria-label={entry.name} className="flex items-center gap-2.5 pr-3 pl-3.5">
       <StatusRing entry={entry} />
-      <button data-row={entry.exerciseId} type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
-        <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
-        <NameBadges entry={entry} />
-        {newBest && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}
-        {/* (what was climbed wraps, so its hardest colour is never cut) */}
-        <span className={cn('min-w-0 flex-1 text-right text-muted-foreground tabular-nums', climbs.length ? 'py-1 leading-tight' : 'truncate')}>{summary}</span>
+      <button
+        data-row={entry.exerciseId}
+        type="button"
+        aria-expanded={false}
+        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center py-1.5 text-left outline-none focus-visible:underline"
+        onClick={onOpen}
+      >
+        <span className="flex max-w-full flex-wrap items-center gap-x-2">
+          <span className="min-w-0 font-semibold wrap-break-word">{entry.name}</span>
+          <NameBadges entry={entry} />
+          {newBest && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}
+        </span>
+        <span className="text-[13px] leading-tight text-muted-foreground tabular-nums">{summary}</span>
       </button>
     </li>
   )

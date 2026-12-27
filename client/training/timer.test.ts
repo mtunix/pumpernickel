@@ -7,6 +7,8 @@ test("starts from the plan's reps", () => {
   expect(timerFor(undefined, 'hold')).toEqual({ work: null, reps: 1, restRep: 0, restSet: 120 })
   expect(timerFor(undefined, '10 s, 2,5 min rest').restSet).toBe(150)
   expect(timerFor(undefined, '10 s, 1.33 min rest').restSet).toBe(80) // 79.8 s
+  expect(timerFor(undefined, '10 s, 3 min Pause')).toEqual({ work: 10, reps: 1, restRep: 0, restSet: 180 }) // (the German starter plan's)
+  expect(timerFor(undefined, '7 s on / 3 s off, 5 min Pause').reps).toBe(6)
   // Hangs in the minutes given, rounded, at least one
   expect(timerFor(undefined, '5 min, 7 s on / 3 s off').reps).toBe(30)
   expect(timerFor(undefined, '~10 min, 7 s on / 4 s off').reps).toBe(55) // 54.5

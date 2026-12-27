@@ -204,7 +204,8 @@ them (units, language & format, adding a theme, the tests).
   undo what is typed): again after a change sent with its `save` (a refused one becomes the error line, a read the server
   refused says why where a page shows it) and once offline changes have synced;
   an answer shown is always read after the changes its `save` sent are on the server or queued. A
-  queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it. Only the
+  queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it; one only shown
+  (`show`: reps being typed) is laid over the answer to a read already on its way. Only the
   latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
   shown.
   `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
@@ -213,9 +214,13 @@ them (units, language & format, adding a theme, the tests).
   `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time, or one
   per thing), `opened.ts` (the sheet or form that is open, closed only by the answer to its own save),
   `use-debounced.ts` (a value once typing pauses), `unsaved.ts` (what is typed over a saved row, once a part of it is
-  saved),
-  `focus.ts` (where the focus goes when a change takes away what has it), `NotLoaded` (a page or card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More →
-  Foods), `ErrorLine` (what went wrong, under a form), `Hint` (a calm note, not an error), `LineChart`.
+  saved), `in-turn.ts` (requests sent one after another, for changes that build on each other), `on-closing.ts` (the
+  page closed or put in the background: the last moment to send what is typed), `use-draft.ts` (the fields of a row
+  that are typed first and saved when left: what is typed stays over what is read, a field nobody typed in shows what is
+  saved, and only a changed text is sent, also when the page is left or closed), `focus.ts` (where the focus goes when a
+  change takes away what has it: a form that closes, a row that goes from its list), `NotLoaded` (a page or card never
+  loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More → Foods), `ErrorLine` (what went wrong,
+  under a form), `Hint` (a calm note, not an error), `LineChart`.
 - `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
   `test-foods.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
 - `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).

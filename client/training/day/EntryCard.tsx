@@ -91,6 +91,7 @@ export function EntryCard({
   entry,
   exercise,
   exercises,
+  loading,
   harder,
   bands,
   gyms,
@@ -116,6 +117,7 @@ export function EntryCard({
   entry: DayEntry
   exercise?: Exercise
   exercises: Exercise[] // all of yours, archived ones too
+  loading: boolean // they are not known yet
   harder?: string // the next harder variation, for the hint to name
   bands: readonly Band[] // the person's, archived ones too (the sets done with them name them)
   gyms: readonly Gym[] | undefined // the person's, archived ones too; undefined: not loaded
@@ -125,7 +127,7 @@ export function EntryCard({
   onChange: (setsDone: number, values?: SetValues, byHangTimer?: boolean) => void
   onStartTimer: () => void // the hang timer
   onSaveTimer: (timer: Timer) => void
-  onSaveSetting: (value: number | null, before?: number) => void
+  onSaveSetting: (value: number | null, before?: number) => Promise<boolean>
   onAddSetting: (setting: Setting | null) => Promise<boolean>
   onRemove: () => void
   onSkip: (skipped: boolean) => void
@@ -139,7 +141,7 @@ export function EntryCard({
 }) {
   const [showDetails, setShowDetails] = useState(false)
   const [typedNext, setTypedNext] = useState<Omit<TypedSet, 'bands'>>() // unset: the suggestion
-  const [pickedBands, setPickedBands] = useState<number[] | null>() // unset: the suggestion
+  const [picked, setPicked] = useState<{ bands: TypedSet['bands'] }>() // unset: the suggestion
   const [timerOpen, setTimerOpen] = useState(false)
   const [addingSetting, setAddingSetting] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
@@ -182,7 +184,7 @@ export function EntryCard({
   const suggestion = suggestedSet(entry)
   const nextTyped: TypedSet = {
     ...(typedNext ?? typedOf(suggestion, units)),
-    bands: pickedBands === undefined ? suggestedBands(entry, bands, assisted) : pickedBands,
+    bands: picked ? picked.bands : suggestedBands(entry, bands, assisted),
   }
   const canSkip = entry.setsDone === 0 && !entry.extra
   const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
@@ -199,7 +201,7 @@ export function EntryCard({
   const hintKg = hint && 'kg' in hint ? hint.kg : undefined // null: without any added
   // undefined: a field holds no number (yet), or an assisted set's bands are not picked, so nothing is logged
   const nextValues = valuesOf(nextTyped, fields, units, undefined, [suggestion.weightKg, hintKg])
-  const canLog = !tracked || nextValues !== undefined
+  const canLog = !loading && (!tracked || nextValues !== undefined)
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
@@ -233,7 +235,7 @@ export function EntryCard({
     if (!tracked) return onChange(nextSet)
     onChange(nextSet, nextValues)
     setTypedNext(undefined)
-    setPickedBands(undefined)
+    setPicked(undefined)
   }
 
   // One amount (reps) sits beside Log, and more get their own row, labelled. Beside Log its label is only read out, as Log
@@ -305,7 +307,7 @@ export function EntryCard({
       >
         <CardContent className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-start justify-end gap-1">
-            {/* (at least a third of a small phone: the buttons go below it when they don't fit beside it) */}
+            {/* (at least a third of a small phone: the buttons go below it, together, when they don't fit beside it) */}
             <div className="flex min-w-28 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
               {focus && (
                 <h3 className={cn('text-[11px] font-bold tracking-wider uppercase', done ? 'text-success' : 'text-primary')}>
@@ -327,34 +329,44 @@ export function EntryCard({
               )}
               <NameBadges entry={entry} record={newBest} />
             </div>
-            {hasTimer && (
-              <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={!canLog} onClick={() => setTimerOpen(true)}>
-                <TimerIcon /> {tt.timer}
-              </Button>
-            )}
-            {onSwap && !entry.extra && !done && (
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.swap.title(entry.name)} onClick={onSwap}>
-                <ArrowLeftRight />
-              </Button>
-            )}
-            {canSkip && (
-              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onSkip(true)}>
-                {tt.skip}
-              </Button>
-            )}
-            {done && <CircleCheck role="img" aria-label={tt.done} className="mt-1 size-5 shrink-0 text-success" />}
-            {entry.extra && (
-              <AskFirst question={sessionGoes ?? setsGo} onConfirm={onRemove}>
-                <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.removeExtra}>
-                  <X />
+            <div className="flex max-w-full flex-wrap items-start justify-end gap-1">
+              {hasTimer && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={!canLog} onClick={() => setTimerOpen(true)}>
+                  <TimerIcon /> {tt.timer}
                 </Button>
-              </AskFirst>
-            )}
-            {onFold && (
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.fold} onClick={onFold}>
-                <ChevronUp />
-              </Button>
-            )}
+              )}
+              {onSwap && !entry.extra && !done && (
+                <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.swap.title(entry.name)} onClick={onSwap}>
+                  <ArrowLeftRight />
+                </Button>
+              )}
+              {canSkip && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onSkip(true)}>
+                  {tt.skip}
+                </Button>
+              )}
+              {done && <CircleCheck role="img" aria-label={tt.done} className="mt-1 size-5 shrink-0 text-success" />}
+              {entry.extra && (
+                <AskFirst question={sessionGoes ?? setsGo} onConfirm={onRemove}>
+                  <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.removeExtra}>
+                    <X />
+                  </Button>
+                </AskFirst>
+              )}
+              {onFold && (
+                <Button
+                  data-fold={entry.exerciseId}
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label={tt.fold}
+                  aria-expanded
+                  onClick={onFold}
+                >
+                  <ChevronUp />
+                </Button>
+              )}
+            </div>
           </div>
 
           {(meta || setting) && (
@@ -362,7 +374,7 @@ export function EntryCard({
               {meta && <span>{meta}</span>}
               {setting && (
                 <SettingField
-                  key={`${date} ${entry.setting?.value} ${entry.setting?.since}`}
+                  key={date}
                   setting={setting}
                   name={entry.name}
                   date={date}
@@ -496,7 +508,7 @@ export function EntryCard({
                   variant="link"
                   size="sm"
                   className="h-auto shrink-0 p-0 font-semibold"
-                  onClick={() => takeHint(() => setPickedBands(bandIdsOf(hint.bands)))}
+                  onClick={() => takeHint(() => setPicked({ bands: bandIdsOf(hint.bands) }))}
                 >
                   {tt.use(hint.bands.length ? combinationText(hint.bands, bands) : t.sets.noBand)}
                 </Button>
@@ -508,7 +520,13 @@ export function EntryCard({
           {fields.timed && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetTimed}</div>}
           {!beside && steppers.length > 0 && <div className="@container grid grid-cols-2 gap-2">{steppers}</div>}
           {fields.bands && (
-            <BandPicker name={names.of(names.bands, names.nextSet)} ids={nextTyped.bands} bands={bands} assisted={assisted} onChange={setPickedBands} />
+            <BandPicker
+              name={names.of(names.bands, names.nextSet)}
+              ids={nextTyped.bands}
+              bands={bands}
+              assisted={assisted}
+              onChange={(bands) => setPicked({ bands })}
+            />
           )}
           {climbing && <ClimbCounters name={entry.name} climbs={climbs} gyms={gyms} before={climbedBefore} onChange={onChangeClimbs} />}
           <div className={cn('flex flex-wrap justify-center gap-2', suggestion.reps === null ? 'items-end' : 'items-center')}>
@@ -606,6 +624,7 @@ export function EntryCard({
           onOpenChange={setTimerOpen}
           name={entry.name}
           timer={timer}
+          countsSeconds={seconds}
           onSaveTimer={onSaveTimer}
           onStart={onStartTimer}
           setsDone={entry.setsDone}

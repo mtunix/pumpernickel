@@ -1,29 +1,10 @@
-// The day's note on the Training screen, in its finish card (FinishCard.tsx): saved when the field is left
-// after typing.
-import { useRef, useState } from 'react'
+// The day's note on the Training screen, in its finish card (FinishCard.tsx).
 import { Textarea } from '@/components/ui/textarea'
+import { useDraft } from '../../common/use-draft.ts'
 import { useT } from '../../i18n/index.ts'
 
-export function DayNote(props: { note: string; onSave: (note: string) => void }) {
-  const [typed, setTyped] = useState<string>() // unset: the day's note, also one changed elsewhere meanwhile
-  const unsaved = useRef(false) // typed since the field was last left: only then does leaving it save
-  const note = typed ?? props.note
+export function DayNote(props: { note: string; onSave: (note: string) => Promise<boolean> }) {
+  const { field } = useDraft({ note: props.note }, ({ note }) => props.onSave(note))
   const t = useT().training.note
-  return (
-    <Textarea
-      aria-label={t.label}
-      placeholder={t.placeholder}
-      rows={1}
-      className="min-h-9 bg-background py-1.5"
-      value={note}
-      onChange={(e) => {
-        setTyped(e.target.value)
-        unsaved.current = true
-      }}
-      onBlur={() => {
-        if (unsaved.current && note !== props.note) props.onSave(note)
-        unsaved.current = false
-      }}
-    />
-  )
+  return <Textarea aria-label={t.label} placeholder={t.placeholder} rows={1} className="min-h-9 bg-background py-1.5" {...field('note')} />
 }

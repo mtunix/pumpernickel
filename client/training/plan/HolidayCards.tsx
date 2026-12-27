@@ -1,6 +1,6 @@
 // The Plan page's holidays (PlanPage.tsx): the list of them with "New holiday" (HolidaysCard), and the one shown over
 // its week (HolidayCard: its dates, note, what there is (HolidayEquipment.tsx) and the exercises it keeps apart).
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
   AlertDialog,
@@ -22,7 +22,10 @@ import { Switch } from '@/components/ui/switch'
 import type { Exercise, Holiday } from '../types.ts'
 import { addDays, formatShortDate } from '../../common/dates.ts'
 import { getLocale, useT } from '../../i18n/index.ts'
+import { useDraft } from '../../common/use-draft.ts'
+import { type Equipment, equipmentIn, equipmentText } from '../../../shared/training/starter/equipment.ts'
 import { holidayOn } from '../../../shared/training/holidays.ts'
+import { DateInput, dateOr } from './DateInput.tsx'
 import { planRange } from './plan-dates.ts'
 
 /** A holiday's dates and note, as sent (POST, and PUT: the whole holiday but its equipment, which stays). */
@@ -100,6 +103,7 @@ function NewHolidayButton(props: { today: string; onAdd: (holiday: HolidayDates)
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (!open) return // (tapped again while the dialog fades out)
     setOpen(false)
     props.onAdd({ startsOn, endsOn, note: note.trim() })
   }
@@ -155,36 +159,26 @@ function HolidayDatesFields(props: {
   labels: { startsOn: string; endsOn: string }
   onStartsOn: (value: string) => void
   onEndsOn: (value: string) => void
+  onLeave?: () => void // given: each date saves itself (DateInput)
 }) {
   const t = useT().plan.holidays
   return (
     <div className="flex flex-col gap-2">
       <label className="flex items-center gap-2 text-sm text-muted-foreground">
         <span className="w-12">{t.from}</span>
-        <Input
-          type="date"
-          aria-label={props.labels.startsOn}
-          className="w-44"
-          value={props.startsOn}
-          onChange={(e) => props.onStartsOn(e.target.value)}
-          required
-        />
+        <DateInput label={props.labels.startsOn} value={props.startsOn} onChange={props.onStartsOn} onLeave={props.onLeave} required />
       </label>
       <label className="flex items-center gap-2 text-sm text-muted-foreground">
         <span className="w-12">{t.to}</span>
-        <Input
-          type="date"
-          aria-label={props.labels.endsOn}
-          className="w-44"
-          min={props.startsOn}
-          value={props.endsOn}
-          onChange={(e) => props.onEndsOn(e.target.value)}
-          required
-        />
+        <DateInput label={props.labels.endsOn} min={props.startsOn} value={props.endsOn} onChange={props.onEndsOn} onLeave={props.onLeave} required />
       </label>
     </div>
   )
 }
+
+/** What there is on a holiday as a text: 'usual' for null (what you usually have). */
+const equipmentKey = (list: Equipment[] | null) => (list ? equipmentText(list) : 'usual')
+const equipmentOf = (key: string) => (key === 'usual' ? null : equipmentIn(key))
 
 /**
  * The holiday shown, over its week: its dates and note (any dates, past ones too) and the exercises it keeps apart
@@ -201,19 +195,26 @@ export function HolidayCard(props: {
   exercises: Exercise[]
   today: string
   ended: boolean
-  onSave: (changed: HolidayDates) => Promise<boolean> // false: refused
+  onSave: (changed: HolidayDates & { equipment?: Equipment[] | null }) => Promise<boolean> // false: refused
   onKeepApart: (exerciseId: number, apart: boolean) => void
   onDelete: () => void
   /** What there is and what of its week to swap (HolidayEquipment), once its week is read; not on one that has ended */
-  children?: React.ReactNode
+  children?: (there: Equipment[] | null, onThere: (equipment: Equipment[] | null) => void) => React.ReactNode
 }) {
   const { holiday, today } = props
   const t = useT()
   const th = t.plan.holiday
   const keptApartId = useId()
-  const [startsOn, setStartsOn] = useState(holiday.startsOn)
-  const [endsOn, setEndsOn] = useState(holiday.endsOn)
-  const [note, setNote] = useState(holiday.note)
+  const saved = { startsOn: holiday.startsOn, endsOn: holiday.endsOn, note: holiday.note, equipment: equipmentKey(holiday.equipment ?? null) }
+  const { values, field, change, set, leave } = useDraft(saved, save, {
+    tidy: (row, saved) => ({
+      ...row,
+      startsOn: dateOr(row.startsOn, saved.startsOn),
+      endsOn: dateOr(row.endsOn, saved.endsOn),
+      note: row.note.trim(),
+    }),
+  })
+  const there = useMemo(() => equipmentOf(values.equipment), [values.equipment]) // (the same list until it changes)
   const state = props.ended ? 'ended' : holidayOn([holiday], today) ? 'now' : 'upcoming'
   const nameOf = (id: number) => props.exercises.find((exercise) => exercise.id === id)?.name ?? ''
   // Those it keeps apart and those just switched off (until it is read again), by name; the exercises not read yet: none.
@@ -223,22 +224,9 @@ export function HolidayCard(props: {
     .sort((a, b) => a.name.localeCompare(b.name, getLocale(), { sensitivity: 'base' }))
   const toKeepApart = props.exercises.filter((exercise) => props.planned.includes(exercise.id) && !props.apart.includes(exercise.id))
 
-  /** Both days as the whole holiday; a refused change goes back to what is saved. */
-  async function saveDates(changed: { startsOn: string; endsOn: string }) {
-    setStartsOn(changed.startsOn)
-    setEndsOn(changed.endsOn)
-    if (!changed.startsOn || !changed.endsOn || (changed.startsOn === holiday.startsOn && changed.endsOn === holiday.endsOn)) return
-    if (await props.onSave({ ...changed, note: holiday.note })) return
-    setStartsOn(holiday.startsOn)
-    setEndsOn(holiday.endsOn)
-  }
-
-  /** The note as the whole holiday; a refused one goes back to what is saved. */
-  async function saveNote() {
-    const changed = note.trim()
-    if (changed === holiday.note) return
-    if (await props.onSave({ startsOn: holiday.startsOn, endsOn: holiday.endsOn, note: changed })) return
-    setNote(holiday.note)
+  /** The whole holiday; its equipment only when that is another one (left out, it stays). */
+  function save({ equipment, ...dates }: typeof saved) {
+    return props.onSave(equipment === saved.equipment ? dates : { ...dates, equipment: equipmentOf(equipment) })
   }
 
   return (
@@ -252,14 +240,15 @@ export function HolidayCard(props: {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <HolidayDatesFields
-          startsOn={startsOn}
-          endsOn={endsOn}
+          startsOn={values.startsOn}
+          endsOn={values.endsOn}
           labels={{ startsOn: th.startsOn, endsOn: th.endsOn }}
-          onStartsOn={(value) => saveDates({ startsOn: value, endsOn })}
-          onEndsOn={(value) => saveDates({ startsOn, endsOn: value })}
+          onStartsOn={(startsOn) => change({ startsOn })}
+          onEndsOn={(endsOn) => change({ endsOn })}
+          onLeave={leave}
         />
-        <Input aria-label={th.note} placeholder={t.plan.holidays.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} onBlur={saveNote} />
-        {props.children}
+        <Input aria-label={th.note} placeholder={t.plan.holidays.notePlaceholder} {...field('note')} />
+        {props.children?.(there, (equipment) => set({ equipment: equipmentKey(equipment) }))}
         {(listed.length > 0 || toKeepApart.length > 0) && (
           <div className="flex flex-col gap-2">
             <h3 id={keptApartId} className="text-sm font-medium">

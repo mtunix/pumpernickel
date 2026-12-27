@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Archive, ArchiveRestore, Pencil, Plus } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,9 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/co
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../../common/api.ts'
+import { useFocusWhenRowGoes, useRowForm } from '../../common/focus.ts'
 import { usePageData } from '../../common/page-data.ts'
+import { useBusy } from '../../common/use-busy.ts'
 import { useT } from '../../i18n/index.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 import { bandColours, bandLimits, type Band, type BandColour, type BandInput, isBand, isBandRange } from '../../../shared/training/bands.ts'
@@ -23,8 +25,12 @@ export function BandsCard() {
   const t = useT().exercises.bands
   const bandsRead = usePageData<Band[]>('/api/bands')
   const bands = bandsRead.data
-  const [editing, setEditing] = useState<Band | 'new'>()
+  const { editing, open, close, list, addButton } = useRowForm<Band>()
+  const archive = useRef<HTMLUListElement>(null)
+  const goesToArchive = useFocusWhenRowGoes(list, () => addButton.current)
+  const goesFromArchive = useFocusWhenRowGoes(archive, () => addButton.current)
   const [error, setError] = useState('')
+  const [busy, run] = useBusy()
 
   /** Sends a change, then shows the bands as the server has them; false (and why) when it was refused. */
   async function send(change: Promise<unknown>) {
@@ -39,18 +45,22 @@ export function BandsCard() {
     }
   }
 
-  async function save(band: BandInput) {
-    const saved = await send(
-      editing === 'new' || !editing ? api.post('/api/bands', band) : api.put(`/api/bands/${editing.id}`, { ...band, archived: editing.archived }),
-    )
-    if (saved) setEditing(undefined)
-  }
+  const save = (band: BandInput) =>
+    run(async () => {
+      const saved = await send(
+        editing === 'new' || !editing ? api.post('/api/bands', band) : api.put(`/api/bands/${editing.id}`, { ...band, archived: editing.archived }),
+      )
+      if (saved) close()
+    })
 
-  const setArchived = (band: Band, archived: boolean) => send(api.put(`/api/bands/${band.id}`, { ...band, archived }))
+  function setArchived(band: Band, archived: boolean) {
+    if (archived) goesToArchive(band.id)
+    else goesFromArchive(band.id)
+    void send(api.put(`/api/bands/${band.id}`, { ...band, archived }))
+  }
 
   const active = bands?.filter((band) => !band.archived) ?? []
   const archived = bands?.filter((band) => band.archived) ?? []
-  const cancel = () => setEditing(undefined)
 
   return (
     <Card>
@@ -66,11 +76,11 @@ export function BandsCard() {
         )}
         {bands && active.length === 0 && editing !== 'new' && <p className="text-sm text-muted-foreground">{t.empty}</p>}
         {active.length > 0 && (
-          <ul aria-label={t.list} className="flex flex-col">
+          <ul ref={list} aria-label={t.list} className="flex flex-col">
             {active.map((band) =>
               editing !== 'new' && editing?.id === band.id ? (
                 <li key={band.id} className="border-t py-2 first:border-t-0 first:pt-0">
-                  <BandForm band={band} onSave={save} onCancel={cancel} />
+                  <BandForm band={band} busy={busy} onSave={save} onCancel={close} />
                 </li>
               ) : (
                 <li key={band.id} aria-label={band.name} className="flex items-center gap-2 border-t py-2 first:border-t-0 first:pt-0">
@@ -80,7 +90,8 @@ export function BandsCard() {
                     size="icon-sm"
                     className="-my-1 text-muted-foreground"
                     aria-label={t.edit(band.name)}
-                    onClick={() => setEditing(band)}
+                    data-edit={band.id}
+                    onClick={() => open(band)}
                   >
                     <Pencil />
                   </Button>
@@ -89,6 +100,7 @@ export function BandsCard() {
                     size="icon-sm"
                     className="-my-1 text-muted-foreground"
                     aria-label={t.archiveName(band.name)}
+                    data-goes={band.id}
                     onClick={() => setArchived(band, true)}
                   >
                     <Archive />
@@ -98,15 +110,15 @@ export function BandsCard() {
             )}
           </ul>
         )}
-        {editing === 'new' && <BandForm onSave={save} onCancel={cancel} />}
+        {editing === 'new' && <BandForm busy={busy} onSave={save} onCancel={close} />}
         {archived.length > 0 && (
           <div className="flex flex-col gap-1 border-t pt-3">
             <h3 className="text-sm font-medium text-muted-foreground">{t.archived}</h3>
-            <ul aria-label={t.archived} className="flex flex-col gap-1">
+            <ul ref={archive} aria-label={t.archived} className="flex flex-col gap-1">
               {archived.map((band) => (
                 <li key={band.id} aria-label={band.name} className="flex items-center gap-2 text-muted-foreground">
                   <BandLine band={band} />
-                  <Button variant="ghost" size="sm" aria-label={t.restoreName(band.name)} onClick={() => setArchived(band, false)}>
+                  <Button variant="ghost" size="sm" aria-label={t.restoreName(band.name)} data-goes={band.id} onClick={() => setArchived(band, false)}>
                     <ArchiveRestore /> {t.restore}
                   </Button>
                 </li>
@@ -117,7 +129,7 @@ export function BandsCard() {
       </CardContent>
       {editing !== 'new' && (
         <CardFooter className="border-t bg-muted/50 py-3">
-          <Button variant="outline" onClick={() => setEditing('new')}>
+          <Button ref={addButton} variant="outline" onClick={() => open('new')}>
             <Plus /> {t.add}
           </Button>
         </CardFooter>
@@ -148,9 +160,9 @@ function BandLine({ band }: { band: Band }) {
 /**
  * A band's fields: colour (choosing one names a band still unnamed, or named after the colour before), name, the range
  * in the units shown (To left empty: the one value printed on it) and how many. Save stays off until it is a band
- * (shared/training/bands.ts, as the server checks it).
+ * (shared/training/bands.ts, as the server checks it), and while it is being sent (busy). Opened it has the focus itself, so no keyboard covers it.
  */
-function BandForm({ band, onSave, onCancel }: { band?: Band; onSave: (band: BandInput) => void; onCancel: () => void }) {
+function BandForm({ band, busy, onSave, onCancel }: { band?: Band; busy: boolean; onSave: (band: BandInput) => void; onCancel: () => void }) {
   const all = useT()
   const t = all.exercises.bands
   const units = useUnits()
@@ -160,6 +172,8 @@ function BandForm({ band, onSave, onCancel }: { band?: Band; onSave: (band: Band
   const [from, setFrom] = useState(loadText(band?.minKg ?? null, units))
   const [to, setTo] = useState(band && band.maxKg !== band.minKg ? loadText(band.maxKg, units) : '')
   const [owned, setOwned] = useState(band?.owned ?? 1)
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => form.current?.focus(), [])
 
   const minKg = parseKg(from, units, band?.minKg)
   const toKg = parseKg(to, units, band?.maxKg)
@@ -181,7 +195,13 @@ function BandForm({ band, onSave, onCancel }: { band?: Band; onSave: (band: Band
 
   const field = 'h-9 bg-background tabular-nums'
   return (
-    <form aria-label={band ? t.form.edit : t.form.new} className="flex flex-col gap-2 rounded-lg bg-muted p-3" onSubmit={submit}>
+    <form
+      ref={form}
+      tabIndex={-1}
+      aria-label={band ? t.form.edit : t.form.new}
+      className="flex flex-col gap-2 rounded-lg bg-muted p-3 outline-none"
+      onSubmit={submit}
+    >
       <div className="flex items-center gap-2">
         {colour && <BandSwatch colour={colour} />}
         <NativeSelect
@@ -204,7 +224,7 @@ function BandForm({ band, onSave, onCancel }: { band?: Band; onSave: (band: Band
           autoComplete="off"
           maxLength={bandLimits.maxName}
           className={`${field} flex-1`}
-          placeholder={t.form.name}
+          placeholder={all.common.name}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -215,7 +235,7 @@ function BandForm({ band, onSave, onCancel }: { band?: Band; onSave: (band: Band
           autoComplete="off"
           aria-label={t.form.from(unit)}
           aria-invalid={fromInvalid}
-          className={`${field} w-16 text-center`}
+          className={`${field} w-18 text-center`}
           value={from}
           onChange={(e) => setFrom(e.target.value)}
         />
@@ -225,7 +245,7 @@ function BandForm({ band, onSave, onCancel }: { band?: Band; onSave: (band: Band
           autoComplete="off"
           aria-label={t.form.to(unit)}
           aria-invalid={toInvalid}
-          className={`${field} w-16 text-center`}
+          className={`${field} w-18 text-center`}
           placeholder={t.form.toPlaceholder}
           value={to}
           onChange={(e) => setTo(e.target.value)}
@@ -246,7 +266,7 @@ function BandForm({ band, onSave, onCancel }: { band?: Band; onSave: (band: Band
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           {all.common.cancel}
         </Button>
-        <Button type="submit" size="sm" disabled={!valid}>
+        <Button type="submit" size="sm" disabled={!valid || busy}>
           {all.common.save}
         </Button>
       </div>

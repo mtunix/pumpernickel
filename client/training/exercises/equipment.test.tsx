@@ -1,5 +1,5 @@
 // What your exercises need and what you have, on More → Exercises.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { ExercisesPage } from './ExercisesPage.tsx'
 import { startTestApi } from '../../testing/test-api.ts'
@@ -29,6 +29,37 @@ test('an exercise says what it needs, as you said or as its library exercise doe
   expect(dips.getByText('Equipment: none')).toBeInTheDocument()
   expect(needs.getByRole('checkbox', { name: 'Dip bars' })).not.toBeChecked()
   await waitFor(async () => expect(await saved(0)).toEqual([]))
+})
+
+/** A slow connection: the first change waits until released before it reaches the server, later ones don't. */
+function holdFirstChange() {
+  const online = globalThis.fetch
+  let release = () => {}
+  let held = false
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT' && !held) {
+      held = true
+      await new Promise<void>((resolve) => (release = resolve))
+    }
+    return online(url, init)
+  })
+  return () => release()
+}
+
+test('two quick taps are both saved, though the first is slower on its way', async () => {
+  const { saved } = await seed()
+  render(<ExercisesPage />)
+  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  await userEvent.click(dips.getByText('Equipment: Dip bars'))
+  const needs = within(dips.getByRole('group', { name: 'What Dips needs' }))
+  const release = holdFirstChange()
+  await userEvent.click(needs.getByRole('checkbox', { name: 'Added weight' }))
+  await userEvent.click(needs.getByRole('checkbox', { name: 'Bands' }))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100))) // (time for the second to overtake it)
+  release()
+  await waitFor(async () => expect(await saved(0)).toHaveLength(3))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect(await saved(0)).toEqual(expect.arrayContaining(['added-weight', 'bands', 'dip-bars']))
 })
 
 test('those that don’t say are listed together to fill in; one filled in stays in the list until it is closed', async () => {
@@ -90,6 +121,21 @@ describe('the equipment you have', () => {
     await waitFor(async () => expect(await saved()).toHaveLength(16))
     await userEvent.click(barbell)
     await waitFor(async () => expect(await saved()).toBeNull())
+  })
+
+  test('two quick taps are both saved, though the first is slower on its way', async () => {
+    const { api } = await seed()
+    render(<ExercisesPage tab="equipment" />)
+    const chips = await kit()
+    const release = holdFirstChange()
+    await userEvent.click(chips.getByRole('checkbox', { name: 'Barbell' }))
+    await userEvent.click(chips.getByRole('checkbox', { name: 'Bands' }))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    release()
+    await waitFor(async () => expect((await api.get('/api/settings')).body.equipment).toHaveLength(15))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    expect((await api.get('/api/settings')).body.equipment).toHaveLength(15)
+    expect(chips.getAllByRole('checkbox', { checked: true })).toHaveLength(15)
   })
 
   test('two quick taps are both kept, after "Untick all"', async () => {

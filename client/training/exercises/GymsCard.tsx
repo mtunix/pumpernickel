@@ -7,8 +7,9 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 import { api } from '../../common/api.ts'
-import { focusAfter } from '../../common/focus.ts'
+import { useFocusWhenRowGoes, useRowForm } from '../../common/focus.ts'
 import { usePageData } from '../../common/page-data.ts'
+import { useBusy } from '../../common/use-busy.ts'
 import { useT } from '../../i18n/index.ts'
 import { type Gym, type GymColour, type GymInput, gymLimits, isGym, nameTwice, swatches, type Swatch as SwatchName } from '../../../shared/training/climbs.ts'
 import { Swatch } from '../Swatch.tsx'
@@ -23,29 +24,20 @@ export function GymsCard({ add = false }: { add?: boolean }) {
   const t = useT().exercises.gyms
   const gymsRead = usePageData<Gym[]>('/api/gyms')
   const gyms = gymsRead.data
-  const [editing, setEditing] = useState<Gym | 'new'>()
   const [error, setError] = useState('')
-  const [sending, setSending] = useState(false)
-  const addButton = useRef<HTMLButtonElement>(null)
-  const list = useRef<HTMLUListElement>(null)
+  const [busy, run] = useBusy()
+  const { editing, open, close, list, addButton } = useRowForm<Gym>()
+  const archive = useRef<HTMLUListElement>(null)
+  const goesToArchive = useFocusWhenRowGoes(list, () => addButton.current)
+  const goesFromArchive = useFocusWhenRowGoes(archive, () => addButton.current)
 
   const loaded = gyms !== undefined
   useEffect(() => {
-    if (add && loaded && gyms.every((gym) => gym.archived)) setEditing('new')
+    if (add && loaded && gyms.every((gym) => gym.archived)) open('new')
   }, [add, loaded])
-
-  /** Closes the form; the focus goes back to what opened it. */
-  function close() {
-    const id = editing !== 'new' && editing?.id
-    focusAfter(
-      () => setEditing(undefined),
-      () => (id ? list.current?.querySelector<HTMLElement>(`[data-edit="${id}"]`) : addButton.current),
-    )
-  }
 
   /** Sends a change, then shows the gyms as the server has them; false (and why) when it was refused. */
   async function send(change: Promise<unknown>) {
-    setSending(true)
     try {
       await change
       setError('')
@@ -54,19 +46,23 @@ export function GymsCard({ add = false }: { add?: boolean }) {
       setError((e as Error).message)
       return false
     } finally {
-      setSending(false)
       gymsRead.reload() // (refused too: the colours may have changed since the form was opened)
     }
   }
 
-  async function save(gym: GymInput) {
-    const saved = await send(
-      editing === 'new' || !editing ? api.post('/api/gyms', gym) : api.put(`/api/gyms/${editing.id}`, { ...gym, archived: editing.archived }),
-    )
-    if (saved) close()
-  }
+  const save = (gym: GymInput) =>
+    run(async () => {
+      const saved = await send(
+        editing === 'new' || !editing ? api.post('/api/gyms', gym) : api.put(`/api/gyms/${editing.id}`, { ...gym, archived: editing.archived }),
+      )
+      if (saved) close()
+    })
 
-  const setArchived = (gym: Gym, archived: boolean) => send(api.put(`/api/gyms/${gym.id}`, { ...gym, archived }))
+  function setArchived(gym: Gym, archived: boolean) {
+    if (archived) goesToArchive(gym.id)
+    else goesFromArchive(gym.id)
+    void send(api.put(`/api/gyms/${gym.id}`, { ...gym, archived }))
+  }
 
   const active = gyms?.filter((gym) => !gym.archived) ?? []
   const archived = gyms?.filter((gym) => gym.archived) ?? []
@@ -89,7 +85,7 @@ export function GymsCard({ add = false }: { add?: boolean }) {
             {active.map((gym) =>
               editing !== 'new' && editing?.id === gym.id ? (
                 <li key={gym.id} className="border-t py-2 first:border-t-0 first:pt-0">
-                  <GymForm gym={gym} sending={sending} onSave={save} onCancel={close} />
+                  <GymForm gym={gym} busy={busy} onSave={save} onCancel={close} />
                 </li>
               ) : (
                 <li key={gym.id} aria-label={gym.name} className="flex items-center gap-2 border-t py-2 first:border-t-0 first:pt-0">
@@ -100,7 +96,7 @@ export function GymsCard({ add = false }: { add?: boolean }) {
                     className="text-muted-foreground"
                     aria-label={t.edit(gym.name)}
                     data-edit={gym.id}
-                    onClick={() => setEditing(gym)}
+                    onClick={() => open(gym)}
                   >
                     <Pencil />
                   </Button>
@@ -109,6 +105,7 @@ export function GymsCard({ add = false }: { add?: boolean }) {
                     size="icon-sm"
                     className="text-muted-foreground"
                     aria-label={t.archiveName(gym.name)}
+                    data-goes={gym.id}
                     onClick={() => setArchived(gym, true)}
                   >
                     <Archive />
@@ -118,15 +115,15 @@ export function GymsCard({ add = false }: { add?: boolean }) {
             )}
           </ul>
         )}
-        {editing === 'new' && <GymForm sending={sending} onSave={save} onCancel={close} />}
+        {editing === 'new' && <GymForm busy={busy} onSave={save} onCancel={close} />}
         {archived.length > 0 && (
           <div className="flex flex-col gap-1 border-t pt-3">
             <h3 className="text-sm font-medium text-muted-foreground">{t.archived}</h3>
-            <ul aria-label={t.archived} className="flex flex-col gap-1">
+            <ul ref={archive} aria-label={t.archived} className="flex flex-col gap-1">
               {archived.map((gym) => (
                 <li key={gym.id} aria-label={gym.name} className="flex items-center gap-2 text-muted-foreground">
                   <GymLine gym={gym} />
-                  <Button variant="ghost" size="sm" aria-label={t.restoreName(gym.name)} onClick={() => setArchived(gym, false)}>
+                  <Button variant="ghost" size="sm" aria-label={t.restoreName(gym.name)} data-goes={gym.id} onClick={() => setArchived(gym, false)}>
                     <ArchiveRestore /> {t.restore}
                   </Button>
                 </li>
@@ -137,7 +134,7 @@ export function GymsCard({ add = false }: { add?: boolean }) {
       </CardContent>
       {editing !== 'new' && (
         <CardFooter className="border-t bg-muted/50 py-3">
-          <Button ref={addButton} variant="outline" onClick={() => setEditing('new')}>
+          <Button ref={addButton} variant="outline" onClick={() => open('new')}>
             <Plus /> {t.add}
           </Button>
         </CardFooter>
@@ -202,10 +199,10 @@ const nextKey = (rows: Row[]) => Math.max(-1, ...rows.map((row) => row.key)) + 1
  * named after the looks before) and its name; a button moves one towards easier. A colour of the gym is archived and
  * restored, one not saved yet taken out. Rows left empty are none. Save stays off until it is a gym
  * (shared/training/climbs.ts, as the server checks it), and says so when two colours in use have one name, and while it
- * is being sent. The gym loaded again meanwhile (it was changed elsewhere) is taken in under what was changed here.
+ * is being sent (busy). The gym loaded again meanwhile (it was changed elsewhere) is taken in under what was changed here.
  * Opened, a new one has the focus in its name; one to change on the form itself, so no keyboard covers its colours.
  */
-function GymForm({ gym, sending, onSave, onCancel }: { gym?: Gym; sending: boolean; onSave: (gym: GymInput) => void; onCancel: () => void }) {
+function GymForm({ gym, busy, onSave, onCancel }: { gym?: Gym; busy: boolean; onSave: (gym: GymInput) => void; onCancel: () => void }) {
   const all = useT()
   const t = all.exercises.gyms
   const [name, setName] = useState(gym?.name ?? '')
@@ -249,7 +246,7 @@ function GymForm({ gym, sending, onSave, onCancel }: { gym?: Gym; sending: boole
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (isGym(input) && !sending) onSave(input)
+    if (isGym(input)) onSave(input)
   }
 
   return (
@@ -344,7 +341,7 @@ function GymForm({ gym, sending, onSave, onCancel }: { gym?: Gym; sending: boole
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           {all.common.cancel}
         </Button>
-        <Button type="submit" size="sm" disabled={!valid || sending}>
+        <Button type="submit" size="sm" disabled={!valid || busy}>
           {all.common.save}
         </Button>
       </div>

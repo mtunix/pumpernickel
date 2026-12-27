@@ -18,7 +18,7 @@ export function FinishCard({
   day: Day
   exercises: Exercise[]
   onSaveEffort: (exerciseId: number, rpe: number | null) => void
-  onSaveNote: (note: string) => void
+  onSaveNote: (note: string) => Promise<boolean> // false: refused
 }) {
   const efforts = day.efforts ?? []
   const t = useT().training.effort

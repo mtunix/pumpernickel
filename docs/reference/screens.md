@@ -71,6 +71,11 @@ Below it, Settings has the **meal names** (see Diary) and the **reminders** (see
 shows). What is chosen with a tap on Settings is saved at once; these two are typed and have a Save each, which waits
 for a change.
 
+**Fields that save themselves** (an exercise's name, a plan's sets, the day's note; `client/common/use-draft.ts`) save when they are
+left, and when the page is left, closed or put in the background with something typed. What is typed stays while the page
+reads again, a field nobody typed in shows what is saved, and one left as it was sends nothing. A refused text goes back to
+what is saved, the reason above.
+
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/app/router.ts`, no library):
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
 `/more/foods/<recipes|combos>`, `/more/exercises/<bands|gyms|equipment>` (`gyms?add=1`: with the form for a first gym open), `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a

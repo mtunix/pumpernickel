@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { isTimer } from '../../shared/training/rules.ts'
+import { useDraft } from '../common/use-draft.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { useBeeper, useWakeLock } from './timer-hooks.ts'
 import { clock, clockText, nextPhase, type Phase, type Timer } from './timer.ts'
@@ -17,13 +19,14 @@ type Running = { phase: Phase; rep: number; startedAt: number }
  * The hang timer of one exercise: get ready, then hang (counting down from the timer's hang seconds, or up until
  * stopped), off between the hangs of a set, rest between sets. Beeps for the last 3 seconds before a hang and at its
  * start and end, vibrates, and keeps the screen on. Each finished set is logged (onSetDone, with the seconds held when
- * a set is one hang); after the planned sets it stops.
+ * a set is one hang and its exercise counts seconds); after the planned sets it stops.
  */
 export function HangTimer(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
   name: string
   timer: Timer
+  countsSeconds: boolean // the exercise: else its reps are not the seconds held
   onSaveTimer: (timer: Timer) => void
   setsDone: number
   setsPlanned: number | null // stops after this many; null = until closed
@@ -32,6 +35,7 @@ export function HangTimer(props: {
   onStart: () => void
 }) {
   const { timer } = props
+  const logsSeconds = props.countsSeconds && timer.reps === 1
   const [running, setRunning] = useState<Running | null>(null)
   const [now, setNow] = useState(() => performance.now())
   const [showSettings, setShowSettings] = useState(false)
@@ -72,7 +76,7 @@ export function HangTimer(props: {
     const early = timer.work !== null && held < timer.work
     if (next.phase === 'rest' && !early) return setRunning({ ...next, startedAt: at })
     // The set is over (all its hangs, or let go early).
-    onSetDone.current(timer.reps === 1 ? Math.floor(held) : null)
+    onSetDone.current(logsSeconds ? Math.floor(held) : null)
     const last = props.setsPlanned !== null && props.setsDone + 1 >= props.setsPlanned
     setRunning(last ? null : { phase: 'setRest', rep: current.rep, startedAt: at })
   }
@@ -161,7 +165,7 @@ export function HangTimer(props: {
             </Button>
           )}
           {!running && showSettings && <TimerSettings timer={timer} onSave={props.onSaveTimer} />}
-          <p className="text-center text-xs text-muted-foreground">{hang.logged(timer.reps === 1)}</p>
+          <p className="text-center text-xs text-muted-foreground">{hang.logged(logsSeconds)}</p>
         </div>
       </SheetContent>
     </Sheet>
@@ -177,48 +181,44 @@ export function timerSummary(timer: Timer) {
   return t.repeaters(timer.reps, timer.work, timer.restRep, rest)
 }
 
-/** The timer's numbers, each saved when its field is left. Hang empty = count up. */
+/** The timer's numbers as the text of their fields. */
+const textsOf = ({ work, reps, restRep, restSet }: Timer) => ({
+  work: String(work ?? ''),
+  reps: String(reps),
+  restRep: String(restRep),
+  restSet: String(restSet),
+})
+type TimerTexts = ReturnType<typeof textsOf>
+const timerOf = (texts: TimerTexts): Timer => ({
+  work: numberOf(texts.work),
+  reps: Number(texts.reps),
+  restRep: Number(texts.restRep),
+  restSet: Number(texts.restSet),
+})
+const numberOf = (text: string) => (text.trim() === '' ? null : Number(text))
+
+/** The timer's numbers, each saved when its field is left; one the timer can't have goes back. Hang empty = count up. */
 function TimerSettings(props: { timer: Timer; onSave: (timer: Timer) => void }) {
   const labels = useT().training.hang.fields
-  const fields: { key: keyof Timer; label: string; min: number; empty?: boolean }[] = [
-    { key: 'work', label: labels.work, min: 1, empty: true },
-    { key: 'reps', label: labels.reps, min: 1 },
-    { key: 'restRep', label: labels.restRep, min: 0 },
-    { key: 'restSet', label: labels.restSet, min: 0 },
-  ]
+  const { field } = useDraft(textsOf(props.timer), (texts) => props.onSave(timerOf(texts)), {
+    tidy: (typed, saved) => {
+      const kept = { ...saved }
+      for (const key of fields) {
+        const number = numberOf(typed[key])
+        if (isTimer({ ...props.timer, [key]: number })) kept[key] = String(number ?? '')
+      }
+      return kept
+    },
+  })
   return (
     <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted p-3">
-      {fields.map((field) => (
-        <NumberField
-          key={`${field.key}/${props.timer[field.key]}`}
-          label={field.label}
-          value={props.timer[field.key]}
-          onSave={(value) => {
-            if (value === null && !field.empty) return false
-            if (value !== null && value < field.min) return false
-            props.onSave({ ...props.timer, [field.key]: value })
-            return true
-          }}
-        />
+      {fields.map((key) => (
+        <label key={key} className="flex flex-col gap-1 text-xs text-muted-foreground">
+          {labels[key]}
+          <Input inputMode="numeric" className="h-9 bg-background tabular-nums" {...field(key)} />
+        </label>
       ))}
     </div>
   )
 }
-
-function NumberField(props: { label: string; value: number | null; onSave: (value: number | null) => boolean }) {
-  const [text, setText] = useState(props.value === null ? '' : String(props.value))
-
-  function save() {
-    const trimmed = text.trim()
-    const value = trimmed === '' ? null : /^\d{1,4}$/.test(trimmed) ? Number(trimmed) : undefined
-    if (value === props.value) return
-    if (value === undefined || !props.onSave(value)) setText(props.value === null ? '' : String(props.value))
-  }
-
-  return (
-    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-      {props.label}
-      <Input inputMode="numeric" className="h-9 bg-background tabular-nums" value={text} onChange={(e) => setText(e.target.value)} onBlur={save} />
-    </label>
-  )
-}
+const fields = ['work', 'reps', 'restRep', 'restSet'] as const

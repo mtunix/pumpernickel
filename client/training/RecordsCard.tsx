@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Flag, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
 import {
   AlertDialog,
@@ -17,7 +17,9 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../common/api.ts'
+import { useFocusWhenRowGoes, useRowForm } from '../common/focus.ts'
 import { usePageData } from '../common/page-data.ts'
+import { useBusy } from '../common/use-busy.ts'
 import { percentOfBody } from './progression.ts'
 import { fieldText, loadText, parseAmount, parseKg, recordGain, setLabel, settingText } from './sets.ts'
 import { formatShortDayOrDate } from '../common/dates.ts'
@@ -51,9 +53,11 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
   const boulders = gyms.map((gym) => ({ gym, records: climbRecords(climbs, gym) })).filter(({ records }) => records.send)
   const records = recordsRead.data
   const milestones = milestonesRead.data
-  const [editing, setEditing] = useState<Milestone | 'new'>()
+  const { editing, open, close, list, addButton } = useRowForm<Milestone>()
+  const milestoneGoes = useFocusWhenRowGoes(list, () => addButton.current)
   const [showAll, setShowAll] = useState(false)
   const [error, setError] = useState('')
+  const [busy, run] = useBusy()
   const units = useUnits()
   const t = useT()
 
@@ -69,8 +73,8 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
     try {
       if (editing === 'new') await api.post('/api/milestones', milestone)
       else if (editing) await api.put(`/api/milestones/${editing.id}`, milestone)
-      setEditing(undefined)
       setError('')
+      close()
       reload()
     } catch (e) {
       setError((e as Error).message)
@@ -78,6 +82,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
   }
 
   async function remove(id: number) {
+    milestoneGoes(id)
     try {
       await api.delete(`/api/milestones/${id}`)
       setError('')
@@ -177,19 +182,28 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
         <div className="flex items-center justify-between border-t pt-4">
           <h3 className="font-heading text-sm font-semibold">{t.records.milestones}</h3>
           {editing !== 'new' && (
-            <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+            <Button ref={addButton} variant="outline" size="sm" onClick={() => open('new')}>
               <Plus /> {t.records.addMilestone}
             </Button>
           )}
         </div>
-        {editing === 'new' && <MilestoneForm exercises={exercises} today={today} onSave={save} onCancel={() => setEditing(undefined)} />}
+        {editing === 'new' && (
+          <MilestoneForm exercises={exercises} today={today} busy={busy} onSave={(milestone) => run(() => save(milestone))} onCancel={close} />
+        )}
         {milestones?.length === 0 && editing !== 'new' && <p className="text-sm text-muted-foreground">{t.records.milestonesEmpty}</p>}
         {milestones && milestones.length > 0 && (
-          <ul aria-label={t.records.milestones} className="flex flex-col">
+          <ul ref={list} aria-label={t.records.milestones} className="flex flex-col">
             {milestones.map((milestone) =>
               editing !== 'new' && editing?.id === milestone.id ? (
                 <li key={milestone.id} className="border-t py-2 first:border-t-0">
-                  <MilestoneForm exercises={exercises} today={today} milestone={milestone} onSave={save} onCancel={() => setEditing(undefined)} />
+                  <MilestoneForm
+                    exercises={exercises}
+                    today={today}
+                    milestone={milestone}
+                    busy={busy}
+                    onSave={(milestone) => run(() => save(milestone))}
+                    onCancel={close}
+                  />
                 </li>
               ) : (
                 <MilestoneRow
@@ -198,7 +212,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                   exerciseName={exercise(milestone.exerciseId)?.name}
                   measure={measureOf(milestone.exerciseId)}
                   today={today}
-                  onEdit={() => setEditing(milestone)}
+                  onEdit={() => open(milestone)}
                   onDelete={() => remove(milestone.id)}
                 />
               ),
@@ -242,12 +256,19 @@ function MilestoneRow({
           {exerciseName && milestone.note && ` · ${milestone.note}`}
         </div>
       </div>
-      <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={t.records.edit(title)} onClick={onEdit}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="-my-1 text-muted-foreground"
+        aria-label={t.records.edit(title)}
+        data-edit={milestone.id}
+        onClick={onEdit}
+      >
         <Pencil />
       </Button>
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={t.records.delete(title)}>
+          <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={t.records.delete(title)} data-goes={milestone.id}>
             <Trash2 />
           </Button>
         </AlertDialogTrigger>
@@ -272,12 +293,14 @@ function MilestoneForm({
   exercises,
   today,
   milestone,
+  busy,
   onSave,
   onCancel,
 }: {
   exercises: Exercise[]
   today: string
   milestone?: Milestone // unset: a new one
+  busy: boolean // being sent
   onSave: (milestone: Omit<Milestone, 'id'>) => void
   onCancel: () => void
 }) {
@@ -293,7 +316,9 @@ function MilestoneForm({
   const seconds = chosen?.measure === 'seconds'
   // Archived exercises only when the milestone already is about one.
   const choices = exercises.filter((exercise) => !exercise.archived || exercise.id === milestone?.exerciseId)
-  const valid = parseAmount(reps) !== undefined && parseKg(kg, units) !== undefined && (chosen || note.trim()) && date
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => form.current?.focus(), []) // (the form itself, so no keyboard covers it)
+  const valid = date && (chosen ? parseAmount(reps) !== undefined && parseKg(kg, units) !== undefined : note.trim())
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -309,7 +334,13 @@ function MilestoneForm({
 
   const field = 'h-9 bg-background tabular-nums'
   return (
-    <form aria-label={milestone ? t.records.form.edit : t.records.form.new} className="flex flex-col gap-2 rounded-lg bg-muted p-3" onSubmit={submit}>
+    <form
+      ref={form}
+      tabIndex={-1}
+      aria-label={milestone ? t.records.form.edit : t.records.form.new}
+      className="flex flex-col gap-2 rounded-lg bg-muted p-3 outline-none"
+      onSubmit={submit}
+    >
       <div className="flex gap-2">
         <Input type="date" aria-label={t.common.date} className={`${field} w-40`} value={date} max={today} onChange={(e) => setDate(e.target.value)} required />
         <NativeSelect
@@ -362,7 +393,7 @@ function MilestoneForm({
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           {t.common.cancel}
         </Button>
-        <Button type="submit" size="sm" disabled={!valid}>
+        <Button type="submit" size="sm" disabled={!valid || busy}>
           {t.common.save}
         </Button>
       </div>

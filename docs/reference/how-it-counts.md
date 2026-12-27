@@ -70,7 +70,7 @@
   details, `previous` in `GET /api/days/:date`; on holiday, see Holidays). Done sets are corrected under "Details"; untracked exercises can still
   note them there.
   Fields are text with a numeric keyboard and take a decimal comma; they save while typing (0.8 s after the last key,
-  at once when a field is left, the day changes or the page closes). A field that holds no number ("12x",
+  at once when a field is left, the day changes, or the page closes or goes to the background). A field that holds no number ("12x",
   "22,") is marked, and nothing of the set is sent until each of its fields holds a number or is empty: Log and Timer
   wait for it. Only a band picked for a done set doesn't wait: it is sent at once, with the numbers the set has, and
   the field stays marked. What the exercise has no field for (any more) stays as the
@@ -174,9 +174,9 @@
   `client/training/HangTimer.tsx`, `client/training/timer.ts`): get ready 5 s, hang (counting down, or up until "Done" when the hang is
   empty), off between the hangs of a set, rest between sets; beeps for the last 3 s before a hang and at its start and
   end, vibrates, keeps the screen on (Wake Lock). "Let go" ends a hang early. Each finished set is logged (with the
-  seconds held when a set is one hang, and what the next set's other fields hold: its kg or bands, "with Red + Blue"
+  seconds held when a set is one hang of an exercise that counts seconds, else the reps typed, and what the next set's other fields hold: its kg or bands, "with Red + Blue"
   under the clock); it stops after the planned sets. Its settings start from
-  the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
+  the plan's reps ("10 s, 3 min rest", or "Pause" as the German starter plan has it; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
   (`exercises.timer`, JSON) once changed under Settings.
 - **Rest timer** (`client/training/rest.ts`, `rest-state.ts`, `day/RestBar.tsx`): logging a set on Training starts a rest
   bar above the bottom bar: "Rest 1:42" ("Rest 42 s" in the last minute) over the name of the exercise it is of, `+30 s` and × (Skip rest). The next set can
@@ -190,7 +190,7 @@
     always needs (name, groups, measure, archived), so an older list on the phone takes back nothing beyond those four;
     a change on More → Exercises does the same (what to log per set goes as one: `track`, `measure`, `countsReps`;
     so do the muscle groups and which of them help).
-  - **It does not start** on another date than today, for a set the hang timer logged (it has its own rest; starting the
+  - **It does not start** on another date than today (or, in a workout past midnight, the day the page was opened on), for a set the hang timer logged (it has its own rest; starting the
     hang timer ends the rest), after a session (one with boulders, `track` `climbs`, however many sets
     are planned: each is a whole session; an exercise planned as `1` set; an extra with nothing to note per set, `track`
     `sets`), or once nothing is left to do that day: no exercise still to do, optional
@@ -413,7 +413,8 @@
       Records, Today's "New best", the next step and History go by it alike.
     - A set says which bands helped, or that none did: "No band" is a chip of its own, and sets show it ("8 × Red, 5 ×
       no band"). A set logged by mistake without one would be the best there is, and last time's sets may be from before
-      the bands helped, so "No band" is filled in only after a set done without help today. While neither today's nor
+      the bands helped, so "No band" is filled in only after a set done without help today, and the last band tapped off
+      again is no "No band" either. While neither today's nor
       last time's set says which bands (or its band was archived since) no chip is pressed and Log and Timer wait for
       one: without a band it asks once a session (`suggestedBands` in `client/training/sets.ts`, `valuesOf` in
       `set-fields.ts`). Stored it is a set without bands, as anywhere: the API can't tell "no band" from "bands not
@@ -574,8 +575,8 @@
     the start until the end is changed itself, and stays while the start is cleared) and an optional note: "Starts as a
     copy of your plan of 23 Dec 2026". A tap shows a holiday: its week in the editor of a plan (entries, order, the
     weekly volume; an empty week has no starter plans, those are for an empty usual plan of today), under a card
-    "Holiday 23 Dec 2026 – 3 Jan 2027" with its dates and note (each change sent as the whole holiday; a refused one
-    says why and goes back), the exercises it keeps apart ("Kept apart", by name, archived ones and ones no longer in
+    "Holiday 23 Dec 2026 – 3 Jan 2027" with its dates and note (each change sent as the whole holiday; a date typed is
+    sent once it is left or with Enter, one picked at once; a refused one says why and goes back), the exercises it keeps apart ("Kept apart", by name, archived ones and ones no longer in
     its week too, each the label of its switch; "Keep apart" adds one of its week's not apart yet) and Delete while it
     has not ended ("Its days follow your usual plan again, and its kept-apart sessions count as usual again."). The
     plans card folds meanwhile to the plan of today, with "Show plan". The page opens on the holiday on today while one

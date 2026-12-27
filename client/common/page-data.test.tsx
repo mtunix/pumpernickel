@@ -142,6 +142,23 @@ test('a save drops a read already on its way (answered before the change, maybe)
   expect(result.current.data?.note).toBe('Tired')
 })
 
+test('a change only shown yet (reps being typed) stays over the answer to a read already on its way', async () => {
+  const server = startTestApi()
+  const { result } = renderHook(() => usePageData<Day>(monday))
+  await waitFor(() => expect(result.current.data?.note).toBe(''))
+  await server.put(`${monday}/note`).send({ note: 'Tired' }).expect(204)
+  const release = holdBack(monday)
+  act(() => result.current.reload()) // e.g. back on the page
+
+  act(() => result.current.show(writes.dayNote({ date: '2026-11-02' }, 'Slept')))
+  release()
+  await settle()
+  expect(result.current.data?.note).toBe('Slept')
+
+  act(() => result.current.reload()) // not sent, and read from the start: what the server has
+  await waitFor(() => expect(result.current.data?.note).toBe('Tired'))
+})
+
 test('offline: a change to an extra added offline shows on it once, also over the waiting changes read again', async () => {
   startTestApi()
   const { result } = renderHook(() => usePageData<Day>(monday))

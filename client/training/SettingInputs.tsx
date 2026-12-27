@@ -1,9 +1,12 @@
-import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { useDraft } from '../common/use-draft.ts'
 import { useT } from '../i18n/index.ts'
 import { fieldText, parseSetting } from './sets.ts'
 import type { Setting } from './types.ts'
+
+/** None, or more than 0 (undefined: no number). */
+const isStep = (step: number | null | undefined) => step === null || (step !== undefined && step > 0)
 
 /**
  * What makes an exercise harder without kg (feet to hands, cm, less is harder, 5 per level-up): the Training screen
@@ -12,29 +15,17 @@ import type { Setting } from './types.ts'
  */
 export function SettingInputs(props: { setting: Setting | null; onSave: (setting: Setting | null) => Promise<boolean>; autoFocus?: boolean }) {
   const t = useT().exercises.setting
-  const [name, setName] = useState(props.setting?.name ?? '')
-  const [unit, setUnit] = useState(props.setting?.unit ?? '')
-  const [harder, setHarder] = useState<Setting['harder']>(props.setting?.harder ?? 'less')
-  const [step, setStep] = useState(fieldText(props.setting?.step ?? null))
-  const parsedStep = parseSetting(step)
-  const stepOk = parsedStep === null || (parsedStep !== undefined && parsedStep > 0)
+  const { setting } = props
+  const saved = { name: setting?.name ?? '', unit: setting?.unit ?? '', harder: setting?.harder ?? 'less', step: fieldText(setting?.step ?? null) }
+  const { values, field, set } = useDraft(saved, save, {
+    valid: ({ step }) => isStep(parseSetting(step)),
+    tidy: ({ name, unit, harder, step }) => ({ name: name.trim(), unit: unit.trim(), harder, step: fieldText(parseSetting(step) ?? null) }),
+  })
 
-  function reset() {
-    setName(props.setting?.name ?? '')
-    setUnit(props.setting?.unit ?? '')
-    setHarder(props.setting?.harder ?? 'less')
-    setStep(fieldText(props.setting?.step ?? null))
-  }
-
-  async function save(changed: Partial<Setting> = {}) {
-    if (!stepOk) return
-    const next: Setting = { name: name.trim(), unit: unit.trim(), harder, step: parsedStep ?? null, ...changed }
-    const setting = next.name ? next : null
-    const old = props.setting
-    const same =
-      setting?.name === old?.name && setting?.unit === old?.unit && setting?.harder === old?.harder && (setting?.step ?? null) === (old?.step ?? null)
-    if (same || (!setting && !old)) return
-    if (!(await props.onSave(setting))) reset()
+  function save({ step, ...named }: typeof saved) {
+    if (!named.name) return props.onSave(null)
+    // (not typed: as it is, also with more digits than the field shows)
+    return props.onSave({ ...named, step: step === saved.step ? (setting?.step ?? null) : (parseSetting(step) ?? null) })
   }
 
   return (
@@ -46,31 +37,18 @@ export function SettingInputs(props: { setting: Setting | null; onSave: (setting
         className="h-8 min-w-32 flex-1 bg-background text-sm text-foreground"
         maxLength={40}
         autoFocus={props.autoFocus}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={() => save()}
+        {...field('name')}
       />
-      {name.trim() && (
+      {values.name.trim() && (
         <>
           <Input
             aria-label={t.unit}
             placeholder={t.unitPlaceholder}
             className="h-8 w-24 bg-background text-sm text-foreground"
             maxLength={12}
-            value={unit}
-            onChange={(e) => setUnit(e.target.value)}
-            onBlur={() => save()}
+            {...field('unit')}
           />
-          <NativeSelect
-            size="sm"
-            aria-label={t.direction}
-            value={harder}
-            onChange={(e) => {
-              const value = e.target.value as Setting['harder']
-              setHarder(value)
-              save({ harder: value })
-            }}
-          >
+          <NativeSelect size="sm" aria-label={t.direction} value={values.harder} onChange={(e) => set({ harder: e.target.value as Setting['harder'] })}>
             <NativeSelectOption value="less">{t.less}</NativeSelectOption>
             <NativeSelectOption value="more">{t.more}</NativeSelectOption>
           </NativeSelect>
@@ -81,10 +59,8 @@ export function SettingInputs(props: { setting: Setting | null; onSave: (setting
               inputMode="decimal"
               placeholder={t.stepPlaceholder}
               className="h-8 w-16 bg-background text-center text-sm text-foreground"
-              aria-invalid={!stepOk}
-              value={step}
-              onChange={(e) => setStep(e.target.value)}
-              onBlur={() => save()}
+              aria-invalid={!isStep(parseSetting(values.step))}
+              {...field('step')}
             />
           </label>
         </>

@@ -137,6 +137,42 @@ test('a milestone without an exercise needs a note; milestones can be edited and
   await vi.waitFor(async () => expect((await api.get('/api/milestones')).body).toEqual([]))
 })
 
+test('the form takes the focus and gives it back; a milestone deleted passes it on', async () => {
+  const api = await seed()
+  await api.post('/api/milestones').send({ date: '2026-11-20', exerciseId: null, reps: null, weightKg: null, note: 'First 7A boulder' })
+  render(<RecordsCard exercises={[pullUps, lSit]} today="2026-11-24" />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit First 7A boulder' }))
+  expect(screen.getByRole('form', { name: 'Edit milestone' })).toHaveFocus()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Edit First 7A boulder' })).toHaveFocus())
+
+  await userEvent.click(screen.getByRole('button', { name: 'Delete First 7A boulder' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add milestone' })).toHaveFocus())
+})
+
+test('reps that are no number hold nothing up once no exercise is chosen, which hides them', async () => {
+  await seed()
+  render(<RecordsCard exercises={[pullUps, lSit]} today="2026-11-24" />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Add milestone' }))
+  const form = within(screen.getByRole('form', { name: 'New milestone' }))
+  await userEvent.selectOptions(form.getByRole('combobox', { name: 'Exercise' }), 'Weighted pull-ups')
+  await userEvent.type(form.getByRole('textbox', { name: 'Reps' }), '12x')
+  await userEvent.selectOptions(form.getByRole('combobox', { name: 'Exercise' }), '')
+  await userEvent.type(form.getByRole('textbox', { name: 'Note' }), 'First 7A boulder')
+  expect(form.getByRole('button', { name: 'Save' })).toBeEnabled()
+})
+
+test('Save tapped twice adds one milestone', async () => {
+  const api = await seed()
+  render(<RecordsCard exercises={[pullUps, lSit]} today="2026-11-24" />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Add milestone' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Note' }), 'First 7A boulder')
+  await userEvent.dblClick(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByRole('listitem', { name: 'First 7A boulder, 24 Nov' })
+  expect((await api.get('/api/milestones')).body).toHaveLength(1)
+})
+
 test('bouldering: the hardest flash and the hardest top of each gym, with the date each was first done', async () => {
   const api = await seed()
   await api.post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })

@@ -1,5 +1,5 @@
 // Swapping an exercise for one day on Training: the planned one is skipped and another added as an extra.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { swapsOf } from './SwapSheet.tsx'
 import { TrainingPage } from './TrainingPage.tsx'
@@ -404,6 +404,25 @@ test('one of the library is added to yours first; without a connection it says w
     ]),
   )
   expect((await api.get('/api/exercises')).body.at(-1)).toMatchObject({ name: 'Pike push-up', libraryId: 'pike-push-up', equipment: [] })
+})
+
+test('the sheet closed while one of the library is still being added: it is yours, but nothing is swapped', async () => {
+  const { api, day } = await seed()
+  await api.delete('/api/exercises/3').set('X-Pumpernickel', '1').expect(204)
+  render(<TrainingPage today={today} />)
+  const sheet = await openSwap()
+  const online = globalThis.fetch
+  let answer = () => {}
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') await new Promise<void>((resolve) => (answer = resolve))
+    return online(url, init)
+  })
+  await userEvent.click(sheet.getByRole('button', { name: /^Pike push-up/ }))
+  await userEvent.keyboard('{Escape}')
+  answer()
+  await waitFor(async () => expect((await api.get('/api/exercises')).body.at(-1)).toMatchObject({ name: 'Pike push-up' }))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect(await day()).toEqual(planned)
 })
 
 test('offline one of yours is swapped at once, and both changes are sent with the next connection', async () => {

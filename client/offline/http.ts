@@ -107,6 +107,8 @@ export async function request(method: string, url: string, body?: unknown, idemp
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
+    // A change goes on to the server when the page is closed right after it (a page may keep 64 KB on their way so).
+    keepalive: method !== 'GET' && JSON.stringify(body ?? '').length < 16_000,
     signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(method === 'GET' ? readTimeout : writeTimeout) : undefined,
   })
   if (isGatewayError(response)) throw new ServerUnreachable(response.status)

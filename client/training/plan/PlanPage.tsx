@@ -23,6 +23,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { AppSettings } from '../../app/app-settings.ts'
 import { api, isSavedCopy } from '../../common/api.ts'
 import { usePageData } from '../../common/page-data.ts'
+import { useDraft } from '../../common/use-draft.ts'
 import type { Exercise, Group, Holiday, Plan, PlanEntry } from '../types.ts'
 import type { TrainingActivity } from '../../energy/nutrition-types.ts'
 import { addDays, formatShortDate, localToday, weekdayName } from '../../common/dates.ts'
@@ -32,7 +33,8 @@ import { navigate } from '../../app/router.ts'
 import { StarterPlans } from '../../setup/StarterPlans.tsx'
 import { AddEntryForm, PlanEntryFields } from './PlanEntryFields.tsx'
 import { VolumeCard, weekdays } from './VolumeCard.tsx'
-import { HolidayCard, HolidaysCard } from './HolidayCards.tsx'
+import { HolidayCard, type HolidayDates, HolidaysCard } from './HolidayCards.tsx'
+import { DateInput, dateOr } from './DateInput.tsx'
 import { HolidayEquipment } from './HolidayEquipment.tsx'
 import { holidayOn } from '../../../shared/training/holidays.ts'
 import { planOn, planRange } from './plan-dates.ts'
@@ -73,8 +75,6 @@ export function PlanPage() {
   const entries = usePageData<PlanEntry[]>(shown ? `/api/plan?plan=${shown.id}` : null)
   // A change shown before the server has it (an entry's fields, a move): until the entries are read again.
   const [changed, setChanged] = useState<{ base: PlanEntry[]; entries: PlanEntry[] }>()
-  // Per entry: its fields start again from what is saved after a refusal (the others keep what is typed in them).
-  const [refused, setRefused] = useState<Record<number, number>>({})
   const exercisesRead = usePageData<Exercise[]>('/api/exercises')
   const [added, setAdded] = useState<Exercise[]>([]) // by a swap, from the library: until they are read again
   const exercises = useMemo(() => withAdded(exercisesRead.data ?? noExercises, added), [exercisesRead.data, added])
@@ -111,14 +111,28 @@ export function PlanPage() {
     activitiesRead.reload()
   }
 
-  /** Runs a change of the plans or holidays, then shows the plan it gives (else show); a refusal is shown. */
-  async function changePlans(change: () => Promise<unknown>, show = planId) {
-    let result: unknown
-    const ok = await entries.save(change().then((answer) => (result = answer)))
-    setPlanId(ok && typeof result === 'number' ? result : show)
+  /** Sends a change of the plans or holidays, then reads them again; a refusal is shown. The one shown stays shown. */
+  async function changePlans(change: Promise<unknown>) {
+    const ok = await entries.save(change)
     plansRead.reload()
     holidaysRead.reload()
     return ok
+  }
+
+  /** Adds a plan or holiday and shows it. */
+  async function addPlan(url: string, plan: HolidayDates | Pick<Plan, 'startsOn' | 'note'>) {
+    let added: Plan | undefined
+    if (await changePlans(api.post<Plan>(url, plan).then((answer) => (added = answer)))) setPlanId(added!.id)
+  }
+
+  /** Deletes a plan or holiday; the one of today shows then, unless another was picked meanwhile. */
+  async function deletePlan(url: string, id: number) {
+    if (await changePlans(api.delete(url))) setPlanId((shown) => (shown === id ? null : shown))
+  }
+
+  function saveHoliday(id: number, changed: HolidayDates) {
+    setPlanId((shown) => shown ?? id) // (shown as the one of today: its new dates may leave today)
+    return changePlans(api.put(`/api/holidays/${id}`, changed))
   }
 
   /**
@@ -128,15 +142,15 @@ export function PlanPage() {
   async function save(shownNow: PlanEntry[], request: () => Promise<unknown>, entry?: PlanEntry) {
     const before = entry && plan?.find((e) => e.id === entry.id)
     if (entries.data) setChanged({ base: entries.data, entries: shownNow })
-    if ((await entries.save(request(), { reload: false })) || !before) return
-    setChanged((last) => last && { ...last, entries: last.entries.map((e) => (e.id === before.id ? before : e)) })
-    setRefused((last) => ({ ...last, [before.id]: (last[before.id] ?? 0) + 1 }))
+    const saved = await entries.save(request(), { reload: false })
+    if (!saved && before) setChanged((last) => last && { ...last, entries: last.entries.map((e) => (e.id === before.id ? before : e)) })
+    return saved
   }
 
   /** Its fields; apart is not the entry's but its holiday's (keepApart), so it is neither sent nor changed here. */
-  function saveEntry({ apart, ...fields }: PlanEntry) {
-    if (!plan) return
-    void save(
+  async function saveEntry({ apart, ...fields }: PlanEntry) {
+    if (!plan) return false
+    return save(
       plan.map((e) => (e.id === fields.id ? { ...fields, apart: e.apart } : e)),
       () => api.put(`/api/plan/${fields.id}`, fields),
       { ...fields, apart },
@@ -150,7 +164,7 @@ export function PlanPage() {
   function swapEntry(entry: PlanEntry, instead: Exercise) {
     if (!exercises.some(({ id }) => id === instead.id)) setAdded((last) => [...last, instead])
     const before = exercises.find(({ id }) => id === entry.exerciseId)
-    saveEntry({ ...entry, exerciseId: instead.id, reps: before?.measure === instead.measure ? entry.reps : '', minutes: null })
+    void saveEntry({ ...entry, exerciseId: instead.id, reps: before?.measure === instead.measure ? entry.reps : '', minutes: null })
     exercisesRead.reload()
     activitiesRead.reload()
   }
@@ -259,19 +273,13 @@ export function PlanPage() {
           readOnly={ended(timeline)}
           folded={!!shownHoliday}
           onShow={setPlanId}
-          onSave={(changed) => changePlans(() => api.put(`/api/plans/${timeline.id}`, changed))}
-          onStart={(startsOn, note) => changePlans(async () => (await api.post<Plan>('/api/plans', { startsOn, note })).id)}
-          onDelete={() => changePlans(() => api.delete(`/api/plans/${timeline.id}`), null)}
+          onSave={(changed) => changePlans(api.put(`/api/plans/${timeline.id}`, changed))}
+          onStart={(startsOn, note) => addPlan('/api/plans', { startsOn, note })}
+          onDelete={() => deletePlan(`/api/plans/${timeline.id}`, timeline.id)}
         />
       )}
       {shown && holidaysRead.data && (
-        <HolidaysCard
-          holidays={holidays}
-          shownId={shownHoliday?.id}
-          today={today}
-          onShow={setPlanId}
-          onAdd={(holiday) => changePlans(async () => (await api.post<Holiday>('/api/holidays', holiday)).id)}
-        />
+        <HolidaysCard holidays={holidays} shownId={shownHoliday?.id} today={today} onShow={setPlanId} onAdd={(holiday) => addPlan('/api/holidays', holiday)} />
       )}
       {shownHoliday && apartShown && (
         <HolidayCard
@@ -282,25 +290,23 @@ export function PlanPage() {
           exercises={exercises}
           today={today}
           ended={readOnly}
-          // (shown again after the change: its dates may leave today)
-          onSave={(changed) => changePlans(() => api.put(`/api/holidays/${shownHoliday.id}`, changed), shownHoliday.id)}
+          onSave={(changed) => saveHoliday(shownHoliday.id, changed)}
           onKeepApart={(exerciseId, apart) => void keepApart(exerciseId, apart)}
-          onDelete={() => changePlans(() => api.delete(`/api/holidays/${shownHoliday.id}`), null)}
+          onDelete={() => deletePlan(`/api/holidays/${shownHoliday.id}`, shownHoliday.id)}
         >
-          {planShown && !readOnly && (
-            <HolidayEquipment
-              holiday={shownHoliday}
-              plan={planShown} // (plan is a new list each time)
-              exercises={exercises}
-              groups={groups}
-              usual={usualKit}
-              onSave={(equipment) => {
-                const { startsOn, endsOn, note } = shownHoliday
-                return changePlans(() => api.put(`/api/holidays/${shownHoliday.id}`, { startsOn, endsOn, note, equipment }), shownHoliday.id)
-              }}
-              onSwap={swapEntry}
-            />
-          )}
+          {planShown && !readOnly
+            ? (there, onThere) => (
+                <HolidayEquipment
+                  there={there}
+                  plan={planShown} // (plan is a new list each time)
+                  exercises={exercises}
+                  groups={groups}
+                  usual={usualKit}
+                  onThere={onThere}
+                  onSwap={swapEntry}
+                />
+              )
+            : undefined}
         </HolidayCard>
       )}
       {/* An empty plan of today: a starter plan instead of seven empty days (which need exercises first). */}
@@ -331,7 +337,7 @@ export function PlanPage() {
                 <CardContent className="flex flex-col gap-3">
                   {entries.map((entry, place) => (
                     <PlanEntryFields
-                      key={`${entry.id}/${entry.exerciseId}/${refused[entry.id] ?? 0}`} // (another exercise: a draft of its own)
+                      key={entry.id}
                       entry={entry}
                       name={exerciseName(entry.exerciseId)}
                       activity={activities.find((a) => a.exerciseId === entry.exerciseId && a.activityCode !== null)}
@@ -403,16 +409,12 @@ function PlansCard(props: {
 }) {
   const { plans, shown, today } = props
   const t = useT()
-  const [startsOn, setStartsOn] = useState(shown.startsOn)
-  const [note, setNote] = useState(shown.note)
+  const { values, field, change, leave } = useDraft({ startsOn: shown.startsOn, note: shown.note }, props.onSave, {
+    tidy: ({ startsOn, note }, saved) => ({ startsOn: dateOr(startsOn, saved.startsOn), note: note.trim() }),
+  })
   const current = planOn(plans, today)
   const last = plans[plans.length - 1]
   const state = shown.id === current?.id ? 'current' : props.readOnly ? 'ended' : 'upcoming'
-
-  async function saveStart(value: string) {
-    setStartsOn(value)
-    if (value && value !== shown.startsOn && !(await props.onSave({ startsOn: value, note: shown.note }))) setStartsOn(shown.startsOn)
-  }
 
   const header = (description: string) => (
     <CardHeader>
@@ -456,15 +458,9 @@ function PlansCard(props: {
           <>
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <span className="w-12">{t.plan.plans.starts}</span>
-              <Input type="date" aria-label={t.plan.plans.startsOn} className="w-44" value={startsOn} onChange={(e) => saveStart(e.target.value)} />
+              <DateInput label={t.plan.plans.startsOn} value={values.startsOn} onChange={(startsOn) => change({ startsOn })} onLeave={leave} />
             </label>
-            <Input
-              aria-label={t.plan.plans.note}
-              placeholder={t.plan.plans.notePlaceholder}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              onBlur={() => note.trim() !== shown.note && props.onSave({ startsOn: shown.startsOn, note })}
-            />
+            <Input aria-label={t.plan.plans.note} placeholder={t.plan.plans.notePlaceholder} {...field('note')} />
           </>
         )}
       </CardContent>
@@ -506,6 +502,7 @@ function NewPlanButton(props: { last: Plan; today: string; onStart: (startsOn: s
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (!open) return // (tapped again while the dialog fades out)
     setOpen(false)
     props.onStart(startsOn, note.trim())
   }
@@ -534,15 +531,7 @@ function NewPlanButton(props: { last: Plan; today: string; onStart: (startsOn: s
           </AlertDialogHeader>
           <label className="flex items-center gap-2 text-sm">
             <span className="w-12 text-muted-foreground">{t.plan.plans.starts}</span>
-            <Input
-              type="date"
-              aria-label={t.plan.newPlan.startsOn}
-              className="w-44"
-              min={earliest}
-              value={startsOn}
-              onChange={(e) => setStartsOn(e.target.value)}
-              required
-            />
+            <DateInput label={t.plan.newPlan.startsOn} min={earliest} value={startsOn} onChange={setStartsOn} required />
           </label>
           <Input aria-label={t.plan.newPlan.note} placeholder={t.plan.newPlan.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
           <AlertDialogFooter>

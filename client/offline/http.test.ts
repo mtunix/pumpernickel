@@ -11,6 +11,19 @@ test('the wait after a 429: Retry-After in seconds or as a date, else the RateLi
   expect(retryAfterOf(answer({}))).toBe(60)
 })
 
+test('a change goes on when the page is closed right after it; a read or a large change does not', async () => {
+  const sent: (boolean | undefined)[] = []
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    sent.push(init.keepalive)
+    return Response.json({})
+  })
+  await send('PUT', '/api/days/2026-11-02/exercises/1/sets/1', { reps: 11 })
+  await send('DELETE', '/api/milestones/1')
+  await send('GET', '/api/days/2026-11-02')
+  await send('POST', '/api/recipes', { note: 'x'.repeat(64_000) }) // more than a browser lets a closed page send: refused at once
+  expect(sent).toEqual([true, true, false, false])
+})
+
 test("a change refused as another site's (a proxy changing the address) says so, not the server's English", async () => {
   for (const error of [
     'A change needs Content-Type: application/json or the header X-Pumpernickel: 1.',

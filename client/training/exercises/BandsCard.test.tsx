@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { BandsCard } from './BandsCard.tsx'
 import { startTestApi } from '../../testing/test-api.ts'
@@ -18,6 +18,12 @@ const rows = (list: HTMLElement) =>
   within(list)
     .getAllByRole('listitem')
     .map((item) => item.textContent?.replace(/\s+/g, ' ').trim())
+
+/** What a second request would be answered with is there by then. */
+async function expectNoAlertAfterAWhile() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+}
 
 /** Waits until the list of that name shows these bands (once the change is saved and the bands read again). */
 const shows = (name: string, expected: string[]) => vi.waitFor(() => expect(rows(screen.getByRole('list', { name }))).toEqual(expected))
@@ -114,6 +120,22 @@ test('edits a band in place', async () => {
   expect((await api.get('/api/bands')).body[0]).toEqual({ id: 1, ...red, maxKg: 17, archived: false })
 })
 
+test('a form takes the focus and gives it back to what opened it; a band archived passes it to the next', async () => {
+  await withBands(red, blue)
+  render(<BandsCard />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Add band' }))
+  expect(screen.getByRole('form', { name: 'New band' })).toHaveFocus()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('button', { name: 'Add band' })).toHaveFocus()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Red' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Edit Red' })).toHaveFocus())
+
+  await userEvent.click(screen.getByRole('button', { name: 'Archive Red' }))
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Archive Blue' })).toHaveFocus())
+})
+
 test('archives a band and restores it', async () => {
   const api = await withBands(red, blue)
   render(<BandsCard />)
@@ -128,6 +150,19 @@ test('archives a band and restores it', async () => {
   await shows('Bands', ['Red7–16 kg', 'Blue11–23 kg× 2'])
   expect(screen.queryByRole('list', { name: 'Archived bands' })).not.toBeInTheDocument()
   expect((await api.get('/api/bands')).body[0]).toMatchObject({ name: 'Red', archived: false })
+})
+
+test('Save tapped twice adds one band, and says nothing is wrong', async () => {
+  const api = await withBands()
+  render(<BandsCard />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Add band' }))
+  const form = screen.getByRole('form', { name: 'New band' })
+  await userEvent.selectOptions(within(form).getByRole('combobox', { name: 'Colour' }), 'Green')
+  await userEvent.type(within(form).getByRole('textbox', { name: 'From (kg)' }), '4.5')
+  await userEvent.dblClick(within(form).getByRole('button', { name: 'Save' }))
+  await shows('Bands', ['Green4.5 kg'])
+  await expectNoAlertAfterAWhile()
+  expect((await api.get('/api/bands')).body).toHaveLength(1)
 })
 
 test('a refused band says why and keeps the form', async () => {

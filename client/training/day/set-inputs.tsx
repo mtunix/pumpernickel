@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { formatShortDay } from '../../common/dates.ts'
+import { useDraft } from '../../common/use-draft.ts'
 import { useT } from '../../i18n/index.ts'
 import type { SetValues } from '../../../shared/training/rules.ts'
 import type { Band } from '../../../shared/training/bands.ts'
@@ -103,22 +104,18 @@ export function SettingField({
   date: string
   current: { value: number; since: string } | null
   askBefore: boolean // nothing noted before this day although it was logged before
-  onSave: (value: number | null, before?: number) => void
+  onSave: (value: number | null, before?: number) => Promise<boolean> // false: refused
 }) {
-  const [text, setText] = useState(fieldText(current?.value ?? null))
+  const changedToday = current?.since === date
+  const { values, field } = useDraft({ value: fieldText(current?.value ?? null) }, ({ value }) => onSave(parseSetting(value) ?? null), {
+    valid: ({ value }) => parseSetting(value) !== undefined,
+    // (emptied with nothing of this day to take back: as it is)
+    tidy: ({ value }, saved) => (parseSetting(value) === null && !changedToday ? saved : { value: fieldText(parseSetting(value) ?? null) }),
+  })
   const [beforeText, setBeforeText] = useState('')
   const before = parseSetting(beforeText)
-  const parsed = parseSetting(text)
-  const changedToday = current?.since === date
   const t = useT()
   const tt = t.training.setting
-
-  function save() {
-    if (parsed === undefined) return
-    if (parsed === (current?.value ?? null)) return setText(fieldText(current?.value ?? null))
-    if (parsed === null && !changedToday) return setText(fieldText(current?.value ?? null)) // nothing of this day to take back
-    onSave(parsed)
-  }
 
   return (
     <>
@@ -130,10 +127,8 @@ export function SettingField({
           enterKeyHint="done"
           className="h-7 w-14 bg-background text-center text-sm text-foreground tabular-nums"
           placeholder="–"
-          value={text}
-          aria-invalid={parsed === undefined}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={save}
+          aria-invalid={parseSetting(values.value) === undefined}
+          {...field('value')}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
         {setting.unit && <span>{setting.unit}</span>}
@@ -148,7 +143,7 @@ export function SettingField({
           className="flex basis-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
           onSubmit={(e) => {
             e.preventDefault()
-            if (typeof before === 'number') onSave(current.value, before)
+            if (typeof before === 'number') void onSave(current.value, before)
           }}
         >
           <span className="shrink-0">{tt.beforeToday}</span>
@@ -231,7 +226,7 @@ export function DoneSetRow({
           ids={typed.bands}
           bands={bands}
           assisted={fields.assisted}
-          onChange={(bands) => change({ bands })}
+          onChange={(bands) => change({ bands: bands ?? null })} // (a done set has some or none)
         />
       </div>
     </div>

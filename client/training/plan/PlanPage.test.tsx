@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { PlanPage } from './PlanPage.tsx'
 import { notifySynced } from '../../offline/status.ts'
@@ -11,6 +11,19 @@ async function seed() {
   await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate', optional: false })
   await api.post('/api/plan').send({ weekday: 3, exerciseId: 2, sets: '3–4', reps: '8–12', notes: '', optional: true })
   return api
+}
+
+/** fetch() with the request for method and url answered by answer (default: the API's own answer, once released). */
+function holdRequest(method: string, url: string | RegExp, answer?: () => Response | Promise<Response>) {
+  const toApi = globalThis.fetch
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') !== method || !(typeof url === 'string' ? path === url : url.test(path))) return toApi(path, init)
+    await released
+    return answer ? answer() : toApi(path, init)
+  })
+  return release
 }
 
 test('shows the plan per weekday', async () => {
@@ -221,6 +234,41 @@ describe('plans over time', () => {
     expect(screen.queryByRole('combobox', { name: 'Exercise to add' })).not.toBeInTheDocument()
   })
 
+  test('a refused note goes back to what is saved', async () => {
+    await seed()
+    const toApi = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      init?.method === 'PUT' && url === '/api/plans/1' ? Response.json({ error: 'Not saved.' }, { status: 400 }) : toApi(url, init),
+    )
+    render(<PlanPage />)
+    const note = await screen.findByRole('textbox', { name: 'Plan note' })
+
+    await userEvent.type(note, 'Cut')
+    await userEvent.tab()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
+    await vi.waitFor(() => expect(note).toHaveValue(''))
+  })
+
+  test("a plan's note typed right after its new start leaves that as it is", async () => {
+    const api = await seed()
+    await api.put('/api/plans/1').send({ startsOn: '2020-01-06' }).expect(200)
+    await api.post('/api/plans').send({ startsOn: '2020-02-03', note: 'New' }).expect(201)
+    render(<PlanPage />)
+    const saved = async () => (await api.get('/api/plans')).body[1]
+    const start = await screen.findByLabelText('Starts on')
+    await vi.waitFor(() => expect(start).toHaveValue('2020-02-03'))
+    const release = holdRequest('GET', '/api/plans') // the plans are read again late (a slow connection)
+
+    fireEvent.change(start, { target: { value: '2020-02-10' } })
+    await vi.waitFor(async () => expect((await saved()).startsOn).toBe('2020-02-10'))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Plan note' }), '!')
+    await userEvent.tab()
+
+    await vi.waitFor(async () => expect(await saved()).toMatchObject({ note: 'New!', startsOn: '2020-02-10' }))
+    release()
+  })
+
   test('deletes the last plan: the one before applies again', async () => {
     const api = await seed()
     await api.put('/api/plans/1').send({ startsOn: '2020-01-06' })
@@ -245,6 +293,7 @@ describe('plans over time', () => {
 
     await userEvent.clear(start)
     await userEvent.type(start, '2020-01-01')
+    await userEvent.tab()
 
     expect(await screen.findByText('A plan starts after the one before it and before the one after it.')).toBeInTheDocument()
     await vi.waitFor(() => expect(start).toHaveValue('2020-02-03'))
@@ -325,6 +374,20 @@ test('a change to an entry the server refuses says why and shows what is saved',
   await vi.waitFor(() => expect(within(screen.getByRole('group', { name: 'Push-ups' })).getByRole('textbox', { name: 'Minutes in all' })).toHaveValue(''))
 })
 
+test('an entry changed elsewhere keeps that when another field of it is saved', async () => {
+  const api = await seed()
+  render(<PlanPage />)
+  const pushUps = within(await screen.findByRole('group', { name: 'Push-ups' }))
+  const { id, ...fields } = (await api.get('/api/plan')).body[0]
+  await api.put(`/api/plan/${id}`).send({ ...fields, sets: '5' })
+  act(() => notifySynced())
+  await vi.waitFor(() => expect(pushUps.getByRole('textbox', { name: 'Sets' })).toHaveValue('5'))
+
+  await userEvent.type(pushUps.getByRole('textbox', { name: 'Notes' }), ', slow')
+  await userEvent.tab()
+  await vi.waitFor(async () => expect((await api.get('/api/plan')).body[0]).toMatchObject({ sets: '5', notes: 'Alternate, slow' }))
+})
+
 test('a saved entry is not read again: the plan stays as shown', async () => {
   const api = await seed()
   const toApi = globalThis.fetch
@@ -381,19 +444,6 @@ describe('holidays', () => {
 
   const lanzarote = { startsOn: '2026-12-23', endsOn: '2027-01-03', note: 'Lanzarote' }
   const ski = { startsOn: '2026-03-02', endsOn: '2026-03-08', note: 'Ski' }
-
-  /** fetch() with the request for method and url answered by answer (default: the API's own answer, once released). */
-  function holdRequest(method: string, url: string | RegExp, answer?: () => Response | Promise<Response>) {
-    const toApi = globalThis.fetch
-    let release = () => {}
-    const released = new Promise<void>((resolve) => (release = resolve))
-    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-      if ((init?.method ?? 'GET') !== method || !(typeof url === 'string' ? path === url : url.test(path))) return toApi(path, init)
-      await released
-      return answer ? answer() : toApi(path, init)
-    })
-    return release
-  }
 
   /** The writes the page sends, as "PUT /api/plan/3" with their bodies. */
   function recordWrites() {
@@ -519,6 +569,7 @@ describe('holidays', () => {
     const endsOn = holiday.getByLabelText('Holiday ends on')
     await userEvent.clear(endsOn)
     await userEvent.type(endsOn, '2027-01-01')
+    await userEvent.tab()
     await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0]).toMatchObject({ ...lanzarote, endsOn: '2027-01-01' }))
     const note = holiday.getByRole('textbox', { name: 'Holiday note' })
     await userEvent.clear(note)
@@ -536,6 +587,41 @@ describe('holidays', () => {
     expect((await api.get('/api/holidays')).body).toEqual([])
   })
 
+  test('a date typed is saved once, when it is finished: not each date its digits make on the way', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    const sent = recordWrites()
+    render(<PlanPage />)
+    const endsOn = within(await screen.findByRole('region', { name: 'Holiday' })).getByLabelText('Holiday ends on')
+
+    // "20", "01", "2027" typed over 3 January, as a browser says what the field holds after each digit
+    act(() => endsOn.focus())
+    for (const value of ['2027-01-02', '2027-01-20', '0002-01-20', '0020-01-20', '0202-01-20', '2027-01-20']) {
+      fireEvent.keyDown(endsOn, { key: value.at(-1) })
+      fireEvent.change(endsOn, { target: { value } })
+    }
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].endsOn).toBe('2027-01-20'))
+    expect(sent).toEqual([{ request: `PUT /api/holidays/${id}`, body: { ...lanzarote, endsOn: '2027-01-20' } }])
+  })
+
+  test('a date left half typed goes back to what is saved', async () => {
+    const api = await seed()
+    await api.post('/api/holidays').send(lanzarote)
+    const sent = recordWrites()
+    render(<PlanPage />)
+    const endsOn = within(await screen.findByRole('region', { name: 'Holiday' })).getByLabelText('Holiday ends on')
+
+    act(() => endsOn.focus())
+    fireEvent.keyDown(endsOn, { key: '2' })
+    fireEvent.change(endsOn, { target: { value: '0002-01-20' } })
+    await userEvent.tab()
+
+    expect(endsOn).toHaveValue('2027-01-03')
+    expect(sent).toEqual([])
+  })
+
   test('a refused change of its dates goes back to what is saved', async () => {
     const api = await seed()
     const { id } = (await api.post('/api/holidays').send(lanzarote)).body
@@ -545,6 +631,7 @@ describe('holidays', () => {
 
     await userEvent.clear(endsOn)
     await userEvent.type(endsOn, '2027-01-01')
+    await userEvent.tab()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
     await vi.waitFor(() => expect(endsOn).toHaveValue('2027-01-03'))
@@ -562,6 +649,70 @@ describe('holidays', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
     await vi.waitFor(() => expect(note).toHaveValue('Lanzarote'))
+  })
+
+  test('a tap on another holiday right after a note is typed shows that one', async () => {
+    const api = await seed()
+    await api.post('/api/holidays').send(lanzarote).expect(201)
+    await api.post('/api/holidays').send(ski).expect(201)
+    render(<PlanPage />)
+    await userEvent.type(await screen.findByDisplayValue('Lanzarote'), '!')
+    const release = holdRequest('PUT', /^\/api\/holidays\//)
+    await userEvent.click(within(screen.getByRole('region', { name: 'Holidays' })).getByRole('button', { name: /Ski/ }))
+    release()
+
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body).toMatchObject([{ note: 'Ski' }, { note: 'Lanzarote!' }]))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    expect(screen.getByRole('textbox', { name: 'Holiday note' })).toHaveValue('Ski')
+  })
+
+  test('a note typed, or equipment ticked, right after a new last day leaves that as it is', async () => {
+    const api = await seed()
+    await api.post('/api/holidays').send(lanzarote).expect(201)
+    render(<PlanPage />)
+    const card = within(await screen.findByRole('region', { name: 'Holiday' }))
+    const saved = async () => (await api.get('/api/holidays')).body[0]
+    const release = holdRequest('GET', '/api/holidays') // the holidays are read again late (a slow connection)
+
+    fireEvent.change(card.getByLabelText('Holiday ends on'), { target: { value: '2027-01-06' } })
+    await vi.waitFor(async () => expect((await saved()).endsOn).toBe('2027-01-06'))
+    await userEvent.type(card.getByRole('textbox', { name: 'Holiday note' }), '!')
+    await userEvent.tab()
+    await vi.waitFor(async () => expect(await saved()).toMatchObject({ note: 'Lanzarote!', endsOn: '2027-01-06' }))
+
+    await userEvent.click(await card.findByText('Equipment there: what you usually have'))
+    await userEvent.click(card.getByRole('button', { name: 'Untick all' }))
+    await vi.waitFor(async () => expect(await saved()).toMatchObject({ equipment: [], note: 'Lanzarote!', endsOn: '2027-01-06' }))
+    release()
+  })
+
+  test('equipment ticked quickly is saved one after the other, so the last choice counts', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    render(<PlanPage />)
+    const card = within(await screen.findByRole('region', { name: 'Holiday' }))
+    await userEvent.click(await card.findByText('Equipment there: what you usually have'))
+    // The first change is slow on its way: the server gets it only once released.
+    const toApi = globalThis.fetch
+    let release = () => {}
+    let first = true
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT' && url === `/api/holidays/${id}` && first) {
+        first = false
+        await new Promise<void>((resolve) => (release = resolve))
+      }
+      return toApi(url, init)
+    })
+
+    await userEvent.click(card.getByRole('checkbox', { name: 'Barbell' }))
+    await userEvent.click(card.getByRole('checkbox', { name: 'Bands' }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    release()
+
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].equipment).not.toContain('bands'))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect((await api.get('/api/holidays')).body[0].equipment).not.toContain('bands')
+    expect(card.getByRole('checkbox', { name: 'Bands' })).not.toBeChecked()
   })
 
   test('Done differently here keeps the exercise apart (PUT) and no longer (DELETE) on all its entries; entry writes never send apart', async () => {
@@ -817,6 +968,7 @@ describe('holidays', () => {
     const endsOn = holiday.getByLabelText('Holiday ends on')
     await userEvent.clear(endsOn)
     await userEvent.type(endsOn, '2026-03-09')
+    await userEvent.tab()
     await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0]).toMatchObject({ endsOn: '2026-03-09' }))
     expect(holiday.getByRole('textbox', { name: 'Holiday note' })).toHaveValue('Ski')
     expect(within(holiday.getByRole('list', { name: 'Kept apart' })).getByRole('switch', { name: 'Dips' })).toBeEnabled()

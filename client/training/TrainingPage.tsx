@@ -12,7 +12,9 @@ import type { AppSettings } from '../app/app-settings.ts'
 import { api } from '../common/api.ts'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { useFocusWhenLost } from '../common/focus.ts'
+import { useOnClosing } from '../common/on-closing.ts'
 import { usePageData } from '../common/page-data.ts'
+import { sameActivePerson } from '../common/person.ts'
 import { pendingWrites } from '../offline/queue.ts'
 import { getStatus } from '../offline/status.ts'
 import { writes, type PendingWrite } from '../offline/writes.ts'
@@ -72,6 +74,9 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   const [ownDate, setOwnDate] = useState(today)
   const date = props.date ?? ownDate
   const setDate = props.onDateChange ?? setOwnDate
+  // The day rests are for: today, and for a workout past midnight the day before, which the page stays on (app/today.ts).
+  const [openedOn] = useState(today)
+  const workoutDay = date === openedOn ? openedOn : today
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [error, setError] = useState('')
   const [focusId, setFocusId] = useState<number | null>(null) // picked, or being logged; null: the first still to do
@@ -97,6 +102,8 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   useEffect(() => {
     if (exercisesRead.data) setExercises(exercisesRead.data) // changed here too (a setting, a timer)
   }, [exercisesRead.data])
+  // Until it is known what a set of an exercise notes, none is logged: it would be one without its reps.
+  const loading = exercises.length === 0 && !exercisesRead.failed
   // All of them, archived ones too: the sets done with one name it. Offline and never loaded: none ("Band 3").
   const bands = usePageData<Band[]>('/api/bands').data ?? noBands
   const gyms = usePageData<Gym[]>('/api/gyms').data // undefined: offline and never loaded
@@ -124,14 +131,20 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
 
   /**
    * Sends a change of the day: shown at once (a change, PendingWrite) or once the server has it (a promise, through
-   * the day's reload). A refused one says so and loads the day and the week again.
+   * the day's reload). A refused one says so and loads the day and the week again. Answers whether it went through.
+   * What an earlier one said goes when the person changes something next, not when another of the same tap goes through
+   * (a set and its reps are two). typed: reps sent a while after they were typed.
    */
-  function send(change: PendingWrite | Promise<unknown>, { reload = false, afterwards = () => {}, refused = () => {} } = {}) {
-    void day.save(change, { reload }).then((saved) => {
-      setError(saved ? '' : t.training.saveFailed)
-      if (saved) return afterwards()
-      refused()
-      week.reload()
+  function send(change: PendingWrite | Promise<unknown>, { reload = false, afterwards = () => {}, refused = () => {}, typed = false } = {}) {
+    if (!typed) setError('')
+    return day.save(change, { reload }).then((saved) => {
+      if (saved) afterwards()
+      else {
+        setError(t.training.saveFailed)
+        refused()
+        week.reload()
+      }
+      return saved
     })
   }
 
@@ -155,12 +168,12 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     const entry = shownDay?.entries.find((entry) => entry.exerciseId === exerciseId)
     if (!shownDay || !entry) return
     if (setsDone < entry.setsDone) endRestOf(exerciseId)
-    else if (restTimer !== 'off' && startsRest({ exerciseId, setsDone, track: trackOf(exerciseId), byHangTimer }, shownDay, today)) {
+    else if (restTimer !== 'off' && startsRest({ exerciseId, setsDone, track: trackOf(exerciseId), byHangTimer }, shownDay, workoutDay)) {
       if (restTimer === 'sound') beeper.unlock()
       const seconds = restFor(exerciseOf(exerciseId), entry.reps)
       startRest({ exerciseId, date, seconds, usual: seconds })
       return getRest()
-    } else if (date === today) setRest(null)
+    } else if (date === workoutDay) setRest(null)
   }
 
   /** Ends the rest under way if it is this exercise's, of the date shown. */
@@ -176,7 +189,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     const entries = shownDay.entries.map((entry) => (entry.exerciseId === skippedId ? { ...entry, skipped: true } : entry))
     const { exerciseId } = rest
     const setsDone = entries.find((entry) => entry.exerciseId === exerciseId)?.setsDone ?? 0
-    if (!startsRest({ exerciseId, setsDone, track: trackOf(exerciseId), byHangTimer: false }, { date, entries }, today)) setRest(null)
+    if (!startsRest({ exerciseId, setsDone, track: trackOf(exerciseId), byHangTimer: false }, { date, entries }, workoutDay)) setRest(null)
   }
 
   /**
@@ -199,8 +212,26 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     })
   }
 
+  /**
+   * An exercise brought up on top from its line or by Next, which go: the focus goes to its Log button, or while that is
+   * off (the bands that help not picked yet) to the first button of its card, never to a field, which would open the keyboard.
+   */
+  function bringUp(exerciseId: number) {
+    whenFocusLost(() => {
+      const log = page.current?.querySelector<HTMLButtonElement>(`[data-log="${exerciseId}"]`)
+      return log?.disabled ? log.closest('li')?.querySelector<HTMLElement>('button:not(:disabled)') : log
+    })
+    open(exerciseId)
+  }
+
+  /** A done exercise's line opened in place, or folded again: the focus goes from the one button to the other. */
+  function setOpened(exerciseId: number, opened: boolean) {
+    whenFocusLost(() => page.current?.querySelector<HTMLElement>(`[data-${opened ? 'fold' : 'row'}="${exerciseId}"]`))
+    setExpanded((ids) => (opened ? [...ids, exerciseId] : ids.filter((id) => id !== exerciseId)))
+  }
+
   // Reps and kg are saved while typing: a moment after the last key, at once when the field is left, the day changes
-  // or the page closes. Shown right away, so closing and opening a card shows them.
+  // or the page closes or goes to the background. Shown right away, so closing and opening a card shows them.
   const pendingDetails = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>())
 
   function flushDetails() {
@@ -210,7 +241,11 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     }
   }
 
-  useEffect(() => flushDetails, [date])
+  useEffect(() => {
+    setError('') // (the day before's)
+    return flushDetails
+  }, [date])
+  useOnClosing(flushDetails)
 
   function changeDetail(exerciseId: number, detail: SetDetail) {
     const key = `${exerciseId}/${detail.setNumber}`
@@ -218,16 +253,17 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     const write = writes.setDetail({ date, exerciseId, setNumber: detail.setNumber }, values)
     day.show(write)
     clearTimeout(pendingDetails.current.get(key)?.timer)
+    const stillTheirs = sameActivePerson()
     const run = () => {
       pendingDetails.current.delete(key)
-      send(write)
+      if (stillTheirs()) send(write, { typed: true }) // (someone else uses the app by now: it would be sent as theirs)
     }
     pendingDetails.current.set(key, { timer: setTimeout(run, 800), run })
   }
 
   /** The boulders of one colour in a session; the first ones log it, which ends a rest under way, as every session does. */
   function changeClimbs(entry: DayEntry, row: Climbs) {
-    if (entry.setsDone < 1 && date === today) setRest(null)
+    if (entry.setsDone < 1 && date === workoutDay) setRest(null)
     send(writes.climbs({ date, exerciseId: entry.exerciseId }, row), { afterwards: entry.setsDone < 1 ? week.reload : undefined })
   }
 
@@ -318,7 +354,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   const trackOf = (exerciseId: number) => exerciseOf(exerciseId)?.track ?? 'sets' // (not loaded: as its card shows it)
 
   function saveNote(note: string) {
-    send(writes.dayNote({ date }, note))
+    return send(writes.dayNote({ date }, note))
   }
 
   /** The day's effort for an exercise with its own (or 0: the rest); null clears it. */
@@ -331,7 +367,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
    * it was until now, for the days logged before the first value.
    */
   function saveSetting(exerciseId: number, value: number | null, before?: number) {
-    send(writes.setting({ date, exerciseId }, value, before), { reload: true })
+    return send(writes.setting({ date, exerciseId }, value, before), { reload: true })
   }
 
   /** What makes an exercise harder without kg, added from its card. */
@@ -348,6 +384,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   async function saveExercise(exerciseId: number, change: Partial<Exercise>) {
     const exercise = exerciseOf(exerciseId)
     if (!exercise) return false
+    setError('')
     // Through the exercises' save: no read answered before it then replaces it.
     let saved: Exercise | undefined
     let refusal = ''
@@ -359,8 +396,10 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
       ),
       { reload: false },
     )
-    setError(refusal)
-    if (!saved) return false
+    if (!saved) {
+      setError(refusal)
+      return false
+    }
     setExercises((list) => list.map((e) => (e.id === exerciseId ? saved! : e)))
     return true
   }
@@ -405,6 +444,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         entry={entry}
         exercise={exerciseOf(entry.exerciseId)}
         exercises={exercises}
+        loading={loading}
         harder={harderName(exerciseOf(entry.exerciseId)?.libraryId, exercises)}
         bands={bands}
         gyms={gyms}
@@ -430,8 +470,8 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
           changeClimbs(entry, row)
         }}
         onLeaveField={flushDetails}
-        onFold={variant === 'inline' ? () => setExpanded((ids) => ids.filter((id) => id !== entry.exerciseId)) : undefined}
-        next={variant === 'focus' && after ? { name: after.name, onGo: () => open(after.exerciseId) } : undefined}
+        onFold={variant === 'inline' ? () => setOpened(entry.exerciseId, false) : undefined}
+        next={variant === 'focus' && after ? { name: after.name, onGo: () => bringUp(after.exerciseId) } : undefined}
       />
     )
   }
@@ -503,7 +543,8 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
                     key={entry.exerciseId}
                     entry={entry}
                     exercise={exerciseOf(entry.exerciseId)}
-                    onOpen={() => open(entry.exerciseId)}
+                    loading={loading}
+                    onOpen={() => bringUp(entry.exerciseId)}
                     onLogSet={() => changeSetsDone(entry.exerciseId, entry.setsDone + 1)}
                   />
                 ))}
@@ -533,7 +574,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
                       bands={bands}
                       gyms={gyms ?? []}
                       climbedBefore={shownDay.climbedBefore}
-                      onOpen={() => setExpanded((ids) => [...ids, entry.exerciseId])}
+                      onOpen={() => setOpened(entry.exerciseId, true)}
                     />
                   )
                 })}

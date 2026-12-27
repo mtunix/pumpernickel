@@ -1,16 +1,14 @@
 // What there is on a holiday and what of its week doesn't work with it (HolidayCards.tsx), each to swap one by one.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { type Equipment, equipment, equipmentText, fits } from '../../../shared/training/starter/equipment.ts'
+import { type Equipment, equipment, fits } from '../../../shared/training/starter/equipment.ts'
 import { neededBy } from '../../../shared/training/starter/exercises.ts'
 import { weekdayName } from '../../common/dates.ts'
 import { useFocusWhenLost } from '../../common/focus.ts'
 import { useT } from '../../i18n/index.ts'
 import { EquipmentChips, useEquipmentText } from '../EquipmentChips.tsx'
 import { type SwapChoices, SwapSheet, swapsOf } from '../SwapSheet.tsx'
-import type { Exercise, Holiday, PlanEntry } from '../types.ts'
-
-const same = (a: Equipment[] | null, b: Equipment[] | null) => a === b || (!!a && !!b && equipmentText(a) === equipmentText(b))
+import type { Exercise, PlanEntry } from '../types.ts'
 
 /**
  * "Equipment there", folded away: as usual (what you have, the setting) until something is ticked or unticked. Under
@@ -20,34 +18,22 @@ const same = (a: Equipment[] | null, b: Equipment[] | null) => a === b || (!!a &
  */
 export function HolidayEquipment(
   props: Pick<SwapChoices, 'exercises' | 'groups'> & {
-    holiday: Holiday
+    there: Equipment[] | null // null: as usual
     plan: PlanEntry[]
     usual: Equipment[] | null // what you usually have; null: everything
-    onSave: (equipment: Equipment[] | null) => Promise<boolean> // false: refused
+    onThere: (equipment: Equipment[] | null) => void
     onSwap: (entry: PlanEntry, instead: Exercise) => void
   },
 ) {
-  const { holiday, plan, exercises, groups, usual } = props
+  const { there, plan, exercises, groups, usual } = props
   const all = useT()
   const t = all.plan.holiday.equipment
   const text = useEquipmentText()
-  const [chosen, setChosen] = useState<{ list: Equipment[] | null }>() // shown until the holiday says so
   const [swapping, setSwapping] = useState<number>() // the entry whose sheet is open
   const picked = useRef(0) // the place in the list of the one swapped last
   const block = useRef<HTMLDivElement>(null)
   const whenFocusLost = useFocusWhenLost()
-  const saved = holiday.equipment ?? null
-  useEffect(() => {
-    setChosen((last) => (last && same(last.list, saved) ? undefined : last))
-  }, [holiday])
-  const there = chosen ? chosen.list : saved
   const have = there ?? usual
-
-  async function choose(list: Equipment[] | null) {
-    const now = { list }
-    setChosen(now)
-    if (!(await props.onSave(list))) setChosen((last) => (last === now ? undefined : last))
-  }
 
   const { week, missing } = useMemo(() => {
     const week = plan.flatMap((entry) => {
@@ -81,15 +67,15 @@ export function HolidayEquipment(
       <details className="text-sm">
         <summary className="cursor-pointer font-medium">{there ? t.there(text(there)) : t.asUsual}</summary>
         <div className="mt-2 flex flex-col gap-2">
-          <EquipmentChips label={t.label} list={ticked} onChange={(list) => void choose(list)} />
+          <EquipmentChips label={t.label} list={ticked} onChange={props.onThere} />
           <div className="flex flex-wrap gap-2">
             {ticked.length > 0 && (
-              <Button variant="outline" size="sm" onClick={() => void choose([])}>
+              <Button variant="outline" size="sm" onClick={() => props.onThere([])}>
                 {all.exercises.equipment.nothing}
               </Button>
             )}
             {there && (
-              <Button variant="outline" size="sm" onClick={() => void choose(null)}>
+              <Button variant="outline" size="sm" onClick={() => props.onThere(null)}>
                 {t.backToUsual}
               </Button>
             )}

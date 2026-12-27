@@ -406,6 +406,29 @@ test('says so when a new exercise name is already taken', async () => {
   expect(screen.getByRole('textbox', { name: 'New exercise' })).toHaveValue('Dips')
 })
 
+test('a name or variation changed elsewhere shows, and a tap into its field and out leaves it', async () => {
+  const api = await seed()
+  await api.put('/api/exercises/2').send({ name: 'Dips', groupIds: [2], measure: 'reps', track: 'amount', archived: false })
+  render(<ExercisesPage />)
+  const card = await screen.findByRole('group', { name: 'Dips' })
+  await api.put('/api/exercises/2').send({ name: 'Ring dips', groupIds: [2], measure: 'reps', track: 'amount', archived: false, easier: 'Bench dips' })
+  act(() => notifySynced())
+  await screen.findByRole('group', { name: 'Ring dips' })
+  const name = within(card).getByRole('textbox', { name: 'Exercise name' })
+  const easier = within(card).getByRole('textbox', { name: 'Easier variation' })
+  expect(name).toHaveValue('Ring dips')
+  expect(easier).toHaveValue('Bench dips')
+
+  await userEvent.click(name)
+  await userEvent.click(easier)
+  await userEvent.tab()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect((await api.get('/api/exercises')).body.find((exercise: { id: number }) => exercise.id === 2)).toMatchObject({
+    name: 'Ring dips',
+    easier: 'Bench dips',
+  })
+})
+
 test('puts the old name back when a rename is refused', async () => {
   await seed()
   render(<ExercisesPage />)
@@ -444,6 +467,28 @@ test('sets the activity a done set counts as and its minutes', async () => {
   await vi.waitFor(async () => expect((await api.get('/api/training-activities')).body[1].activityCode).toBeNull())
 })
 
+test('the focus goes on to the next one when an exercise or a group goes', async () => {
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'Rows', groupIds: [] })
+  await api.put('/api/days/2026-11-02/exercises/2').send({ setsDone: 1 }) // (Dips are used: archived, not deleted)
+  render(<ExercisesPage />)
+  const inDialog = async (name: string) => userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name }))
+
+  await userEvent.click(within(await screen.findByRole('group', { name: 'Dips' })).getByRole('button', { name: 'Archive' }))
+  await inDialog('Archive')
+  expect(screen.getByRole('button', { name: 'Delete Push-ups' })).toHaveFocus()
+  await userEvent.click(screen.getByRole('button', { name: 'Delete Push-ups' }))
+  await inDialog('Delete')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Rows' })).toHaveFocus())
+
+  await userEvent.click(screen.getByRole('button', { name: 'Delete Chest' }))
+  await inDialog('Delete')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Triceps' })).toHaveFocus())
+
+  await userEvent.click(screen.getByRole('button', { name: 'Restore Dips' }))
+  expect(screen.getByRole('button', { name: 'Add from library' })).toHaveFocus() // (none left in the archive)
+})
+
 test('Copy makes a new exercise with the same groups and settings under the name given', async () => {
   const api = await seed()
   render(<ExercisesPage />)
@@ -459,6 +504,21 @@ test('Copy makes a new exercise with the same groups and settings under the name
   expect(ringDips.getByRole('checkbox', { name: 'Triceps' })).toBeChecked()
   expect(ringDips.getByRole('checkbox', { name: 'Chest' })).not.toBeChecked()
   expect((await api.get('/api/exercises')).body.map((e: { name: string }) => e.name)).toEqual(['Push-ups', 'Dips', 'Ring dips'])
+})
+
+test('Copy and Add exercise tapped twice add one, and say nothing is wrong', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const before = (await api.get('/api/exercises')).body.length
+  await userEvent.click(await screen.findByRole('button', { name: 'Copy Dips' }))
+  await userEvent.dblClick(await screen.findByRole('button', { name: 'Copy' }))
+  await screen.findByRole('group', { name: 'Dips (copy)' })
+  await userEvent.type(screen.getByRole('textbox', { name: 'New exercise' }), 'Rows')
+  await userEvent.dblClick(screen.getByRole('button', { name: 'Add exercise' }))
+  await screen.findByRole('group', { name: 'Rows' })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect((await api.get('/api/exercises')).body).toHaveLength(before + 2)
 })
 
 test('the copy of an exercise with a long name is offered a name that fits the 80 characters', async () => {
