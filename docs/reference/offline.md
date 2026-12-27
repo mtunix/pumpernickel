@@ -48,11 +48,25 @@ The app keeps working without a connection to the server (no network, VPN down, 
   groups, how secondary ones count, and per day its sets planned and done, whether it is skipped and what it was swapped in for, so sets,
   skips and swaps made offline count), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
   sends their inputs as `training`, with each exercise's plan entry of the day (one swapped in: what it takes over, `shared/training/instead.ts`) and whether the date is today, so sets
-  and training minutes logged offline move kcal left too, and a planned session done offline leaves Planned) and the diary's
+  and training minutes logged offline move kcal left too, and a planned session done offline leaves Planned), the day energy (`shared/day-energy.ts`: From training, Planned,
+  the target, macros, nutrient limits, kcal left; see below) and the diary's
   (`shared/diary/rules.ts`: a changed amount or portion, quick adds, rounding, meal and day totals, the search of your
   foods and combos). The phone works from what the API sent (amounts and nutrients to 2 decimals), the server from
-  what it stored, so an entry changed offline can be a rounding step off until it is synced. The target's base and the
-  7-day weight stay as last loaded. "N changes waiting to sync" shows under the header. The
+  what it stored, so an entry changed offline can be a rounding step off until it is synced.
+  The energy is worked out again, never adjusted: the changes are laid over what a day's energy comes from (its manual
+  activities, `training`, the diary's entries), and the server's own `dayEnergy` gives every number again. For that
+  `/api/energy/:date` sends as `inputs` what its other fields lack: the profile's settings that count (`settings`) and
+  the unrounded kcal of the manual activities (`manualKcal`, by id), as sums are of unrounded kcal. So with activities,
+  sets, training minutes and food logged offline the target, macros and limits are those the server gives once synced,
+  and what was eaten and kcal left too, up to a rounding step in what was eaten (the phone sums the entries as sent, to
+  2 decimals). The shown day's own part of the weekly line moves with it; the other days' stay the server's. The 7-day
+  weight stays as last loaded, also after a weigh-in made offline, and with it the target's base and deficit and the
+  goal forecast: they need the whole weight log. Only before the first weigh-in the server knows of does one made offline
+  on the day count: From training and Planned take their kcal from it, from the new one once it is changed, and have
+  none again once it is removed; the target waits for the server. An energy saved on the phone by a version from before `inputs` has
+  none: its activities, From training and Planned (where it holds `training`), eaten, kcal left and the day in the week still follow the changes,
+  while its target, the kcal sums behind it, macros and limits stay as loaded until the day is read again online.
+  "N changes waiting to sync" shows under the header. The
   queue is sent in order when the connection is back (the browser's `online` event, opening the app again, every
   30 s); the pages then reload.
   With nothing waiting they do too when what they show is saved data, so the banner goes and the day is the server's

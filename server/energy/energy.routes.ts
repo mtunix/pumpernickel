@@ -1,6 +1,7 @@
 // GET /api/energy/:date — everything the Today overview shows: target, eaten, left, macros, week, weight, activities.
 import type { Express } from 'express'
 import { isDate, weekOf } from '../../shared/dates.ts'
+import { weekLine } from '../../shared/day-energy.ts'
 import { energyDays } from './day-energy.ts'
 import { requestEm } from '../platform/request-em.ts'
 
@@ -17,8 +18,6 @@ export function registerEnergyRoutes(app: Express) {
     }
 
     const weekDays = week.map((d) => ({ date: d.date, target: d.ready ? d.target : null, eaten: d.eaten.kcal }))
-    const weekTarget = weekDays.reduce((sum, d) => sum + (d.target ?? 0), 0)
-    const weekEaten = weekDays.reduce((sum, d) => sum + d.eaten, 0)
     const { profile } = day
     res.json({
       ready: true,
@@ -45,7 +44,8 @@ export function registerEnergyRoutes(app: Express) {
       left: day.left,
       macros: day.macros,
       nutrients: day.nutrients,
-      week: { start, end, target: weekTarget, eaten: weekEaten, left: weekTarget - weekEaten, days: weekDays },
+      week: { start, end, ...weekLine(weekDays) },
+      inputs: day.inputs, // for the offline overlay (client/offline/diary-overlay.ts)
     })
   })
 }

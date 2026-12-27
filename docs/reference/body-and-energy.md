@@ -58,6 +58,9 @@
   - All of this is put together in one place, the **day energy** (`energyDays`/`energyDay` in `server/energy/day-energy.ts`):
     a date or a range in, per date the target, eaten, left, macros, nutrient limits, base, pace and goal forecast out,
     rounded for display. Today, the weekly line, the nutrition history, the check-in and the adaptive card read it.
+    The arithmetic is one pure function, `dayEnergy` in `shared/day-energy.ts` (sums of unrounded kcal, each number
+    rounded once), which the phone asks too for the changes waiting on it (see [Offline](offline.md)); the current
+    weight and the goal forecast, which need the whole weight log, are the server's.
     The current weight, its 7-day averages and its trend come from the weight log (`server/body/weight.ts`).
   - **Adaptive TDEE** (`adaptiveTdee` in `shared/energy.ts`, used by `server/energy/adaptive.ts`): the window is the 28 days
     up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete

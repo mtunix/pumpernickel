@@ -87,6 +87,16 @@ test("gives the day's target, macros, nutrient limits and week", async () => {
         { date: '2026-11-15', target: 2010, eaten: 0 },
       ],
     },
+    // The rest it is worked out from (shared/day-energy.ts), for the phone: of the profile no more than counts.
+    inputs: {
+      settings: {
+        ...{ sex: 'male', birthDate: '1990-01-01', heightCm: 180, pal: 1.4, tdeeMode: 'formula', adaptiveBaseKcal: null, adaptiveActivityKcal: null },
+        ...{ goal: 'cut', goalMode: 'rate', ratePct: 0.5, fixedKcal: 500, activityShare: 0.5 },
+        ...{ macroMode: 'perKg', proteinPerKg: 2, fatPerKg: 0.8, proteinPct: 30, carbsPct: 40, fatPct: 30 },
+        ...{ fibreMinG: 30, saltMaxG: 6, sugarMaxPct: 10, saturatedFatMaxPct: 10 },
+      },
+      manualKcal: {},
+    },
   })
 })
 

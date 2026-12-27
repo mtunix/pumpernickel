@@ -35,6 +35,8 @@ them (units, language & format, adding a theme, the tests).
     complete, partial or above its dose;
   - `food-data/`: `item.ts`, a food item and its nutrients; `normalize.ts`, the folding for search;
   - `activities/from-training.ts`: From training (done sets → minutes → kcal), also run offline by the client.
+  - `day-energy.ts`: everything the app says about a day's energy from its inputs (`dayEnergy`), and the weekly line,
+    also run offline by the client.
 - `server/` — the Express API; `training.db` through the ORM (see Database). Node runs the `.ts` files directly.
   The composition files put the features together, and only they may import every feature: `main.ts` starts the
   server (the environment's settings, the database, the app, the jobs that run outside requests, the stop on a
@@ -162,8 +164,8 @@ them (units, language & format, adding a theme, the tests).
   `/api/days/:date/training-minutes/:code`, `/api/training-activities`). `curated.ts`: the Compendium codes shown
   first and offered for exercises. `convert-compendium.ts` rebuilds the JSON (`compendium-2024.json`) from the PDF.
 - `server/energy/` — `day-energy.ts`: the day energy, the one place that puts a date's numbers together from the
-  profile version, the weight log, the activities and the diary (`energyDays`, `energyDay`), with the math of
-  `shared/energy.ts`. `goal.ts`: the goal weight forecast (pure, used by the day energy). `rounding.ts`: the
+  profile version, the weight log, the activities and the diary (`energyDays`, `energyDay`), worked out by
+  `shared/day-energy.ts`. `goal.ts`: the goal weight forecast (pure, used by the day energy). `rounding.ts`: the
   decimals answered. `energy.routes.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and
   its week). `adaptive.ts`: the adaptive estimate over the last 28 days and accepting it (`saveProfile` in
   `body/profile.ts` stores a version).
@@ -464,7 +466,7 @@ them (units, language & format, adding a theme, the tests).
   and a `name`, change the colours, then run `npm run typecheck` (a missing colour is an error) and `npm test` (the
   contrast checks). It shows in More → Settings without any other change.
 - Tests:
-  - `shared/**/*.test.ts`: the pure rules (the energy math, sets, diary entries, From training).
+  - `shared/**/*.test.ts`: the pure rules (the energy math, the day energy, sets, diary entries, From training).
   - `server/<feature>/*.test.ts` and `server/platform/*.test.ts`: a module or its routes (the API through
     `supertest`); `server/*.test.ts`: what crosses the features (the app put together, people kept apart, admins,
     what a request may send, the jobs outside requests, the command line, the server in German).

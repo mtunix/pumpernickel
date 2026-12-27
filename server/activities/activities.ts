@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { localDate } from '../../shared/dates.ts'
 import { trainingSourcesFrom } from '../training/index.ts'
 import { curatedCodes } from './curated.ts'
-import { fromTraining, type TrainingInputs } from '../../shared/activities/from-training.ts'
+import type { TrainingInputs } from '../../shared/activities/from-training.ts'
+import { activitiesDone, type DayActivity } from '../../shared/day-energy.ts'
 import type { EntityManager } from '@mikro-orm/core'
 import { batches, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { Activity, TrainingMinutes } from './entities.ts'
@@ -32,19 +33,6 @@ export function searchCompendium(query: string, limit = 50) {
     .map((a) => ({ ...a, curated: curatedCodes.includes(a.code) }))
 }
 
-export type DayActivity = {
-  source: 'training' | 'manual'
-  id: number | null // manual activities only
-  code: string
-  description: string
-  met: number
-  minutes: number
-  kcal: number | null // null for training activities before the first weigh-in
-  note: string // manual: the note; training: the exercises it comes from
-  setMinutes: number | null // training: done sets × minutes per set
-  overridden: boolean // training: minutes set by hand for this date
-}
-
 /** What date's "From training" is worked out from; its plan's sessions still to come count as Planned only on today (the server's date). */
 function trainingInputsOf(date: string, sources: TrainingInputs['sources'], overrides: TrainingInputs['overrides']): TrainingInputs {
   const codes: TrainingInputs['codes'] = {}
@@ -59,14 +47,15 @@ type ManualRow = { id: number; code: string; minutes: number; kcal: number; note
 
 /**
  * What is known of the activities of every date from..to, read at once. Per date: training, what its "From training" is
- * worked out from (the exercises' sets, minutes set by hand, their activities), and activities, the training and manual
- * ones, with the training's kcal at the weight given.
+ * worked out from (the exercises' sets, minutes set by hand, their activities), manual, the ones logged by hand, and
+ * activities, both, with the training's kcal at the weight given. All kcal are unrounded.
  */
 export async function activitiesFrom(em: EntityManager, from: string, to: string) {
   const range = { date: { $gte: from, $lte: to } }
   const sources = await trainingSourcesFrom(em, from, to)
   const overrides = groupBy(await em.find(TrainingMinutes, range, { orderBy: { date: 'asc', activityCode: 'asc' } }), (row) => row.date)
   const manual = groupBy(await em.find(Activity, range, { orderBy: { id: 'asc' } }), (row) => row.date)
+  const manualOn = (date: string) => (manual.get(date) ?? []).map(manualActivity)
   return {
     training: (date: string) =>
       trainingInputsOf(
@@ -74,28 +63,23 @@ export async function activitiesFrom(em: EntityManager, from: string, to: string
         sources(date),
         (overrides.get(date) ?? []).map(({ activityCode, minutes }) => ({ code: activityCode, minutes })),
       ),
-    activities: (date: string, kg: number | undefined, training: TrainingInputs) => dayActivitiesOf(training, kg, manual.get(date) ?? []),
+    manual: manualOn,
+    activities: (date: string, kg: number | undefined, training: TrainingInputs) => activitiesDone({ training, kg, manual: manualOn(date) }),
   }
 }
 
-function dayActivitiesOf(training: TrainingInputs, kg: number | undefined, manual: ManualRow[]): DayActivity[] {
-  const fromSets: DayActivity[] = fromTraining(training, kg)
-  return [
-    ...fromSets,
-    ...manual.map((row): DayActivity => ({
-      source: 'manual',
-      id: row.id,
-      code: row.code,
-      description: byCode.get(row.code)?.description ?? String(row.code),
-      met: byCode.get(row.code)?.met ?? 0,
-      minutes: row.minutes,
-      kcal: row.kcal,
-      note: row.note,
-      setMinutes: null,
-      overridden: false,
-    })),
-  ]
-}
+const manualActivity = (row: ManualRow): DayActivity => ({
+  source: 'manual',
+  id: row.id,
+  code: row.code,
+  description: byCode.get(row.code)?.description ?? String(row.code),
+  met: byCode.get(row.code)?.met ?? 0,
+  minutes: row.minutes,
+  kcal: row.kcal,
+  note: row.note,
+  setMinutes: null,
+  overridden: false,
+})
 
 export type NewActivity = { date: string; code: string; minutes: number; kcal: number; note: string }
 

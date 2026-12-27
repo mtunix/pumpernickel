@@ -1,8 +1,9 @@
 // Shapes of the body & energy API's JSON (server/body/profile.ts, server/activities/activities.ts,
 // server/energy/energy.routes.ts).
 import type { PlannedActivity, TrainingInputs } from '../../shared/activities/from-training.ts'
+import type { DayActivity, EnergyInputs } from '../../shared/day-energy.ts'
 
-export type { PlannedActivity }
+export type { DayActivity, PlannedActivity }
 
 export type ProfileSettings = {
   sex: 'male' | 'female'
@@ -69,19 +70,6 @@ export type Weights = {
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string; curated: boolean }
 
-export type DayActivity = {
-  source: 'training' | 'manual'
-  id: number | null
-  code: string
-  description: string
-  met: number
-  minutes: number
-  kcal: number | null
-  note: string // manual: the note; training: its exercises
-  setMinutes: number | null // training: done sets × minutes per set
-  overridden: boolean // training: minutes set by hand for this date
-}
-
 export type TrainingActivity = { exerciseId: number; activityCode: string | null; minutesPerSet: number }
 
 export type Nutrients = {
@@ -140,4 +128,5 @@ export type Energy =
         left: number
         days: { date: string; target: number | null; eaten: number }[]
       }
+      inputs?: EnergyInputs // what the numbers are worked out from, with training and weight (missing in copies saved by older versions)
     }

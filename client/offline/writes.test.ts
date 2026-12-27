@@ -88,7 +88,11 @@ describe('diary', () => {
   })
 })
 
-const energy = (): Extract<Energy, { ready: true }> =>
+type ReadyEnergy = Extract<Energy, { ready: true }>
+const energyUrl = '/api/energy/2026-11-10'
+
+/** Counted from a base of 2,000 kcal, with half of the activity kcal added; walking and an exercise planned today. */
+const energy = () =>
   ({
     ready: true,
     date: '2026-11-10',
@@ -96,167 +100,176 @@ const energy = (): Extract<Energy, { ready: true }> =>
     activities: [
       { source: 'manual', id: 9, code: '17200', description: 'Walking', met: 3.5, minutes: 60, kcal: 200, note: '', setMinutes: null, overridden: false },
     ],
+    training: { sources: [bouldering], overrides: [], codes: { '15537': { description: 'rock climbing', met: 5.8 } }, planned: true },
+    planned: [climbing],
+    ...{ bmr: 1750, tdeeSource: 'adaptive', base: 2000, usualActivityKcal: 0, deficit: 0 },
     activityKcal: 200,
     activityShare: 0.5,
     creditedActivityKcal: 100,
-    target: 2100,
+    plannedKcal: 1056,
+    creditedPlannedKcal: 528,
+    target: 2628,
     eaten: { ...none, kcal: 400, protein: 40 },
-    left: 1700,
-    week: { start: '2026-11-09', end: '2026-11-15', target: 14000, eaten: 3000, left: 11000, days: [{ date: '2026-11-10', target: 2100, eaten: 400 }] },
-  }) as unknown as Extract<Energy, { ready: true }>
+    left: 2228,
+    macros: { proteinG: 160, carbsG: 353, fatG: 64, ratio: { protein: 24, carbs: 54, fat: 22 } },
+    nutrients: { fibreMinG: 30, saltMaxG: 6, sugarMaxG: 66, saturatedFatMaxG: 29 },
+    week: {
+      start: '2026-11-09',
+      end: '2026-11-15',
+      target: 4628,
+      eaten: 3000,
+      left: 1628,
+      days: [
+        { date: '2026-11-09', target: 2000, eaten: 2600 },
+        { date: '2026-11-10', target: 2628, eaten: 400 },
+      ],
+    },
+    inputs: {
+      settings: {
+        ...{ sex: 'male', birthDate: '1990-01-01', heightCm: 180, pal: 1.4, tdeeMode: 'adaptive', adaptiveBaseKcal: 2000, adaptiveActivityKcal: null },
+        ...{ goal: 'maintain', goalMode: 'rate', ratePct: 0.5, fixedKcal: 500, activityShare: 0.5 },
+        ...{ macroMode: 'perKg', proteinPerKg: 2, fatPerKg: 0.8, proteinPct: 30, carbsPct: 40, fatPct: 30 },
+        ...{ fibreMinG: 30, saltMaxG: 6, sugarMaxPct: 10, saturatedFatMaxPct: 10 },
+      },
+      manualKcal: { 9: 200 },
+    },
+  }) as unknown as ReadyEnergy
 
+/** Planned today, 1 × 165 min: (5.8 − 1) × 80 kg × 2.75 h = 1,056 kcal. */
+const bouldering = {
+  ...{ exerciseId: 7, name: 'Bouldering', code: '15537', minutesPerSet: 90, setsDone: 0, skipped: false },
+  plan: { sets: '1', minutes: 165, optional: false },
+}
+const climbing = { code: '15537', description: 'rock climbing', met: 5.8, minutes: 165, kcal: 1056, note: 'Bouldering' }
+
+const added = (id: number, activity: { description: string; met: number; minutes: number }): PendingWrite => ({
+  method: 'POST',
+  url: '/api/days/2026-11-10/activities',
+  optimistic: { source: 'manual', id, code: '01015', kcal: null, note: '', setMinutes: null, overridden: false, ...activity },
+})
+const boulderingDone: PendingWrite = { method: 'PUT', url: '/api/days/2026-11-10/exercises/7', body: { setsDone: 1 } }
+
+// What follows from the inputs is dayEnergy's (shared/day-energy.test.ts); here: what the changes do to them.
 describe('energy', () => {
-  test('eaten follows the queued diary writes (from the day as last loaded), the weigh-in and activities too', () => {
+  test('eaten follows the queued diary writes (from the day as last loaded), the weigh-in, activities and the week too', () => {
     const raw = day([entry(1, 'breakfast', 400)])
-    raw.totals = { ...none, kcal: 400, protein: 40 }
-    raw.meals[0].totals = raw.totals
     const writes: PendingWrite[] = [
       { method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 300) },
       { method: 'DELETE', url: '/api/diary/1' },
       { method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 79.5 } },
-      {
-        method: 'POST',
-        url: '/api/days/2026-11-10/activities',
-        optimistic: {
-          source: 'manual',
-          id: -3,
-          code: '01015',
-          description: 'Cycling',
-          met: 7,
-          minutes: 30,
-          kcal: null,
-          note: '',
-          setMinutes: null,
-          overridden: false,
-        },
-      },
+      added(-3, { description: 'Cycling', met: 7, minutes: 30 }),
       { method: 'DELETE', url: '/api/activities/9' },
     ]
-    const result = applyPending('/api/energy/2026-11-10', energy(), writes, context({}, { [diaryUrl]: raw })) as Extract<Energy, { ready: true }>
+    const result = applyPending(energyUrl, energy(), writes, context({}, { [diaryUrl]: raw })) as ReadyEnergy
     expect(result.eaten).toMatchObject({ kcal: 300, protein: 30 })
-    expect(result.weight.weighIn).toBe(79.5)
+    expect(result.weight).toMatchObject({ weighIn: 79.5, kg: 80 }) // the 7-day weight stays as loaded
     // cycling: (7 − 1) × 80 kg × 0.5 h = 240 kcal, half of it credited; walking (200, 100 credited) gone
     expect(result.activities.map((a) => [a.description, a.kcal])).toEqual([['Cycling', 240]])
-    expect(result.creditedActivityKcal).toBe(120)
-    expect(result.target).toBe(2120)
-    expect(result.left).toBe(2120 - 300)
-    expect(result.week).toMatchObject({ eaten: 2900, target: 14020, left: 11120 })
-    expect(result.week.days[0]).toEqual({ date: '2026-11-10', target: 2120, eaten: 300 })
+    expect(result).toMatchObject({ creditedActivityKcal: 120, target: 2648, left: 2348 })
+    expect(result.macros.carbsG).toBe(358) // (2,648 − 4 × 160 − 9 × 64) / 4
+    expect(result.week).toMatchObject({ eaten: 2900, target: 4648, left: 1748 })
+    expect(result.week.days).toEqual([
+      { date: '2026-11-09', target: 2000, eaten: 2600 },
+      { date: '2026-11-10', target: 2648, eaten: 300 },
+    ])
   })
 
   test('eaten is rounded once, as on the server: 100.4 + 0.4 kcal is 101, not 100 + 0.4', () => {
     const raw = day([entry(1, 'breakfast', 100.4)])
-    raw.totals = { ...none, kcal: 100.4, protein: 10 }
     const served = { ...energy(), eaten: { ...none, kcal: 100, protein: 10 } }
     const writes: PendingWrite[] = [{ method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 0.4) }]
-    const result = applyPending('/api/energy/2026-11-10', served, writes, context({}, { [diaryUrl]: raw })) as Extract<Energy, { ready: true }>
+    const result = applyPending(energyUrl, served, writes, context({}, { [diaryUrl]: raw })) as ReadyEnergy
     expect(result.eaten.kcal).toBe(101)
   })
 
-  test("a planned session done offline: From training takes its place, with the plan's minutes, and the target stays", () => {
-    // Today: bouldering planned 1 × 165 min (not done) = (5.8 − 1) × 80 kg × 2.75 h = 1,056 kcal, half credited.
-    const bouldering = {
-      exerciseId: 7,
-      name: 'Bouldering',
-      code: '15537',
-      minutesPerSet: 90,
-      setsDone: 0,
-      skipped: false,
-      plan: { sets: '1', minutes: 165, optional: false },
-    }
-    const planned = { code: '15537', description: 'rock climbing', met: 5.8, minutes: 165, kcal: 1056, note: 'Bouldering' }
-    const served = {
-      ...energy(),
-      training: { sources: [bouldering], overrides: [], codes: { '15537': { description: 'rock climbing', met: 5.8 } }, planned: true },
-      planned: [planned],
-      plannedKcal: 1056,
-      creditedPlannedKcal: 528,
-      target: 2100 + 528,
-      left: 2100 + 528 - 400,
-    }
-    const writes: PendingWrite[] = [{ method: 'PUT', url: '/api/days/2026-11-10/exercises/7', body: { setsDone: 1 } }]
-    const result = applyPending('/api/energy/2026-11-10', served, writes, context()) as Extract<Energy, { ready: true }>
-    expect(result.planned).toEqual([])
-    expect(result).toMatchObject({ plannedKcal: 0, creditedPlannedKcal: 0, activityKcal: 1256, creditedActivityKcal: 628, target: 2628, left: 2228 })
-    expect(result.activities.map((a) => [a.description, a.minutes, a.kcal])).toEqual([
-      ['rock climbing', 165, 1056],
-      ['Walking', 60, 200],
-    ])
-
-    // Taken back: planned again.
-    const back = applyPending('/api/energy/2026-11-10', served, [...writes, { method: 'DELETE', url: '/api/days/2026-11-10/exercises/7' }], context())
-    expect(back).toMatchObject({ planned: [planned], plannedKcal: 1056, target: 2628 })
+  test("eaten is the entries' sum as the server has it, to 2 decimals: 10.12 + 10.54 + 0.84 kcal is 21.5, so 22 (added up it is 21.499999999999996)", () => {
+    const raw = day([entry(1, 'breakfast', 10.12), entry(2, 'breakfast', 10.54)])
+    const writes: PendingWrite[] = [{ method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 0.84) }]
+    expect((applyPending(energyUrl, energy(), writes, context({}, { [diaryUrl]: raw })) as ReadyEnergy).eaten.kcal).toBe(22)
   })
 
-  test('climbing logged as an activity offline takes the place of the planned session', () => {
-    const bouldering = {
-      exerciseId: 7,
-      name: 'Bouldering',
-      code: '15537',
-      minutesPerSet: 90,
-      setsDone: 0,
-      skipped: false,
-      plan: { sets: '1', minutes: 165, optional: false },
-    }
-    const served = {
-      ...energy(),
-      training: { sources: [bouldering], overrides: [], codes: { '15537': { description: 'rock climbing', met: 5.8 } }, planned: true },
-      planned: [{ code: '15537', description: 'rock climbing', met: 5.8, minutes: 165, kcal: 1056, note: 'Bouldering' }],
-      plannedKcal: 1056,
-      creditedPlannedKcal: 528,
-    }
-    const climbing = {
-      source: 'manual',
-      id: -3,
-      code: '15537',
-      description: 'rock climbing',
-      met: 5.8,
-      minutes: 120,
-      kcal: 768,
-      note: '',
-      setMinutes: null,
-      overridden: false,
-    }
-    const writes: PendingWrite[] = [{ method: 'POST', url: '/api/days/2026-11-10/activities', optimistic: climbing }]
-    const result = applyPending('/api/energy/2026-11-10', served, writes, context()) as Extract<Energy, { ready: true }>
-    expect(result).toMatchObject({ planned: [], plannedKcal: 0, creditedPlannedKcal: 0 })
+  test('a planned session done offline takes the place of Planned; taken back, it is planned again', () => {
+    const done = applyPending(energyUrl, energy(), [boulderingDone], context()) as ReadyEnergy
+    expect(done).toMatchObject({ planned: [], plannedKcal: 0, activityKcal: 1256, target: 2628 })
+    expect(done.activities.map((a) => a.description)).toEqual(['rock climbing', 'Walking'])
+
+    const back = applyPending(energyUrl, energy(), [boulderingDone, { method: 'DELETE', url: '/api/days/2026-11-10/exercises/7' }], context())
+    expect(back).toEqual(energy())
   })
 
-  test('everything planned done offline leaves no Planned, also when the server rounded the sum of its items up', () => {
-    // Two planned types of 13 min at 2 MET: (2 − 1) × 80 kg × 13/60 h = 17.33 kcal each, 17 an item, 35 the sum.
-    const source = (exerciseId: number, code: string) => ({
-      exerciseId,
-      name: `E${exerciseId}`,
-      code,
-      minutesPerSet: 13,
-      setsDone: 0,
-      skipped: false,
-      plan: { sets: '1', minutes: null, optional: false },
-    })
-    const item = (code: string) => ({ code, description: code, met: 2, minutes: 13, kcal: 17, note: '' })
-    const served = {
-      ...energy(),
-      training: {
-        sources: [source(1, 'a'), source(2, 'b')],
-        overrides: [],
-        codes: { a: { description: 'a', met: 2 }, b: { description: 'b', met: 2 } },
-        planned: true,
-      },
-      planned: [item('a'), item('b')],
-      plannedKcal: 35,
-      creditedPlannedKcal: 18,
-    }
-    const writes: PendingWrite[] = [
-      { method: 'PUT', url: '/api/days/2026-11-10/exercises/1', body: { setsDone: 1 } },
-      { method: 'PUT', url: '/api/days/2026-11-10/exercises/2', body: { setsDone: 1 } },
-    ]
-    const result = applyPending('/api/energy/2026-11-10', served, writes, context()) as Extract<Energy, { ready: true }>
-    expect(result).toMatchObject({ planned: [], plannedKcal: 0, creditedPlannedKcal: 0 })
+  test('the unrounded kcal in inputs follow the activities shown: one laid over the answer with another in it adds up exactly', () => {
+    // 3 × 80 kg × 1/60 h = 4 kcal a minute at 4 MET: 4.4 kcal in 1.1 min, twice 8.8.
+    const [first, second] = [-3, -4].map((id) => added(id, { description: 'Stairs', met: 4, minutes: 1.1 }))
+    const withFirst = applyPending(energyUrl, energy(), [first], context()) as ReadyEnergy
+    expect(withFirst.inputs!.manualKcal).toEqual({ 9: 200, [-3]: expect.closeTo(4.4) })
+    expect((applyPending(energyUrl, withFirst, [second], context()) as ReadyEnergy).activityKcal).toBe(209)
   })
 
   test('without the diary loaded, eaten stays as the server says', () => {
     const writes: PendingWrite[] = [{ method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 300) }]
-    expect((applyPending('/api/energy/2026-11-10', energy(), writes, context()) as Extract<Energy, { ready: true }>).eaten.kcal).toBe(400)
+    expect((applyPending(energyUrl, energy(), writes, context()) as ReadyEnergy).eaten.kcal).toBe(400)
+  })
+
+  test('a copy an older version saved, without inputs: lists, eaten and left follow; the target, macros and limits wait for the server', () => {
+    const { inputs: _missing, ...copy } = energy()
+    const writes = [
+      boulderingDone,
+      added(-3, { description: 'Cycling', met: 7, minutes: 30 }),
+      { method: 'POST' as const, url: diaryUrl, optimistic: entry(-5, 'lunch', 300) },
+    ]
+    const result = applyPending(energyUrl, structuredClone(copy), writes, context({}, { [diaryUrl]: day([entry(1, 'breakfast', 400)]) })) as ReadyEnergy
+    expect(result.activities.map((a) => [a.description, a.kcal])).toEqual([
+      ['rock climbing', 1056],
+      ['Walking', 200],
+      ['Cycling', 240],
+    ])
+    expect(result.planned).toEqual([])
+    expect(result).toMatchObject({ eaten: { kcal: 700 }, left: 2628 - 700, week: { target: 4628, eaten: 3300, left: 1328 } })
+    expect(result.week.days[1]).toEqual({ date: '2026-11-10', target: 2628, eaten: 700 })
+    const { activityKcal, plannedKcal, target, macros, nutrients } = copy
+    expect(result).toMatchObject({ activityKcal, plannedKcal, target, macros, nutrients })
+  })
+
+  test('a copy from before the energy sent its training: eaten, left and the activities logged by hand follow, From training stays', () => {
+    const { inputs: _inputs, planned: _planned, plannedKcal: _kcal, creditedPlannedKcal: _credited, training: _training, ...copy } = energy()
+    const bench = { ...copy.activities[0], source: 'training' as const, id: null, description: 'Bench press', kcal: 40 }
+    const walk = added(-3, { description: 'Walk', met: 4.8, minutes: 7 }) // 3.8 × 80 kg × 7/60 h = 35.47 kcal
+    const writes = [boulderingDone, walk, { method: 'POST' as const, url: diaryUrl, optimistic: entry(-5, 'lunch', 300) }]
+    const served = { ...copy, activities: [bench, ...copy.activities] }
+    const result = applyPending(energyUrl, structuredClone(served), writes, context({}, { [diaryUrl]: day([entry(1, 'breakfast', 400)]) })) as ReadyEnergy
+    expect(result.activities.map((a) => [a.description, a.kcal])).toEqual([
+      ['Bench press', 40],
+      ['Walking', 200],
+      ['Walk', 35],
+    ])
+    expect(result).toMatchObject({ eaten: { kcal: 700 }, target: 2628, left: 1928 })
+    expect(result).not.toHaveProperty('planned')
+  })
+
+  describe('a day without a target yet', () => {
+    const weighed = (kg: number): PendingWrite => ({ method: 'PUT', url: '/api/weights/2026-11-10', body: { kg } })
+    const removed: PendingWrite = { method: 'DELETE', url: '/api/weights/2026-11-10' }
+    const { training } = energy()
+    const waiting = { ready: false as const, date: '2026-11-10', activities: [], planned: [{ ...climbing, kcal: null }], training }
+    const laid = (served: object, ...writes: PendingWrite[]) => {
+      const { weight, planned } = applyPending(energyUrl, structuredClone(served), writes, context()) as Extract<Energy, { ready: false }>
+      return [weight?.kg ?? null, weight?.weighIn ?? null, planned![0].kcal]
+    }
+
+    test('before any weigh-in the one made offline is the weight the kcal count with: a second replaces it, a removed one takes it back', () => {
+      const served = { ...waiting, missing: ['weight'], weight: null }
+      expect(laid(served, weighed(80))).toEqual([80, 80, 1056])
+      expect(laid(served, weighed(180), weighed(80))).toEqual([80, 80, 1056])
+      expect(laid(served, weighed(80), removed)).toEqual([null, null, null])
+      expect(laid(served, weighed(80), removed, weighed(80))).toEqual([80, 80, 1056])
+    })
+
+    test('a 7-day weight the server gave (the profile is missing) stays, whatever happens to the weigh-in in it', () => {
+      const weight = { ...energy().weight, count: 1, fewDataPoints: true, weighIn: 80 }
+      const served = { ...waiting, missing: ['profile'], weight, planned: [climbing] }
+      expect(laid(served, weighed(180))).toEqual([80, 180, 1056])
+      expect(laid(served, removed)).toEqual([80, null, 1056])
+    })
   })
 })
 

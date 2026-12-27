@@ -7,6 +7,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import { activitiesFrom } from '../activities/index.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { addDays } from '../../shared/dates.ts'
+import { kcalOf } from '../../shared/day-energy.ts'
 import { energyDay } from './day-energy.ts'
 import { round2 } from './rounding.ts'
 import { completeDates, diaryTotals, firstLoggedDate, loggedDates } from '../diary/index.ts'
@@ -37,7 +38,7 @@ export async function adaptiveInputs(em: EntityManager, from: string, to: string
     logged: logged.has(day.date),
     complete: complete.has(day.date),
     weightAvg: weights.averageWithoutWater(day.date), // creatine filling up is no surplus, stopping it no deficit
-    activityKcal: read.activities(day.date, weights.current(day.date)?.kg, read.training(day.date)).reduce((sum, a) => sum + (a.kcal ?? 0), 0),
+    activityKcal: kcalOf(read.activities(day.date, weights.current(day.date)?.kg, read.training(day.date))),
   }))
 }
 

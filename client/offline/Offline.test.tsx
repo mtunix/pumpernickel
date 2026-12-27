@@ -3,9 +3,9 @@ import { writes } from './writes.ts'
 import { api } from '../common/api.ts'
 import type { DiaryDay } from '../diary/diary-types.ts'
 import type { Energy } from '../energy/nutrition-types.ts'
-import { optimisticQuick } from './optimistic.ts'
+import { optimisticActivity, optimisticQuick } from './optimistic.ts'
 import { userEvent } from '@testing-library/user-event'
-import { discard, flush, resetQueue, startSync } from './queue.ts'
+import { discard, flush, realId, resetQueue, startSync } from './queue.ts'
 import { forgetKept } from '../common/person.ts'
 import { getStatus, setStatus } from './status.ts'
 import { SyncStatus } from '../app/SyncStatus.tsx'
@@ -264,11 +264,15 @@ test('kcal left count from the saved copy of the diary too when it is newer than
   expect(energy.eaten.kcal).toBe(150)
 })
 
-test('offline sets, training minutes and a quick add show the same Today numbers the server gives once synced', async () => {
+test('sets, training minutes, activities and a quick add made offline give the energy the server gives once synced, all of it', async () => {
   const { server, goOffline, goOnline } = await seed()
   await server.post('/api/exercises').send({ name: 'Bench press', groupIds: [] }) // resistance training, 3 min per set
   await server.post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
   await server.put('/api/training-activities/2').send({ activityCode: '15537', minutesPerSet: 90 })
+  // Walking, 4.8 MET: 3.8 × 80 kg × 7 min = 35.47 kcal and 5 min = 25.33 kcal: rounded one by one, their sum is 1 short.
+  const walk = async (minutes: number) => (await server.post('/api/days/2026-11-10/activities').send({ code: '17200', minutes })).body.id as number
+  const removed = await walk(60)
+  await walk(7)
   await api.get('/api/days/2026-11-10/diary')
   const before = await api.get<Extract<Energy, { ready: true }>>('/api/energy/2026-11-10')
 
@@ -276,6 +280,10 @@ test('offline sets, training minutes and a quick add show the same Today numbers
   await api.send(writes.sets({ date: '2026-11-10', exerciseId: 1 }, 4))
   await api.send(writes.sets({ date: '2026-11-10', exerciseId: 2 }, 1))
   await api.send(writes.trainingMinutes({ date: '2026-11-10', code: '15537' }, 75))
+  await api.send(writes.deleteActivity({ id: removed }))
+  const walking = { code: '17200', met: before.activities[0].met, heading: '', description: before.activities[0].description, curated: true }
+  const added = optimisticActivity(walking, 5, 'Home')
+  await api.send(writes.addActivity({ date: '2026-11-10' }, { code: '17200', minutes: 5, note: 'Home' }, added))
   const body = { meal: 'snacks' as const, quick: { name: 'Riegel', nutrients: { kcal: 250, protein: 10.4, salt: 0.33 } } }
   await api.send(writes.logFood({ date: '2026-11-10' }, body, optimisticQuick('2026-11-10', body)))
   const offline = await api.get<Extract<Energy, { ready: true }>>('/api/energy/2026-11-10')
@@ -284,8 +292,8 @@ test('offline sets, training minutes and a quick add show the same Today numbers
   goOnline()
   await act(() => flush())
   const synced = (await server.get('/api/energy/2026-11-10')).body
-  for (const key of ['activities', 'training', 'activityKcal', 'creditedActivityKcal', 'target', 'eaten', 'left', 'week'] as const)
-    expect([key, offline[key]]).toEqual([key, synced[key]])
+  const withRealId = JSON.stringify(offline).replaceAll(String(added.id), String(realId(added.id!)))
+  expect(JSON.parse(withRealId)).toEqual(synced)
 })
 
 // The phone changes an entry from what the API sent (amount and nutrients to 2 decimals), the server from what it
@@ -412,7 +420,5 @@ test('a bouldering session noted offline shows as the server has it once synced:
   goOnline()
   await act(() => flush())
   for (const [i, url] of urls.entries()) expect(offline[i]).toEqual((await server.get(url)).body)
-  const synced = (await server.get(energyUrl)).body
-  for (const key of ['activities', 'training', 'activityKcal', 'creditedActivityKcal', 'target', 'left', 'week'] as const)
-    expect([key, energy[key]]).toEqual([key, synced[key]])
+  expect(energy).toEqual((await server.get(energyUrl)).body)
 })

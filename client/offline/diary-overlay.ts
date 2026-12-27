@@ -1,9 +1,9 @@
 // The arithmetic of the waiting changes (writes.ts) in the day's diary and its energy: entries added, changed and moved,
 // and every sum that follows from them, by the server's own rules (shared/).
-import { fromTraining, manualCodes, plannedTraining } from '../../shared/activities/from-training.ts'
-import { changedEntry as changeOf, InputError, snapshot, totals } from '../../shared/diary/rules.ts'
+import { dayActivities, dayEnergy, rounded, weekLine } from '../../shared/day-energy.ts'
+import { changedEntry as changeOf, InputError, noNutrients, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
 import { roundEaten } from '../../shared/energy.ts'
-import { round } from '../../shared/food-data/item.ts'
+import { nutrientKeys, round } from '../../shared/food-data/item.ts'
 import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import type { Energy } from '../energy/nutrition-types.ts'
 
@@ -51,61 +51,49 @@ export function withDiaryChanges(day: DiaryDay, lay: (day: DiaryDay) => void): D
   return day
 }
 
-const kcalOf = (activities: { kcal: number | null }[]) => activities.reduce((sum, activity) => sum + (activity.kcal ?? 0), 0)
+/** What was eaten on the day: its entries summed to 2 decimals, as the server does (a sum of 100.5 is 100.49999999999999 before). */
+function eatenOf(day: DiaryDay): Eaten {
+  const sums = { ...noNutrients }
+  for (const { nutrients } of allEntries(day)) for (const key of nutrientKeys) sums[key] += nutrients[key] ?? 0
+  return snapshot(sums) as Eaten
+}
 
 /**
- * The energy once lay has changed it (weigh-in, activities, what From training is counted from): From training and
- * Planned as the server works them out, eaten from the day's diary before and after the waiting changes (undefined:
- * never loaded, eaten stays), then target, left and the week moved by what changed. The target's base and deficit, and
- * the 7-day weight, stay the server's. energy is a copy and may be changed.
+ * The energy once lay has changed what it is worked out from: the weigh-in, the manual activities, what From training is
+ * counted from. The day's diary before and after the waiting changes gives eaten (undefined: never loaded, eaten stays).
+ * Then everything is worked out as the server does (shared/day-energy.ts) and the shown day's part of the week follows.
+ * The 7-day weight, the goal forecast and the week's other days stay the server's. A copy saved by an older version has
+ * no inputs: its activities, Planned, eaten and left follow, its target, macros and limits stay as loaded. energy is a
+ * copy and may be changed.
  */
 export function withEnergyChanges(energy: Energy, date: string, lay: (energy: Energy) => void, diary?: { before: DiaryDay; after: DiaryDay }): Energy {
-  const activitiesBefore = kcalOf(energy.activities)
-  const plannedBefore = kcalOf(energy.planned ?? [])
-  const trainingBefore = JSON.stringify(energy.training)
-  const manualBefore = manualCodes(energy.activities).join()
+  const inputs = energy.ready ? energy.inputs : undefined
+  // The activities show rounded kcal, their sum is of the unrounded.
+  for (const activity of energy.activities) if (activity.source === 'manual') activity.kcal = inputs?.manualKcal[activity.id!] ?? activity.kcal
   lay(energy)
-  const rounded = <T extends { kcal: number | null }>(a: T) => ({ ...a, kcal: a.kcal === null ? null : Math.round(a.kcal) })
-  const trainingChanged = energy.training && JSON.stringify(energy.training) !== trainingBefore
-  if (trainingChanged) {
-    const training = fromTraining(energy.training!, energy.weight?.kg).map(rounded)
-    energy.activities = [...training, ...energy.activities.filter((a) => a.source === 'manual')]
-  }
-  // A copy of an older version has no Planned: it stays without. An activity logged (or removed) changes it too.
-  if (energy.planned && energy.training && (trainingChanged || manualCodes(energy.activities).join() !== manualBefore))
-    energy.planned = plannedTraining(energy.training, energy.weight?.kg, manualCodes(energy.activities)).map(rounded)
+  const { training } = energy
+  const manual = energy.activities.filter((activity) => activity.source === 'manual')
+
+  if (training) {
+    const { activities, planned } = dayActivities({ training, kg: energy.weight?.kg, manual })
+    energy.activities = activities
+    if (energy.planned) energy.planned = planned // (a copy from before Planned stays without)
+  } else energy.activities = rounded(energy.activities) // (a copy from before training: From training stays as loaded)
   if (!energy.ready) return energy
 
-  const eatenBefore = energy.eaten.kcal
-  if (diary && JSON.stringify(allEntries(diary.after)) !== JSON.stringify(allEntries(diary.before))) {
-    // Eaten is the day's entries summed and rounded once, as the server does (adding the change of the rounded totals
-    // to the rounded eaten rounded twice and could be 1 kcal off).
-    const sums = { ...energy.eaten }
-    for (const key of Object.keys(sums) as (keyof typeof sums)[]) sums[key] = allEntries(diary.after).reduce((sum, e) => sum + (e.nutrients[key] ?? 0), 0)
-    energy.eaten = roundEaten(sums)
+  // Eaten is summed again only when a change is in the diary: the server sums what it stored, not what it sent.
+  const eatenChanged = diary && JSON.stringify(allEntries(diary.after)) !== JSON.stringify(allEntries(diary.before))
+  const eaten = eatenChanged ? eatenOf(diary.after) : energy.eaten
+  if (training && inputs) {
+    const { formulaBase: _history, pace: _checkIn, ...numbers } = dayEnergy({ date, settings: inputs.settings, kg: energy.weight.kg, training, manual, eaten })
+    Object.assign(energy, numbers)
+    inputs.manualKcal = Object.fromEntries(manual.map(({ id, kcal }) => [id, kcal])) // (of the activities it shows now, so that the answer agrees with itself)
+  } else {
+    energy.eaten = roundEaten(eaten)
+    energy.left = energy.target - energy.eaten.kcal
   }
-
-  const activityChange = kcalOf(energy.activities) - activitiesBefore
-  const plannedChange = kcalOf(energy.planned ?? []) - plannedBefore
-  const target = Math.round(energy.target + (activityChange + plannedChange) * energy.activityShare)
-  const targetChange = target - energy.target
-  const eatenChange = energy.eaten.kcal - eatenBefore
-  energy.activityKcal += activityChange
-  energy.creditedActivityKcal = Math.round(energy.activityKcal * energy.activityShare)
-  if (energy.plannedKcal !== undefined) {
-    // The server's sum is of the unrounded kcal: nothing left planned is 0, not what rounding the items left over.
-    energy.plannedKcal = energy.planned?.length ? energy.plannedKcal + plannedChange : 0
-    energy.creditedPlannedKcal = Math.round(energy.plannedKcal * energy.activityShare)
-  }
-  energy.target = target
-  energy.left = target - energy.eaten.kcal
-  energy.week.target += targetChange
-  energy.week.eaten += eatenChange
-  energy.week.left = energy.week.target - energy.week.eaten
-  const weekDay = energy.week.days.find((d) => d.date === date)
-  if (weekDay) {
-    weekDay.eaten = energy.eaten.kcal
-    if (weekDay.target !== null) weekDay.target += targetChange
-  }
+  const { target } = energy
+  const days = energy.week.days.map((day) => (day.date === date ? { date, target, eaten: energy.eaten.kcal } : day))
+  energy.week = { ...energy.week, ...weekLine(days) }
   return energy
 }

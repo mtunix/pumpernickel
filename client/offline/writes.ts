@@ -208,12 +208,14 @@ const kinds = {
         if (write.method === 'PUT') weights.weighIns.push({ date, kg: Number(write.body.kg) })
         weights.weighIns.sort((a, b) => a.date.localeCompare(b.date))
       },
-      // The weigh-in of the day.
+      // The weigh-in of the day. Before any weigh-in the server knows of, it is the weight the kcal count with too.
       energy(energy, write, date) {
         if (write.params.date !== date) return
         const kg = write.method === 'PUT' ? Number(write.body.kg) : null
-        if (energy.weight) energy.weight = { ...energy.weight, weighIn: kg }
-        else if (kg !== null) energy.weight = { kg, asOf: date, count: 1, fewDataPoints: true, weighIn: kg, changeKg: null, changePct: null, water: null }
+        const first = !energy.ready && energy.missing.includes('weight')
+        if (!first) energy.weight = { ...energy.weight!, weighIn: kg }
+        else if (kg === null) energy.weight = null
+        else energy.weight = { kg, asOf: date, count: 1, fewDataPoints: true, weighIn: kg, changeKg: null, changePct: null, water: null }
       },
     },
   },
@@ -274,8 +276,8 @@ const kinds = {
         if (write.params.date !== date || !activity) return
         if (energy.activities.some((a) => a.id !== null && realId(a.id) === realId(activity.id!))) return // already on the server
         const kg = energy.weight?.kg
-        const kcal = activity.kcal ?? (kg === undefined ? null : Math.round(activityKcal(activity.met, kg, activity.minutes)))
-        energy.activities.push({ ...activity, kcal })
+        const kcal = activity.kcal ?? (kg === undefined ? null : activityKcal(activity.met, kg, activity.minutes)) // (unrounded, as the server keeps it)
+        energy.activities.push({ ...activity, source: 'manual', kcal }) // (the server's answer to one it has taken names no source: saved-copies.ts)
       },
     },
   },
