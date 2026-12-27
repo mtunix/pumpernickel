@@ -1,16 +1,10 @@
 // An exercise done instead of a planned one on one day (a swap): the planned one is skipped, the other put on the day as
 // an extra, and the skip says which (skipped_exercises.instead_id), so that the other takes over what was planned
 // (shared/training/instead.ts) and the swap is undone as one, on any device. The picking is shared/training/swaps.ts.
-// Read by the Training day (day.ts), the week (week.ts), the check-in (review.ts) and the activities (sources.ts); the
-// routes are in log.routes.ts. Through the ORM, as log.ts says.
+// What a day then asks for is worked out in asks.ts; the routes are in log.routes.ts. Through the ORM, as log.ts says.
 import type { EntityManager } from '@mikro-orm/core'
-import type { Counts } from '../../shared/training/instead.ts'
-import { Exercise, SkippedExercise } from './entities.ts'
+import { SkippedExercise } from './entities.ts'
 import { addExtra, takeOffExtra, unskip } from './log.ts'
-import { plainRows } from '../platform/orm-types.ts'
-
-/** A swap: on date, `instead` is done for `planned` (exercise ids), which count what `to` and `from` say. */
-export type SwapMade = { date: string; planned: number; instead: number; from: Counts; to: Counts }
 
 /**
  * Does an exercise instead of a planned one on a date: that one is skipped, with the sets it has, and the other put on
@@ -38,21 +32,4 @@ export async function swapBack(em: EntityManager, date: string, exerciseId: numb
     await unskip(em, date, exerciseId)
     return 'swapped back'
   })
-}
-
-/** The swaps made from..to, by date, each with what its two exercises count (askedInstead); read at once. */
-export async function swapsMade(em: EntityManager, from: string, to: string): Promise<SwapMade[]> {
-  const where = { date: { $gte: from, $lte: to }, insteadId: { $ne: null } }
-  const rows = await plainRows(em, SkippedExercise, where, { fields: ['date', 'exerciseId', 'insteadId'], orderBy: { date: 'asc', exerciseId: 'asc' } })
-  if (!rows.length) return []
-  const ids = [...new Set(rows.flatMap(({ exerciseId, insteadId }) => [exerciseId, insteadId!]))]
-  const exercises = await plainRows(em, Exercise, { id: { $in: ids } }, { fields: ['id', 'measure', 'track'] })
-  const counts = new Map(exercises.map(({ id, measure, track }) => [id, { measure, track }]))
-  return rows.map(({ date, exerciseId, insteadId }) => ({
-    date,
-    planned: exerciseId,
-    instead: insteadId!,
-    from: counts.get(exerciseId)!,
-    to: counts.get(insteadId!)!,
-  }))
 }

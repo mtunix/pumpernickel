@@ -1,5 +1,5 @@
 // An exercise done instead of a planned one on one day (a swap): what of the plan it takes over. Used by the server
-// (training/swaps.ts) and by the client, which shows a swap before the server has it (docs/reference/how-it-counts.md,
+// (training/asks.ts) and by the client, which shows a swap before the server has it (docs/reference/how-it-counts.md,
 // "Swaps").
 import { setRange } from './rules.ts'
 

@@ -353,11 +353,15 @@ describe('beside a swap: skipped after some sets, another done instead', () => {
     expect((await lastWeek(em))!.days).toEqual({ done: 2, planned: 4 })
   })
 
-  test('the week had a range of reps for one swapped in: its stall is named', async () => {
+  test('one swapped in is asked for reps only with the sets it takes over: then its stall is named', async () => {
     const em = await planned()
+    await em.nativeDelete(PlanEntry, { exerciseId: pistols }) // (planned on Sundays with reps of their own)
     for (const date of mondaysBefore.slice(1)) await log(em, date, pistols, 4, 5)
     await swapIn(em, '2026-12-14', squats, pistols)
     await log(em, '2026-12-14', pistols, 4, 5)
     expect(await lastWeek(em)).toMatchObject({ stalled: [{ name: 'Pistols', sessions: 4 }] })
+    // The squats' sets all done before the swap, none went over to it, nor did their reps: Training has no next step for it.
+    await setSetsDone(em, '2026-12-14', squats, 4)
+    expect(await lastWeek(em)).toMatchObject({ stalled: [] })
   })
 })

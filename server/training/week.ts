@@ -1,21 +1,19 @@
 // The training log over time: a week's sets per muscle group, done and still planned, and for the History its weeks and
 // training days and an exercise's sessions. How sets count is shared/training/week.ts's, shared with the client. The
 // routes are in log.routes.ts.
-import type { EntityManager, InferEntity } from '@mikro-orm/core'
-import { addDays, weekdayOf, weekOf } from '../../shared/dates.ts'
+import type { EntityManager } from '@mikro-orm/core'
+import { addDays, datesIn, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { secondarySetsOf } from '../settings/index.ts'
-import { calendarOf, planIdIn } from './plan.ts'
-import { DayEffort, MuscleGroup, PlanEntry, SetLog, SkippedExercise } from './entities.ts'
+import { asksFrom } from './asks.ts'
+import { DayEffort, MuscleGroup, SetLog } from './entities.ts'
 import { groupsByExercise } from './exercises.ts'
 import { bodyKgOn, effortOf, setDetails, type Effort } from './log.ts'
 import { settingOn } from './setting.ts'
-import { swapsMade } from './swaps.ts'
 import { climbsOfExercise } from './climbs.ts'
-import { countsAlike } from '../../shared/training/instead.ts'
 import { setRange } from '../../shared/training/rules.ts'
 import { type SecondarySets, weekTotals, type WeekDay, type WeekSources } from '../../shared/training/week.ts'
-import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
+import { plainRows, rowId } from '../platform/orm-types.ts'
 
 /** What sets per muscle group are counted by (weekTotals): each exercise's groups, by id, and how secondary ones count. */
 async function countedBy(em: EntityManager): Promise<{ exercises: WeekSources['exercises']; counting: SecondarySets }> {
@@ -28,38 +26,23 @@ async function countedBy(em: EntityManager): Promise<{ exercises: WeekSources['e
  * and those its required plan entries ask for from `from` on (each day's plan), by date, then exercise.
  */
 async function weekSources(em: EntityManager, start: string, end: string, from: string): Promise<WeekSources> {
-  const calendar = await calendarOf(em)
-  const days = new Map<string, WeekDay>()
-  const firstEntry = new Map<string, InferEntity<typeof PlanEntry>>() // by date and exercise, optional ones too
-  const dayOf = (date: string, exerciseId: number) => {
-    const key = `${date} ${exerciseId}`
-    if (!days.has(key)) days.set(key, { date, exerciseId, planned: [], setsDone: 0, skipped: false })
-    return days.get(key)!
-  }
-  const range = { date: { $gte: start, $lte: end } }
-  for (const log of await plainRows(em, SetLog, range, { fields: ['date', 'exerciseId', 'setsDone'] })) dayOf(log.date, log.exerciseId).setsDone = log.setsDone
-  for (let date = from; date <= end; date = addDays(date, 1)) {
-    const where = { planId: planIdIn(calendar, date), weekday: weekdayOf(date) }
-    for (const entry of await em.find(PlanEntry, where, { orderBy: { position: 'asc nulls first', id: 'asc' } })) {
-      const key = `${date} ${entry.exerciseId}`
-      if (!firstEntry.has(key)) firstEntry.set(key, entry)
-      if (!entry.optional) dayOf(date, entry.exerciseId).planned.push(setRange(String(entry.sets)).min)
+  const asksOn = await asksFrom(em, start, end)
+  const daysOn = (date: string) => {
+    const { exercises, skips } = asksOn(date)
+    const days = new Map<number, WeekDay>()
+    for (const { exercise, entry, takesOver, insteadOf, setsDone, logged } of exercises) {
+      const asking = date >= from ? (entry ?? takesOver) : undefined
+      const required = asking?.optional === 0
+      if (!logged && !required) continue
+      const { id } = exercise
+      const day: WeekDay = days.get(id) ?? { date, exerciseId: id, planned: [], setsDone, skipped: skips.has(id) }
+      days.set(id, day)
+      if (required && entry) day.planned.push(setRange(entry.sets).min)
+      else if (required) day.insteadOf = insteadOf
     }
+    return [...days.values()].sort((a, b) => a.exerciseId - b.exerciseId)
   }
-  for (const skip of await plainRows(em, SkippedExercise, range, { fields: ['date', 'exerciseId'] })) {
-    const day = days.get(`${skip.date} ${skip.exerciseId}`)
-    if (day) day.skipped = true // (one with nothing done or planned to come counts nothing)
-  }
-  // One swapped in takes over the sets the planned one had still to do, unless the plan has it that day itself.
-  for (const { date, planned, instead, from, to } of await swapsMade(em, start, end)) {
-    const day = days.get(`${date} ${instead}`)
-    const entry = firstEntry.get(`${date} ${planned}`)
-    if (day && !firstEntry.has(`${date} ${instead}`) && entry?.sets && !entry.optional && countsAlike(from, to)) day.insteadOf = planned
-  }
-  return {
-    ...(await countedBy(em)),
-    days: [...days.values()].sort((a, b) => compareText(a.date, b.date) || a.exerciseId - b.exerciseId),
-  }
+  return { ...(await countedBy(em)), days: datesIn(start, end).flatMap(daysOn) }
 }
 
 /** Sets done per muscle group start..end (every group, by id; 0 without any), counted as the week's (weekTotals). */

@@ -31,7 +31,8 @@
     - "No progress: Military press, 4 sessions" (`stalled`): the exercises done that week that were in a stall at its end
       (see Stall in [How it counts](how-it-counts.md)), the 3 longest, "… and 2 more"; done both as usual and kept apart,
       the longer of the two. Only those Training has a next step for (`hintRange` in `shared/training/rules.ts`): planned
-      on a day of that week with a range of reps, not "hold" or "~10 min". While the goal was to lose weight and no lift
+      on a day of that week with a range of reps, not "hold" or "~10 min"; one swapped in only with the reps it took over
+      (none when the sets of the planned one were done). While the goal was to lose weight and no lift
       got weaker (`weaker`), it reads "Held while losing weight: …", holding being the aim then.
     - Weaker: an exercise's best set of the week is below that of the four weeks before, as records rank them, but not when
       it is 5 % lighter or more, as a lighter week on purpose is (with kg added to body weight, 5 % of both), nor when it was only done in sessions

@@ -331,7 +331,8 @@
     reps, from its own last time, and it is done as a planned one is; the week's "+N planned", the planned kcal and the check-in
     count it in the place of the planned one. A bouldering session is no number of sets: swapped for sets, or sets for
     it, the other takes over nothing (the sheet says so beside it) and counts as any extra does. Of an exercise planned
-    twice that day it takes over the first entry, and both are skipped. The badge says "swapped in".
+    twice that day it takes over the first entry, and both are skipped. The badge says "swapped in". Every answer about
+    a day goes by this one rule (`asksOf` in `server/training/asks.ts`).
   - **Undo swap** on the skipped line takes it back with one tap, on any device (the skip knows what is done instead:
     `skipped_exercises.instead_id`), and the planned one is on top. Once the other has a set or a boulder, or was removed,
     the line says Undo skip: the planned one is to do again, and the other, if it is there, an extra like any. An

@@ -131,6 +131,9 @@ them (units, language & format, adding a theme, the tests).
   (the training log: sets done, set details, extras, skips, efforts, day notes), read back as the Training day
   (`day.ts`), the week's sets per muscle group, the history and an exercise's sessions (`week.ts`), what other
   features count, the sets for From training and the training days (`sources.ts`), and the CSV of the sets (`csv.ts`);
+  `swaps.ts` (an exercise done instead of a planned one); `asks.ts` (what each day of a range asks for: its exercises in the day's order,
+  each with the sets and reps still wanted of it, done, skipped, extra, optional and which one it stands in for), from which the day, the
+  week, From training and the check-in lay out their answers;
   `records.ts` (personal records), `stall.ts` (an exercise's sessions, for whether it is in a stall), `review.ts` (a
   week in short, for the check-in), `setting.ts` (an exercise's setting over time and its level-ups), `bands.ts` (the
   bands you own), `gyms.ts` (the gyms you boulder in and their colours), `climbs.ts` (the boulders of a session),
