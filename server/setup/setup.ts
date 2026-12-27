@@ -1,6 +1,6 @@
 // The first run: whether the welcome wizard is still to come (setup_done, a setting of the person's), what the app is
-// used for, and adding starter content (training/starter.ts). The routes (GET/PUT /api/setup, POST /api/setup/starter)
-// are in setup.routes.ts.
+// used for. The routes are in setup.routes.ts: GET/PUT /api/setup, and POST /api/setup/starter, which adds the starter
+// content (training/starter.ts).
 // The wizard has a person's steps (everyone's, once: their language, units, profile, plan) and the instance's (the
 // food data: its import is one for everyone). The instance's are an admin's, once for the instance: instanceSteps is
 // true only for an admin, until an admin has finished the wizard (instance_setup_done, an instance setting).

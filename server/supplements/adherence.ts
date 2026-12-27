@@ -2,9 +2,9 @@
 // days complete (shared/supplements.ts) at the dose (today's: a changed dose grades the past again). As needed, no day is
 // due and every day taken counts. Pure; supplements.ts reads the supplements, their intakes and the training days for
 // the Supplements list (28 days) and the weekly check-in (last week).
-import { addDays } from '../../shared/dates.ts'
-import { doseStatus } from '../../shared/supplements.ts'
-import { isDue, type Schedule } from './schedule.ts'
+import { datesIn } from '../../shared/dates.ts'
+import { doseStatus, type Schedule } from '../../shared/supplements.ts'
+import { isDue } from './schedule.ts'
 
 export type Intake = { supplementId: number; date: string; amount: number }
 
@@ -25,7 +25,9 @@ export function adherence(
   const dueOn = (date: string) => isDue(s, date, trainingDays.has(date))
   const asNeeded = s.schedule === 'optional'
   const taken = intakes.filter((i) => i.supplementId === s.id && i.date >= from && i.date <= to && (asNeeded || dueOn(i.date)))
-  let due = 0
-  for (let date = from; date <= to; date = addDays(date, 1)) if (dueOn(date)) due++
-  return { taken: taken.length, complete: taken.filter((i) => doseStatus(i.amount, s.dose) === 'complete').length, due: asNeeded ? null : due }
+  return {
+    taken: taken.length,
+    complete: taken.filter((i) => doseStatus(i.amount, s.dose) === 'complete').length,
+    due: asNeeded ? null : datesIn(from, to).filter(dueOn).length,
+  }
 }

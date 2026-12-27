@@ -1,12 +1,12 @@
 // Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00", and per time of day
 // with a reminder time its supplements not complete, "Lunch: Omega-3: 1 of 2 capsules so far"
-// (supplements/supplements.ts).
+// (supplements/slots.ts).
 // The settings, and a once-a-minute check in the server process: for every person (not disabled), on an EntityManager
 // of their own (owner.ts userEm), with their settings and in their language (request-locale.ts storedLocale: 'auto' is
 // English, as there is no request). The routes (GET/PUT /api/reminders, POST /api/reminders/test) are in
-// reminders.routes.ts, the tables in entities.ts.
+// reminders.routes.ts, ntfy itself in ntfy.ts, the tables in entities.ts.
 import type { SqlEntityManager } from '@mikro-orm/sql'
-import { localDate } from '../../shared/dates.ts'
+import { localDate, localTime } from '../../shared/dates.ts'
 import { loggedOrComplete } from '../diary/index.ts'
 import { t } from '../../shared/i18n/index.ts'
 import type { Orm } from '../platform/orm.ts'
@@ -19,6 +19,7 @@ import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
 import type { EntityManager } from '@mikro-orm/core'
 import { ReminderSent, ReminderSettings } from './entities.ts'
+import { ntfyAllowed, sendNtfy, type NtfyEnv, type NtfyMessage } from './ntfy.ts'
 
 export type ReminderSettings = {
   enabled: boolean
@@ -29,15 +30,6 @@ export type ReminderSettings = {
 }
 
 const defaults: ReminderSettings = { enabled: false, serverUrl: null, topic: 'training', weighInBy: '10:00', loggedBy: '20:00' }
-const pad = (n: number) => String(n).padStart(2, '0')
-
-/** Local date "YYYY-MM-DD" and time "HH:MM" of a moment (the server's TZ, Europe/Berlin in docker-compose). */
-export function localDateTime(now: Date) {
-  return {
-    date: localDate(now),
-    time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
-  }
-}
 
 export async function reminderSettings(em: EntityManager): Promise<ReminderSettings> {
   const row = await em.findOne(ReminderSettings, {}) // the person's one (the owner filter)
@@ -49,71 +41,6 @@ export async function reminderSettings(em: EntityManager): Promise<ReminderSetti
     weighInBy: row.weighInBy ?? null,
     loggedBy: row.loggedBy ?? null,
   }
-}
-
-type Env = { NTFY_URL?: string; NTFY_TOKEN?: string; NTFY_SERVERS?: string; APP_URL?: string }
-
-/**
- * NTFY_SERVERS: the ntfy servers (their origins) people may choose for their reminders, comma- or space-separated,
- * besides NTFY_URL's, which is always one. Any other is refused when saved and never posted to: a server that sends
- * to any address someone types in would POST into its own network for them (a router's page, …) and tell them what
- * came back. Throws for an entry (or NTFY_URL) that isn't an http(s) address (main.ts: the start stops, as for a
- * typo elsewhere).
- */
-export function ntfyServers(env: Env) {
-  const servers = (env.NTFY_SERVERS ?? '').split(/[\s,]+/).filter(Boolean)
-  return [...servers, ...(env.NTFY_URL ? [env.NTFY_URL] : [])].map((text) => {
-    let url: URL | undefined
-    try {
-      url = new URL(text)
-    } catch {
-      url = undefined
-    }
-    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:'))
-      throw new Error(`NTFY_URL and NTFY_SERVERS are ntfy servers (http:// or https:// addresses; NTFY_SERVERS comma-separated), not "${text}".`)
-    return url.origin
-  })
-}
-
-/** Whether url is on a server people may send reminders to (ntfyServers). */
-export function ntfyAllowed(env: Env, url: string) {
-  try {
-    return ntfyServers(env).includes(new URL(url).origin)
-  } catch {
-    return false
-  }
-}
-
-/**
- * A header value as ntfy takes it: plain ASCII as it is, else RFC 2047 encoded ("Ernährungstagebuch", a
- * time of day named "Frühstück"): fetch sends header values as Latin-1 and refuses characters beyond it.
- */
-const headerText = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text).toString('base64')}?=`)
-
-/** Whether url is on the server of NTFY_URL (the same origin): the one NTFY_TOKEN is for. */
-function ntfyUrlServer(env: Env, url: string) {
-  try {
-    return !!env.NTFY_URL && new URL(url).origin === new URL(env.NTFY_URL).origin
-  } catch {
-    return false
-  }
-}
-
-/**
- * Posts one message to ntfy. Throws when ntfy can't be reached or refuses it. NTFY_TOKEN only goes to NTFY_URL's
- * server: a server someone typed in (theirs, or anyone's) never gets the instance's token.
- */
-export async function sendNtfy(fetcher: typeof fetch, env: Env, url: string, topic: string, message: { title: string; text: string; tags: string }) {
-  const headers: Record<string, string> = { Title: headerText(message.title), Tags: message.tags }
-  if (env.APP_URL) headers.Click = env.APP_URL // tapping the notification opens the app
-  if (env.NTFY_TOKEN && ntfyUrlServer(env, url)) headers.Authorization = `Bearer ${env.NTFY_TOKEN}`
-  const response = await fetcher(`${url.replace(/\/+$/, '')}/${encodeURIComponent(topic)}`, {
-    method: 'POST',
-    headers,
-    body: message.text,
-    signal: AbortSignal.timeout(10_000),
-  })
-  if (!response.ok) throw new Error(`ntfy answered ${response.status}`)
 }
 
 const kinds = ['weighIn', 'logged'] as const
@@ -138,7 +65,14 @@ async function due(em: EntityManager, kind: Kind, date: string) {
   return !(await loggedOrComplete(em, date))
 }
 
-export type ReminderOptions = { fetch?: typeof fetch; env?: Env; log?: (message: string) => void }
+async function markReminderSent(em: EntityManager, date: string, kind: Kind, at: string) {
+  // INSERT OR IGNORE (the query builder: em.insert has no ON CONFLICT DO NOTHING)
+  const insert = (em as SqlEntityManager).createQueryBuilder(ReminderSent).insert({ date, kind, sentAt: at }).onConflict(['userId', 'date', 'kind']).ignore()
+  await insert.applyFilters()
+  await insert.execute('run')
+}
+
+export type ReminderOptions = { fetch?: typeof fetch; env?: NtfyEnv; log?: (message: string) => void }
 
 /**
  * The check that runs once a minute: sends each person's due reminders once per day. A failed send is logged (once
@@ -177,38 +111,40 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
     const settings = await reminderSettings(em)
     const url = settings.serverUrl ?? env.NTFY_URL
     if (!settings.enabled || !url || !ntfyAllowed(env, url)) return // (a server listed no more: nothing goes there)
-    const { date, time } = localDateTime(now)
+    const date = localDate(now)
+    const time = localTime(now)
     const times: Record<Kind, string | null> = { weighIn: settings.weighInBy, logged: settings.loggedBy }
+
+    /** Sends one reminder and notes that it went out; a failure is logged (once a day) and tried again next minute. */
+    const sendOne = async (reminder: string, compose: () => NtfyMessage, markSent: () => Promise<void>) => {
+      try {
+        await sendNtfy(fetcher, env, url, settings.topic, compose())
+        await markSent()
+      } catch (error) {
+        const key = `${userId} ${date} ${reminder}`
+        if (failedLogged.has(key)) return
+        failedLogged.add(key)
+        log(`reminders: could not send the ${reminder} reminder to ${url}: ${(error as Error).message}`)
+      }
+    }
+
     for (const kind of kinds) {
       const at = times[kind]
       if (!at || time < at) continue
       if (await em.findOne(ReminderSent, { date, kind })) continue
       if (!(await due(em, kind, date))) continue
-      try {
-        await sendNtfy(fetcher, env, url, settings.topic, message(kind))
-        // INSERT OR IGNORE (the query builder: em.insert has no ON CONFLICT DO NOTHING)
-        const insert = (em as SqlEntityManager)
-          .createQueryBuilder(ReminderSent)
-          .insert({ date, kind, sentAt: now.toISOString() })
-          .onConflict(['userId', 'date', 'kind'])
-          .ignore()
-        await insert.applyFilters()
-        await insert.execute('run')
-      } catch (error) {
-        if (failedLogged.has(`${userId} ${date} ${kind}`)) continue
-        failedLogged.add(`${userId} ${date} ${kind}`)
-        log(`reminders: could not send the ${kind} reminder to ${url}: ${(error as Error).message}`)
-      }
+      await sendOne(
+        kind,
+        () => message(kind),
+        () => markReminderSent(em, date, kind, now.toISOString()),
+      )
     }
-    for (const due of await dueSlotReminders(em, date, time, now, trainingDates)) {
-      try {
-        await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(due))
-        await markSlotReminderSent(em, date, due.slot, now.toISOString())
-      } catch (error) {
-        if (failedLogged.has(`${userId} ${date} supplements ${due.slot}`)) continue
-        failedLogged.add(`${userId} ${date} supplements ${due.slot}`)
-        log(`reminders: could not send the ${due.slot} supplement reminder to ${url}: ${(error as Error).message}`)
-      }
+    for (const slot of await dueSlotReminders(em, date, time, now, trainingDates)) {
+      await sendOne(
+        `${slot.slot} supplement`,
+        () => supplementMessage(slot),
+        () => markSlotReminderSent(em, date, slot.slot, now.toISOString()),
+      )
     }
   }
 }

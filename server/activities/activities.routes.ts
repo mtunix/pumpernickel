@@ -11,7 +11,7 @@ import { loadWeightLog } from '../body/index.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { rowId } from '../platform/orm-types.ts'
 import { TrainingMinutes } from './entities.ts'
-import { byCode, dayActivities, deleteActivity, insertActivity, searchCompendium, trainingInputs } from './activities.ts'
+import { activitiesFrom, byCode, deleteActivity, insertActivity, searchCompendium } from './activities.ts'
 
 /** Minutes of activity on a day (logged, set by hand, per set): a number from 0 to a day's 1440. */
 const isDayMinutes = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1440
@@ -27,7 +27,8 @@ export function registerActivityRoutes(app: Express) {
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     const em = requestEm()
     const kg = (await loadWeightLog(em)).current(date)?.kg
-    res.json(await dayActivities(em, date, kg, await trainingInputs(em, date)))
+    const read = await activitiesFrom(em, date, date)
+    res.json(read.activities(date, kg, read.training(date)))
   })
 
   app.post('/api/days/:date/activities', async (req, res) => {
@@ -79,7 +80,7 @@ export function registerActivityRoutes(app: Express) {
     const { activityCode, minutesPerSet } = req.body
     if (activityCode !== null && !byCode.has(activityCode)) return res.status(400).json({ error: t().activities.unknown })
     if (!isDayMinutes(minutesPerSet)) return res.status(400).json({ error: t().activities.minutesPerSet })
-    // An :exerciseId no row can have changes nothing, as SQLite found nothing; the answer is as before (abc: null).
+    // An :exerciseId no row can have changes nothing and is no error (abc is answered as null).
     const id = rowId(req.params.exerciseId)
     if (id !== undefined) await setExerciseActivity(requestEm(), id, activityCode, minutesPerSet)
     res.json({ exerciseId, activityCode, minutesPerSet })

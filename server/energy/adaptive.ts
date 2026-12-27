@@ -8,6 +8,7 @@ import { activitiesFrom } from '../activities/index.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { addDays } from '../../shared/dates.ts'
 import { energyDay } from './day-energy.ts'
+import { round2 } from './rounding.ts'
 import { completeDates, diaryTotals, firstLoggedDate, loggedDates } from '../diary/index.ts'
 import { adaptiveBase, adaptiveRules, adaptiveTdee } from '../../shared/energy.ts'
 
@@ -63,14 +64,13 @@ export function estimateEnding(inputs: AdaptiveInput[], end: string, firstLogged
   const from = firstLogged === null || firstLogged > end ? null : firstLogged > start ? firstLogged : start
   const days = from === null ? [] : inputs.filter((day) => day.date >= from && day.date <= end)
   const result = adaptiveTdee(days)
-  const round1 = (value: number) => Math.round(value * 100) / 100
   return {
     from,
     to: end,
     tdee: result.tdee === null ? null : Math.round(result.tdee),
     reason: result.tdee === null ? result.reason : null,
     meanIntake: result.tdee === null ? null : Math.round(result.meanIntake),
-    kgPerWeek: result.tdee === null ? null : round1(result.kgPerWeek),
+    kgPerWeek: result.tdee === null ? null : round2(result.kgPerWeek),
     meanActivityKcal: result.tdee === null ? null : Math.round(result.meanActivityKcal),
     days: result.days,
     completeDays: result.completeDays,

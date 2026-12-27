@@ -7,6 +7,7 @@ import { adaptiveInputs, adaptiveSummary, estimateEnding, windowDays, type Adapt
 import { profileVersions, type Profile } from '../body/index.ts'
 import { addDays, weekOf } from '../../shared/dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
+import { round1, round2 } from './rounding.ts'
 import { noNutrients, type Eaten as Nutrients } from '../../shared/diary/rules.ts'
 import { firstLoggedDate } from '../diary/index.ts'
 import { supplementAdherence } from '../supplements/index.ts'
@@ -14,8 +15,6 @@ import { trainingDates, trainingReview } from '../training/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
 const round = (value: number) => Math.round(value)
-const round1 = (value: number) => Math.round(value * 10) / 10
-const round2 = (value: number) => Math.round(value * 100) / 100
 
 /** The targets of a day: kcal, macros, and the label nutrients' minimum (fibre) or maximum (the others). */
 export type DayTargets = {

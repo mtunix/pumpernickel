@@ -1,13 +1,13 @@
 // The reminders' routes (reminders.ts reads the settings and sends): GET/PUT /api/reminders, the settings, and
 // POST /api/reminders/test, a test message; with the check of the times they are sent.
 import type { Express } from 'express'
+import { isTime } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { storedLocale, withLocale } from '../settings/index.ts'
 import { ReminderSettings } from './entities.ts'
-import { ntfyAllowed, reminderSettings, sendNtfy, type ReminderOptions } from './reminders.ts'
-
-const isTime = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+import { ntfyAllowed, sendNtfy } from './ntfy.ts'
+import { reminderSettings, type ReminderOptions } from './reminders.ts'
 
 export function registerReminderRoutes(app: Express, options: ReminderOptions = {}) {
   const env = () => options.env ?? process.env

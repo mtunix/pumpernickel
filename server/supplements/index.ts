@@ -4,5 +4,6 @@
 export { supplementTables } from './entities.ts'
 export { waterLog } from './creatine.ts'
 export type { WaterLog } from './creatine.ts'
-export { dueSlotReminders, markSlotReminderSent, supplementAdherence } from './supplements.ts'
-export type { DueSlot } from './supplements.ts'
+export { dueSlotReminders, markSlotReminderSent } from './slots.ts'
+export type { DueSlot } from './slots.ts'
+export { supplementAdherence } from './supplements.ts'

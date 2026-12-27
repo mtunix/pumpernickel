@@ -3,7 +3,8 @@ import { creatineRules, daysUntil, nextSaturation, waterLog } from './creatine.t
 import { addDays } from '../../shared/dates.ts'
 import type { Orm } from '../platform/orm.ts'
 import { Supplement, SupplementIntake } from './entities.ts'
-import { addSupplement, changeSupplement, dueSlotReminders, removeSupplement, supplementAdherence, type SupplementFields } from './supplements.ts'
+import { dueSlotReminders } from './slots.ts'
+import { addSupplement, changeSupplement, removeSupplement, supplementAdherence, type SupplementFields } from './supplements.ts'
 import { send } from '../testing/requests.ts'
 import { appWithoutLogin, describeDatabases, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 import { trainingDates } from '../training/log.ts'
@@ -52,6 +53,7 @@ describe('supplements', () => {
     const changed = await request(app).put('/api/supplements/1').send({ dose: 3, waterKg: 1.5 }).expect(200)
     expect(changed.body).toMatchObject({ name: 'Creatine', dose: 3, unit: 'g', waterKg: 1.5 })
     await request(app).put('/api/supplements/1').send({ unit: 'mg' }).expect(400)
+    await request(app).put('/api/supplements/2').send({ name: 'Creatine' }).expect(400, { error: 'There is already a supplement with this name.' })
     await request(app).put('/api/supplements/9').send({ dose: 3 }).expect(404)
   })
 

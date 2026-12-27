@@ -1,9 +1,12 @@
 // The supplements' tables: the supplements, their intakes per date, the times of day with a reminder and the
-// reminders sent. supplements.ts reads and writes them; supplementTables says which of them the export holds
-// (export.ts).
+// reminders sent. supplements.ts, intake.ts and slots.ts read and write them; supplementTables says which of them the
+// export holds (export.ts).
 import { defineEntity, p } from '@mikro-orm/core'
 import { DayType, FlagType, RealType } from '../platform/orm-types.ts'
 import { owner } from '../platform/owner.ts'
+
+/** The CHECK of a slot column: supplementSlots (shared/supplements.ts), written out as the migrations have it. */
+const slotCheck = "slot IN ('waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any')"
 
 /** A supplement: its usual dose (a tick on Today logs it) and, for creatine, the water it holds. */
 export const Supplement = defineEntity({
@@ -29,7 +32,7 @@ export const Supplement = defineEntity({
     { name: 'supplements_dose_check', expression: 'dose > 0' },
     { name: 'supplements_water_kg_check', expression: 'water_kg BETWEEN 0 AND 3' },
     { name: 'supplements_step_check', expression: 'step > 0' },
-    { name: 'supplements_slot_check', expression: "slot IN ('waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any')" }, // slotCheck
+    { name: 'supplements_slot_check', expression: slotCheck },
     { name: 'supplements_schedule_check', expression: "schedule IN ('daily', 'optional', 'training', 'weekdays')" },
     { name: 'supplements_weekdays_check', expression: 'weekdays BETWEEN 1 AND 127' },
   ],
@@ -47,8 +50,6 @@ export const SupplementIntake = defineEntity({
   },
   checks: [{ name: 'supplement_intake_amount_check', expression: 'amount > 0' }],
 })
-
-const slotCheck = "slot IN ('waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any')"
 
 /** A time of day with a reminder: a push by remindBy (a meal's time also 30 minutes after the meal is logged). */
 export const SupplementSlotReminder = defineEntity({

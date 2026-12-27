@@ -13,6 +13,7 @@ import type { Eaten } from '../../shared/diary/rules.ts'
 import { adaptiveBase, ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek, roundEaten } from '../../shared/energy.ts'
 import { versionOn } from '../../shared/profile.ts'
 import { goalForecast, type GoalForecast } from './goal.ts'
+import { round1, round2 } from './rounding.ts'
 
 type DayBasics = {
   date: string
@@ -53,8 +54,6 @@ export type ReadyDay = DayBasics & {
 export type EnergyDay = NotReadyDay | ReadyDay
 
 const round = (value: number) => Math.round(value)
-const round1 = (value: number) => Math.round(value * 10) / 10
-const round2 = (value: number) => Math.round(value * 100) / 100
 
 /** The day energy of every date from..to (both included, oldest first). */
 export async function energyDays(em: EntityManager, from: string, to: string): Promise<EnergyDay[]> {

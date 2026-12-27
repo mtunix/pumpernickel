@@ -1,5 +1,6 @@
 import request from 'supertest'
-import { notify, ntfyServers, reminderChecker, startReminders } from './reminders.ts'
+import { ntfyServers } from './ntfy.ts'
+import { notify, reminderChecker, startReminders } from './reminders.ts'
 import { ReminderSent } from './entities.ts'
 import { appWithoutLogin, firstUserEm, testApp, testDatabase } from '../testing/test-databases.ts'
 

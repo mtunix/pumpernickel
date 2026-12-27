@@ -23,7 +23,7 @@ export function registerWaistRoutes(app: Express) {
 
   // Measurements ?from..?to (default: all), oldest first.
   app.get('/api/waist', async (req, res) => {
-    // Not just any text as before: Postgres compares dates, not strings. The app only ever sends dates.
+    // Only dates: Postgres refuses to compare a date with other text.
     const [from, to] = [req.query.from, req.query.to].map((bound) => (bound === undefined || isDate(bound) ? bound : null))
     if (from === null || to === null) return res.status(400).json({ error: 'from and to must be dates (YYYY-MM-DD).' })
     const em = requestEm()

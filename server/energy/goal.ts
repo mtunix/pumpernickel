@@ -3,6 +3,7 @@
 import type { Profile } from '../body/index.ts'
 import { addDays } from '../../shared/dates.ts'
 import { paceKgPerWeek } from '../../shared/energy.ts'
+import { round2 } from './rounding.ts'
 
 export type GoalForecast = {
   goalKg: number
@@ -16,7 +17,6 @@ export type GoalForecast = {
 
 /** Forecasts further away than this are not given (null date). */
 const maxWeeks = 260
-const round2 = (value: number) => Math.round(value * 100) / 100
 
 /** The date the goal is reached from date at a linear pace, or null when the pace does not lead there. */
 function arrival(date: string, toGoKg: number, kgPerWeek: number) {

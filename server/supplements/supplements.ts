@@ -1,47 +1,15 @@
-// Supplements: what you take (name, usual dose, unit) and, per date, whether and how much you took it. Ticked on Today,
-// managed under More → Supplements. A supplement can be marked as holding water (creatine): see creatine.ts for what
-// that does to the weight numbers. The tables are in entities.ts, the routes in supplements.routes.ts.
-// A dose can be taken in steps (2 capsules, one at a time: step 1): shared/supplements.ts says when a day is complete
-// and when partial. Each time of day can have a reminder time (GET/PUT /api/supplements/slots;
-// reminders/reminders.ts sends it for the supplements due and not complete, for a meal's time also 30 minutes after the
-// meal is logged).
+// Supplements: what you take (name, usual dose, unit, how often), managed under More → Supplements: the list, adding,
+// changing and removing them, which are due on a date, and the check-in's adherence. The days they were taken are
+// intake.ts's, the times of day and their reminders slots.ts's. A supplement can be marked as holding water (creatine):
+// see creatine.ts for what that does to the weight numbers. The tables are in entities.ts, the routes in
+// supplements.routes.ts.
 import type { EntityManager } from '@mikro-orm/core'
-import type { SqlEntityManager } from '@mikro-orm/sql'
 import { addDays } from '../../shared/dates.ts'
-import { t } from '../../shared/i18n/index.ts'
-import { doseStatus } from '../../shared/supplements.ts'
-import { meals, mealsLoggedOn } from '../diary/index.ts'
+import type { Schedule, SupplementSlot } from '../../shared/supplements.ts'
+import { rowId } from '../platform/orm-types.ts'
 import { adherence } from './adherence.ts'
-import { isDue, weekdayBits, weekdaysOf, type Schedule } from './schedule.ts'
-import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from './entities.ts'
-
-// The table goes out with the type of the same name below (a supplement as the API sends it): the routes use both.
-export { Supplement }
-
-/** The times of day a supplement is taken, in the order of the day; breakfast, lunch and dinner are the diary's meals. */
-export const supplementSlots = ['waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any'] as const
-export type SupplementSlot = (typeof supplementSlots)[number]
-
-/**
- * The times in the order of the day, each with its name (the meals' as named in the diary, the others' in the language
- * now) and its reminder time (null: none).
- */
-export async function slotsOf(em: EntityManager) {
-  const mealNames = new Map((await meals(em)).map((meal) => [meal.key as string, meal.name]))
-  const names = t().supplements.slots
-  const remindBy = new Map((await em.find(SupplementSlotReminder, {})).map((row) => [row.slot, row.remindBy]))
-  return supplementSlots.map((key) => ({
-    key,
-    name: mealNames.get(key) ?? names[key as keyof typeof names],
-    remindBy: remindBy.get(key) ?? null,
-  }))
-}
-
-/** Supplements in the order of the day: by time, then by their own order. */
-export const byTimeOfDay = <S extends { slot: string; position: number; id: number }>(list: S[]) =>
-  [...list].sort(
-    (a, b) => supplementSlots.indexOf(a.slot as SupplementSlot) - supplementSlots.indexOf(b.slot as SupplementSlot) || a.position - b.position || a.id - b.id,
-  )
+import { isDue, weekdayBits, weekdaysOf } from './schedule.ts'
+import { Supplement, SupplementIntake } from './entities.ts'
 
 /**
  * The training days from..to (training/log.ts's trainingDates). Passed in by the callers, as supplements sit below
@@ -70,13 +38,6 @@ export async function dueIn(
 ) {
   const training = await trainingDaysIn(em, supplements, from, to, trainingDates)
   return (s: Pick<Supplement, 'schedule' | 'weekdays'>, date: string) => isDue(s, date, training.has(date))
-}
-
-/** The dates from..to. */
-export function datesIn(from: string, to: string) {
-  const dates: string[] = []
-  for (let date = from; date <= to; date = addDays(date, 1)) dates.push(date)
-  return dates
 }
 
 export type Supplement = {
@@ -124,6 +85,13 @@ export const toSupplement = (row: SupplementRow): Supplement => ({
 
 /** The supplements (all, or those matching where) in their order on Today: position, then id. */
 export const supplementsIn = (em: EntityManager, where: { archived?: number } = {}) => em.find(Supplement, where, { orderBy: { position: 'asc', id: 'asc' } })
+
+/** The supplement with the id of a request, read again (also after a change in this request), or undefined. */
+export async function supplementById(em: EntityManager, id: unknown) {
+  const key = rowId(id)
+  const row = key === undefined ? null : await em.findOne(Supplement, { id: key }, { refresh: true })
+  return row ? toSupplement(row) : undefined
+}
 
 /** A supplement on the Supplements list: how often it was taken in the 28 days up to a date, when last, how often ever. */
 export type ListedSupplement = Supplement & {
@@ -187,7 +155,7 @@ const columns = (f: SupplementFields) => ({
  * throws the database's unique violation.
  */
 export async function addSupplement(em: EntityManager, fields: SupplementFields): Promise<number> {
-  // The next position and the new row together, as one statement after the other did before.
+  // The next position and the new row together: no other supplement can take the position in between.
   return em.transactional(async (em) => {
     const [last] = await em.find(Supplement, {}, { orderBy: { position: 'desc' }, limit: 1 })
     return em.insert(Supplement, { ...columns(fields), position: (last?.position ?? 0) + 1 })
@@ -204,7 +172,7 @@ export async function changeSupplement(em: EntityManager, id: number, fields: Su
  * water); otherwise it is deleted for good, with its days.
  */
 export async function removeSupplement(em: EntityManager, s: Pick<Supplement, 'id' | 'archived'>): Promise<'archived' | 'deleted'> {
-  // Whether it was taken and what follows from it together, as before.
+  // Whether it was taken and what follows from it together: no day can be logged in between.
   return em.transactional(async (em) => {
     const logged = await em.count(SupplementIntake, { supplementId: s.id })
     if (logged && !s.archived) {
@@ -231,54 +199,4 @@ export async function supplementAdherence(em: EntityManager, from: string, to: s
     if (s.archived && !taken) return []
     return [{ id: s.id, name: s.name, dose: s.dose, unit: s.unit, full: complete, partial: taken - complete, due }]
   })
-}
-
-export type DueSupplement = { id: number; name: string; dose: number; unit: string; amount: number }
-export type DueSlot = { slot: SupplementSlot; name: string; supplements: DueSupplement[] }
-
-/** Minutes after a meal is first logged that its time's reminder comes, if before its reminder time. */
-const afterMealMinutes = 30
-
-/**
- * The times of day whose reminder has come at now (local date and time "HH:MM"), not sent yet that day, each with its
- * supplements due that day and not complete (none: left out). A time's reminder comes at its remindBy, a meal's also
- * 30 minutes after the meal was first logged that day.
- */
-export async function dueSlotReminders(em: EntityManager, date: string, time: string, now: Date, trainingDates: TrainingDates): Promise<DueSlot[]> {
-  const reminders = await em.find(SupplementSlotReminder, {})
-  if (!reminders.length) return []
-  const sent = new Set((await em.find(SupplementSlotReminderSent, { date })).map((row) => row.slot))
-  const logged = await mealsLoggedOn(em, date)
-  const come = new Set(
-    reminders
-      .filter((r) => !sent.has(r.slot))
-      .filter((r) => {
-        const meal = logged.get(r.slot)
-        return time >= r.remindBy || (meal !== undefined && now.getTime() >= Date.parse(meal) + afterMealMinutes * 60_000)
-      })
-      .map((r) => r.slot),
-  )
-  if (!come.size) return []
-  const supplements = byTimeOfDay((await supplementsIn(em, { archived: 0 })).map(toSupplement)).filter((s) => come.has(s.slot))
-  const amounts = new Map((await em.find(SupplementIntake, { date })).map((i) => [i.supplementId, i.amount]))
-  const due = await dueIn(em, supplements, date, date, trainingDates)
-  const open = supplements
-    .filter((s) => due(s, date))
-    .map((s) => ({ id: s.id, name: s.name, dose: s.dose, unit: s.unit, amount: amounts.get(s.id) ?? 0, slot: s.slot }))
-    .filter((s) => doseStatus(s.amount, s.dose) !== 'complete')
-  return (await slotsOf(em)).flatMap(({ key, name }) => {
-    const mine = open.filter((s) => s.slot === key).map(({ slot: _, ...s }) => s)
-    return mine.length ? [{ slot: key, name, supplements: mine }] : []
-  })
-}
-
-export async function markSlotReminderSent(em: EntityManager, date: string, slot: SupplementSlot, at: string) {
-  // INSERT OR IGNORE (the query builder: em.insert has no ON CONFLICT DO NOTHING)
-  const insert = (em as SqlEntityManager)
-    .createQueryBuilder(SupplementSlotReminderSent)
-    .insert({ date, slot, sentAt: at })
-    .onConflict(['userId', 'date', 'slot'])
-    .ignore()
-  await insert.applyFilters()
-  await insert.execute('run')
 }

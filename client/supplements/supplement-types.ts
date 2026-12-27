@@ -1,6 +1,7 @@
 // What the supplement routes answer (server/supplements/supplements.ts, server/supplements/creatine.ts).
 
 import { weekdayName } from '../common/dates.ts'
+import type { Schedule } from '../../shared/supplements.ts'
 import { getT } from '../i18n/index.ts'
 import { formatNumber, formatWeight, getUnits, parseNumber, type UnitSystem } from '../common/units.ts'
 
@@ -17,10 +18,6 @@ export type Supplement = {
   archived: boolean
   position: number
 }
-
-/** How often: every day, as needed (never expected), on training days, on chosen weekdays. */
-export type Schedule = 'daily' | 'optional' | 'training' | 'weekdays'
-export const schedules: Schedule[] = ['daily', 'optional', 'training', 'weekdays']
 
 /** days28 and full28 among the due28 days due in the last 28 (null: as needed, among all). */
 export type SupplementListItem = Supplement & {
@@ -85,9 +82,6 @@ export type SupplementIntake = {
   notDue?: string[] // the dates it wasn't due on
   water: { date: string; saturationPct: number; waterKg: number }[] | null
 }
-
-/** The units a dose can have, as stored (English keys; unitText shows them in the language). */
-export const supplementUnits = ['g', 'mg', 'µg', 'IU', 'ml', 'capsule', 'tablet', 'drop', 'scoop']
 
 /** A stored unit as shown: "capsules" with an amount other than 1 ("Kapseln"), "capsule" without one. */
 export const unitText = (unit: string, amount = 1) => getT().supplements.unit(unit, amount)

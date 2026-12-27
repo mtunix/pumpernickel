@@ -13,7 +13,7 @@
 // - the water on a date is water_kg × s at the end of the day before: a morning weigh-in carries yesterday's dose.
 // It is an estimate (people differ: some hold hardly any water, some 2 kg), so water_kg can be set per supplement.
 import type { EntityManager } from '@mikro-orm/core'
-import { addDays } from '../../shared/dates.ts'
+import { addDays, datesIn } from '../../shared/dates.ts'
 import { doseStatus } from '../../shared/supplements.ts'
 import { Supplement, SupplementIntake } from './entities.ts'
 import { plainRows } from '../platform/orm-types.ts'
@@ -153,9 +153,7 @@ function waterLogOf(supplements: WaterSupplement[], intakeOf: (id: number) => { 
     },
     saturations(supplementId, from, to) {
       const holder = holders.find((h) => h.id === supplementId)
-      const list = []
-      for (let date = from; date <= to; date = addDays(date, 1)) list.push({ date, saturation: holder ? saturationAt(holder, date) : 0 })
-      return list
+      return datesIn(from, to).map((date) => ({ date, saturation: holder ? saturationAt(holder, date) : 0 }))
     },
   }
 }

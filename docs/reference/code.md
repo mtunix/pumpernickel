@@ -5,7 +5,7 @@ them (units, language & format, adding a theme, the tests).
 
 - `shared/` — pure code that both the server and the client run, so a rule is written once. It imports only
   `shared/`: no server or client code, no package, no Node builtin (`scripts/architecture.test.ts` checks it).
-  `dates.ts` the week math; `text.ts` text in the order the databases compare it (`compareText`, which
+  `dates.ts` dates as text: weeks, ranges, the local date and time; `text.ts` text in the order the databases compare it (`compareText`, which
   `server/platform/orm-types.ts` passes on to the server); `energy.ts` the energy math as pure functions (BMR, deficit
   and pace, activity kcal, day target, macros, nutrient limits, least-squares slope, adaptive TDEE); `units.ts` and
   `locale.ts` (see Units and Language & format below); `profile.ts` which profile version is in force on a date (`versionOn`); `theme.ts` the default theme id and what an id may be; `i18n/`
@@ -30,7 +30,8 @@ them (units, language & format, adding a theme, the tests).
   - `diary/rules.ts`: scaling an entry's nutrients and how the API rounds them, a changed amount or portion (also the
     portion an entry was logged with), a quick add's name and nutrients, meal and day totals, and how your foods and
     combos are matched and ordered in a search;
-  - `supplements.ts`: whether a day's amount of a supplement is complete, partial or above its dose;
+  - `supplements.ts`: the units, times of day and schedules a supplement can have, and whether a day's amount is
+    complete, partial or above its dose;
   - `food-data/`: `item.ts`, a food item and its nutrients; `normalize.ts`, the folding for search;
   - `activities/from-training.ts`: From training (done sets → minutes → kcal), also run offline by the client.
 - `server/` — the Express API; `training.db` through the ORM (see Database). Node runs the `.ts` files directly.
@@ -106,8 +107,9 @@ them (units, language & format, adding a theme, the tests).
   registers the meals' and your foods' routes first), `/api/meals`, `/api/recipes` and `/api/combos` (with logging a
   combo). Its rules are `shared/diary/rules.ts`.
 - `server/supplements/` — `supplements.ts`: adding, changing and removing supplements (archived instead once taken),
-  the times of day and their reminder times, which supplements are due on which dates, the Supplements list with its
-  28 days, the adherence of a range for the check-in, the times whose reminder has come (`dueSlotReminders`,
+  which supplements are due on which dates, the Supplements list with its 28 days, the adherence of a range for the
+  check-in. `intake.ts`: the days taken (Today's card, taking and clearing a day or a period, the history).
+  `slots.ts`: the times of day and their reminder times, the times whose reminder has come (`dueSlotReminders`,
   `markSlotReminderSent`). `schedule.ts`: when a supplement is due by its schedule (pure). `adherence.ts`: the days
   taken among the days due, complete at the dose (pure). `creatine.ts`: the stores and the water they hold
   (`waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`. The training
@@ -153,13 +155,15 @@ them (units, language & format, adding a theme, the tests).
   first and offered for exercises. `convert-compendium.ts` rebuilds the JSON (`compendium-2024.json`) from the PDF.
 - `server/energy/` — `day-energy.ts`: the day energy, the one place that puts a date's numbers together from the
   profile version, the weight log, the activities and the diary (`energyDays`, `energyDay`), with the math of
-  `shared/energy.ts`. `goal.ts`: the goal weight forecast (pure, used by the day energy). `energy.routes.ts`:
-  `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `adaptive.ts`: the adaptive
-  estimate over the last 28 days and accepting it (`saveProfile` in `body/profile.ts` stores a version).
+  `shared/energy.ts`. `goal.ts`: the goal weight forecast (pure, used by the day energy). `rounding.ts`: the
+  decimals answered. `energy.routes.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and
+  its week). `adaptive.ts`: the adaptive estimate over the last 28 days and accepting it (`saveProfile` in
+  `body/profile.ts` stores a version).
   `nutrition-history.ts`: the history range, diet phases and the weekly check-in. Their routes are in
   `adaptive.routes.ts` (`/api/adaptive-tdee/:date`) and `nutrition-history.routes.ts` (`/api/nutrition-history`,
   `/api/check-in/:date`).
-- `server/reminders/` — `reminders.ts`: the settings, the minute check, ntfy; its routes in `reminders.routes.ts`.
+- `server/reminders/` — `reminders.ts`: the settings and the minute check. `ntfy.ts`: the servers allowed and
+  sending a message. The routes are in `reminders.routes.ts`.
 - `server/import-ont/` — `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (what an import does, worked out
   once: the dry run counts it, the import carries it out; activity matching, conflicts, `imported_items`; the entries,
   foods, weigh-ins, activities and day complete go in through the diary, your foods, `body/weight.ts` and
@@ -167,8 +171,8 @@ them (units, language & format, adding a theme, the tests).
   `import.routes.ts` (its route), `entities.ts` (the `imported_items` table), `fixture-zip.ts` and `fixtures/` (a
   made-up export in ONT's format).
 - `server/setup/` — the first run (see First run): `setup.ts` (`setup_done` and `uses`, the instance's step of the
-  setup, and the one-time `setup_done` for a database that was in use before; adding the starter content); its routes
-  `GET/PUT /api/setup` and `POST /api/setup/starter` in `setup.routes.ts`.
+  setup, and the one-time `setup_done` for a database that was in use before); its routes `GET/PUT /api/setup`
+  and `POST /api/setup/starter` (the starter content, added by `training/starter.ts`) in `setup.routes.ts`.
 - `server/export/` — `export.ts`: what `/api/export.json` holds; its route in `export.routes.ts`.
 - `client/` — the React app (Vite, Tailwind CSS v4, shadcn/ui). At its top, what Vite and the build plugins point
   at: `main.tsx`, `index.html`, `styles.css`, `globals.d.ts`, `sw.js` and `public/`. The first load is the start

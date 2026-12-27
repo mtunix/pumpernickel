@@ -1,6 +1,6 @@
 // The training log: per date the sets done of each exercise, the reps/kg of single done sets (set details), planned
 // exercises skipped on purpose and the day's note; read back as the Training day, the week's sets per muscle group,
-// the history, an exercise's sessions, the CSV, and what "From training" is worked out from (trainingSources).
+// the history, an exercise's sessions, the CSV, and what "From training" is worked out from (trainingSourcesFrom).
 // Also the effort of a day (session RPE 1–10): one for the exercises with their own (bouldering), one for the rest.
 // The rules of a set are in shared/training/rules.ts, shared with the client. The tables are in entities.ts, the
 // routes in log.routes.ts.
@@ -320,14 +320,10 @@ export async function trainingHistory(em: EntityManager, date: string, weekCount
 }
 
 /**
- * Every exercise that counts as an activity (active ones, and archived ones with sets on date), with the date's sets
- * done and whether it was skipped: what "From training" is worked out from (activities/from-training.ts).
+ * Date → every exercise that counts as an activity (active ones, and archived ones with sets on date), with the date's
+ * sets done and whether it was skipped: what "From training" is worked out from (activities/from-training.ts). For
+ * every date from..to, read at once (the day energy of a range).
  */
-export async function trainingSources(em: EntityManager, date: string): Promise<TrainingSource[]> {
-  return (await trainingSourcesFrom(em, date, date))(date)
-}
-
-/** trainingSources of every date from..to, read at once (the day energy of a range): date → its sources. */
 export async function trainingSourcesFrom(em: EntityManager, from: string, to: string): Promise<(date: string) => TrainingSource[]> {
   const exercises = await em.find(Exercise, { activityCode: { $ne: null } }, { orderBy: { id: 'asc' } })
   const range = { date: { $gte: from, $lte: to } }

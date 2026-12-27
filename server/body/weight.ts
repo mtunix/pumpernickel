@@ -8,7 +8,7 @@
 // water.
 import type { EntityManager } from '@mikro-orm/core'
 import { waterLog, type WaterLog } from '../supplements/index.ts'
-import { addDays } from '../../shared/dates.ts'
+import { addDays, datesIn } from '../../shared/dates.ts'
 import { slope } from '../../shared/energy.ts'
 import { batches, plainRows } from '../platform/orm-types.ts'
 import { Weight } from './entities.ts'
@@ -129,12 +129,10 @@ export function weightLogOf(rows: { date: string; kg: number }[], water: WaterLo
   }
 
   function averages(from: string, to: string, withoutWater = false) {
-    const list = []
-    for (let date = from; date <= to; date = addDays(date, 1)) {
+    return datesIn(from, to).flatMap((date) => {
       const mean = windowMean(date)
-      if (mean) list.push({ date, kg: withoutWater ? mean.kg - mean.water : mean.kg })
-    }
-    return list
+      return mean ? [{ date, kg: withoutWater ? mean.kg - mean.water : mean.kg }] : []
+    })
   }
 
   return {

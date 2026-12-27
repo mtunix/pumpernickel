@@ -1,45 +1,32 @@
-// The supplements' routes (supplements.ts reads and writes them): GET/POST /api/supplements, PUT/DELETE
-// /api/supplements/:id, GET/PUT /api/supplements/slots, GET /api/supplements/day/:date, PUT/DELETE
-// /api/supplements/:id/intake/:date, POST /api/supplements/:id/period, GET /api/supplements/:id/intake; and the checks
-// of what they are sent.
-import type { Express } from 'express'
-import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
+// The supplements' routes: /api/supplements and /api/supplements/:id (supplements.ts), /api/supplements/slots, the times
+// of day and their reminders (slots.ts), and /api/supplements/day/:date, /api/supplements/:id/intake(/:date) and
+// /api/supplements/:id/period, the days taken (intake.ts); and the checks of what they are sent.
+import type { Express, Response } from 'express'
+import { UniqueConstraintViolationException } from '@mikro-orm/core'
 import { requestEm } from '../platform/request-em.ts'
-import { mealsLoggedOn } from '../diary/index.ts'
 import { unitsOf } from '../settings/index.ts'
 import { weightLimits, type UnitSystem } from '../../shared/units.ts'
-import { waterLog } from './creatine.ts'
-import { addDays, isDate, localDate } from '../../shared/dates.ts'
+import { addDays, isDate, isTime, localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { schedules, type Schedule } from './schedule.ts'
+import { schedules, supplementSlots, supplementUnits, type Schedule, type SupplementSlot } from '../../shared/supplements.ts'
 import { rowId } from '../platform/orm-types.ts'
-import { SupplementIntake, SupplementSlotReminder } from './entities.ts'
+import { clearIntake, intakeHistory, supplementDay, takeOverPeriod, takeSupplement } from './intake.ts'
+import { setSlotReminder, slotsOf } from './slots.ts'
 import {
   addSupplement,
-  byTimeOfDay,
   changeSupplement,
-  datesIn,
-  dueIn,
   removeSupplement,
-  slotsOf,
-  Supplement,
-  supplementsIn,
-  supplementSlots,
+  supplementById,
   supplementList,
-  toSupplement,
+  type Supplement,
   type SupplementFields,
-  type SupplementSlot,
   type TrainingDates,
 } from './supplements.ts'
-
-export const supplementUnits = ['g', 'mg', 'µg', 'IU', 'ml', 'capsule', 'tablet', 'drop', 'scoop']
 
 const isSlot = (value: unknown): value is SupplementSlot => supplementSlots.includes(value as SupplementSlot)
 
 /** Longest range "Log a period" fills or clears at once. */
 const maxPeriodDays = 400
-
-const isTime = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 
 class InputError extends Error {}
 
@@ -87,18 +74,9 @@ function checkAmount(amount: unknown) {
 }
 
 export function registerSupplementRoutes(app: Express, { trainingDates }: { trainingDates: TrainingDates }) {
-  /** The supplement with the id of a request's :id, read again (also after a change in this request), or undefined. */
-  async function byId(em: EntityManager, id: unknown) {
-    const key = rowId(id)
-    const row = key === undefined ? null : await em.findOne(Supplement, { id: key }, { refresh: true })
-    return row ? toSupplement(row) : undefined
-  }
-
-  function fail(res: Parameters<Parameters<Express['get']>[1]>[1], error: unknown) {
+  function fail(res: Response, error: unknown) {
     if (error instanceof InputError) return res.status(400).json({ error: error.message })
-    // SQLite's error (through the ORM it keeps node:sqlite's code and message), or the ORM's on Postgres
-    const sqliteUnique = (error as { code?: string }).code === 'ERR_SQLITE_ERROR' && String((error as Error).message).startsWith('UNIQUE')
-    if (sqliteUnique || error instanceof UniqueConstraintViolationException) return res.status(400).json({ error: t().supplements.nameTaken })
+    if (error instanceof UniqueConstraintViolationException) return res.status(400).json({ error: t().supplements.nameTaken })
     throw error
   }
 
@@ -112,7 +90,7 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
     try {
       const em = requestEm()
       const id = await addSupplement(em, checkSupplement(req.body ?? {}, await unitsOf(em)))
-      res.status(201).json(await byId(em, id))
+      res.status(201).json(await supplementById(em, id))
     } catch (error) {
       fail(res, error)
     }
@@ -121,11 +99,11 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
   // Takes only the fields to change.
   app.put('/api/supplements/:id', async (req, res) => {
     const em = requestEm()
-    const old = await byId(em, req.params.id)
+    const old = await supplementById(em, req.params.id)
     if (!old) return res.status(404).json({ error: t().supplements.notFound })
     try {
       await changeSupplement(em, old.id, checkSupplement(req.body ?? {}, await unitsOf(em), old))
-      res.json(await byId(em, old.id))
+      res.json(await supplementById(em, old.id))
     } catch (error) {
       fail(res, error)
     }
@@ -135,7 +113,7 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
   // archived ones are deleted for good, with their days.
   app.delete('/api/supplements/:id', async (req, res) => {
     const em = requestEm()
-    const old = await byId(em, req.params.id)
+    const old = await supplementById(em, req.params.id)
     if (!old) return res.status(404).json({ error: t().supplements.notFound })
     if ((await removeSupplement(em, old)) === 'archived') return res.json({ archived: true })
     res.status(204).end()
@@ -153,37 +131,27 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
     const remindBy = req.body?.remindBy ?? null
     if (remindBy !== null && !isTime(remindBy)) return res.status(400).json({ error: 'Times are HH:MM, e.g. 14:00.' })
     const em = requestEm()
-    if (remindBy === null) await em.nativeDelete(SupplementSlotReminder, { slot: key })
-    else await em.upsert(SupplementSlotReminder, { slot: key, remindBy }, { onConflictFields: ['userId', 'slot'] })
+    await setSlotReminder(em, key, remindBy)
     res.json(await slotsOf(em))
   })
 
-  // Today's card: the active supplements (and archived ones taken that day) in the order of the day, with the amount
-  // taken on :date (null = not taken); the times of day; the creatine state at the end of :date.
+  // Today's card: what is taken on :date, by the times of day.
   app.get('/api/supplements/day/:date', async (req, res) => {
     const { date } = req.params
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    const em = requestEm()
-    const supplements = await supplementsIn(em)
-    const amounts = new Map((await em.find(SupplementIntake, { date })).map((i) => [i.supplementId, i.amount]))
-    const shown = byTimeOfDay(supplements.filter((s) => s.archived === 0 || amounts.has(s.id))).map(toSupplement)
-    const due = await dueIn(em, shown, date, date, trainingDates)
-    const items = shown.map((s) => ({ ...s, amount: amounts.get(s.id) ?? null, due: due(s, date) }))
-    const logged = await mealsLoggedOn(em, date)
-    const slots = (await slotsOf(em)).map((slot) => ({ ...slot, loggedAt: logged.get(slot.key) ?? null }))
-    res.json({ date, items, slots, creatine: (await waterLog(em)).states(date) })
+    res.json(await supplementDay(requestEm(), date, trainingDates))
   })
 
   // Taken on :date: { amount } (default: the usual dose). Again replaces the amount.
   app.put('/api/supplements/:id/intake/:date', async (req, res) => {
     const { date } = req.params
     const em = requestEm()
-    const supplement = await byId(em, req.params.id)
+    const supplement = await supplementById(em, req.params.id)
     if (!supplement) return res.status(404).json({ error: t().supplements.notFound })
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     try {
       const amount = req.body?.amount === undefined || req.body.amount === null ? supplement.dose : checkAmount(req.body.amount)
-      await em.upsert(SupplementIntake, { supplementId: supplement.id, date, amount })
+      await takeSupplement(em, supplement.id, date, amount)
       res.json({ supplementId: supplement.id, date, amount })
     } catch (error) {
       fail(res, error)
@@ -193,7 +161,7 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
   app.delete('/api/supplements/:id/intake/:date', async (req, res) => {
     // Only real ids and dates are stored, so nothing else can be there; Postgres would refuse it.
     const id = rowId(req.params.id)
-    if (id !== undefined && isDate(req.params.date)) await requestEm().nativeDelete(SupplementIntake, { supplementId: id, date: req.params.date })
+    if (id !== undefined && isDate(req.params.date)) await clearIntake(requestEm(), id, req.params.date)
     res.status(204).end()
   })
 
@@ -201,25 +169,15 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
   // amount null clears the days instead. For filling in what was taken before the app knew about it.
   app.post('/api/supplements/:id/period', async (req, res) => {
     const em = requestEm()
-    const supplement = await byId(em, req.params.id)
+    const supplement = await supplementById(em, req.params.id)
     if (!supplement) return res.status(404).json({ error: t().supplements.notFound })
     const { from, to } = req.body ?? {}
     if (!isDate(from) || !isDate(to) || from > to) return res.status(400).json({ error: t().supplements.period })
     if (from < addDays(to, 1 - maxPeriodDays)) return res.status(400).json({ error: t().supplements.periodDays(maxPeriodDays) })
     try {
       const amount = req.body.amount === null ? null : req.body.amount === undefined ? supplement.dose : checkAmount(req.body.amount)
-      const dates: string[] = []
-      for (let date = from; date <= to; date = addDays(date, 1)) dates.push(date)
-      await em.transactional(async (em) => {
-        // Every date from..to: cleared at once, or each day's amount replaced.
-        if (amount === null) await em.nativeDelete(SupplementIntake, { supplementId: supplement.id, date: { $gte: from, $lte: to } })
-        else
-          await em.upsertMany(
-            SupplementIntake,
-            dates.map((date) => ({ supplementId: supplement.id, date, amount })),
-          )
-      })
-      res.json({ supplementId: supplement.id, from, to, amount, days: dates.length })
+      const days = await takeOverPeriod(em, supplement.id, from, to, amount)
+      res.json({ supplementId: supplement.id, from, to, amount, days })
     } catch (error) {
       fail(res, error)
     }
@@ -229,24 +187,11 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
   // and the water at the end of each date.
   app.get('/api/supplements/:id/intake', async (req, res) => {
     const em = requestEm()
-    const supplement = await byId(em, req.params.id)
+    const supplement = await supplementById(em, req.params.id)
     if (!supplement) return res.status(404).json({ error: t().supplements.notFound })
     const to = isDate(req.query.to) ? req.query.to : localDate()
     const from = isDate(req.query.from) ? req.query.from : addDays(to, -55)
     if (from > to || from < addDays(to, -370)) return res.status(400).json({ error: 'At most a year, from before to.' })
-    const days = (await em.find(SupplementIntake, { supplementId: supplement.id, date: { $gte: from, $lte: to } }, { orderBy: { date: 'asc' } })).map(
-      ({ date, amount }) => ({ date, amount }),
-    )
-    const due = await dueIn(em, [supplement], from, to, trainingDates)
-    const notDue = datesIn(from, to).filter((date) => !due(supplement, date))
-    const water =
-      supplement.waterKg === null
-        ? null
-        : (await waterLog(em)).saturations(supplement.id, from, to).map(({ date, saturation }) => ({
-            date,
-            saturationPct: Math.round(saturation * 100),
-            waterKg: Math.round(saturation * supplement.waterKg! * 100) / 100,
-          }))
-    res.json({ supplement, from, to, days, notDue, water })
+    res.json({ supplement, from, to, ...(await intakeHistory(em, supplement, from, to, trainingDates)) })
   })
 }

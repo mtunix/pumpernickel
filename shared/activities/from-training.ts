@@ -90,14 +90,14 @@ export type PlannedActivity = {
   note: string // the exercises it comes from
 }
 
+/** The codes of the activities logged by hand among activities (for plannedTraining's logged). */
+export const manualCodes = (activities: { source: string; code: string }[]) => activities.filter((a) => a.source === 'manual').map((a) => a.code)
+
 /**
  * Planned (only when inputs.planned, i.e. today): per activity type, the sets still to come of the day's required
  * plan entries that are not skipped (lower end of the planned sets − sets done) × minutes per set (minutesPerSetOf).
  * A type with minutes set by hand that day counts as logged: nothing planned for it. Ordered as fromTraining.
  */
-/** The codes of the activities logged by hand among activities (for plannedTraining's logged). */
-export const manualCodes = (activities: { source: string; code: string }[]) => activities.filter((a) => a.source === 'manual').map((a) => a.code)
-
 export function plannedTraining(
   { sources, overrides, codes, planned }: TrainingInputs,
   kg: number | undefined,

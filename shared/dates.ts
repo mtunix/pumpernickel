@@ -15,6 +15,13 @@ export function addDays(date: string, days: number) {
   return result.toISOString().slice(0, 10)
 }
 
+/** The dates from..to, both included, oldest first (none when to is before from). */
+export function datesIn(from: string, to: string) {
+  const dates: string[] = []
+  for (let date = from; date <= to; date = addDays(date, 1)) dates.push(date)
+  return dates
+}
+
 /**
  * The dates the server takes from a request: a century in from either end of the four-digit years, so that whatever
  * it works out from one (weeks before, a year of history, the day after) is a four-digit date too. Before the year 1
@@ -48,3 +55,11 @@ const pad = (n: number) => String(n).padStart(2, '0')
 export function localDate(now = new Date()) {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
+
+/** The local time "HH:MM" of a moment, as localDate: such times compare as text. */
+export function localTime(now = new Date()) {
+  return `${pad(now.getHours())}:${pad(now.getMinutes())}`
+}
+
+/** True for a time of day "HH:MM" from 00:00 to 23:59, as localTime gives it. */
+export const isTime = (value: unknown): value is string => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)

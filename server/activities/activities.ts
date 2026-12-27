@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { localDate } from '../../shared/dates.ts'
-import { trainingSources, trainingSourcesFrom } from '../training/index.ts'
+import { trainingSourcesFrom } from '../training/index.ts'
 import { curatedCodes } from './curated.ts'
 import { fromTraining, type TrainingInputs } from '../../shared/activities/from-training.ts'
 import type { EntityManager } from '@mikro-orm/core'
@@ -45,17 +45,7 @@ export type DayActivity = {
   overridden: boolean // training: minutes set by hand for this date
 }
 
-/** What the date's "From training" is worked out from: the exercises' sets, minutes set by hand, their activities. */
-export async function trainingInputs(em: EntityManager, date: string): Promise<TrainingInputs> {
-  const overrides = await em.find(TrainingMinutes, { date }, { orderBy: { activityCode: 'asc' } })
-  return trainingInputsOf(
-    date,
-    await trainingSources(em, date),
-    overrides.map(({ activityCode, minutes }) => ({ code: activityCode, minutes })),
-  )
-}
-
-/** The inputs of date; its plan's sessions still to come count as Planned only on today (the server's date). */
+/** What date's "From training" is worked out from; its plan's sessions still to come count as Planned only on today (the server's date). */
 function trainingInputsOf(date: string, sources: TrainingInputs['sources'], overrides: TrainingInputs['overrides']): TrainingInputs {
   const codes: TrainingInputs['codes'] = {}
   for (const code of [...sources.map((s) => s.code), ...overrides.map((o) => o.code)]) {
@@ -67,15 +57,10 @@ function trainingInputsOf(date: string, sources: TrainingInputs['sources'], over
 
 type ManualRow = { id: number; code: string; minutes: number; kcal: number; note: string }
 
-/** Training and manual activities of a date; training kcal with the weight given. */
-export async function dayActivities(em: EntityManager, date: string, kg: number | undefined, training: TrainingInputs) {
-  const manual = await em.find(Activity, { date }, { orderBy: { id: 'asc' } })
-  return dayActivitiesOf(training, kg, manual)
-}
-
 /**
- * trainingInputs and dayActivities of every date from..to, read at once (the day energy of a range, the adaptive
- * TDEE's inputs): each date's answers as those give them.
+ * What is known of the activities of every date from..to, read at once. Per date: training, what its "From training" is
+ * worked out from (the exercises' sets, minutes set by hand, their activities), and activities, the training and manual
+ * ones, with the training's kcal at the weight given.
  */
 export async function activitiesFrom(em: EntityManager, from: string, to: string) {
   const range = { date: { $gte: from, $lte: to } }
