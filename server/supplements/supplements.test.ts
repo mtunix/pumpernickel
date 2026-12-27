@@ -7,7 +7,7 @@ import { dueSlotReminders } from './slots.ts'
 import { addSupplement, changeSupplement, removeSupplement, supplementAdherence, type SupplementFields } from './supplements.ts'
 import { send } from '../testing/requests.ts'
 import { appWithoutLogin, describeDatabases, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
-import { trainingDates } from '../training/log.ts'
+import { trainingDates } from '../training/index.ts'
 
 const newApp = async () => (await testApp()).app
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }

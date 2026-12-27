@@ -5,10 +5,9 @@
 // Used by the wizard (a template), an empty Plan (a template) and Exercises (from the library, the standard groups).
 // All in the language now (localStarter): the request's, so the names the client sends are the ones it shows, and a
 // German setup adds German rows (ordinary data afterwards, never translated again).
-import type { EntityManager, InferEntity, QueryResult } from '@mikro-orm/core'
-import type { SqlEntityManager } from '@mikro-orm/sql'
+import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { localDate } from '../../shared/dates.ts'
-import { plainRows } from '../platform/orm-types.ts'
+import { insertIfNew, plainRows } from '../platform/orm-types.ts'
 import { usualPlanIdOn } from './plan.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './entities.ts'
 import { isLibraryId } from './exercises.ts'
@@ -27,7 +26,7 @@ export type StarterRequest = {
 export type StarterResult = { groups: number; exercises: number; entries: number } // how many rows were added
 
 /** Why nothing was added: a template's days would go into a plan that has entries. setup.routes.ts makes it a 409. */
-export type StarterRefused = { refused: 'plan not empty' }
+type StarterRefused = { refused: 'plan not empty' }
 
 /**
  * The library exercise a request means: by its id, or by its name in the language now, which an app still open on a
@@ -39,7 +38,7 @@ const libraryExercise = (idOrName: unknown) => localStarter().exercises.find((ex
 export const isLibraryExercise = (idOrName: unknown) => libraryExercise(idOrName) !== undefined
 
 /** The exercises a template's days use, each once, in order of first use (in the language now). */
-export function templateExercises(id: TemplateId): LocalStarterExercise[] {
+function templateExercises(id: TemplateId): LocalStarterExercise[] {
   const template = localStarter().templates.find((t) => t.id === id)!
   const names = new Set(template.days.flatMap((day) => day.entries.map((entry) => entry.exercise)))
   return [...names].map((name) => libraryExercise(name)!)
@@ -63,16 +62,6 @@ async function linkedExercises(em: EntityManager, exercises: LocalStarterExercis
     if (from.length) own.set(id, from.find((row) => row.name === name) ?? from[0])
   }
   return own
-}
-
-/**
- * Runs an INSERT … ON CONFLICT (name) DO NOTHING: the id of the new row, or undefined when one of that name is there
- * already. (The query builder, as em.insert has no ON CONFLICT DO NOTHING.)
- */
-async function insertedId(qb: { applyFilters(): Promise<void>; execute(method: 'run'): Promise<QueryResult> }) {
-  await qb.applyFilters()
-  const { affectedRows, row } = await qb.execute('run')
-  return affectedRows ? Number(row!.id) : undefined
 }
 
 /** The names a library exercise can be added under, the first that is free: its own, its other ones, then numbered. */
@@ -102,36 +91,26 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
     if (template?.days.length && (await em.count(PlanEntry, { planId })) > 0) return { refused: 'plan not empty' } as const
 
     const result: StarterResult = { groups: 0, exercises: 0, entries: 0 }
-    const sql = em as SqlEntityManager // the EntityManager of a SQL database: it has the query builder
-    for (const name of groups)
-      if ((await insertedId(sql.createQueryBuilder(MuscleGroup).insert({ name }).onConflict(['userId', 'name']).ignore())) !== undefined) result.groups++
+    for (const name of groups) if (await insertIfNew(em, MuscleGroup, { name })) result.groups++
 
     const groupIds = new Map((await em.find(MuscleGroup, {})).map((group) => [group.name, group.id]))
     const own = await linkedExercises(em, exercises)
     for (const e of exercises) {
       if (own.has(e.id)) continue // there already, under whatever name: left as it is, its groups too
-      const add = (name: string) =>
-        insertedId(
-          sql
-            .createQueryBuilder(Exercise)
-            .insert({
-              name,
-              measure: e.measure ?? 'reps',
-              track: e.track,
-              assisted: e.assisted ? 1 : 0,
-              easier: e.easier ?? null,
-              bodyweight: e.bodyweight ? 1 : 0,
-              ownEffort: e.ownEffort ? 1 : 0,
-              activityCode: e.activityCode,
-              minutesPerSet: e.minutesPerSet,
-              libraryId: e.id,
-              equipment: equipmentText(e.needs),
-            })
-            .onConflict(['userId', 'name'])
-            .ignore(),
-        )
+      const columns = {
+        measure: e.measure ?? 'reps',
+        track: e.track,
+        assisted: e.assisted ? 1 : 0,
+        easier: e.easier ?? null,
+        bodyweight: e.bodyweight ? 1 : 0,
+        ownEffort: e.ownEffort ? 1 : 0,
+        activityCode: e.activityCode,
+        minutesPerSet: e.minutesPerSet,
+        libraryId: e.id,
+        equipment: equipmentText(e.needs),
+      }
       for (const name of namesFor(e)) {
-        const id = await add(name)
+        const id = (await insertIfNew(em, Exercise, { name, ...columns }))?.id
         const [named] = await plainRows(em, Exercise, { name }, { fields: [...ownFields] })
         // The name is another library exercise's, renamed to it: that one is not this one, so it takes its next name.
         if (id === undefined && named.libraryId !== e.id && isLibraryId(named.libraryId)) continue

@@ -1,10 +1,11 @@
-// Holidays at plan.ts's and log.ts's interface, with an em and no HTTP: a holiday's plan applies from its first to its
+// Holidays at plan.ts's and the log's interface, with an em and no HTTP: a holiday's plan applies from its first to its
 // last day instead of the usual one, which goes on by itself afterwards. What the routes decide (parsing, status
 // codes) is in plan.routes.test.ts, whose rows they are in isolation.test.ts.
 import type { EntityManager } from '@mikro-orm/core'
 import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
 import { Exercise, ExerciseGroup, KeptApart, MuscleGroup, Plan, PlanEntry } from './entities.ts'
-import { noteSet, setSetsDone, trainingDates, trainingDay, trainingSourcesFrom, trainingWeek } from './log.ts'
+import { trainingDay } from './day.ts'
+import { noteSet, setSetsDone } from './log.ts'
 import {
   addEntry,
   addHoliday,
@@ -23,7 +24,9 @@ import {
   plansOf,
   takeOutOfPlansFrom,
 } from './plan.ts'
+import { trainingDates, trainingSourcesFrom } from './sources.ts'
 import { addStarter } from './starter.ts'
+import { trainingWeek } from './week.ts'
 
 beforeEach(() => {
   // For startDatabase, which starts plan 1 today, and the starter template; the rest get their dates as arguments.

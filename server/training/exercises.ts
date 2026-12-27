@@ -6,7 +6,7 @@ import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { exerciseNameProblem, type Setting, type Timer, type Track } from '../../shared/training/rules.ts'
 import { type Equipment, equipmentIn, equipmentText } from '../../shared/training/starter/equipment.ts'
 import { neededOnceLinked, starterExercises } from '../../shared/training/starter/exercises.ts'
-import { plainRows, rowId } from '../platform/orm-types.ts'
+import { groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { DayEffort, Exercise, ExerciseGroup, Milestone, SetLog, SettingChange, SkippedExercise } from './entities.ts'
 import { exercisesPlannedBefore, type Refusal, takeOutOfPlansFrom } from './plan.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
@@ -48,6 +48,16 @@ export type Muscles = { groupIds: number[]; secondaryGroupIds: number[] }
 export function musclesOf(links: { groupId: number; secondary: number }[]): Muscles {
   const secondary = links.filter((link) => link.secondary === 1)
   return { groupIds: links.map((link) => link.groupId), secondaryGroupIds: secondary.length < links.length ? secondary.map((link) => link.groupId) : [] }
+}
+
+/**
+ * The muscle groups of each exercise that has any (exercise id → its groups, by id). Plain rows, not entities: entities
+ * with a key of three columns take their time.
+ */
+export async function groupsByExercise(em: EntityManager): Promise<Map<number, Muscles>> {
+  const fields = ['exerciseId', 'groupId', 'secondary'] as const
+  const links = await plainRows(em, ExerciseGroup, {}, { fields: [...fields], orderBy: { groupId: 'asc', exerciseId: 'asc' } })
+  return new Map([...groupBy(links, (link) => link.exerciseId)].map(([id, links]) => [id, musclesOf(links)]))
 }
 
 /** An exercise as the API sends it; used: usedExercises, false for a new one. */
@@ -133,6 +143,24 @@ export async function addExercise(
   return exerciseOf((await em.findOne(Exercise, { id }))!, muscles)
 }
 
+/** What a copy of an exercise takes over, beside its muscle groups: all but its name and whether it is archived. */
+const copiedColumns = [
+  'measure',
+  'track',
+  'assisted',
+  'easier',
+  'activityCode',
+  'minutesPerSet',
+  'bodyweight',
+  'ownEffort',
+  'timer',
+  'setting',
+  'restSeconds',
+  'countsReps',
+  'libraryId',
+  'equipment',
+] as const
+
 /**
  * A new exercise like the one of id, under another name: its groups, what Today asks per set, the easier variation, the
  * activity it counts as and its minutes, % of body weight, own effort, timer, rest, what its setting is called and
@@ -144,38 +172,7 @@ export async function copyExercise(em: EntityManager, id: unknown, name: string)
   const original = from === undefined ? null : await em.findOne(Exercise, { id: from })
   if (!original) return { refused: 'no such exercise' }
   const copy = await em.transactional(async (em) => {
-    const {
-      measure,
-      track,
-      assisted,
-      easier,
-      activityCode,
-      minutesPerSet,
-      bodyweight,
-      ownEffort,
-      timer,
-      setting,
-      restSeconds,
-      countsReps,
-      libraryId,
-      equipment,
-    } = original
-    const settings = {
-      measure,
-      track,
-      assisted,
-      easier,
-      activityCode,
-      minutesPerSet,
-      bodyweight,
-      ownEffort,
-      timer,
-      setting,
-      restSeconds,
-      countsReps,
-      libraryId,
-      equipment,
-    }
+    const settings = Object.fromEntries(copiedColumns.map((column) => [column, original[column]])) as Pick<typeof original, (typeof copiedColumns)[number]>
     const id = Number(await em.insert(Exercise, { name, ...settings }))
     const { groupIds, secondaryGroupIds } = await exerciseMuscles(em, original.id)
     await setExerciseGroups(em, id, groupIds, secondaryGroupIds)

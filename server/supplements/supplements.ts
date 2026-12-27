@@ -12,7 +12,7 @@ import { isDue, weekdayBits, weekdaysOf } from './schedule.ts'
 import { Supplement, SupplementIntake } from './entities.ts'
 
 /**
- * The training days from..to (training/log.ts's trainingDates). Passed in by the callers, as supplements sit below
+ * The training days from..to (training/sources.ts's trainingDates). Passed in by the callers, as supplements sit below
  * training in the feature order.
  */
 export type TrainingDates = (em: EntityManager, from: string, to: string) => Promise<Set<string>>

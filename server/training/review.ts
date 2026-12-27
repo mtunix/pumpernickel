@@ -4,14 +4,13 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { addDays, weekdayOf } from '../../shared/dates.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
-import { bandOrderOf } from '../../shared/training/bands.ts'
-import { beats, bestOf, hintRange, isDone, isRanked, type BandEnds, type SetValues } from '../../shared/training/rules.ts'
+import { beats, bestOf, hintRange, isDone, isRanked, rankingOf, type BandEnds, type SetValues } from '../../shared/training/rules.ts'
 import { fits, isLighter, setsOf, stallOf, type StallSession } from '../../shared/training/stall.ts'
 import type { GroupWeek, WeekDay } from '../../shared/training/week.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { bandsOf } from './bands.ts'
 import { Exercise, Milestone, PlanEntry, SkippedExercise } from './entities.ts'
-import { trainingWeek } from './log.ts'
+import { trainingWeek } from './week.ts'
 import { calendarOf, keptApart, planIdIn } from './plan.ts'
 import { recordSetsOf, recordSteps } from './records.ts'
 import { loggingOf, sessionsOf, skippedIn, type Logging } from './stall.ts'
@@ -68,7 +67,7 @@ export async function trainingReview(em: EntityManager, from: string, to: string
     const named = { exerciseId: exercise.id, name: exercise.name }
     const logging = loggingOf(exercise)
     const sets = setsBefore.get(exercise.id)!
-    const steps = recordSteps(sets, logging.setting?.harder ?? null, bands, bandOrderOf(logging))
+    const steps = recordSteps(sets, rankingOf(logging, bands))
     const best = steps.at(-1)
     if (best && steps.length > 1 && best.date >= from) {
       const { reps, weightKg, easierReps, timedReps, bands, setting } = best
@@ -99,12 +98,11 @@ export async function trainingReview(em: EntityManager, from: string, to: string
  * short, by a swap.
  */
 function gotWeaker(sessions: StallSession[], logging: Logging, bands: readonly BandEnds[], from: string) {
-  const harder = logging.setting?.harder ?? null
-  const order = bandOrderOf(logging)
-  const best = (some: StallSession[]) => bestOf(some.filter((session) => fits(session.sets, logging)).flatMap(setsOf), harder, bands, order)
+  const ranking = rankingOf(logging, bands)
+  const best = (some: StallSession[]) => bestOf(some.filter((session) => fits(session.sets, logging)).flatMap(setsOf), ranking)
   const since = sessions.filter((session) => session.date >= from)
   if (since.every((session) => session.cutShort)) return false
   const now = best(since)
   const before = best(sessions.filter((session) => session.date >= addDays(from, -7 * weeksBefore) && session.date < from))
-  return !!now && !!before && beats(before, now, harder, bands, order) && !isLighter(now, before, bands, order)
+  return !!now && !!before && beats(before, now, ranking) && !isLighter(now, before, ranking)
 }

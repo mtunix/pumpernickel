@@ -5,6 +5,7 @@ import {
   DateType,
   raw,
   Type,
+  type EntityData,
   type EntityManager,
   type EntityName,
   type EntityProperty,
@@ -143,6 +144,22 @@ export async function plainRows<T extends object, F extends keyof T & string = k
   if (options.limit !== undefined) qb.limit(options.limit)
   await qb.applyFilters()
   return (await qb.execute('all')) as Pick<T, F>[]
+}
+
+/**
+ * Inserts a row unless one with its key, or a unique value of it, is there already: that one stays as it is, also when
+ * both are asked for at once. The id of the new row (if its table has one); undefined when there was one. (INSERT … ON
+ * CONFLICT DO NOTHING through the query builder: em.insert has none. A row its other checks refuse is an error as ever.)
+ */
+export async function insertIfNew<T extends object>(em: EntityManager, entity: EntityName<T>, row: EntityData<T>): Promise<{ id?: number } | undefined> {
+  const qb = (em as SqlEntityManager)
+    .createQueryBuilder(entity)
+    .insert(row as never)
+    .onConflict()
+    .ignore()
+  await qb.applyFilters()
+  const { affectedRows, row: inserted } = await qb.execute('run')
+  return affectedRows ? { id: inserted?.id as number | undefined } : undefined
 }
 
 /**

@@ -2,8 +2,8 @@
 // from its sets as logged. Pure; the server works it out for the Training day, whose next-step hint
 // (client/training/progression.ts) says what to do about it.
 import { addDays } from '../dates.ts'
-import { bandOrderOf, combinationStrength, helpOf, type BandOrder } from './bands.ts'
-import { beats, bestOf, compareLoad, isHarder, isRanked, type BandEnds, type Leveled, type Setting, type SetValues } from './rules.ts'
+import { bandOrderOf, combinationStrength, helpOf } from './bands.ts'
+import { beats, bestOf, compareLoad, isHarder, isRanked, rankingOf, type BandEnds, type Leveled, type Ranking, type Setting, type SetValues } from './rules.ts'
 
 /** Sessions in a row without progress that make a stall. */
 export const stallSessions = 4
@@ -52,40 +52,40 @@ export const setsOf = ({ sets, setting, bodyKg }: StallSession): SessionSet[] =>
  */
 export function stallOf(sessions: readonly StallSession[], exercise: StallExercise, bands: readonly BandEnds[], on: string): Stall | null {
   if (!isRanked(exercise.track)) return null
-  const order = bandOrderOf(exercise)
-  const harder = exercise.setting?.harder ?? null
+  const ranking = rankingOf(exercise, bands)
+  const { harder } = ranking
   // levels: the best set and the most reps in total at each load and setting of the run; stuck: the sessions since the
   // last progress (or since the one the run started with).
   type Level = { best: SessionSet; total: number[] }
   let run: { best: SessionSet; levels: Level[]; since: string; stuck: StallSession[]; last: StallSession } | null = null
   for (const session of sessions) {
     const sets = setsOf(session)
-    const best = bestOf(sets, harder, bands, order)
+    const best = bestOf(sets, ranking)
     if (!best) continue
-    if (!fits(sets, exercise, order)) {
+    if (!fits(sets, exercise)) {
       run = null
       continue
     }
-    const total = totalAt(best, sets, bands, order)
+    const total = totalAt(best, sets, ranking)
     if (!run && session.cutShort) continue
     if (
       !run ||
-      beats(best, run.best, harder, bands, order) ||
+      beats(best, run.best, ranking) ||
       (!session.cutShort &&
         (session.date >= addDays(run.last.date, breakDays) ||
           (harder && isHarder(session.setting, run.last.setting, harder)) ||
-          isLighter(best, run.best, bands, order)))
+          isLighter(best, run.best, ranking)))
     ) {
       run = { best, levels: [{ best, total }], since: session.date, stuck: [], last: session }
       continue
     }
     const level: Level | undefined = run.levels.find(
-      (at) => compareLoad(at.best, best, bands, order) === 0 && (!harder || (at.best.setting ?? null) === session.setting),
+      (at) => compareLoad(at.best, best, ranking) === 0 && (!harder || (at.best.setting ?? null) === session.setting),
     )
-    const [better, more]: [boolean, boolean] = level ? [beats(best, level.best, harder, bands, order), isMore(total, level.total)] : [false, false]
+    const [better, more]: [boolean, boolean] = level ? [beats(best, level.best, ranking), isMore(total, level.total)] : [false, false]
     // (No setting before it in the run was easier: a harder one starts the run anew.)
     const wasDoneHarder: boolean = run.levels.some(
-      (at) => compareLoad(at.best, best, bands, order) >= 0 && !isMore(repsOf(best), repsOf(at.best)) && !isMore(total, at.total),
+      (at) => compareLoad(at.best, best, ranking) >= 0 && !isMore(repsOf(best), repsOf(at.best)) && !isMore(total, at.total),
     )
     const isProgress: boolean = (better || more) && !wasDoneHarder
     if (session.cutShort && !isProgress) continue
@@ -116,12 +116,12 @@ export function lighterWeek(
   on: string,
   othersPlanned: (date: string) => boolean,
 ): { kg: number | null; over: boolean } | null {
-  const order = bandOrderOf(exercise)
-  const best = (session: StallSession) => bestOf(setsOf(session), exercise.setting?.harder, bands, order)
+  const ranking = rankingOf(exercise, bands)
+  const best = (session: StallSession) => bestOf(setsOf(session), ranking)
   const heaviest = ({ sets }: StallSession) => Math.max(...sets.map((set) => set.weightKg ?? 0))
   const isLighterThan = (stalled: StallSession) => (session: StallSession) => {
     const [set, than] = [best(session), best(stalled)]
-    return !!set && !!than && heaviest(session) < heaviest(stalled) && isLighter(set, than, bands, order)
+    return !!set && !!than && heaviest(session) < heaviest(stalled) && isLighter(set, than, ranking)
   }
   const whole = sessions.filter(({ cutShort }) => !cutShort)
   const withKg = exercise.bodyweight ? whole : whole.filter(({ sets }) => sets.some((set) => set.weightKg))
@@ -148,13 +148,14 @@ export function lighterWeek(
  * in the time no longer counted): ranked with today's they could never be beaten. Help noted as a negative kg goes with
  * bands that help.
  */
-export function fits(sets: readonly SetValues[], exercise: StallExercise, order: BandOrder = bandOrderOf(exercise)) {
+export function fits(sets: readonly SetValues[], exercise: StallExercise) {
   const { track, easier, countsReps } = exercise
+  const helps = bandOrderOf(exercise) === 'least help first'
   const kg = track === 'weighted' || track === 'weighted_bands'
   const bands = track === 'bands' || track === 'weighted_bands'
   return sets.every(
     (set) =>
-      (kg || !set.weightKg || (order === 'least help first' && set.weightKg < 0)) &&
+      (kg || !set.weightKg || (helps && set.weightKg < 0)) &&
       (bands || !set.bands?.length) &&
       (!!easier || set.easierReps === null) &&
       (!!countsReps || set.timedReps == null),
@@ -162,8 +163,8 @@ export function fits(sets: readonly SetValues[], exercise: StallExercise, order:
 }
 
 /** The reps of the sets at the best one's load, in the order beats ranks them: in the time, reps (or seconds), easier ones. */
-function totalAt(best: SetValues, sets: readonly SetValues[], bands: readonly BandEnds[], order: BandOrder) {
-  const alike = sets.filter((set) => compareLoad(set, best, bands, order) === 0)
+function totalAt(best: SetValues, sets: readonly SetValues[], ranking: Ranking) {
+  const alike = sets.filter((set) => compareLoad(set, best, ranking) === 0)
   return alike.map(repsOf).reduce((sum, reps) => sum.map((n, i) => n + reps[i]))
 }
 
@@ -180,7 +181,7 @@ function isMore(total: number[], than: number[]) {
  * had. Kg added to body weight (or help) count together with it, for both sets the body weight of the first, the later
  * one (or the one known; for neither, the kg count alone): so only kg taken off make a lighter set, no lighter body.
  */
-export function isLighter(set: SessionSet, than: SessionSet, bands: readonly BandEnds[], order: BandOrder) {
+export function isLighter(set: SessionSet, than: SessionSet, { bands, order }: Ranking) {
   const body = set.bodyKg ?? than.bodyKg ?? 0
   const [load, loadThen] =
     order === 'least help first' ? [-helped(set, bands), -helped(than, bands)] : order === 'kg first' ? [set.weightKg ?? 0, than.weightKg ?? 0] : [0, 0]

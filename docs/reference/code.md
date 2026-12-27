@@ -117,22 +117,24 @@ them (units, language & format, adding a theme, the tests).
   `markSlotReminderSent`). `schedule.ts`: when a supplement is due by its schedule (pure). `adherence.ts`: the days
   taken among the days due, complete at the dose (pure). `creatine.ts`: the stores and the water they hold
   (`waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`. The training
-  days (for supplements taken on them) come in as a function, `trainingDates` of `training/log.ts`, from `app.ts`,
+  days (for supplements taken on them) come in as a function, `trainingDates` of `training/sources.ts`, from `app.ts`,
   `energy/nutrition-history.ts` and `reminders/reminders.ts`: supplements sit below training and don't import it.
 - `server/body/` — `weight.ts`: the weigh-ins (`putWeighIn`, `deleteWeighIn`) and the weight log (the weigh-ins of a
   range, current weight, 7-day averages, trend). `profile.ts`: the profile versions (`saveProfile` stores one).
   `waist.ts`: the waist and neck measurements and the Navy body fat. Their routes are in `body.routes.ts`
   (`/api/profile`, `/api/weights`, `/api/weight/:date`) and `waist.routes.ts` (`/api/waist`).
-- `server/training/` — `plan.ts` (the weekly plan), `exercises.ts` (the exercises and the groups they train),
-  `log.ts` (the training log: sets done,
-  set details, skips, day notes; the Training day, the week, the history, the CSV of the sets, and the minutes done
-  sets count as for From training), `records.ts` (personal records), `stall.ts` (an exercise's sessions, for
-  whether it is in a stall), `review.ts` (a week in short, for the check-in), `setting.ts` (an exercise's setting over time
-  and its level-ups), `bands.ts` (the bands you own), `gyms.ts` (the gyms you boulder in and their colours), `climbs.ts` (the boulders of a session), `starter.ts` (adds the starter content as ordinary rows); their
-  rules are `shared/training/rules.ts`, `bands.ts`, `climbs.ts` and `stall.ts` there. Each topic's routes are in its `.routes.ts`:
+- `server/training/` — `plan.ts` (the weekly plan), `exercises.ts` (the exercises and the groups they train), `log.ts`
+  (the training log: sets done, set details, extras, skips, efforts, day notes), read back as the Training day
+  (`day.ts`), the week's sets per muscle group, the history and an exercise's sessions (`week.ts`), what other
+  features count, the sets for From training and the training days (`sources.ts`), and the CSV of the sets (`csv.ts`);
+  `records.ts` (personal records), `stall.ts` (an exercise's sessions, for whether it is in a stall), `review.ts` (a
+  week in short, for the check-in), `setting.ts` (an exercise's setting over time and its level-ups), `bands.ts` (the
+  bands you own), `gyms.ts` (the gyms you boulder in and their colours), `climbs.ts` (the boulders of a session),
+  `starter.ts` (adds the starter content as ordinary rows); their rules are `shared/training/rules.ts`, `bands.ts`,
+  `climbs.ts` and `stall.ts` there. Each topic's routes are in its `.routes.ts`:
   `plan.routes.ts` (`/api/groups`, `/api/plans`, `/api/holidays`, `/api/plan`), `exercises.routes.ts`
-  (`/api/exercises`), `log.routes.ts` (the Training day
-  `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/climbs`,
+  (`/api/exercises`), `log.routes.ts` (the Training day `/api/days/:date`, the week `/api/weeks/:date`,
+  `/api/history/:date`, an exercise's sessions, `/api/climbs`,
   `/api/export.csv`),
   `records.routes.ts` (`/api/milestones`, `/api/records`), `setting.routes.ts` (a day's setting),
   `bands.routes.ts` (`/api/bands`) and `gyms.routes.ts` (`/api/gyms`). The plans over time are `plan.ts`'s,
@@ -143,7 +145,7 @@ them (units, language & format, adding a theme, the tests).
   in one transaction; the plan of a date
   (`planIdIn`, a pure function of the calendar, the usual plans and the holidays (`holidayOn`, shared), which
   `calendarOf` reads once for a range of dates; `planIdOn`; `usualPlanIdOn` for the starter template); whether a session
-  is kept apart (`keptApart`, pure, of the calendar's holidays), which `log.ts`'s Last time follows; a plan's entries,
+  is kept apart (`keptApart`, pure, of the calendar's holidays), which `day.ts`'s Last time follows; a plan's entries,
   of the plan given or of the plan of a date (`entriesOf`, `addEntry` at the end of its day, `changeEntry`, to the end
   of another weekday, each with whether its plan keeps its exercise apart, `deleteEntry`), a day's order
   (`orderDay`), and an archived
@@ -342,7 +344,8 @@ them (units, language & format, adding a theme, the tests).
   (JSON, `Authorization: Bearer`, `X-Pumpernickel: 1` on a change; an answer that isn't 2xx throws with its status and
   the server's `{ error }`; a redirect is not followed, as fetch would make a POST a GET without its body and leave the
   token out on another origin: it throws, naming where to and that `PUMPERNICKEL_URL` should be that address; one not
-  answered within 30 s throws, saying so), `tools.ts` the tools, `setup-tools.ts` those training is set up with (below)
+  answered within 30 s throws, saying so), `tools.ts` the list of the tools, from `food-tools.ts` (foods, recipes, the
+  diary), `training-tools.ts` (training, plans, holidays) and `setup-tools.ts` (what training is set up with, below),
   and `tool.ts` what a tool is made of. From the environment: `PUMPERNICKEL_URL` (needed:
   http or https) and `PUMPERNICKEL_TOKEN` (optional: without it, a server with `AUTH=none`). With a token the start
   asks `GET /api/me/token`: a `read` token gets only the reading tools; 401 (wrong, revoked or expired), 404 (a server

@@ -5,7 +5,8 @@ import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
 import { addDays } from '../../shared/dates.ts'
 import { putWeighIn } from '../body/index.ts'
 import { DayEffort, Exercise, Plan, PlanEntry, SkippedExercise } from './entities.ts'
-import { noteSet, setSetsDone, trainingDay } from './log.ts'
+import { trainingDay } from './day.ts'
+import { noteSet, setSetsDone } from './log.ts'
 import { addHoliday, keepApart } from './plan.ts'
 
 const dips = 1

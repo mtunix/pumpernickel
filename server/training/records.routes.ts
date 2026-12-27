@@ -8,10 +8,11 @@ import { unitsOf } from '../settings/index.ts'
 import { weightUnit, type UnitSystem } from '../../shared/units.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { Exercise, Milestone, SetDetail } from './entities.ts'
-import { isKg, isReps } from '../../shared/training/rules.ts'
+import { isKg, isReps, noted, rankingOf } from '../../shared/training/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { rowId } from '../platform/orm-types.ts'
-import { noted, rankingOf, recordSets, recordSteps } from './records.ts'
+import { recordSets, recordSteps } from './records.ts'
+import { loggingOf } from './stall.ts'
 import { bandsOf } from './bands.ts'
 
 type Milestone = { id: number; date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }
@@ -101,9 +102,9 @@ export function registerRecordRoutes(app: Express) {
     const bodyKg = (date: string) => weights.current(date)?.kg ?? null // for % of body weight
     const bands = await bandsOf(em) // sets with bands rank by them as they are now
     const records = []
-    for (const { id, name } of exercises) {
-      const { harder, order } = await rankingOf(em, id)
-      const steps = recordSteps(await recordSets(em, id), harder, bands, order)
+    for (const exercise of exercises) {
+      const { id, name } = exercise
+      const steps = recordSteps(await recordSets(em, id), rankingOf(loggingOf(exercise), bands))
       records.push({ exerciseId: id, name, steps: steps.map((step) => ({ ...step, bodyKg: bodyKg(step.date) })) })
     }
     records.sort((a, b) => b.steps.at(-1)!.date.localeCompare(a.steps.at(-1)!.date) || a.name.localeCompare(b.name))

@@ -30,7 +30,7 @@ import {
 } from './plan.ts'
 
 /** A plan entry's minutes: none (null), or more than 0 and at most a day. */
-export const isPlanMinutes = (value: unknown): value is number | null =>
+const isPlanMinutes = (value: unknown): value is number | null =>
   value === null || (typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1440)
 
 /** For a plan entry's weekday that the databases would store differently (storedAlike): 1.5 stayed 1.5 in SQLite. */

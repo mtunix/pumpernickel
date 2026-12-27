@@ -308,13 +308,14 @@ function SessionChart({
   const oldestFirst = [...sessions].reverse()
   const marks = settingMarks(oldestFirst, setting)
   const assisted = order === 'least help first'
+  const ranking = { harder: null, order, bands } // of one session's sets, all at one setting
   // (a session from before its boulders were noted has none to chart: left out, not 0)
   const climbed = oldestFirst.flatMap(({ date, climbs }) => (climbs?.length ? [{ date, value: climbs.reduce((sum, row) => sum + topped(row), 0) }] : []))
   if (climbed.length) return <LineChart label={t.toppedPerSession} unit={t.unitBoulders} points={climbed} {...marks} />
   if (banded) {
-    // Each session's best set (one setting a session: by its bands, then reps), with its bands' range when known.
+    // Each session's best set, with its bands' range when known.
     const strongest = oldestFirst.flatMap((session) => {
-      const best = bestOf(session.details, null, bands, order)
+      const best = bestOf(session.details, ranking)
       const range = best && (assisted ? helpOf(best, bands) : combinationRange(best.bands ?? [], bands))
       return best && range
         ? [{ date: session.date, load: loadOf(best, units, bands, assisted), low: kgToShown(range.minKg, units), high: kgToShown(range.maxKg, units) }]
@@ -337,7 +338,7 @@ function SessionChart({
   }
   if (order === 'kg first')
     for (const session of oldestFirst) {
-      const ids = bestOf(session.details, null, bands, order)?.bands
+      const ids = bestOf(session.details, ranking)?.bands
       if (ids?.length) marks.notes[session.date] = [combinationText(ids, bands), marks.notes[session.date]].filter(Boolean).join(' · ')
     }
   const percents = oldestFirst

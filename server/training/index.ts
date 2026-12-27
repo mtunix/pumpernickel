@@ -4,7 +4,7 @@
 // tables the export takes. Not the tables: other features read and write them through these functions.
 export { bandTables, climbTables, logTables, planTables, recordTables, settingTables } from './entities.ts'
 export { exerciseActivities, hasExercisesOrSets, setExerciseActivity } from './exercises.ts'
-export { trainingDates, trainingSourcesFrom } from './log.ts'
+export { trainingDates, trainingSourcesFrom } from './sources.ts'
 export { trainingReview } from './review.ts'
 export { addStarter, isLibraryExercise } from './starter.ts'
 export type { StarterRequest } from './starter.ts'

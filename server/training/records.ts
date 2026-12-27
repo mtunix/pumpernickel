@@ -5,18 +5,14 @@
 // Through the ORM, as log.ts says: rows are written natively and read with find; the sets that count are put in order
 // in TypeScript, as SQL ordered them. The table is in entities.ts, the routes in records.routes.ts.
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
-import { Exercise, Milestone, SetDetail, SettingChange } from './entities.ts'
-import { bandOrderOf, type BandOrder } from '../../shared/training/bands.ts'
-import { beats, bestOf, type BandEnds, type Setting, type SetValues } from '../../shared/training/rules.ts'
-import { settingFrom, settingIn } from './setting.ts'
-import { compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
+import { Milestone, SetDetail, SettingChange } from './entities.ts'
+import { beats, bestOf, noted, type Ranking, type SetValues } from '../../shared/training/rules.ts'
+import { settingIn } from './setting.ts'
+import { compareText, groupBy, plainRows } from '../platform/orm-types.ts'
 import { bandsIn } from './bands.ts'
 
 /** A set that counts for records: a logged set or a milestone (milestoneId). */
 export type RecordSet = SetValues & { date: string; milestoneId: number | null; setting: number | null }
-
-export const noted = (row: { reps?: number | null; weightKg?: number | null; easierReps?: number | null; timedReps?: number | null; bands?: string | null }) =>
-  (row.reps ?? null) !== null || (row.weightKg ?? null) !== null || (row.easierReps ?? null) !== null || (row.timedReps ?? null) !== null || !!row.bands
 
 /**
  * The set details of these exercises (on dates before `before`, if given). Each condition on a column of the key of
@@ -86,21 +82,12 @@ export async function recordSetsOf(em: EntityManager, exerciseIds: number[], bef
 /** recordSetsOf for one exercise. */
 export const recordSets = async (em: EntityManager, exerciseId: number, before?: string) => (await recordSetsOf(em, [exerciseId], before)).get(exerciseId)!
 
-/** How the sets of an exercise rank, besides by kg and reps: which way its setting is harder, and its bands' order. */
-export async function rankingOf(em: EntityManager, exerciseId: number): Promise<{ harder: Setting['harder'] | null; order: BandOrder }> {
-  const id = rowId(exerciseId)
-  const exercise = id === undefined ? null : await em.findOne(Exercise, { id })
-  if (!exercise) return { harder: null, order: 'strongest first' }
-  return { harder: settingFrom(exercise.setting)?.harder ?? null, order: bandOrderOf({ track: exercise.track, assisted: exercise.assisted === 1 }) }
-}
-
 /**
  * The personal record of an exercise among sets, all those before a date (recordSets: logged sets and milestones), to
- * beat on that date. Sets with bands rank by the bands as they are now (bandsOf: archived ones too).
+ * beat on that date.
  */
-export async function recordOf(em: EntityManager, exerciseId: number, sets: RecordSet[], bands: readonly BandEnds[]) {
-  const { harder, order } = await rankingOf(em, exerciseId)
-  const best = bestOf(sets, harder, bands, order)
+export function recordOf(sets: RecordSet[], ranking: Ranking) {
+  const best = bestOf(sets, ranking)
   return (
     best && {
       date: best.date,
@@ -114,15 +101,12 @@ export async function recordOf(em: EntityManager, exerciseId: number, sets: Reco
   )
 }
 
-/**
- * Each day's best that beat everything before it, oldest first: how the record of an exercise went up. bands: the
- * person's, to rank sets with bands by, in the exercise's order (beats in shared/training/rules.ts).
- */
-export function recordSteps(sets: RecordSet[], harder: Setting['harder'] | null = null, bands: readonly BandEnds[] = [], order?: BandOrder) {
+/** Each day's best that beat everything before it, oldest first: how the record of an exercise went up. */
+export function recordSteps(sets: RecordSet[], ranking: Ranking) {
   const steps: RecordSet[] = []
   for (const daySets of groupBy(sets, (set) => set.date).values()) {
-    const dayBest = bestOf(daySets, harder, bands, order)
-    if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!, harder, bands, order))) steps.push(dayBest)
+    const dayBest = bestOf(daySets, ranking)
+    if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!, ranking))) steps.push(dayBest)
   }
   return steps
 }

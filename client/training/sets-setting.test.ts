@@ -1,8 +1,10 @@
-import { beats, bestOf, newRecord } from '../../shared/training/rules.ts'
+import { beats, bestOf, newRecord, type Ranking } from '../../shared/training/rules.ts'
 import { parseSetting, recordGain, settingText } from './sets.ts'
 
 const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' as const }
 const level = { name: 'Level', unit: '', harder: 'more' as const }
+const less: Ranking = { harder: 'less', order: 'strongest first', bands: [] }
+const more: Ranking = { ...less, harder: 'more' }
 const set = (reps: number, setting: number | null, setNumber = 1) => ({ setNumber, reps, weightKg: null, easierReps: null, timedReps: null, setting })
 
 test('a setting value in short: with its unit, else with its name', () => {
@@ -22,16 +24,16 @@ test('reads a typed value with a point or comma', () => {
 })
 
 test('records: the harder setting wins before reps; none noted is the easiest; without a direction it is ignored', () => {
-  expect(beats(set(11, 55), set(13, 60), 'less')).toBe(true)
-  expect(beats(set(13, 60), set(11, 55), 'less')).toBe(false)
-  expect(beats(set(13, 55), set(11, 55), 'less')).toBe(true) // the same setting: more reps
-  expect(beats(set(11, 60), set(13, null), 'less')).toBe(true)
-  expect(beats(set(11, 60), set(13, 55), 'more')).toBe(true)
+  expect(beats(set(11, 55), set(13, 60), less)).toBe(true)
+  expect(beats(set(13, 60), set(11, 55), less)).toBe(false)
+  expect(beats(set(13, 55), set(11, 55), less)).toBe(true) // the same setting: more reps
+  expect(beats(set(11, 60), set(13, null), less)).toBe(true)
+  expect(beats(set(11, 60), set(13, 55), more)).toBe(true)
   expect(beats(set(11, 55), set(13, 60))).toBe(false)
   expect(beats(set(11, 60), set(13, 55))).toBe(false)
-  expect(bestOf([set(13, 60), set(11, 55), set(10, 55)], 'less')).toEqual(set(11, 55))
+  expect(bestOf([set(13, 60), set(11, 55), set(10, 55)], less)).toEqual(set(11, 55))
   // today's sets at a harder setting beat the old record with fewer reps
-  expect(newRecord([set(15, 55), set(11, 55, 2)], set(13, 60), 'less')).toEqual(set(15, 55))
+  expect(newRecord([set(15, 55), set(11, 55, 2)], set(13, 60), less)).toEqual(set(15, 55))
 })
 
 test('what a record gained: the setting when it changed, else the usual', () => {

@@ -4,12 +4,11 @@
 // log.ts. The tables are in entities.ts, the routes in plan.routes.ts. Through the ORM, as log.ts says: rows are
 // written natively (insert, nativeUpdate, nativeDelete) and read with find.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
-import type { SqlEntityManager } from '@mikro-orm/sql'
 import { addDays, localDate } from '../../shared/dates.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
 import { type Equipment, equipmentIn, equipmentText } from '../../shared/training/starter/equipment.ts'
 import { Exercise, KeptApart, Plan, PlanEntry, SetLog } from './entities.ts'
-import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
+import { compareText, insertIfNew, plainRows, rowId } from '../platform/orm-types.ts'
 
 type PlanRow = { id: number; startsOn: string; note: string }
 
@@ -91,7 +90,7 @@ export async function usualPlanIdOn(em: EntityManager, date: string): Promise<nu
 }
 
 /** A plan as plansOf lists it. */
-export type PlanSummary = { id: number; startsOn: string; endsOn: string | null; note: string }
+type PlanSummary = { id: number; startsOn: string; endsOn: string | null; note: string }
 
 /**
  * Why a change to the plans was refused; nothing was written. The routes turn each into a status. 'out of order':
@@ -125,17 +124,14 @@ export async function plansOf(em: EntityManager): Promise<PlanSummary[]> {
   }))
 }
 
-/** A plan entry as stored. */
-export type PlanEntryRow = InferEntity<typeof PlanEntry>
-
 /** The plan given by id, or the plan that applies on a date (the last one started by then, else the first). */
-export type PlanChoice = { planId: number } | { on: string }
+type PlanChoice = { planId: number } | { on: string }
 
 /** A plan entry's fields, as the routes checked and converted what was sent. */
-export type EntryFields = { weekday: number; exerciseId: number; sets: string; reps: string; notes: string; optional: boolean }
+type EntryFields = { weekday: number; exerciseId: number; sets: string; reps: string; notes: string; optional: boolean }
 
 /** A plan entry as stored, and whether its plan (a holiday's) keeps its exercise apart. */
-export type PlanEntryApart = PlanEntryRow & { apart: boolean }
+export type PlanEntryApart = InferEntity<typeof PlanEntry> & { apart: boolean }
 
 /** Whether a plan has this id, as sent (one no row can have, 1.5 or true: none). */
 export async function hasPlan(em: EntityManager, id: unknown) {
@@ -143,9 +139,27 @@ export async function hasPlan(em: EntityManager, id: unknown) {
   return plan !== undefined && !!(await em.findOne(Plan, { id: plan }))
 }
 
+/** Copies the entries of a plan into another, in id order, each with its day, place, minutes and optional. */
+async function copyEntries(em: EntityManager, from: number, to: number) {
+  const entries = await em.find(PlanEntry, { planId: from }, { orderBy: { id: 'asc' } })
+  await em.insertMany(
+    PlanEntry,
+    entries.map(({ weekday, position, exerciseId, sets, reps, notes, optional, minutes }) => ({
+      planId: to,
+      weekday,
+      position: position ?? null,
+      exerciseId,
+      sets,
+      reps,
+      notes,
+      optional,
+      minutes: minutes ?? null,
+    })),
+  )
+}
+
 /**
- * A new plan, starting after the last one, as a copy of its entries (in id order, each with its day, place, minutes
- * and optional), so only what changes needs editing. The plan before it then ends the day before. One transaction.
+ * A new plan, starting after the last one, as a copy of its entries, so only what changes needs editing. The plan before it then ends the day before. One transaction.
  */
 export async function addPlan(em: EntityManager, plan: { startsOn: string; note: string }): Promise<PlanSummary | Refusal<'not after the last'>> {
   const id = await em.transactional(async (em) => {
@@ -153,21 +167,7 @@ export async function addPlan(em: EntityManager, plan: { startsOn: string; note:
     const last = plans[plans.length - 1]
     if (plan.startsOn <= last.startsOn) return { refused: 'not after the last', lastStartsOn: last.startsOn } as const
     const id = Number(await em.insert(Plan, { startsOn: plan.startsOn, note: plan.note }))
-    const entries = await em.find(PlanEntry, { planId: last.id }, { orderBy: { id: 'asc' } }) // copied in this order
-    await em.insertMany(
-      PlanEntry,
-      entries.map(({ weekday, position, exerciseId, sets, reps, notes, optional, minutes }) => ({
-        planId: id,
-        weekday,
-        position: position ?? null,
-        exerciseId,
-        sets,
-        reps,
-        notes,
-        optional,
-        minutes: minutes ?? null,
-      })),
-    )
+    await copyEntries(em, last.id, id)
     return id
   })
   if (typeof id !== 'number') return id
@@ -275,8 +275,8 @@ function datesProblem(holidays: Holiday[], holiday: HolidayDates, id?: number): 
 }
 
 /**
- * A new holiday, as a copy of the entries of the usual plan in force on its first day (in id order, each with its
- * day, place, minutes and optional), so only what differs needs editing; it keeps no exercise apart yet. Noted late
+ * A new holiday, as a copy of the entries of the usual plan in force on its first day, so only what differs needs
+ * editing; it keeps no exercise apart yet. Noted late
  * and still on, it leaves out what was archived since (dropArchived). One transaction.
  */
 export async function addHoliday(em: EntityManager, holiday: HolidayDates, today = localDate()): Promise<Holiday | Refusal<'dates' | 'overlaps'>> {
@@ -285,21 +285,7 @@ export async function addHoliday(em: EntityManager, holiday: HolidayDates, today
     if (problem) return problem
     const usual = await usualPlanIdOn(em, holiday.startsOn)
     const id = Number(await em.insert(Plan, { kind: 'holiday', ...holidayColumns(holiday) }))
-    const entries = await em.find(PlanEntry, { planId: usual }, { orderBy: { id: 'asc' } }) // copied in this order
-    await em.insertMany(
-      PlanEntry,
-      entries.map(({ weekday, position, exerciseId, sets, reps, notes, optional, minutes }) => ({
-        planId: id,
-        weekday,
-        position: position ?? null,
-        exerciseId,
-        sets,
-        reps,
-        notes,
-        optional,
-        minutes: minutes ?? null,
-      })),
-    )
+    await copyEntries(em, usual, id)
     await dropArchived(em, today)
     return (await holidaysOf(em)).find((h) => h.id === id)!
   })
@@ -359,12 +345,7 @@ export async function keepApart(
     if (exercise === undefined || !(await em.findOne(Exercise, { id: exercise }))) return { refused: 'no such exercise' } as const
     const row = { planId: holidayId, exerciseId: exercise }
     if (!apart) await em.nativeDelete(KeptApart, row)
-    else {
-      // INSERT … ON CONFLICT DO NOTHING (the query builder: em.insert has none), so asking twice at once is no error.
-      const qb = (em as SqlEntityManager).createQueryBuilder(KeptApart).insert(row).onConflict().ignore()
-      await qb.applyFilters()
-      await qb.execute('run')
-    }
+    else await insertIfNew(em, KeptApart, row)
     return 'kept' as const
   })
 }

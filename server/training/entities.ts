@@ -203,8 +203,8 @@ export const DayNote = defineEntity({
 
 /**
  * How hard a day's training felt (session RPE, 1–10): per exercise with its own effort (exercises.own_effort, e.g.
- * bouldering), and exercise id 0 for all the others together. No foreign key (0 is no exercise): plan.ts removes
- * them with their exercise.
+ * bouldering), and exercise id 0 for all the others together. No foreign key (0 is no exercise): exercises.ts
+ * removes them with their exercise.
  */
 export const DayEffort = defineEntity({
   name: 'DayEffort',

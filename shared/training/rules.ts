@@ -1,7 +1,7 @@
-// The rules of the training log as pure functions, used by the server (training/log.ts) and the client (the Today
+// The rules of the training log as pure functions, used by the server (server/training/) and the client (the Today
 // page and the offline overlay), so a set means the same thing on both sides.
 import { formatNumber } from '../units.ts'
-import { type BandOrder, combinationStrength, compareHelp, type Band } from './bands.ts'
+import { type BandOrder, bandOrderOf, combinationStrength, compareHelp, type Band } from './bands.ts'
 
 /**
  * Reps (or seconds) and kg of one done set, the reps of the easier variation it ended with (exercises with one, like
@@ -70,8 +70,9 @@ export const isReps = (value: unknown): value is number | null =>
 export const isKg = (value: unknown): value is number | null =>
   value === null || (typeof value === 'number' && value >= setLimits.minKg && value <= setLimits.maxKg)
 
-const noted = (values: SetValues) =>
-  values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps != null || !!values.bands?.length
+/** Whether a set has anything noted; its bands as their ids or as their column holds them. */
+export const noted = (values: Partial<Omit<SetValues, 'bands'>> & { bands?: number[] | string | null }) =>
+  [values.reps, values.weightKg, values.easierReps, values.timedReps].some((value) => value !== null && value !== undefined) || !!values.bands?.length
 
 /** The details left when the sets done change: those of sets taken back go and don't reappear when done again. */
 export const detailsWithin = (details: SetDetail[], setsDone: number) => details.filter((detail) => detail.setNumber <= setsDone)
@@ -143,8 +144,24 @@ export const isHarder = (a: number | null | undefined, b: number | null | undefi
 /** The bands records rank sets with (shared/training/bands.ts): their ends, by id. */
 export type BandEnds = Pick<Band, 'id' | 'minKg' | 'maxKg'>
 
+/**
+ * How the sets of an exercise rank: which way its setting is harder (null: it has none), the order of its bands and kg,
+ * and the person's bands. The bands are as they are now, archived ones too: a range corrected ranks the old sets anew.
+ */
+export type Ranking = { harder: Setting['harder'] | null; order: BandOrder; bands: readonly BandEnds[] }
+
+/** By kg, then reps: of an exercise without a setting whose sets have no bands. */
+const byKgAndReps: Ranking = { harder: null, order: 'strongest first', bands: [] }
+
+/** How the sets of this exercise rank. */
+export const rankingOf = (exercise: { track: string; assisted?: boolean; setting?: Setting | null } | undefined, bands: readonly BandEnds[]): Ranking => ({
+  harder: exercise?.setting?.harder ?? null,
+  order: bandOrderOf(exercise),
+  bands,
+})
+
 /** How much harder a (> 0) was than b by its bands and kg, in the order of the exercise's bands; 0 when equally hard. */
-export function compareLoad(a: SetValues, b: SetValues, bands: readonly BandEnds[], order: BandOrder) {
+export function compareLoad(a: SetValues, b: SetValues, { bands, order }: Ranking) {
   if (order === 'least help first') return -compareHelp(a, b, bands)
   const [bandsA, bandsB] = [combinationStrength(a.bands, bands), combinationStrength(b.bands, bands)]
   const byBands = bandsA.strength - bandsB.strength || bandsA.maxKg - bandsB.maxKg
@@ -153,27 +170,22 @@ export function compareLoad(a: SetValues, b: SetValues, bands: readonly BandEnds
 }
 
 /**
- * Whether set a is a better record than set b: for exercises with a setting (harder: which way is harder) the harder
- * setting wins, then the stronger bands (with the person's bands: combinationStrength, then the higher upper ends),
+ * Whether set a is a better record than set b: for exercises with a setting the harder setting wins, then the stronger
+ * bands (combinationStrength, then the higher upper ends),
  * then heavier, then more reps within the time (held exercises that count them), then more reps (or seconds), then more
  * reps of the easier variation. No kg noted counts as bodyweight (0 kg), so bodyweight exercises go by reps alone; no
- * bands (or a band not known, or no bands given) count as 0 too, so exercises with kg go as before. With the order
+ * bands (or a band not known) count as 0 too, so exercises with kg go as before. With the order
  * 'least help first' (assisted exercises, bandOrderOf) less help wins in place of bands and kg (helpOf: weaker
  * bands, less of a negative kg), and none beats every combination; with 'kg first' heavier wins before the bands do.
  */
-export function beats(
-  a: SetValues & Leveled,
-  b: SetValues & Leveled,
-  harder: Setting['harder'] | null = null,
-  bands: readonly BandEnds[] = [],
-  order: BandOrder = 'strongest first',
-) {
+export function beats(a: SetValues & Leveled, b: SetValues & Leveled, ranking = byKgAndReps) {
+  const { harder } = ranking
   if (harder) {
     const settingA = hardness(a.setting, harder)
     const settingB = hardness(b.setting, harder)
     if (settingA !== settingB) return settingA > settingB
   }
-  const byLoad = compareLoad(a, b, bands, order)
+  const byLoad = compareLoad(a, b, ranking)
   if (byLoad) return byLoad > 0
   if ((a.timedReps ?? 0) !== (b.timedReps ?? 0)) return (a.timedReps ?? 0) > (b.timedReps ?? 0)
   if ((a.reps ?? 0) !== (b.reps ?? 0)) return (a.reps ?? 0) > (b.reps ?? 0)
@@ -181,14 +193,9 @@ export function beats(
 }
 
 /** The best of the given sets with something noted (the first of equals); null when none has. */
-export function bestOf<T extends SetValues & Leveled>(
-  sets: T[],
-  harder: Setting['harder'] | null = null,
-  bands: readonly BandEnds[] = [],
-  order?: BandOrder,
-): T | null {
+export function bestOf<T extends SetValues & Leveled>(sets: T[], ranking = byKgAndReps): T | null {
   let best: T | null = null
-  for (const set of sets) if (noted(set) && (best === null || beats(set, best, harder, bands, order))) best = set
+  for (const set of sets) if (noted(set) && (best === null || beats(set, best, ranking))) best = set
   return best
 }
 
@@ -196,15 +203,9 @@ export function bestOf<T extends SetValues & Leveled>(
  * The set of a day that is a new personal record: the day's best, when it beats the best before that day. Null on the
  * first day with anything noted (there is nothing to beat yet). Sets carry the day's setting for exercises with one.
  */
-export function newRecord<T extends SetDetail & Leveled>(
-  details: T[],
-  bestBefore: (SetValues & Leveled) | null,
-  harder: Setting['harder'] | null = null,
-  bands: readonly BandEnds[] = [],
-  order?: BandOrder,
-): T | null {
-  const dayBest = bestOf(details, harder, bands, order)
-  return dayBest && bestBefore && beats(dayBest, bestBefore, harder, bands, order) ? dayBest : null
+export function newRecord<T extends SetDetail & Leveled>(details: T[], bestBefore: (SetValues & Leveled) | null, ranking = byKgAndReps): T | null {
+  const dayBest = bestOf(details, ranking)
+  return dayBest && bestBefore && beats(dayBest, bestBefore, ranking) ? dayBest : null
 }
 
 /**

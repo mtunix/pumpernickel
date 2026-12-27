@@ -16,7 +16,7 @@ export type Band = { id: number; name: string; colour: BandColour; minKg: number
 /** A band as it is sent to be added or changed (archived left out: as it is, or not archived for a new one). */
 export type BandInput = Omit<Band, 'id' | 'archived'> & { archived?: boolean }
 
-export const isBandColour = (value: unknown): value is BandColour => bandColours.includes(value as BandColour)
+const isBandColour = (value: unknown): value is BandColour => bandColours.includes(value as BandColour)
 
 /** One end of a band's range: a number above 0 and up to bandLimits.maxKg. */
 const isBandKg = (value: unknown): value is number => typeof value === 'number' && value > 0 && value <= bandLimits.maxKg
@@ -25,11 +25,10 @@ const isBandKg = (value: unknown): value is number => typeof value === 'number' 
 export const isBandRange = (minKg: unknown, maxKg: unknown) => isBandKg(minKg) && isBandKg(maxKg) && minKg <= maxKg
 
 /** How many of a band one owns: a whole number from 1 to 4. */
-export const isOwnedCount = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= bandLimits.maxOwned
+const isOwnedCount = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= bandLimits.maxOwned
 
 /** A band's name: 1 to 40 characters once trimmed. */
-export const isBandName = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= bandLimits.maxName
+const isBandName = (value: unknown): value is string => typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= bandLimits.maxName
 
 /** Whether value is a band to store: a name (trimmed, 1–40 characters), a colour, a range, how many, archived or not. */
 export function isBand(value: unknown): value is BandInput {

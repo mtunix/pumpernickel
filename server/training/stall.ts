@@ -1,5 +1,5 @@
 // An exercise's sessions as shared/training/stall.ts judges them (whether it is in a stall): its logged sets by date,
-// each date with the setting and the effort then. Used by the Training day (log.ts), which has read the sets for the
+// each date with the setting and the effort then. Used by the Training day (day.ts), which has read the sets for the
 // record already.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import type { StallExercise, StallSession } from '../../shared/training/stall.ts'

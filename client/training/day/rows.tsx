@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useT } from '../../i18n/index.ts'
-import { isDone as setsAreDone, newRecord, setRange } from '../../../shared/training/rules.ts'
+import { isDone as setsAreDone, newRecord, rankingOf, setRange } from '../../../shared/training/rules.ts'
 import { detailsLabel, notesSets, setsLabel, settingText } from '../sets.ts'
 import { type Band, bandOrderOf } from '../../../shared/training/bands.ts'
 import type { ClimbedBefore, Gym } from '../../../shared/training/climbs.ts'
@@ -42,7 +42,7 @@ export const targetOf = (entry: DayEntry) => [entry.sets, entry.reps].filter(Boo
 export function recordOf(entry: DayEntry, exercise: Exercise | undefined, bands: readonly Band[]) {
   if (!notesSets(exercise?.track)) return null
   const todaysSets = entry.details.map((detail) => ({ ...detail, setting: entry.setting?.value ?? null }))
-  return newRecord(todaysSets, entry.best ?? null, exercise?.setting?.harder ?? null, bands, bandOrderOf(exercise))
+  return newRecord(todaysSets, entry.best ?? null, rankingOf(exercise, bands))
 }
 
 /** How far an exercise is: a check when done, an arc for the sets done so far, a dashed ring before the first. */

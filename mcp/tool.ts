@@ -1,4 +1,4 @@
-// What the MCP adapter's tools are made of (tools.ts, setup-tools.ts): a tool's shape, its annotations, its own refusal
+// What the MCP adapter's tools (tools.ts) are made of: a tool's shape, its annotations, its own refusal
 // and the ids and dates it takes.
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import * as z from 'zod'
