@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useT } from '../../i18n/index.ts'
 import type { StarterResult } from '../setup-types.ts'
 import { StarterPlans } from '../StarterPlans.tsx'
-import { StepCard } from './WelcomeStep.tsx'
+import { StepCard } from './step-parts.tsx'
 
 export function TrainingStep({ onNext }: { onNext: () => void }) {
   const all = useT()

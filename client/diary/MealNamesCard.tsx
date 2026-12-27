@@ -13,12 +13,11 @@ import { useT } from '../i18n/index.ts'
 /** The names of the four meals. Renaming changes no logged day (entries store the meal, not its name). */
 export function MealNamesCard() {
   const read = usePageData<Meal[]>('/api/meals')
-  const [answered, setAnswered] = useState<{ base?: Meal[]; meals: Meal[] }>() // as saved here, until read again
   const [typed, setTyped] = useState<Partial<Record<MealKey, string>>>({}) // not saved yet: shown over them
   const [message, setMessage] = useState('')
   const t = useT()
   const m = t.settings.meals
-  const stored = answered && answered.base === read.data ? answered.meals : read.data
+  const stored = read.data
 
   if (!stored) return null
   const meals = stored.map((meal) => ({ ...meal, name: typed[meal.key] ?? meal.name }))
@@ -26,15 +25,8 @@ export function MealNamesCard() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    let saved: Meal[] | undefined
-    const ok = await read.save(
-      api.put<Meal[]>('/api/meals', meals).then((answer) => (saved = answer)),
-      { reload: false },
-    )
-    if (ok) {
-      setAnswered({ base: read.data, meals: saved! })
-      setTyped((typed) => withoutSent(typed, Object.fromEntries(meals.map((meal) => [meal.key, meal.name]))))
-    }
+    const ok = await read.save(api.put<Meal[]>('/api/meals', meals), { answer: true })
+    if (ok) setTyped((typed) => withoutSent(typed, Object.fromEntries(meals.map((meal) => [meal.key, meal.name]))))
     setMessage(ok ? t.common.saved : '')
   }
 

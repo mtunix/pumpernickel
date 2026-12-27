@@ -32,7 +32,6 @@ export function WaistEntry(props: {
   const units = useUnits()
   const t = useT().today.waist
 
-  useEffect(() => setOpen(false), [props.date])
   useEffect(() => {
     if (shown) onLoaded?.(shown)
   }, [shown, onLoaded])

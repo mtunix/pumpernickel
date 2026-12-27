@@ -7,20 +7,15 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useMe } from '../accounts/account.ts'
 import { api } from '../common/api.ts'
 import { usePageData } from '../common/page-data.ts'
-import type { FoodCountryInfo, FoodCountrySetting, FoodStatus } from '../diary/diary-types.ts'
+import type { FoodCountrySetting, FoodStatus } from '../diary/diary-types.ts'
 import { formatMomentDate } from '../common/dates.ts'
-import { countryName, FoodImportPanel, useFoodImport } from './FoodImport.tsx'
-import { getLocale, getT, useT } from '../i18n/index.ts'
+import { countryName, mismatchText } from './food-data-text.ts'
+import { FoodImportPanel, useFoodImport } from './FoodImport.tsx'
+import { getLocale, useT } from '../i18n/index.ts'
 import { formatCount, formatNumber } from '../common/units.ts'
 
 /** A count with its noun, from the texts: count(3, t.products) → "3 products". */
 const count = (n: number, noun: (n: number, count: string) => string) => noun(n, formatCount(n))
-
-/** When foods.db was built for another country than the food country, it isn't used: what to do. */
-export function mismatchText(country?: FoodCountryInfo, database?: FoodCountryInfo | null) {
-  if (!country || !database || database.code === country.code) return null
-  return getT().data.foodDatabase.mismatch(countryName(database), countryName(country))
-}
 
 /**
  * More → Data: the food country (a setting), which country the food database is for, when it was imported, what it
@@ -31,12 +26,11 @@ export function mismatchText(country?: FoodCountryInfo, database?: FoodCountryIn
 export function FoodDatabaseCard() {
   const statusRead = usePageData<FoodStatus>('/api/foods/status')
   const settingRead = usePageData<FoodCountrySetting>('/api/foods/country')
-  const [saved, setSaved] = useState<{ base: FoodCountrySetting; setting: FoodCountrySetting }>() // until read again
   const both = statusRead.data !== undefined && settingRead.data !== undefined // shown together
   const status = both ? statusRead.data : undefined
-  const setting = !both ? undefined : saved && saved.base === settingRead.data ? saved.setting : settingRead.data
+  const setting = both ? settingRead.data : undefined
   const failed = statusRead.failed || settingRead.failed
-  const [saveMessage, setSaveMessage] = useState('')
+  const [saved, setSaved] = useState(false)
   const [switchTo, setSwitchTo] = useState<{ code: string; name: string }>() // a picked country, waiting for Switch
   const imports = useFoodImport(() => load()) // a finished import changes the status
   const t = useT()
@@ -53,7 +47,8 @@ export function FoodDatabaseCard() {
   }
 
   function pick(code: string) {
-    setSaveMessage('')
+    setSaved(false)
+    settingRead.clearError()
     if (!importsOn) return choose(code)
     const country = setting?.countries.find((c) => c.code === code)
     setSwitchTo(country && { code, name: countryName(country) })
@@ -61,16 +56,10 @@ export function FoodDatabaseCard() {
 
   async function choose(code: string) {
     setSwitchTo(undefined)
-    setSaveMessage('')
-    try {
-      const answer = await api.put<FoodCountrySetting>('/api/foods/country', { code })
-      if (settingRead.data) setSaved({ base: settingRead.data, setting: answer })
-      setSaveMessage(t.common.saved)
-      if (importsOn) await imports.start('country')
-      load() // the status says whether foods.db fits the new country
-    } catch (error) {
-      setSaveMessage((error as Error).message)
-    }
+    if (!(await settingRead.save(api.put<FoodCountrySetting>('/api/foods/country', { code }), { answer: true }))) return
+    setSaved(true)
+    if (importsOn) await imports.start('country')
+    load() // the status says whether foods.db fits the new country
   }
 
   const mismatch = status && mismatchText(status.country, status.databaseCountry)
@@ -99,9 +88,9 @@ export function FoodDatabaseCard() {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            {saveMessage && (
+            {(saved || settingRead.error) && (
               <span role="status" className="text-muted-foreground">
-                {saveMessage}
+                {settingRead.error || t.common.saved}
               </span>
             )}
           </div>

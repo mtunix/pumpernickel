@@ -3,7 +3,7 @@
 // also used by the check-in and the adaptive TDEE card).
 
 export const history = {
-  // The training part (history/HistoryPage.tsx)
+  // The training part (history/TrainingWeeks.tsx, history/ExerciseProgress.tsx)
   training: {
     title: 'Training',
     notLoaded: 'The training history',

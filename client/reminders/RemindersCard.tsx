@@ -21,10 +21,9 @@ export type Reminders = {
 /** Reminders via ntfy (server/reminders/reminders.ts): off by default; the server checks once a minute. */
 export function RemindersCard() {
   const read = usePageData<Reminders>('/api/reminders')
-  const [answered, setAnswered] = useState<Reminders>() // as saved here
   const [changed, setChanged] = useState<Partial<Reminders>>({}) // not saved yet: shown over it
-  const stored = answered ?? read.data
-  const [message, setMessage] = useState<{ text: string; error?: boolean }>()
+  const stored = read.data
+  const [said, setSaid] = useState<{ text: string; error?: boolean }>()
   const t = useT()
   const r = t.settings.reminders
 
@@ -32,26 +31,24 @@ export function RemindersCard() {
   const form = { ...stored, ...changed }
   const unsaved = (Object.keys(changed) as (keyof Reminders)[]).some((key) => changed[key] !== stored[key])
 
-  const change = (patch: Partial<Reminders>) => (setChanged({ ...changed, ...patch }), setMessage(undefined))
+  const message = read.error ? { text: read.error, error: true } : said && (said.error || !unsaved) ? said : undefined
+
+  const change = (patch: Partial<Reminders>) => (setChanged({ ...changed, ...patch }), setSaid(undefined), read.clearError())
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    try {
-      const { defaultServerUrl: _, ...settings } = form
-      setAnswered(await api.put<Reminders>('/api/reminders', settings))
-      setChanged((changed) => withoutSent(changed, form))
-      setMessage({ text: t.common.saved })
-    } catch (e) {
-      setMessage({ text: (e as Error).message, error: true })
-    }
+    const { defaultServerUrl: _, ...settings } = form
+    if (!(await read.save(api.put<Reminders>('/api/reminders', settings), { answer: true }))) return
+    setChanged((changed) => withoutSent(changed, form))
+    setSaid({ text: t.common.saved })
   }
 
   async function test() {
     try {
       await api.post('/api/reminders/test', {})
-      setMessage({ text: r.testSent })
+      setSaid({ text: r.testSent })
     } catch (e) {
-      setMessage({ text: (e as Error).message, error: true })
+      setSaid({ text: (e as Error).message, error: true })
     }
   }
 
@@ -97,7 +94,7 @@ export function RemindersCard() {
               <p className="text-xs text-muted-foreground">{r.emptyTime}</p>
             </>
           )}
-          {message && (message.error || !unsaved) && (
+          {message && (
             <p role="status" className={`flex items-center gap-1.5 text-sm ${message.error ? 'text-destructive' : 'text-success'}`}>
               {message.error ? <CircleAlert className="size-4 shrink-0" aria-hidden /> : <CircleCheck className="size-4 shrink-0" aria-hidden />}
               {message.text}

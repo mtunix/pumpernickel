@@ -6,13 +6,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { Field } from '../../body/form-fields.tsx'
 import { api } from '../../common/api.ts'
 import { usePageData } from '../../common/page-data.ts'
 import { writes } from '../../offline/writes.ts'
 import type { Energy, Profile } from '../../energy/nutrition-types.ts'
 import { useT } from '../../i18n/index.ts'
 import { feetAndInches, feetAndInchesToCm, formatKcal, formatNumber, inputNumber, parseNumber, shownToKg, useUnits, weightUnit } from '../../common/units.ts'
-import { ChoiceRow, StepCard } from './WelcomeStep.tsx'
+import { ChoiceRow, StepCard } from './step-parts.tsx'
 
 // The activity level of a day without training (PAL), in plain words (setup.you.levels).
 const activityLevels = [
@@ -236,15 +237,6 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
         )}
       </StepCard>
     </form>
-  )
-}
-
-function Field(props: { label: string; className?: string; children: React.ReactNode }) {
-  return (
-    <label className={cn('flex flex-col gap-1 text-sm', props.className)}>
-      <span className="font-medium">{props.label}</span>
-      {props.children}
-    </label>
   )
 }
 

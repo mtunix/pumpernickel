@@ -217,6 +217,35 @@ test('charts holds in seconds', async () => {
   expect(within(screen.getByRole('table', { name: 'Sessions' })).getAllByRole('row')[1]).toHaveTextContent('30, 25 s')
 })
 
+test('charts the reps within held sets, and the sets where nothing is noted per set', async () => {
+  const api = await seed()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'seconds', archived: false })
+  render(<HistoryPage today="2026-11-06" />)
+  await screen.findByRole('option', { name: 'Push-ups' })
+  const pick = screen.getByRole('combobox', { name: 'Exercise' })
+  await userEvent.selectOptions(pick, 'Push-ups')
+  expect(await screen.findByRole('img', { name: 'Sets per session' })).toBeInTheDocument()
+
+  await api.put('/api/days/2026-11-02/exercises/1/sets/1').send({ reps: 30, timedReps: 12 })
+  await userEvent.selectOptions(pick, 'Weighted pull-ups')
+  await screen.findByRole('img', { name: 'Heaviest set per session (kg)' })
+  await userEvent.selectOptions(pick, 'Push-ups')
+  expect(await screen.findByRole('img', { name: 'Most reps within a held set' })).toBeInTheDocument()
+})
+
+test('charts kg added to body weight as % of it when chosen', async () => {
+  const api = await seed()
+  await api.put('/api/exercises/2').send({ name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: false, bodyweight: true })
+  await api.put('/api/weights/2026-11-06').send({ kg: 80 })
+  render(<HistoryPage today="2026-11-06" />)
+  await screen.findByRole('option', { name: 'Weighted pull-ups' })
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Exercise' }), 'Weighted pull-ups')
+  expect(await screen.findByRole('img', { name: 'Heaviest set per session (kg)' })).toBeInTheDocument()
+  await userEvent.click(within(screen.getByRole('group', { name: 'Chart in' })).getByRole('button', { name: '% body weight' }))
+  await userEvent.hover(screen.getByRole('img', { name: 'Heaviest set, body + kg as % of body weight' }))
+  expect(await screen.findByText(/^125\s?%$/)).toBeInTheDocument() // (80 + 20) / 80
+})
+
 test('charts the weigh-ins with their 7-day average; a weigh-in can be deleted', async () => {
   const api = await seed()
   await api.put('/api/weights/2026-11-02').send({ kg: 81 })

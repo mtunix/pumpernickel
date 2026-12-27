@@ -1,22 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, CloudUpload, Copy, Layers, Plus, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { CircleAlert, CloudUpload, Copy, Layers, Plus } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
-import { AddFoodSheet, QuickAddForm } from './AddFoodSheet.tsx'
+import { AddFoodSheet } from './AddFoodSheet.tsx'
+import { EditEntrySheet } from './EditEntrySheet.tsx'
+import { SaveComboSheet } from './SaveComboSheet.tsx'
 import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
-import { AmountStep, amountText } from './AmountStep.tsx'
+import { amountText } from './AmountStep.tsx'
 import { formatNumber } from '../common/units.ts'
 import { ScanFoodButton } from './barcode/BarcodeScanner.tsx'
 import { addDays, localToday } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
 import { useBusy } from '../common/use-busy.ts'
 import { getT, useT } from '../i18n/index.ts'
-import type { AmountChoice, DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
+import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey } from './diary-types.ts'
 
 /**
  * The date's meals on the Today screen: each meal's kcal and macros, entries with amount, kcal and macros, "+" to add, tap to change,
@@ -206,141 +206,4 @@ export function macroText(nutrients: Pick<FoodNutrients, 'protein' | 'carbs' | '
   const value = (grams: number | null) => (grams === null ? common.unknown : formatNumber(grams))
   const letters = common.macroLetters
   return `${letters.protein} ${value(protein)} · ${letters.carbs} ${value(carbs)} · ${letters.fat} ${value(fat)} g`
-}
-
-/** The entry's values per 100 g/ml, from its own snapshot. */
-function per100(entry: DiaryEntry): FoodNutrients {
-  const factor = 100 / (entry.amount ?? 100)
-  return Object.fromEntries(Object.entries(entry.nutrients).map(([key, value]) => [key, value === null ? null : value * factor])) as FoodNutrients
-}
-
-/** The food's portions, plus the one the entry was logged with if the food no longer has it. */
-function entryPortions(entry: DiaryEntry): Portion[] {
-  if (!entry.portionName || entry.portions.some((p) => p.name === entry.portionName)) return entry.portions
-  return [...entry.portions, { name: entry.portionName, amount: entry.amount! / (entry.portionCount ?? 1) }]
-}
-
-/** The amount or portions to send for an entry: none when they are as it has them, so it keeps exactly its own. */
-function changedAmount(entry: DiaryEntry, { amount, portionName, portionCount }: AmountChoice) {
-  if (amount === entry.amount && portionName === entry.portionName && portionCount === entry.portionCount) return {}
-  return portionName ? { portionName, portionCount } : { amount }
-}
-
-/** Change an entry's amount, portion or meal (a quick add: its values), or delete it. */
-function EditEntrySheet(props: {
-  entry?: DiaryEntry
-  meals: Meal[]
-  onClose: () => void
-  onSave: (request: Promise<unknown>) => Promise<void>
-  focusAfterDelete: (meal: MealKey) => void // the entry the sheet was opened from is gone with it
-}) {
-  const { entry } = props
-  const t = useT()
-  const deletedFrom = useRef<MealKey>(undefined)
-
-  function remove(entry: DiaryEntry) {
-    deletedFrom.current = entry.meal
-    void props.onSave(api.send(writes.deleteEntry({ id: entry.id })))
-  }
-
-  function onCloseAutoFocus(event: Event) {
-    if (!deletedFrom.current) return
-    event.preventDefault()
-    props.focusAfterDelete(deletedFrom.current)
-    deletedFrom.current = undefined
-  }
-
-  const deleteButton = entry && (
-    <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => remove(entry)}>
-      <Trash2 /> {t.common.delete}
-    </Button>
-  )
-  return (
-    <Sheet open={entry !== undefined} onOpenChange={(open) => !open && props.onClose()}>
-      <SheetContent
-        side="bottom"
-        className="mx-auto max-h-[92%] max-w-xl overflow-y-auto pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl"
-        onOpenAutoFocus={focusSheet} // no keyboard popping up over the form
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        <div className="border-b px-4 py-3 pr-12">
-          <SheetTitle>{t.diary.editEntry.title}</SheetTitle>
-          <SheetDescription className="sr-only">{t.diary.editEntry.description}</SheetDescription>
-        </div>
-        {entry && (
-          <div className="px-4 pb-4">
-            {entry.quick ? (
-              <QuickAddForm
-                meals={props.meals}
-                meal={entry.meal}
-                initial={{ name: entry.name, ...entry.nutrients }}
-                submitLabel={t.common.save}
-                onSubmit={(body) =>
-                  props.onSave(api.send(writes.changeEntry({ id: entry.id }, { meal: body.meal, name: body.quick.name, nutrients: body.quick.nutrients })))
-                }
-              >
-                {deleteButton}
-              </QuickAddForm>
-            ) : (
-              <AmountStep
-                food={{ name: entry.name, brand: entry.brand, unit: entry.unit ?? 'g', nutrients: per100(entry), portions: entryPortions(entry) }}
-                meals={props.meals}
-                initial={{ meal: entry.meal, amount: entry.amount!, portionName: entry.portionName, portionCount: entry.portionCount }}
-                logged
-                submitLabel={t.common.save}
-                onSubmit={(choice) => props.onSave(api.send(writes.changeEntry({ id: entry.id }, { meal: choice.meal, ...changedAmount(entry, choice) })))}
-              >
-                {deleteButton}
-              </AmountStep>
-            )}
-          </div>
-        )}
-      </SheetContent>
-    </Sheet>
-  )
-}
-
-/** "Save as combo": a name for the foods of a meal (quick adds are left out). onSave answers an error message or nothing. */
-function SaveComboSheet(props: { meal?: Meal; onClose: () => void; onSave: (name: string) => Promise<string | undefined> }) {
-  const t = useT()
-  const [name, setName] = useState('')
-  const [problem, setProblem] = useState('')
-  const [busy, run] = useBusy()
-
-  useEffect(() => {
-    if (props.meal) {
-      setName(props.meal.name)
-      setProblem('')
-    }
-  }, [props.meal])
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    void run(async () => setProblem((await props.onSave(name.trim())) ?? ''))
-  }
-
-  return (
-    <Sheet open={props.meal !== undefined} onOpenChange={(open) => !open && props.onClose()}>
-      <SheetContent side="bottom" className="mx-auto max-w-xl pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl">
-        <div className="border-b px-4 py-3 pr-12">
-          <SheetTitle>{t.diary.saveCombo.title}</SheetTitle>
-          <SheetDescription>{t.diary.saveCombo.description(props.meal?.name ?? '')}</SheetDescription>
-        </div>
-        <form className="flex flex-col gap-3 px-4 pb-4" onSubmit={submit} aria-label={t.diary.saveCombo.title}>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">{t.common.name}</span>
-            <Input value={name} onChange={(e) => setName(e.target.value)} required />
-          </label>
-          {problem && (
-            <p role="alert" className="text-sm text-destructive">
-              {problem}
-            </p>
-          )}
-          <Button type="submit" size="lg" className="h-11 text-base" disabled={busy}>
-            {t.diary.saveCombo.submit}
-          </Button>
-        </form>
-      </SheetContent>
-    </Sheet>
-  )
 }

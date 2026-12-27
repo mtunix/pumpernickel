@@ -210,9 +210,10 @@ them (units, language & format, adding a theme, the tests).
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
   `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time),
-  `unsaved.ts` (what is typed over a saved row, once a part of it is saved),
+  `use-debounced.ts` (a value once typing pauses), `unsaved.ts` (what is typed over a saved row, once a part of it is
+  saved),
   `focus.ts` (where the focus goes when a change takes away what has it), `NotLoaded` (a page or card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More →
-  Foods), `ErrorLine` (what went wrong, under a form), `LineChart`.
+  Foods), `ErrorLine` (what went wrong, under a form), `Hint` (a calm note, not an error), `LineChart`.
 - `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
   `test-foods.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
 - `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).
@@ -249,25 +250,28 @@ them (units, language & format, adding a theme, the tests).
     is spread over its time), `skeleton.ts`, `muscles.ts`, `mesh.ts` (the body's surface), `gear.ts` and `stance.ts`
     (`scripts/architecture.test.ts` checks it).
     `check.ts` finds what couldn't be done for real; `muscle-names.ts` the muscles' names per language.
-- `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;
-  its `toolbar` holds the Scan button), `FoodSearch`, `UsualCard`, `AmountStep` (amount, portion, meal, preview),
-  `ComboStep` (logging a combo), `FoodForm` (own food / correction), `FoodsPage` (tabs) with `RecipesPanel` and
-  `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and the picker), `MealNamesCard`,
-  `diary-types.ts` (the API's shapes).
+- `client/diary/` — `DiaryMeals` (meals on Today) with `EditEntrySheet` and `SaveComboSheet`, `AddFoodSheet` (the add
+  sheet; its `toolbar` holds the Scan button), `QuickAddForm`, `FoodSearch` (its lists in `FoodLists`), `UsualCard`,
+  `AmountStep` (amount, portion, meal, preview), `ComboStep` (logging a combo), `FoodForm` (own food / correction),
+  `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
+  the picker), `MealNamesCard`, `diary-types.ts` (the API's shapes).
   - `barcode/`: `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector, twice-in-a-row, what to do with
     a lookup), `zxing-detector.ts` (the lazily loaded fallback).
-- `client/food-data/` — `FoodDatabaseCard` (More → Data → Food database), `FoodImport` (the import run by the server).
-- `client/body/` — `ProfilePage`, `WeightCard`, `WeightHistory`, `WaistEntry`, `WaistHistory`, `body-types.ts` (the
-  API's waist shapes, also read by `offline/writes.ts`).
+- `client/food-data/` — `FoodDatabaseCard` (More → Data → Food database), `FoodImport` (the import run by the server),
+  `food-data-text.ts` (what the app says about the food data, also in the food search and the setup).
+- `client/body/` — `ProfilePage` (`form-fields.tsx`: the parts of its form, also for the setup's About you;
+  `profile-form.ts`: what the form shows and saves of the settings), `WeightCard`, `WeightHistory`, `WaistEntry`,
+  `WaistHistory`, `body-types.ts` (the API's waist shapes, also read by `offline/writes.ts`).
 - `client/energy/` — `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per week),
   `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard` (`MondayCheckIn`
   on Today); API shapes and texts in `history-types.ts`, the body & energy API's shapes in
   `nutrition-types.ts`.
 - `client/activities/` — `ActivitiesCard`.
 - `client/supplements/` — `SupplementsPage` (More → Supplements; its cards and forms next to it), `SupplementsCard`
-  (the card on Today), `supplement-hints.ts` (the timing hints), `supplement-types.ts`.
+  (the card on Today) with `SupplementRow`, `supplement-hints.ts` (the timing hints), `supplement-types.ts`.
 - `client/reminders/` — `RemindersCard`.
-- `client/history/` — `HistoryPage` (+ `LineChart`).
+- `client/history/` — `HistoryPage`, with `TrainingWeeks` (sets per muscle group and training days, two tables) and
+  `ExerciseProgress` (an exercise's sessions; which measure its chart shows is in `session-chart.ts`).
 - `client/data/` — `DataPage`, `OntImportCard` (More → Data).
 - `client/settings/` — `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme, Rest
   timer, and the diary's `MealNamesCard` and the reminders' `RemindersCard`),
@@ -289,9 +293,9 @@ them (units, language & format, adding a theme, the tests).
   the server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB, a database per person), `person-data.ts`
   (switching between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/common/api.ts` puts them together.
-- `client/setup/` — first run: `WelcomePage` (the setup at `/welcome`; most steps in `steps/`, one file each),
-  `setup-check.ts` (whether App opens it), `StarterPlans` (the starter plan cards, on an empty Plan and in the setup),
-  `LibrarySheet` (Add from library), `food-data.ts` (the food data's state in words), `setup-types.ts`.
+- `client/setup/` — first run: `WelcomePage` (the setup at `/welcome`; most steps in `steps/`, one file each, their
+  card and tick boxes in `step-parts.tsx`), `setup-check.ts` (whether App opens it), `StarterPlans` (the starter plan
+  cards, on an empty Plan and in the setup), `LibrarySheet` (Add from library), `setup-types.ts`.
 - `client/i18n/` — the texts: `index.ts` (the setting kept like the units, `useT()` in components, `getT()` elsewhere,
   `useLocale`; only the language shown is loaded: English is in the first chunk, German a chunk of its own loaded
   when first shown, and `client/main.tsx` renders once `languageReady()`), `en/` (the texts by page or feature, put

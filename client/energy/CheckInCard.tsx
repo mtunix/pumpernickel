@@ -10,18 +10,17 @@ import { getPersonal, setPersonal } from '../common/person.ts'
 import { formatWeight, useUnits } from '../common/units.ts'
 import { goalLines } from '../body/WeightCard.tsx'
 import { WeekReview } from '../training/WeekReview.tsx'
+import { weekdayOf } from '../../shared/dates.ts'
 
 const dismissedKey = 'check-in-dismissed' // the Monday whose check-in was closed (this device only; the person's own)
 
 const readDismissed = () => getPersonal(dismissedKey)
 const writeDismissed = (value: string | null) => setPersonal(dismissedKey, value)
 
-export const isMonday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() === 1
-
 /** On Today: the check-in on Mondays until it is closed. onChange: a base was accepted there, so the day's target is another. */
 export function MondayCheckIn({ today, onChange }: { today: string; onChange: () => void }) {
   const [dismissed, setDismissed] = useState(readDismissed) // (the app may stay open until the next Monday)
-  if (!isMonday(today) || dismissed === today) return null
+  if (weekdayOf(today) !== 1 || dismissed === today) return null
   return (
     <CheckInCard
       today={today}

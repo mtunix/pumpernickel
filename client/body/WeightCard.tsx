@@ -82,11 +82,6 @@ export function WeightCard(props: {
   const units = useUnits()
   const weighIn = weight?.weighIn ?? null
   const [open, setOpen] = useState(false)
-  const [openOn, setOpenOn] = useState(props.date)
-  if (openOn !== props.date) {
-    setOpenOn(props.date) // a new date starts folded again
-    setOpen(false)
-  }
   const folded = !!props.done && !open && weight !== null
 
   // The form starts afresh with each weigh-in saved or deleted, and the card may fold: the focus goes on to the button

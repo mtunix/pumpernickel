@@ -1,4 +1,4 @@
-// The first-run setup (setup/WelcomePage.tsx and its steps/, StarterPlans.tsx, LibrarySheet.tsx, food-data.ts).
+// The first-run setup (setup/WelcomePage.tsx and its steps/, StarterPlans.tsx, LibrarySheet.tsx), and food-data/food-data-text.ts.
 
 export const setup = {
   /** The first question of the welcome step. */
@@ -79,7 +79,7 @@ export const setup = {
     /** size: "1.5" (GB). */
     notRunning: (size: string) => `The import downloads about ${size} GB and then refreshes monthly. The food country is under More → Data → Food database.`,
   },
-  /** The food data in plain words (food-data.ts), also in the food search. */
+  /** The food data in plain words (food-data/food-data-text.ts), also in the food search. */
   foodData: {
     missing:
       'No food data yet: generic foods and products come with the food import (about 10 minutes, More → Data → Food database). Until then your own foods, barcodes (looked up online) and quick add work.',

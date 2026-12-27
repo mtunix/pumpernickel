@@ -1,6 +1,7 @@
-// Meals and adding food: the meals on Today (diary/DiaryMeals.tsx), the add sheet and quick add
-// (diary/AddFoodSheet.tsx), the food search (diary/FoodSearch.tsx), the amount (diary/AmountStep.tsx), a combo
-// (diary/ComboStep.tsx), the usual foods (diary/UsualCard.tsx). Meal names come from the server; food names are not
+// Meals and adding food: the meals on Today (diary/DiaryMeals.tsx), the add sheet
+// (diary/AddFoodSheet.tsx) with quick add (diary/QuickAddForm.tsx), the food search (diary/FoodSearch.tsx and
+// FoodLists.tsx), the amount (diary/AmountStep.tsx), a combo (diary/ComboStep.tsx), the usual foods
+// (diary/UsualCard.tsx). Meal names come from the server; food names are not
 // translated.
 
 export const diary = {

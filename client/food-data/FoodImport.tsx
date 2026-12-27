@@ -8,38 +8,13 @@ import { Progress } from '@/components/ui/progress'
 import { api } from '../common/api.ts'
 import { usePageData } from '../common/page-data.ts'
 import type { FoodImportStatus } from '../diary/diary-types.ts'
-import { getLocale, getT, useT } from '../i18n/index.ts'
+import { useT } from '../i18n/index.ts'
 import { HttpError } from '../offline/http.ts'
 import { formatCount, formatNumber } from '../common/units.ts'
-import { languageOf } from '../../shared/locale.ts'
+import { countryName } from './food-data-text.ts'
 
 const importUrl = '/api/foods/import'
 const importPollMs = 2000
-
-/** "the United Kingdom" → "United Kingdom", for the list. */
-const listName = (name: string) => name.replace(/^the /, '')
-
-const regionNames = new Map<string, Intl.DisplayNames>()
-
-/**
- * A food country's name in the language shown. English: the server's name (server/food-data/countries.ts), which reads
- * after "for" ("the United Kingdom"). Other languages: Intl's name for the ISO code ("Frankreich"), in a sentence
- * with the article it needs ("die Schweiz", from the texts). list: for the picker, without an article, capitalised.
- */
-export function countryName(country: { code: string; name: string }, list = false) {
-  const locale = getLocale()
-  if (languageOf(locale) === 'en') {
-    const name = list ? listName(country.name) : country.name
-    return list ? name.charAt(0).toUpperCase() + name.slice(1) : name
-  }
-  let names = regionNames.get(locale)
-  if (!names) {
-    names = new Intl.DisplayNames(locale, { type: 'region', fallback: 'none' })
-    regionNames.set(locale, names)
-  }
-  const plain = names.of(country.code) ?? country.name
-  return list ? plain : (getT().data.foodDatabase.countryInSentence(country.code) ?? plain)
-}
 
 /**
  * The server's food import: status (undefined until loaded), start() (POST; a 409 means one runs already, so it just

@@ -8,6 +8,7 @@ import { addDays, formatShortDay, formatWeekdayShort } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { LineChart } from '../common/LineChart.tsx'
 import { amountText, type Supplement, type SupplementIntake } from './supplement-types.ts'
+import { weekOf } from '../../shared/dates.ts'
 import { doseStatus, isAboveDose } from '../../shared/supplements.ts'
 import { formatWeight, useUnits } from '../common/units.ts'
 import type { Run } from './SupplementForm.tsx'
@@ -42,8 +43,7 @@ export function History(props: { item: Supplement; today: string; run: Run }) {
   const taken = new Map(intake.days.map((d) => [d.date, d.amount]))
   const notDue = new Set(intake.notDue ?? [])
   // Weeks Monday to Sunday, ending with this week.
-  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7
-  const lastMonday = addDays(today, -weekday)
+  const lastMonday = weekOf(today).start
   const weeks = Array.from({ length: 8 }, (_, w) => addDays(lastMonday, -7 * (7 - w)))
   // From a week before the first dose in the 90 days, so the chart isn't mostly a flat zero.
   const firstFilled = water?.findIndex((d) => d.saturationPct > 0) ?? -1

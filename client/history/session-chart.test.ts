@@ -1,4 +1,4 @@
-import { settingMarks } from './HistoryPage.tsx'
+import { settingMarks } from './session-chart.ts'
 
 const session = (date: string, setting: number | null) => ({ date, setsDone: 2, details: [], rpe: null, bodyKg: null, setting })
 const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' as const }

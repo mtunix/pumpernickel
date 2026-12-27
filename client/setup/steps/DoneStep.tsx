@@ -6,7 +6,7 @@ import { api } from '../../common/api.ts'
 import type { Route } from '../../app/router.ts'
 import { useT } from '../../i18n/index.ts'
 import type { Uses } from '../setup-types.ts'
-import { StepCard } from './WelcomeStep.tsx'
+import { StepCard } from './step-parts.tsx'
 
 export function DoneStep({ uses, onDone }: { uses: Uses; onDone: (route: Route) => void }) {
   const t = useT().setup.done

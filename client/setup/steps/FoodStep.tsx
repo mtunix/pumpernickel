@@ -4,9 +4,9 @@ import { Button } from '@/components/ui/button'
 import { FoodImportPanel, useFoodImport } from '../../food-data/FoodImport.tsx'
 import { useT } from '../../i18n/index.ts'
 import { formatNumber } from '../../common/units.ts'
-import { foodDataText } from '../food-data.ts'
+import { foodDataText } from '../../food-data/food-data-text.ts'
 import type { Setup } from '../setup-types.ts'
-import { StepCard } from './WelcomeStep.tsx'
+import { StepCard } from './step-parts.tsx'
 
 /** What the food search finds, and the food import: started by the server at its first start, shown as it goes. */
 export function FoodStep({ setup, onNext, onImported }: { setup?: Setup; onNext: () => void; onImported: () => void }) {

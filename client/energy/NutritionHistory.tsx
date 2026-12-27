@@ -21,14 +21,13 @@ import { useT } from '../i18n/index.ts'
 import { DailyKcalChart, dayState, TdeeChart } from './NutritionCharts.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { formatNumber } from '../common/units.ts'
-
-const mondayOf = (date: string) => addDays(date, 1 - (new Date(`${date}T00:00:00Z`).getUTCDay() || 7))
+import { weekOf } from '../../shared/dates.ts'
 
 /** History → nutrition: kcal per day vs target, weekly averages, adaptive estimate per week, diet phases, check-in. */
 export function NutritionHistory({ today }: { today: string }) {
   const t = useT().history.nutrition
   const [weeks, setWeeks] = useState('4')
-  const from = addDays(mondayOf(today), -(Number(weeks) - 1) * 7)
+  const from = addDays(weekOf(today).start, -(Number(weeks) - 1) * 7)
   // The weeks shown stay (dimmed) while the other range loads.
   const { data: history, loading, failed, reload } = usePageData<History>(`/api/nutrition-history?from=${from}&to=${today}`, { keep: true })
 

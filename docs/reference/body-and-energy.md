@@ -16,7 +16,7 @@
   asks for it instead of showing numbers. Defaults: PAL 1.4, lose 0.5 % body weight per week, protein 2.0 g/kg,
   fat 0.8 g/kg, 50 % of activity kcal added, fibre ≥ 30 g, salt ≤ 6 g, sugar and saturated fat ≤ 10 % of kcal each.
   Under the pace the profile page shows what it means for today's 7-day average weight (`paceHint` in
-  `client/body/ProfilePage.tsx`, with `paceKgPerWeek` and `dailyDeficit` of `shared/energy.ts`, as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
+  `client/body/profile-form.ts`, with `paceKgPerWeek` and `dailyDeficit` of `shared/energy.ts`, as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
   a month; "500 kcal" → kg and % a week. Without a weigh-in it asks for one.
 - **Weight**: one weigh-in per date (again replaces it, can be deleted). The current weight on a date is the mean of
   the weigh-ins of that date and the 6 days before; under 3 weigh-ins it is marked "few data points"; with none in

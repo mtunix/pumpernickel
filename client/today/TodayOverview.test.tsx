@@ -260,6 +260,22 @@ test('switches days', async () => {
   expect(await screen.findByText('kcal left today')).toBeInTheDocument()
 })
 
+test('another day starts with the weight card folded and no waist form', async () => {
+  const api = await seed()
+  for (const date of ['2026-11-09', '2026-11-10']) {
+    await api.put(`/api/weights/${date}`).send({ kg: 80 })
+    await api.put(`/api/waist/${date}`).send({ cm: 85 })
+  }
+  renderToday()
+  await userEvent.click(await screen.findByRole('button', { name: /weighed in/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Change waist' }))
+  expect(screen.getByRole('textbox', { name: 'Waist (cm)' })).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  await userEvent.click(await screen.findByRole('button', { name: /weighed in/ }))
+  expect(screen.getByRole('button', { name: 'Change waist' })).toBeVisible()
+  expect(screen.queryByRole('textbox', { name: 'Waist (cm)' })).not.toBeInTheDocument()
+})
+
 test('quick taps on the arrows: a slower answer for a day already left does not blank the day shown', async () => {
   await seed()
   renderToday()
