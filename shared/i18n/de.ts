@@ -100,6 +100,7 @@ export const de: ServerMessages = {
 
   body: {
     height: (limits) => `Die Größe muss zwischen ${limits} liegen.`,
+    birthDate: 'Das Geburtsdatum darf nicht nach dem Datum liegen, ab dem die Einstellungen gelten.',
     pal: (min, max) => `Der Aktivitätsfaktor (PAL) muss zwischen ${min} und ${max} liegen.`,
     pace: (min, max) => `Das Tempo muss zwischen ${min} und ${max} % des Körpergewichts pro Woche liegen.`,
     deficit: (min, max) => `Das Defizit oder der Überschuss muss zwischen ${min} und ${max} kcal am Tag liegen.`,

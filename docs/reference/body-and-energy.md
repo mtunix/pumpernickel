@@ -7,7 +7,10 @@
   keyboard while that is open), with **Discard**, which puts the saved values back. The adaptive estimate, which applies
   at once, is a card of its own below. Saving stores a
   version that applies from the chosen date (default today); a day is always computed with the version in force on it
-  (or the first one for days before it), so changing the goal never rewrites the past. Until a profile exists, Today
+  (or the first one for days before it), so changing the goal never rewrites the past. The form shows the version in
+  force on the date it applies from, with what is typed over it: another date shows the settings of then, so a save
+  never carries along another version's. A version that starts after today and isn't the one shown is named under the
+  date ("Other settings apply from 1 Jan."). A birth date after the date the settings apply from is refused. Until a profile exists, Today
   asks for it instead of showing numbers. Defaults: PAL 1.4, lose 0.5 % body weight per week, protein 2.0 g/kg,
   fat 0.8 g/kg, 50 % of activity kcal added, fibre ≥ 30 g, salt ≤ 6 g, sugar and saturated fat ≤ 10 % of kcal each.
   Under the pace the profile page shows what it means for today's 7-day average weight (`paceHint` in
@@ -20,7 +23,8 @@
 - **Goal weight** (optional, in the profile; it changes no target): Today shows it under the weight with the kg to go
   and two arrival dates, also in the weekly check-in (as of Sunday) and as a dashed line on the weight chart.
   - Trend: the least-squares slope of the daily 7-day averages (without creatine water) over the last 28 days (needs 14
-    of them), straight on. With creatine the dates start from the weight once its water has settled.
+    of them), straight on. With creatine the dates start from the weight once its water has settled;
+    where that alone would settle past the goal, from the weight on the scale.
   - Plan: the pace in the profile. A rate in % shrinks with the weight like the day target does, so it compounds
     (weeks = ln(goal ÷ current) ÷ ln(1 − rate)); a fixed kcal deficit loses the same kg each week.
   - No date when the pace leads away from the goal or would take over 5 years; "reached" once a cut is at or below

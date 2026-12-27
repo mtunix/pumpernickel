@@ -9,7 +9,8 @@ to the topic (default `training`) in the ntfy app.
 - **Which ntfy servers**: `NTFY_URL`'s, and those the admin lists in `NTFY_SERVERS` (their addresses, comma-separated;
   compared by origin: scheme, host and port), such as the household's own on the LAN. Another is refused when saved
   (400 "This server may not send to that ntfy server: ask the admin to add it to NTFY_SERVERS."), and a server saved
-  while listed and listed no more gets nothing (no reminder, the test message 400 as well). Else anyone signed in
+  while listed and listed no more gets nothing (no reminder, the test message 400 as well); the reminders can
+  still be switched off with it, not on. Else anyone signed in
   could make the server POST to any address of its network (a router's page, …) and learn what came back. A failed
   test message says only that ntfy could not be reached (502 "Could not reach ntfy at <server>."), never what the
   server answered or why; the log has that. A typo in `NTFY_URL` or `NTFY_SERVERS` (no http(s) address) stops the start.

@@ -2,6 +2,7 @@
 // routes (GET/PUT /api/profile, with the weigh-ins' /api/weights and /api/weight/:date) in body.routes.ts.
 import type { EntityManager } from '@mikro-orm/core'
 import { isDate } from '../../shared/dates.ts'
+import { versionOn } from '../../shared/profile.ts'
 import { unitsOf } from '../settings/index.ts'
 import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from '../../shared/units.ts'
 import { t } from '../../shared/i18n/index.ts'
@@ -85,17 +86,12 @@ export async function profileVersions(em: EntityManager): Promise<Profile[]> {
 }
 
 /**
- * The settings in force on date: the latest version from then or before, else the first one. Compared in TypeScript
+ * The settings in force on date (versionOn, shared/profile.ts). Compared in TypeScript
  * (there are a handful of versions): ?date= of GET /api/profile may be any text, which SQLite compared as text and
  * Postgres would refuse.
  */
 export async function profileOn(em: EntityManager, date: string): Promise<Profile | undefined> {
   return versionOn(await profileVersions(em), date)
-}
-
-/** The version in force on date among versions (oldest first), as profileOn; undefined without versions. */
-export function versionOn(versions: Profile[], date: string): Profile | undefined {
-  return versions.findLast((version) => version.validFrom <= date) ?? versions[0]
 }
 
 /**
@@ -107,6 +103,7 @@ export async function saveProfile(em: EntityManager, settings: Record<string, un
   const invalid = numberFields.find((field) => typeof profile[field] !== 'number' || !Number.isFinite(profile[field]))
   if (invalid) return { error: `${invalid} must be a number.` }
   if (!isDate(profile.validFrom) || !isDate(profile.birthDate)) return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
+  if (profile.birthDate > profile.validFrom) return { error: t().body.birthDate }
   const outside = ranges.find(({ field, min, max }) => !((profile[field] as number) >= min && (profile[field] as number) <= max))
   if (outside) return { error: outside.error(await unitsOf(em)) }
   if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01) return { error: t().body.macrosSum }

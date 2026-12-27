@@ -11,7 +11,7 @@ export type GoalForecast = {
   reached: boolean // cut: at or below the goal; gain: at or above it
   trend: { kgPerWeek: number; date: string | null } | null // null with too few weigh-ins
   plan: { kgPerWeek: number; date: string | null } // the pace set in the profile
-  waterToComeKg: number // creatine water still to come (+, filling up) or to go (−, stopped); the dates allow for it
+  waterToComeKg: number // creatine water still to come (+, filling up) or to go (−, stopped) the dates allow for; 0 when they don't
 }
 
 /** Forecasts further away than this are not given (null date). */
@@ -42,22 +42,25 @@ function planned(profile: Profile, kg: number, goalKg: number, date: string) {
  * The forecast on date from the profile in force, the current weight and its trend; null without a goal weight.
  * The trend is the one without creatine water (body/weight.ts). waterToComeKg is the creatine water the scale will
  * still gain (stores filling up) or lose (stopped): the arrival dates start from the weight once that has settled, so a
- * loading phase doesn't push the goal out of reach and stopping doesn't bring it closer than it is.
+ * loading phase doesn't push the goal out of reach and stopping doesn't bring it closer than it is. If the water alone
+ * settles past the goal, nothing is left to lose (or gain) for it: then they start from the weight on the scale, as the
+ * latest dates it is reached, and allow for no water.
  */
 export function goalForecast(profile: Profile, kg: number, trendKgPerWeek: number | null, date: string, waterToComeKg = 0): GoalForecast | null {
   if (profile.goalWeightKg === null) return null
   const goalKg = profile.goalWeightKg
   const toGoKg = goalKg - kg
   const reached = profile.goal === 'cut' ? toGoKg >= 0 : profile.goal === 'gain' ? toGoKg <= 0 : false
-  const settledKg = kg + waterToComeKg
-  const plan = planned(profile, settledKg, goalKg, date)
+  const waterKg = (goalKg - kg - waterToComeKg) * toGoKg > 0 ? waterToComeKg : 0
+  const fromKg = kg + waterKg
+  const plan = planned(profile, fromKg, goalKg, date)
   return {
     goalKg,
     currentKg: round2(kg),
     toGoKg: round2(toGoKg),
     reached,
-    trend: trendKgPerWeek === null ? null : { kgPerWeek: round2(trendKgPerWeek), date: reached ? null : arrival(date, goalKg - settledKg, trendKgPerWeek) },
+    trend: trendKgPerWeek === null ? null : { kgPerWeek: round2(trendKgPerWeek), date: reached ? null : arrival(date, goalKg - fromKg, trendKgPerWeek) },
     plan: reached ? { ...plan, date: null } : plan,
-    waterToComeKg: round2(waterToComeKg),
+    waterToComeKg: round2(waterKg),
   }
 }

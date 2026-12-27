@@ -119,6 +119,21 @@ describe('the forecast (goalForecast)', () => {
     // Reached on the scale: no dates, though the settled weight is above the goal.
     expect(goalForecast(profile({ goalWeightKg: 82.5 }), kg, -0.42, today, 1)).toMatchObject({ reached: true, trend: { date: null }, plan: { date: null } })
   })
+
+  test('the water alone would settle past the goal: the dates count from the weight on the scale', () => {
+    // A cut at 80.5 kg, 0.8 kg water to go: 0.5 kg at 0.42 kg a week (8 days), ln(80 / 80.5) / ln(0.995) (9 days).
+    expect(goalForecast(profile({ goalWeightKg: 80 }), 80.5, -0.42, today, -0.8)).toMatchObject({
+      reached: false,
+      trend: { date: '2026-11-25' },
+      plan: { date: '2026-11-26' },
+      waterToComeKg: 0, // the dates allow for none
+    })
+    // A gain at 81.5 kg, 0.8 kg still to come: 0.5 kg at 0.2 kg a week (17.5 days), ln(82 / 81.5) / ln(1.0025) (17 days).
+    const gain = profile({ goal: 'gain', ratePct: 0.25, goalWeightKg: 82 })
+    expect(goalForecast(gain, 81.5, 0.2, today, 0.8)).toMatchObject({ trend: { date: '2026-12-05' }, plan: { date: '2026-12-04' } })
+    // Away from the goal it is still no date.
+    expect(goalForecast(profile({ goalWeightKg: 80 }), 80.5, 0.3, today, -0.8)!.trend!.date).toBeNull()
+  })
 })
 
 test('the weekly check-in has the forecast as of last Sunday', async () => {

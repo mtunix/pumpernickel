@@ -20,11 +20,15 @@ export function registerReminderRoutes(app: Express, options: ReminderOptions = 
   // Takes all settings or just the ones to change.
   app.put('/api/reminders', async (req, res) => {
     const em = requestEm()
-    const settings = { ...(await reminderSettings(em)), ...req.body }
+    const stored = await reminderSettings(em)
+    const settings = { ...stored, ...req.body }
     if (typeof settings.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' })
     if (settings.serverUrl === '') settings.serverUrl = null
     if (settings.serverUrl !== null && !/^https?:\/\/\S+$/.test(String(settings.serverUrl))) return res.status(400).json({ error: t().reminders.serverUrl })
-    if (settings.serverUrl !== null && !ntfyAllowed(env(), String(settings.serverUrl))) return res.status(400).json({ error: t().reminders.notAllowed })
+    // (A stored server listed no more must not keep them from being switched off.)
+    const checkServer = settings.enabled || settings.serverUrl !== stored.serverUrl
+    if (settings.serverUrl !== null && checkServer && !ntfyAllowed(env(), String(settings.serverUrl)))
+      return res.status(400).json({ error: t().reminders.notAllowed })
     if (typeof settings.topic !== 'string' || !/^[-_A-Za-z0-9]{1,64}$/.test(settings.topic)) return res.status(400).json({ error: t().reminders.topic })
     for (const field of ['weighInBy', 'loggedBy'] as const) {
       if (settings[field] === '') settings[field] = null

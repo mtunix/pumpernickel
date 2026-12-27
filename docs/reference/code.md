@@ -8,7 +8,7 @@ them (units, language & format, adding a theme, the tests).
   `dates.ts` the week math; `text.ts` text in the order the databases compare it (`compareText`, which
   `server/platform/orm-types.ts` passes on to the server); `energy.ts` the energy math as pure functions (BMR, deficit
   and pace, activity kcal, day target, macros, nutrient limits, least-squares slope, adaptive TDEE); `units.ts` and
-  `locale.ts` (see Units and Language & format below); `theme.ts` the default theme id and what an id may be; `i18n/`
+  `locale.ts` (see Units and Language & format below); `profile.ts` which profile version is in force on a date (`versionOn`); `theme.ts` the default theme id and what an id may be; `i18n/`
   the server's words, which shared code says too (see Language & format). And the features' rules the client runs too:
   - `training/rules.ts`: what a set means (done at the lower end of "5–6", which details are kept, what a set may
     hold); `training/bands.ts`: what a band may hold (its colours, its range, how many), what a set's bands may be

@@ -12,6 +12,7 @@ import { NotLoaded } from '../common/NotLoaded.tsx'
 import { formatShortDay } from '../common/dates.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { dailyDeficit, paceKgPerWeek, type Goal } from '../../shared/energy.ts'
+import { versionOn } from '../../shared/profile.ts'
 import type { Profile, ProfileSettings, WeightInfo } from '../energy/nutrition-types.ts'
 import {
   feetAndInches,
@@ -118,32 +119,36 @@ export function paceHint(goal: string, goalMode: string, value: string, weight: 
 
 /**
  * Body, goal, macros, nutrient limits and daily base: one form in one card, with one Save. Its bar ends the card and
- * stays in view while something isn't saved (styles.css, .save-bar). Saving starts a new version from the "applies
- * from" date. The adaptive estimate, which applies at once, is a card of its own below.
+ * stays in view while something isn't saved (styles.css, .save-bar). It shows the version in force on the "applies
+ * from" date, with what is typed over it, and saving starts a new version from that date: so no setting of another
+ * version is ever saved along unseen. The adaptive estimate, which applies at once, is a card of its own below.
  */
 export function ProfilePage({ today }: { today: string }) {
-  // saved: null before the profile was filled in (then the form starts from the defaults).
-  const { data: saved, failed, error, clearError, save, reload } = usePageData<Profile | null>('/api/profile')
+  const { data: versions, failed, error, clearError, save, reload } = usePageData<Profile[]>('/api/profile/versions')
+  const [chosenDate, setChosenDate] = useState<string>()
+  const validFrom = chosenDate ?? today
+  // The version in force from validFrom ('' while a date is being typed: today): null before the profile was filled in
+  // (then the form starts from the defaults).
+  const saved = versions && (versionOn(versions, validFrom || today) ?? null)
   const defaults = usePageData<Partial<ProfileSettings>>(saved === null ? '/api/profile/defaults' : null)
   // The fields changed and not saved yet (in the units they were typed in), over what is loaded: reading it again (after a
   // sync, or once the adaptive card saved a version) never undoes them, and the other fields follow it.
   const [typed, setTyped] = useState<{ units: UnitSystem; fields: Partial<Form> }>()
   const [sent, setSent] = useState<Form>() // saved so, and not read again since
-  const [chosenDate, setChosenDate] = useState<string>()
   const [savedFrom, setSavedFrom] = useState('') // the date the last save applies from, until something is changed
   const weight = usePageData<WeightInfo | null>(`/api/weight/${today}`).data ?? null // for the pace hint
   const units = useUnits()
   const t = useT()
   const p = t.profile
 
-  // Read again after a save: the page shows the version in force (another one, when a past date was saved before it), so
+  // Read again after a save: the page shows the version in force today (another one, when another date was saved), so
   // what was saved goes. What was typed since it was sent isn't saved yet: it stays.
   useEffect(() => {
     if (!sent) return
     setSent(undefined)
     const unsaved = ([key, value]: [string, string]) => sent[key as keyof Form] !== value
     setTyped((typed) => typed && { ...typed, fields: Object.fromEntries(Object.entries(typed.fields).filter(unsaved)) })
-  }, [saved])
+  }, [versions])
 
   if (failed || defaults.failed) return <NotLoaded onRetry={failed ? reload : defaults.reload} />
   if (saved === undefined || (!saved && !defaults.data)) return null
@@ -152,14 +157,16 @@ export function ProfilePage({ today }: { today: string }) {
   const empty = { sex: '', goal: '', birthDate: '', heightCm: undefined } as unknown as Partial<ProfileSettings>
   const profile = saved ?? { ...defaults.data, ...empty }
   const initial = toForm(profile, units)
-  const form: Form = { ...initial, ...(typed?.units === units && typed.fields) }
-  const validFrom = chosenDate ?? today
+  const typedFields: Partial<Form> = typed?.units === units ? typed.fields : {}
+  const form: Form = { ...initial, ...typedFields }
   const pace = paceHint(form.goal, form.goalMode, form.goalMode === 'rate' ? form.ratePct : form.fixedKcal, weight, units)
 
   const chosen = !!form.sex && !!form.goal
   const stored = sent ?? initial
-  const changed = (Object.keys(form) as (keyof Form)[]).some((key) => form[key] !== (stored[key] ?? ''))
+  const changed = (Object.keys(typedFields) as (keyof Form)[]).some((key) => form[key] !== (stored[key] ?? ''))
   const unsaved = changed || validFrom !== today
+  // The next version planned for after today, unless the form shows it.
+  const later = versions?.find((version) => version.validFrom > today && version.validFrom > validFrom && version !== saved)
   const set = (key: keyof Form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { value } = event.target
     setTyped((typed) => ({ units, fields: { ...(typed?.units === units && typed.fields), [key]: value } }))
@@ -196,7 +203,7 @@ export function ProfilePage({ today }: { today: string }) {
               </NativeSelect>
             </Field>
             <Field label={p.body.birthDate}>
-              <Input type="date" value={form.birthDate} onChange={set('birthDate')} required />
+              <Input type="date" value={form.birthDate} max={today} onChange={set('birthDate')} required />
             </Field>
             {units === 'imperial' ? (
               <HeightFields feet={form.heightFt} inches={form.heightIn} onFeet={set('heightFt')} onInches={set('heightIn')} />
@@ -328,7 +335,9 @@ export function ProfilePage({ today }: { today: string }) {
                   required
                 />
               </label>
-              <p className="save-bar-hint text-xs text-muted-foreground">{p.appliesFromHint}</p>
+              <p className="save-bar-hint text-xs text-muted-foreground">
+                {p.appliesFromHint} {later && p.laterFrom(formatShortDay(later.validFrom))}
+              </p>
             </div>
             <div className="flex min-h-9 flex-wrap items-center justify-end gap-2">
               <div className="flex-1 text-sm">

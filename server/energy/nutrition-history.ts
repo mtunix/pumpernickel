@@ -136,7 +136,7 @@ export async function dietPhases(em: EntityManager): Promise<DietPhase[]> {
 
 /** Days, weeks (Mon–Sun, cut to from..to) and the adaptive estimate at the end of each week. */
 export async function nutritionHistory(em: EntityManager, from: string, to: string) {
-  const inputs = await adaptiveInputs(em, addDays(from, 1 - windowDays), to)
+  const inputs = await adaptiveInputs(em, addDays(from, -windowDays), to)
   const firstLogged = await firstLoggedDate(em)
   const days = await historyDays(em, from, to, inputs)
   const weeks = []

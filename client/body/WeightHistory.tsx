@@ -9,6 +9,7 @@ import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { LineChart } from '../common/LineChart.tsx'
 import type { Profile, Weights } from '../energy/nutrition-types.ts'
+import { versionOn } from '../../shared/profile.ts'
 import { formatWeight, kgToShown, useUnits, weightUnit } from '../common/units.ts'
 
 const days = 90
@@ -19,7 +20,8 @@ export function WeightHistory({ today }: { today: string }) {
   const t = history.weight
   const loaded = usePageData<Weights>(`/api/weights?from=${addDays(today, -(days - 1))}&to=${today}`)
   const weights = loaded.data
-  const goalKg = usePageData<Profile | null>('/api/profile').data?.goalWeightKg ?? null
+  const versions = usePageData<Profile[]>('/api/profile/versions').data
+  const goalKg = (versions && versionOn(versions, today)?.goalWeightKg) ?? null
   const units = useUnits()
   const unit = weightUnit(units)
 

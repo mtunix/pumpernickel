@@ -194,6 +194,119 @@ test('saved for a date before a later version: the page goes back to the version
   expect((await api.get('/api/profile?date=2026-11-06')).body).toMatchObject({ validFrom: '2026-11-05', pal: 1.5 })
 })
 
+describe('several versions', () => {
+  const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
+  const chooseDate = (date: string) => fireEvent.change(screen.getByLabelText('Applies from'), { target: { value: date } })
+  /** Losing weight since 1 Nov, maintaining planned from 1 Jan. */
+  async function plannedMaintain() {
+    const api = startTestApi()
+    await api.put('/api/profile').send({ ...person, validFrom: '2026-11-01', goal: 'cut' })
+    await api.put('/api/profile').send({ ...person, validFrom: '2027-01-01', goal: 'maintain', pal: 1.5 })
+    render(<ProfilePage today="2026-11-17" />)
+    return { api, goal: await screen.findByRole('combobox', { name: 'Goal' }), pal: screen.getByRole('textbox', { name: 'Activity level (PAL)' }) }
+  }
+  const versionsOf = async (api: ReturnType<typeof startTestApi>) => (await api.get('/api/profile/versions')).body
+
+  test("with a later version planned the form shows today's settings and says so; a change from today keeps the others of today", async () => {
+    const { api, goal, pal } = await plannedMaintain()
+    expect(goal).toHaveValue('cut')
+    expect(screen.getByText('Current settings apply from 1 Nov.')).toBeInTheDocument()
+    expect(screen.getByText(/Other settings apply from 1 Jan\./)).toBeInTheDocument()
+
+    await userEvent.clear(pal)
+    await userEvent.type(pal, '1.6')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved. Applies from 17 Nov.')
+    expect(await versionsOf(api)).toMatchObject([
+      { validFrom: '2026-11-01', goal: 'cut', pal: 1.4 },
+      { validFrom: '2026-11-17', goal: 'cut', pal: 1.6 },
+      { validFrom: '2027-01-01', goal: 'maintain', pal: 1.5 },
+    ])
+  })
+
+  test('another date shows the settings in force then, with what is typed over them', async () => {
+    const { goal, pal } = await plannedMaintain()
+    chooseDate('2027-01-01')
+    expect(goal).toHaveValue('maintain')
+    expect(pal).toHaveValue('1.5')
+    expect(screen.queryByText(/Other settings apply/)).not.toBeInTheDocument() // (these are they)
+
+    await userEvent.clear(pal)
+    await userEvent.type(pal, '1.7')
+    chooseDate('2026-10-01') // before the first version: its settings count then too
+    expect(goal).toHaveValue('cut')
+    expect(pal).toHaveValue('1.7')
+    chooseDate('') // the field emptied, as while a date is typed: today's
+    expect(goal).toHaveValue('cut')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(pal).toHaveValue('1.4')
+  })
+
+  test("saved for a later date, the form is back at today's settings and names the later ones", async () => {
+    const api = startTestApi()
+    await api.put('/api/profile').send({ ...person, validFrom: '2026-11-01', goal: 'cut' })
+    render(<ProfilePage today="2026-11-17" />)
+    const goal = await screen.findByRole('combobox', { name: 'Goal' })
+    expect(screen.queryByText(/Other settings apply/)).not.toBeInTheDocument()
+    await userEvent.selectOptions(goal, 'maintain')
+    chooseDate('2027-01-01')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved. Applies from 1 Jan.')
+    await vi.waitFor(() => expect(goal).toHaveValue('cut'))
+    expect(screen.getByLabelText('Applies from')).toHaveValue('2026-11-17')
+    expect(screen.getByText(/Other settings apply from 1 Jan\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(await versionsOf(api)).toMatchObject([{ goal: 'cut' }, { validFrom: '2027-01-01', goal: 'maintain' }])
+  })
+
+  test('an accepted estimate stays with the dates it was accepted for', async () => {
+    const api = startTestApi()
+    const accepted = { tdeeMode: 'adaptive', adaptiveBaseKcal: 2687, adaptiveActivityKcal: 137 }
+    const formula = { tdeeMode: 'formula', adaptiveBaseKcal: null, adaptiveActivityKcal: null }
+    await api.put('/api/profile').send({ ...person, validFrom: '2026-11-01' })
+    await api.put('/api/profile').send({ ...person, validFrom: '2026-11-10', ...accepted })
+    render(<ProfilePage today="2026-11-17" />)
+    const pal = await screen.findByRole('textbox', { name: 'Activity level (PAL)' })
+    const savePal = async (value: string, date: string, shown: string) => {
+      await userEvent.clear(pal)
+      await userEvent.type(pal, value)
+      chooseDate(date)
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await vi.waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(`Saved. Applies from ${shown}.`))
+    }
+    await savePal('1.5', '2026-11-05', '5 Nov') // before it was accepted
+    await vi.waitFor(() => expect(pal).toHaveValue('1.4'))
+    await savePal('1.6', '2026-11-17', '17 Nov')
+    expect(await versionsOf(api)).toMatchObject([
+      { validFrom: '2026-11-01', ...formula },
+      { validFrom: '2026-11-05', pal: 1.5, ...formula },
+      { validFrom: '2026-11-10', pal: 1.4, ...accepted },
+      { validFrom: '2026-11-17', pal: 1.6, ...accepted },
+    ])
+  })
+
+  test('the only version starts later: its settings count until then too, so no others are named', async () => {
+    const api = startTestApi()
+    await api.put('/api/profile').send({ ...person, validFrom: '2027-01-01', goal: 'maintain' })
+    render(<ProfilePage today="2026-11-17" />)
+    expect(await screen.findByRole('combobox', { name: 'Goal' })).toHaveValue('maintain')
+    expect(screen.queryByText(/Other settings apply/)).not.toBeInTheDocument()
+  })
+
+  test('offline on a later day the page still opens with the settings loaded before', async () => {
+    const api = startTestApi()
+    await api.put('/api/profile').send({ ...person, validFrom: '2026-11-01', pal: 1.6 })
+    const { unmount } = render(<ProfilePage today="2026-11-17" />)
+    await screen.findByRole('textbox', { name: 'Activity level (PAL)' })
+    unmount()
+    vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
+    render(<ProfilePage today="2026-11-18" />)
+    expect(await screen.findByRole('textbox', { name: 'Activity level (PAL)' })).toHaveValue('1.6')
+  })
+})
+
 test('offline and never loaded: says so, instead of an empty page', async () => {
   startTestApi()
   vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))

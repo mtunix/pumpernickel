@@ -55,6 +55,34 @@ describe('supplements', () => {
     await request(app).put('/api/supplements/9').send({ dose: 3 }).expect(404)
   })
 
+  test('a name has at most 60 characters', async () => {
+    const app = await newApp()
+    const add = (length: number) =>
+      request(app)
+        .post('/api/supplements')
+        .send({ name: 'x'.repeat(length), dose: 1, unit: 'g' })
+    await add(60).expect(201)
+    await add(61).expect(400, { error: 'The name can be at most 60 characters long.' })
+  })
+
+  test('creatine in steps: until the whole dose is ticked, the state stays as the day began', async () => {
+    const app = await newApp()
+    await request(app)
+      .post('/api/supplements')
+      .send({ ...creatine, step: 2.5 })
+      .expect(201)
+    const take = (date: string, amount: number) => request(app).put(`/api/supplements/1/intake/${date}`).send({ amount }).expect(200)
+    const state = async () => (await request(app).get(`/api/supplements/day/${today}`)).body.creatine[0]
+    for (let back = 1; back <= 3; back++) await take(addDays(today, -back), 5)
+
+    const before = await state()
+    expect(before).toMatchObject({ dose: 5, daysTo: { full: 14 } })
+    await take(today, 2.5)
+    expect(await state()).toEqual(before)
+    await take(today, 5)
+    expect(await state()).toMatchObject({ dose: 5, daysTo: { full: 13 } })
+  })
+
   test('deleting answers { archived: true } when the supplement is archived instead, else 204', async () => {
     const app = await newApp()
     await request(app).post('/api/supplements').send(creatine)

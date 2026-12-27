@@ -197,6 +197,13 @@ describe('nutrition history', () => {
     expect(second.formulaBase).toBeGreaterThan(first.formulaBase) // PAL 1.5 from 11 Nov
   })
 
+  test('one day alone: the running week is estimated over all 28 days up to the day before', async () => {
+    const app = await setup()
+    await logDays(app, '2026-10-01', '2026-11-16', 2000)
+    const { body } = await request(app).get('/api/nutrition-history?from=2026-11-17&to=2026-11-17').expect(200)
+    expect(body.weeks[0].adaptive).toMatchObject({ from: '2026-10-20', to: '2026-11-16', days: 28, completeDays: 28 })
+  })
+
   test('derives diet phases from the goal changes of the profile versions', async () => {
     const app = await seeded()
     const { body } = await request(app).get('/api/nutrition-history?from=2026-11-02&to=2026-11-17')

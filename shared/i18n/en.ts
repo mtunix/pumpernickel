@@ -151,6 +151,8 @@ export const en = {
   body: {
     /** heightCm, pal, ratePct, fixedKcal, activityShare: limits already formatted. */
     height: (limits: string) => `The height must be between ${limits}.`,
+    /** birthDate after validFrom. */
+    birthDate: "The birth date can't be after the date the settings apply from.",
     pal: (min: string, max: string) => `The activity level (PAL) must be between ${min} and ${max}.`,
     pace: (min: string, max: string) => `The pace must be between ${min} and ${max} % body weight per week.`,
     deficit: (min: string, max: string) => `The deficit or surplus must be between ${min} and ${max} kcal a day.`,
@@ -186,7 +188,7 @@ export const en = {
 
   supplements: {
     enterName: 'Enter a name.',
-    nameTooLong: 'Keep the name under 60 characters.',
+    nameTooLong: 'The name can be at most 60 characters long.',
     dose: 'Enter the usual dose as a number above 0.',
     unit: (units: string) => `The unit must be one of ${units}.`,
     water: (limits: string) => `The water held must be between ${limits}.`,

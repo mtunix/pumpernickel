@@ -73,6 +73,7 @@ export const profile: Messages['profile'] = {
   appliesFrom: 'Gilt ab',
   appliesFromHint: 'Frühere Tage behalten ihre bisherigen Einstellungen.',
   currentFrom: (date) => sentence(`Die aktuellen Einstellungen gelten ab ${date}`),
+  laterFrom: (date) => sentence(`Andere Einstellungen gelten ab ${date}`),
   savedFrom: (date) => sentence(`Gespeichert. Gilt ab ${date}`),
   chooseToSave: 'Wähle Geschlecht und Ziel, um zu speichern.',
   unsaved: 'Nicht gespeichert',

@@ -78,6 +78,8 @@ export const profile = {
   appliesFrom: 'Applies from',
   appliesFromHint: 'Days before keep the settings they had.',
   currentFrom: (date: string) => `Current settings apply from ${date}.`,
+  /** A version saved for a later date: the settings shown count until then. */
+  laterFrom: (date: string) => `Other settings apply from ${date}.`,
   savedFrom: (date: string) => `Saved. Applies from ${date}.`,
   chooseToSave: 'Choose your sex and goal to save.',
   unsaved: 'Unsaved changes',

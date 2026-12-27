@@ -14,6 +14,7 @@
 // It is an estimate (people differ: some hold hardly any water, some 2 kg), so water_kg can be set per supplement.
 import type { EntityManager } from '@mikro-orm/core'
 import { addDays } from '../../shared/dates.ts'
+import { doseStatus } from '../../shared/supplements.ts'
 import { Supplement, SupplementIntake } from './entities.ts'
 import { plainRows } from '../platform/orm-types.ts'
 
@@ -45,7 +46,7 @@ export function daysUntil(s: number, grams: number, threshold: number) {
 export type CreatineState = {
   supplementId: number
   name: string
-  saturationPct: number // stores after the date's dose, or before it (end of the day before) while it isn't taken; whole %
+  saturationPct: number // stores after the date's dose, or before it (end of the day before) until it is complete; whole %
   waterKg: number // held then (water_kg × stores), to 0.1 kg
   maxWaterKg: number // water_kg: held with full stores
   taking: boolean // taken within activeDays up to the date
@@ -64,7 +65,7 @@ export type WaterLog = {
   settlesAt(date: string): number
   /**
    * The state of each water-holding supplement on date (only those taken on or before it): after that day's dose once
-   * it is logged, else as the day began, so a dose not ticked yet doesn't show the stores running down.
+   * it is complete, else as the day began, so a dose not ticked yet doesn't show the stores running down.
    */
   states(date: string): CreatineState[]
   /** Stores (0–1) at the end of each date from..to for one supplement (0 before its first intake). */
@@ -133,9 +134,11 @@ function waterLogOf(supplements: WaterSupplement[], intakeOf: (id: number) => { 
       return holders
         .filter((holder) => holder.first <= date)
         .map((holder) => {
-          const s = saturationAt(holder, holder.intake.has(date) ? date : addDays(date, -1))
+          // The day's dose counts once it is complete: a first step of it would halve the grams a day of daysTo.
+          const counted = doseStatus(holder.intake.get(date), holder.dose) === 'complete' ? date : addDays(date, -1)
+          const s = saturationAt(holder, counted)
           const isTaking = taking(holder, date)
-          const dose = lastAmount(holder, date) ?? holder.dose
+          const dose = lastAmount(holder, counted) ?? holder.dose
           return {
             supplementId: holder.id,
             name: holder.name,

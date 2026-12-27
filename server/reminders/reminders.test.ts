@@ -40,6 +40,20 @@ describe('settings', () => {
   })
 })
 
+test("a server the admin took off the list: reminders can be switched off, not on, and it can't be picked again", async () => {
+  vi.stubEnv('NTFY_SERVERS', 'http://ntfy.home')
+  const { app } = await setup()
+  const put = (settings: object) => request(app).put('/api/reminders').send(settings)
+  await put({ enabled: true, serverUrl: 'http://ntfy.home' }).expect(200)
+  vi.stubEnv('NTFY_SERVERS', '')
+  const refused = { error: 'This server may not send to that ntfy server: ask the admin to add it to NTFY_SERVERS.' }
+
+  // The app sends every setting, also the unchanged server.
+  expect((await put({ enabled: false, serverUrl: 'http://ntfy.home', topic: 'training' }).expect(200)).body.enabled).toBe(false)
+  await put({ enabled: true, serverUrl: 'http://ntfy.home' }).expect(400, refused)
+  await put({ enabled: false, serverUrl: 'http://other.home' }).expect(400, refused)
+})
+
 describe('the minute check', () => {
   test('sends nothing while switched off', async () => {
     const { check, sent } = await setup()

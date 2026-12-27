@@ -61,7 +61,7 @@
   5 g/day: in 17 days; 3 g/day: in 28 days, as Hultman et al. 1996 found 3 g/day for 28 days equal to 6 days of 20 g), a day without lets them fall back by e^(−1/12)
   (under 5 % ~5 weeks after the last dose). Water on a date = `water_kg` × s at the end of the day before (a morning
   weigh-in carries yesterday's dose). Today shows "Stores ≈ 78 % full · ≈ 0.8 kg water · full in ~6 days at 5 g a day"
-  (as the day began until today's dose is ticked), or how they run down after stopping; Supplements charts the stores.
+  (as the day began until today's dose is complete), or how they run down after stopping; Supplements charts the stores.
 - **Where the water counts** (`server/body/weight.ts`): the 7-day average stays the scale's, and so do the kcal targets, BMR,
   macros and activity kcal (1 kg is ~10 kcal of BMR; the body does carry it). Each window also gets the mean water of its
   weigh-in dates (`weight.water`: `kg`, `withoutKg`, `changeKg` = the week's change without water; null until a water-holding

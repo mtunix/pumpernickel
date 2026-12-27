@@ -65,6 +65,17 @@ describe('profile', () => {
       .expect(200)
   })
 
+  test('refuses a birth date after the date the settings apply from (2990 typed for 1990)', async () => {
+    const app = await newApp()
+    const put = (birthDate: string) =>
+      request(app)
+        .put('/api/profile')
+        .send({ ...person, validFrom: '2026-11-01', birthDate })
+    await put('2990-01-01').expect(400, { error: "The birth date can't be after the date the settings apply from." })
+    await put('2026-11-02').expect(400)
+    await put('2026-11-01').expect(200)
+  })
+
   test('keeps a version per start date, so a past day keeps its settings', async () => {
     const app = await newApp()
     await request(app)
@@ -80,6 +91,17 @@ describe('profile', () => {
     // Days before the first version use the first one.
     expect((await request(app).get('/api/profile?date=2026-10-01')).body.ratePct).toBe(0.5)
     expect((await request(app).get('/api/profile/versions')).body.map((p: { validFrom: string }) => p.validFrom)).toEqual(['2026-11-01', '2026-11-10'])
+  })
+
+  test("without a date: today's settings, not those of a version planned for later", async () => {
+    const app = await newApp()
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-01', ...person, goal: 'cut' })
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '9000-01-01', ...person, goal: 'maintain' })
+    expect((await request(app).get('/api/profile')).body.goal).toBe('cut')
   })
 
   test('saving again on the same start date replaces that version', async () => {

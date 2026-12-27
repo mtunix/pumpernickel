@@ -1,7 +1,7 @@
 // Profile & goal settings, and the weigh-in routes: GET/PUT /api/profile, /api/weights, /api/weight/:date (the
 // profile versions are profile.ts's, the weigh-ins weight.ts's).
 import type { Express } from 'express'
-import { addDays, isDate } from '../../shared/dates.ts'
+import { addDays, isDate, localDate } from '../../shared/dates.ts'
 import { unitsOf } from '../settings/index.ts'
 import { weightLimits } from '../../shared/units.ts'
 import { requestEm } from '../platform/request-em.ts'
@@ -14,9 +14,9 @@ export function registerBodyRoutes(app: Express) {
     res.json(profileDefaults)
   })
 
-  // The profile in force on ?date (default: the latest one), or null before it was filled in.
+  // The profile in force on ?date (default: today), or null before it was filled in.
   app.get('/api/profile', async (req, res) => {
-    res.json((await profileOn(requestEm(), String(req.query.date ?? '9999-12-31'))) ?? null)
+    res.json((await profileOn(requestEm(), String(req.query.date ?? localDate()))) ?? null)
   })
 
   app.get('/api/profile/versions', async (_req, res) => {

@@ -2,8 +2,9 @@
 // it can be estimated (waist.ts reads them and has the formula).
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
-import { profileVersions, versionOn, type Profile } from './profile.ts'
+import { profileVersions, type Profile } from './profile.ts'
 import { isDate } from '../../shared/dates.ts'
+import { versionOn } from '../../shared/profile.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { unitsOf } from '../settings/index.ts'
 import { lengthLimits, lengthUnit } from '../../shared/units.ts'
