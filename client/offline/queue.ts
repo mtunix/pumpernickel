@@ -25,6 +25,7 @@ export type QueuedWrite = PendingWrite & {
 let items: QueuedWrite[] = []
 const ids = new Map<number, number>() // temporary → real
 let loading: Promise<void> | undefined
+let unread = false // the saved queue could not be read: tried again at the next use (ready)
 let flushing: Promise<boolean> | undefined
 let flushAgain = false // asked to send while sending: go round once more (the connection may be back)
 let notBefore = 0 // the server's rate limit said "not now" (429): nothing is sent before this time
@@ -59,7 +60,7 @@ async function load() {
   const loads = ++loaded
   owner = activePerson()?.id ?? null
   try {
-    const read = (await idb.getAll<QueuedWrite>('queue')).sort((a, b) => a.seq - b.seq)
+    const read = await idb.getAll<QueuedWrite>('queue')
     const month = new Date(Date.now() - 30 * 86_400_000).toISOString()
     const known: [number, number][] = []
     for (const { temp, real, at } of await idb.getAll<{ temp: number; real: number; at: string }>('ids')) {
@@ -68,19 +69,34 @@ async function load() {
       else known.push([temp, real])
     }
     if (loads !== loaded) return // forgotten meanwhile (another person's data is shown): theirs isn't this
-    items = read
+    // Changes made while it could not be read are here already, and may not be saved. One the server took meanwhile has
+    // overtaken the saved ones: an older one of the same thing goes over it now. Accepted: the urls don't tell whether
+    // the newer one replaces it (an entry's change holds only what was changed, those of sets build on each other), and
+    // holding everything back until the queue is read would send nothing where the storage never opens.
+    const saved = new Set(read.map((item) => item.seq))
+    const here = new Map(items.map((item) => [item.seq, item]))
+    const unsaved = items.filter((item) => !saved.has(item.seq))
+    items = [...read.map((item) => here.get(item.seq) ?? item), ...unsaved].sort((a, b) => a.seq - b.seq)
     for (const [temp, real] of known) ids.set(temp, real)
+    for (const item of unsaved) await persist(() => idb.put('queue', item))
   } catch (error) {
-    console.warn('offline queue: could not read the saved changes', error)
+    if (loads !== loaded) return
+    unread = true
+    if (!warned) console.warn('offline queue: could not read the saved changes', error)
+    warned = true
   }
   publish()
 }
 
 let loaded = 0 // loads begun or forgotten: a load's reading counts only while it is the last of them
 
-/** The queue read (once); read anew when it is another person's than the active one (the account switcher). */
+let warned = false // that it could not be read: said once, not at every use
+
+/** The queue read (once, unless that failed); read anew when it is another person's than the active one (the account switcher). */
 const ready = () => {
   if (loading && owner !== (activePerson()?.id ?? null)) forgetLoaded()
+  if (unread) loading = undefined
+  unread = false
   return (loading ??= load())
 }
 
@@ -143,6 +159,19 @@ function realIdsOf(answer: unknown): number[] {
   return found.filter((id): id is number => typeof id === 'number')
 }
 
+/** What hears of a change the server has taken, sent at once or from the queue. */
+type TakenListener = (change: PendingWrite) => void
+const takenListeners = new Set<TakenListener>()
+
+/** Hears of every change the server has taken (common/saved-copies.ts). */
+export const onTaken = (listener: TakenListener) => void takenListeners.add(listener)
+
+/** With the server's answer in place of an optimistic one with temporary ids: the entry as the pages read it now. */
+function announce({ method, url, body, optimistic }: PendingWrite, answer: unknown) {
+  const change = { method, url, body, optimistic: tempIdsOf(optimistic).length ? answer : optimistic }
+  for (const listener of takenListeners) listener(change)
+}
+
 /**
  * Sends a write now when nothing is waiting and there is a connection; otherwise (or when it fails for lack of a
  * network, or the server's rate limit answers 429) queues it and answers `optimistic`. A refusal by the server is
@@ -176,6 +205,7 @@ async function writeNow<T>(method: Method, url: string, body: unknown, options: 
     try {
       const answer = await json<T>(await send(method, url, body, key, owner))
       setStatus({ online: true })
+      announce({ method, url, body, optimistic: options.optimistic }, answer)
       return answer
     } catch (error) {
       if (error instanceof RateLimited) sendLater(error.retryAfter)
@@ -263,6 +293,7 @@ async function sendQueued() {
           await persist(() => idb.put('ids', { temp, real: real[i], at: new Date().toISOString() }))
         }
         await forget([item])
+        announce({ ...item, url }, answer)
         sent++
       } catch (error) {
         if (isNetworkError(error)) {
@@ -349,6 +380,7 @@ function forgetLoaded() {
   items = []
   ids.clear()
   loading = undefined
+  unread = false
   owner = null
   notBefore = 0
   clearTimeout(laterTimer)

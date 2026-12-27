@@ -1,12 +1,11 @@
 // Whose data the page shows (common/person.ts keeps who): switching to a person, the move of what a device kept before
 // there were people to its first admin, and deleting a person's data from the device when they sign out.
 import { showStoredPreferences } from '../app/app-settings.ts'
-import { forgetKept, forgetPersonal, legacyKeys, type Me, personalKey, setActivePerson, storage, takeLegacySettings } from '../common/person.ts'
+import { apiCacheName, forgetKept, forgetPersonal, legacyKeys, type Me, personalKey, setActivePerson, storage, takeLegacySettings } from '../common/person.ts'
 import * as idb from './idb.ts'
 import { type QueuedWrite, resumeSync, unloadQueue } from './queue.ts'
 
-/** The service worker's cache of a person's API answers (sw.js), and the one of before there were people. */
-export const apiCacheName = (personId: string) => `api-${personId}`
+/** The service worker's cache of the API answers of before there were people (since then: apiCacheName). */
 const legacyApiCache = 'api'
 
 let showing: string | null | undefined // whose data this page has loaded (undefined: nobody's yet)

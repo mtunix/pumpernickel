@@ -110,13 +110,21 @@ const unreachable = (response) => [502, 503, 504].includes(response.status) && !
 /** Also a 429 of the server's rate limit (server/platform/rate-limit.ts): like the server being down, the saved answer if any. */
 const temporary = (response) => unreachable(response) || response.status === 429
 
+/** How often each person's cache was made here: one that was there, or made meanwhile, and is gone was deleted. */
+const made = new Map()
+
 async function networkFirst(request, cacheName) {
   const before = caches.has(cacheName)
+  const madeBefore = made.get(cacheName)
   const network = fetch(request).then(async (response) => {
     if (temporary(response)) return (await saved(request, cacheName)) ?? response
-    const signedOut = (await before) && !(await caches.has(cacheName)) // meanwhile: their cache was deleted, and stays so
+    // Signed out meanwhile: their cache was deleted, and stays so. (Not seen when none of their answers was kept yet:
+    // signing out while a new person's very first ones are all still on their way.)
+    const there = await caches.has(cacheName)
+    const signedOut = !there && ((await before) || made.get(cacheName) !== madeBefore)
     if (response.ok && !signedOut) {
       const cache = await caches.open(cacheName)
+      if (!there) made.set(cacheName, (made.get(cacheName) ?? 0) + 1)
       await keep(cache, request, response)
       const keys = await cache.keys()
       for (const old of keys.slice(0, Math.max(0, keys.length - apiEntries))) await cache.delete(old)

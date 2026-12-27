@@ -4,6 +4,7 @@
 // ones over every answer it reads (applyPending). Where the server has the rule (activity kcal, rounding, which set
 // details are kept, From training, the diary's changes and totals), its own function is used here and in
 // diary-overlay.ts, which works out the diary's and the energy's sums.
+import { weekOf } from '../../shared/dates.ts'
 import { activityKcal } from '../../shared/energy.ts'
 import { detailsWithin, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
 import { weekTotals, type WeekSources } from '../../shared/training/week.ts'
@@ -50,10 +51,22 @@ type Effects = {
 }
 
 /**
+ * The answers a change shows in as only the server can work out: of its own day, beside what its effects lay there, of
+ * the other days of its week and of all days after it. Their saved copies are read again after it (saved-copies.ts). null: none.
+ */
+type OnServer = { ownDay?: AnswerPath[]; week?: AnswerPath[]; laterDays?: AnswerPath[] } | null
+
+/**
  * label: its name in the status bar (i18n offline.writes), looked up when shown. path: its url after /api/, with its
  * parts by name ('days/:date/exercises/:exerciseId'): the builders fill it in, parse matches it.
  */
-type Definition = { label: Exclude<keyof Messages['offline']['writes'], 'quoted' | 'extra'>; methods: Method[]; path: string; effects: Effects }
+type Definition = {
+  label: Exclude<keyof Messages['offline']['writes'], 'quoted' | 'extra'>
+  methods: Method[]
+  path: string
+  effects: Effects
+  onServer: OnServer
+}
 
 const at = (pattern: string) =>
   new RegExp(
@@ -114,12 +127,14 @@ const kinds = {
     label: 'logFood',
     methods: ['POST'],
     path: 'days/:date/diary',
+    onServer: { week: ['energy/:date'] }, // the week's kcal
     effects: { diary: (day, write, date, context) => write.params.date === date && addEntry(day, write.optimistic as DiaryEntry, context.realId) },
   },
   logCombo: {
     label: 'logCombo',
     methods: ['POST'],
     path: 'days/:date/diary/combo',
+    onServer: { week: ['energy/:date'] },
     effects: {
       diary(day, write, date, context) {
         if (write.params.date !== date) return
@@ -131,24 +146,28 @@ const kinds = {
     label: 'changeEntry',
     methods: ['PUT'],
     path: 'diary/:id',
+    onServer: null, // (it does show in the energy of its week, but names no day)
     effects: { diary: (day, write, _date, context) => replaceEntry(day, Number(write.params.id), context.realId, (entry) => changedEntry(entry, write.body)) },
   },
   deleteEntry: {
     label: 'deleteEntry',
     methods: ['DELETE'],
     path: 'diary/:id',
+    onServer: null, // (as changeEntry)
     effects: { diary: (day, write, _date, context) => replaceEntry(day, Number(write.params.id), context.realId, () => undefined) },
   },
   dayComplete: {
     label: 'dayComplete',
     methods: ['PUT'],
     path: 'days/:date/status',
+    onServer: null,
     effects: { diary: (day, write, date) => write.params.date === date && (day.complete = write.body.complete === true) },
   },
   weighIn: {
     label: 'weighIn',
     methods: ['PUT', 'DELETE'],
     path: 'weights/:date',
+    onServer: { ownDay: ['days/:date'], week: ['energy/:date'], laterDays: ['energy/:date', 'days/:date'] }, // the 7-day average, the body weight on Training
     effects: {
       weights(weights, write, { from, to }) {
         const { date } = write.params
@@ -157,7 +176,7 @@ const kinds = {
         if (write.method === 'PUT') weights.weighIns.push({ date, kg: Number(write.body.kg) })
         weights.weighIns.sort((a, b) => a.date.localeCompare(b.date))
       },
-      // The weigh-in of the day; the 7-day average needs the server.
+      // The weigh-in of the day.
       energy(energy, write, date) {
         if (write.params.date !== date) return
         const kg = write.method === 'PUT' ? Number(write.body.kg) : null
@@ -167,10 +186,11 @@ const kinds = {
     },
   },
   supplement: {
-    // The tick (or the amount) on the day; creatine's stores and water need the server.
+    // The tick (or the amount) on the day.
     label: 'supplement',
     methods: ['PUT', 'DELETE'],
     path: 'supplements/:id/intake/:date',
+    onServer: { ownDay: ['energy/:date'], week: ['energy/:date'], laterDays: ['energy/:date', 'supplements/day/:date'] }, // creatine's stores and water
     effects: {
       supplements(day, write, date) {
         if (write.params.date !== date) return
@@ -184,6 +204,7 @@ const kinds = {
     label: 'waist',
     methods: ['PUT', 'DELETE'],
     path: 'waist/:date',
+    onServer: null,
     effects: {
       waist(waist, write, date) {
         const on = write.params.date
@@ -214,6 +235,7 @@ const kinds = {
     label: 'addActivity',
     methods: ['POST'],
     path: 'days/:date/activities',
+    onServer: { week: ['energy/:date'] }, // the week's target
     effects: {
       energy(energy, write, date, { realId }) {
         const activity = write.optimistic as DayActivity | undefined
@@ -229,6 +251,7 @@ const kinds = {
     label: 'deleteActivity',
     methods: ['DELETE'],
     path: 'activities/:id',
+    onServer: null, // (as changeEntry)
     effects: {
       energy(energy, write, _date, { realId }) {
         const id = realId(Number(write.params.id))
@@ -240,6 +263,7 @@ const kinds = {
     label: 'trainingMinutes',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/training-minutes/:code',
+    onServer: { week: ['energy/:date'] },
     effects: {
       energy(energy, write, date) {
         if (write.params.date !== date || !energy.training) return
@@ -254,6 +278,7 @@ const kinds = {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/exercises/:exerciseId',
+    onServer: { week: ['energy/:date'], laterDays: ['days/:date'] }, // the week's target; last time, the record, a stall
     effects: {
       training(day, write, date) {
         if (write.params.date !== date) return
@@ -297,6 +322,7 @@ const kinds = {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/extras/:exerciseId',
+    onServer: null, // (the Training week's answer lists it, but without a set it counts nothing there)
     effects: {
       training(day, write, date) {
         if (write.params.date !== date) return
@@ -316,6 +342,7 @@ const kinds = {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/exercises/:exerciseId/skip',
+    onServer: { laterDays: ['days/:date'] }, // a stall
     effects: {
       training(day, write, date) {
         const entry = entryOf(day, write, date)
@@ -335,6 +362,7 @@ const kinds = {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/exercises/:exerciseId/sets/:setNumber',
+    onServer: { laterDays: ['days/:date'] },
     effects: {
       training(day, write, date) {
         const entry = entryOf(day, write, date)
@@ -354,6 +382,7 @@ const kinds = {
     label: 'climbs',
     methods: ['PUT'],
     path: 'days/:date/exercises/:exerciseId/climbs/:colourId',
+    onServer: { week: ['energy/:date'], laterDays: ['days/:date'] },
     effects: {
       training(day, write, date) {
         const entry = entryOf(day, write, date)
@@ -378,6 +407,7 @@ const kinds = {
     label: 'setting',
     methods: ['PUT'],
     path: 'days/:date/exercises/:exerciseId/setting',
+    onServer: { ownDay: ['days/:date'], laterDays: ['days/:date'] }, // one taken back: the one before it
     effects: {
       // A new value applies from date on; taking a change back shows the one before once the server has it.
       training(day, write, date) {
@@ -397,12 +427,14 @@ const kinds = {
     label: 'dayNote',
     methods: ['PUT'],
     path: 'days/:date/note',
+    onServer: null,
     effects: { training: (day, write, date) => write.params.date === date && (day.note = String(write.body.note ?? '')) },
   },
   effort: {
     label: 'effort',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/efforts/:exerciseId',
+    onServer: { laterDays: ['days/:date'] },
     effects: {
       training(day, write, date) {
         if (write.params.date !== date) return
@@ -502,9 +534,11 @@ function each<K extends keyof Effects>(writes: readonly PendingWrite[], kind: K,
 const layDiary = (date: string, writes: readonly PendingWrite[], context: OverlayContext) => (day: DiaryDay) =>
   each(writes, 'diary', (effect, write) => effect(day, write, date, context))
 
+/** The url after /api/ that reads an answer; the query (from, to) is read by apply. */
+type AnswerPath = 'days/:date/diary' | 'energy/:date' | 'days/:date' | 'weeks/:date' | 'weights' | 'supplements/day/:date' | 'waist/:date' | 'waist'
+
 type Answer = {
-  /** The url after /api/ that reads it ('energy/:date'); the query (from, to) is read by apply. */
-  path: string
+  path: AnswerPath
   /** What it reads first, filled in with its parts (the energy works out "eaten" from the day's diary as seen). */
   needs?: string[]
   apply: (data: unknown, params: Record<string, string>, query: URLSearchParams, writes: readonly PendingWrite[], context: OverlayContext) => unknown
@@ -593,6 +627,38 @@ function answerOf(url: string) {
 export function needsBefore(url: string): string[] {
   const found = answerOf(url)
   return found?.answer.needs?.map((path) => fill(path, found.params)) ?? []
+}
+
+/** Whether queueable changes show in the answer of url at all. */
+export const showsChanges = (url: string) => answerOf(url) !== undefined
+
+/**
+ * Whether changes may show in the answer of url, by the date alone: it is of the day of one of them, or one names no day
+ * (an entry, by its id).
+ */
+export function mayShowIn(url: string, changes: readonly PendingWrite[]) {
+  const found = answerOf(url)
+  return found !== undefined && changes.some((change) => [undefined, found.params.date].includes(parse(change)?.params.date))
+}
+
+/** Whether data, an answer of url, was given before one of the changes: laid over it, they change it. */
+export function lacks(url: string, data: unknown, changes: readonly PendingWrite[], context: OverlayContext) {
+  const found = answerOf(url)
+  if (!found || data === null || typeof data !== 'object') return false
+  const laid = (writes: readonly PendingWrite[]) => JSON.stringify(found.answer.apply(structuredClone(data), found.params, found.query, writes, context))
+  return laid(changes) !== laid([])
+}
+
+/** Whether a change shows in the answer of url as only the server can work out (OnServer): a copy from before it is behind. */
+export function onlyServerKnows(change: PendingWrite, url: string) {
+  const write = parse(change)
+  const found = answerOf(url)
+  const [on, date] = [write?.params.date, found?.params.date]
+  if (!write?.definition.onServer || !found || !on || !date) return false
+  const { ownDay, week, laterDays } = write.definition.onServer
+  const { path } = found.answer
+  if (on === date) return ownDay?.includes(path) === true
+  return (weekOf(on).start === weekOf(date).start && week?.includes(path) === true) || (on < date && laterDays?.includes(path) === true)
 }
 
 /** The answer of a GET with the waiting writes laid over it. `data` is a copy and may be changed. */

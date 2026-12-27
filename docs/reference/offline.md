@@ -11,9 +11,18 @@ The app keeps working without a connection to the server (no network, VPN down, 
   queue, the saved foods): see Accounts and sign-in, "The app".
 - **Reading**: `GET /api/*` goes to the network first and the answer is saved; without a network (or no answer within
   6 s, or a 502/503/504 of the proxy while the app restarts, or a 429 of the rate limit, see Rate limits) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
-  then shows "Offline — showing saved data". A page that shows its own changes without reading again (the sets on
-  Training) reads its url once in the background when they have settled (2 s after the last, or at once when the page is
-  left or the app goes to the background), so the saved answer has them too (`client/common/page-data.ts`).
+  then shows "Offline — showing saved data".
+  The saved answers keep up with the changes that can wait for a connection (`client/common/saved-copies.ts`): 2 s after
+  the server has taken the last one, or at once when the app goes to the background, each saved answer it left behind is
+  read again in the background, once: those it shows in, and those where only the server can work out what it does (the
+  week's kcal in the energy of the other days of its week, last time on later Training days, creatine's water), which
+  `offline/writes.ts` names with each change. So food logged offline on Today and sent while Training is open, or by the
+  next start of the app, is there when the day is opened without a connection later. An answer that had to come from the
+  phone is read again too, 30 s later and once the connection is back. That covers the days read since the app started
+  and the changes' own days. The others wait until their page is opened: other days and lists over a time saved before,
+  the week's kcal of other days after an entry or activity of one was changed or deleted (such a change names no day),
+  an extra without a set in the Training week, where it counts nothing,
+  other pages than the one a plan entry, a food or the profile was changed on, and changes made on another device.
   Searches, exports and `/api/foods/*` are not saved.
   With no room left on the phone an answer isn't either, and the page still gets it.
   The page gives up on any
@@ -48,6 +57,9 @@ The app keeps working without a connection to the server (no network, VPN down, 
   30 s); the pages then reload.
   With nothing waiting they do too when what they show is saved data, so the banner goes and the day is the server's
   again (a form keeps what is typed, as after a sync).
+  Can the phone's storage not be opened, the queue lasts as long as the page and each use tries again (one that never
+  answers is waited for once, 3 s): the changes made meanwhile are saved then.
+  One limit: a change saved before goes out only then, also over a newer one of the same thing sent meanwhile.
   Two tabs of the app share a person's saved queue: each adds its changes under numbers
   of its own (from the time), and a change both have read is stored once (see Idempotency).
   Other changes (foods, recipes, plan, profile, …) need the connection and say so.

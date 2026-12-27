@@ -1,5 +1,5 @@
 import { getT } from '../i18n/index.ts'
-import { answerTo, isNetworkError, RateLimited } from '../offline/http.ts'
+import { answerTo, HttpError, isNetworkError, RateLimited } from '../offline/http.ts'
 import { keepForOffline, offlineAnswer } from '../offline/local-data.ts'
 import { pendingWrites, queueLoaded, realId, write } from '../offline/queue.ts'
 import { setStatus } from '../offline/status.ts'
@@ -17,6 +17,32 @@ const savedCopies = new WeakSet<object>()
 
 /** Whether an answer of get is the phone's saved copy, which may be from before the last change the server took. */
 export const isSavedCopy = (answer: unknown) => typeof answer === 'object' && answer !== null && savedCopies.has(answer)
+
+/** Hears of each url that was answered with its copy from before, for lack of the server's own answer. */
+type CopyListener = (url: string) => void
+const copyListeners = new Set<CopyListener>()
+export const onSavedCopy = (listener: CopyListener) => void copyListeners.add(listener)
+
+function answeredFromCopy(url: string) {
+  for (const listener of copyListeners) listener(url)
+}
+
+/** The answers read this session, by url, as the server gave them. */
+export const seenAnswers = (): ReadonlyMap<string, unknown> => seen
+
+const onTheirWay = new Set<Promise<unknown>>()
+
+function onItsWay<T>(request: Promise<T>) {
+  onTheirWay.add(request)
+  const done = () => void onTheirWay.delete(request)
+  request.then(done, done)
+  return request
+}
+
+/** Resolves once no request of the pages is on its way. */
+export async function settled() {
+  while (onTheirWay.size) await Promise.allSettled(onTheirWay)
+}
 
 const overlay: OverlayContext = { realId, seen: (url) => seen.get(url) }
 
@@ -40,12 +66,17 @@ async function get<T>(url: string): Promise<T> {
     fromCache = answer.savedCopy
     setStatus({ online: !fromCache, stale: fromCache })
     seen.set(url, data)
-    if (!fromCache) keepForOffline(url, data)
+    if (fromCache) answeredFromCopy(url)
+    else keepForOffline(url, data)
   } catch (error) {
     const limited = error instanceof RateLimited // the server is there, so still online
     if (!limited && !isNetworkError(error)) throw error
     setStatus(limited ? { stale: true } : { online: false, stale: true })
-    data = (await offlineAnswer(url)) ?? seen.get(url)
+    data = await offlineAnswer(url) // (the add sheet's: refreshed by itself, local-data.ts)
+    if (data === undefined && seen.has(url)) {
+      data = seen.get(url)
+      answeredFromCopy(url)
+    }
     fromCache = true
     if (data === undefined) throw limited ? error : new Error(getT().offline.errors.notLoaded)
   }
@@ -62,6 +93,23 @@ async function get<T>(url: string): Promise<T> {
   }
 }
 
+/**
+ * Reads url only for the copies kept of its answer (saved-copies.ts): what a page shows and the status bar stay as they
+ * are. Answers whether that is done: read, or refused (deleted since: nothing to keep); not without a connection.
+ */
+export async function readForCopy(url: string) {
+  const before = seen.get(url)
+  try {
+    const { data, savedCopy } = await answerTo('GET', url)
+    if (savedCopy || seen.get(url) !== before) return false // (a page read it meanwhile: this may be the older answer)
+    seen.set(url, data)
+    keepForOffline(url, data)
+    return true
+  } catch (error) {
+    return error instanceof HttpError && !(error instanceof RateLimited)
+  }
+}
+
 /** The answer of a url with one queueable change laid over it, as it shows until the server has it (a copy). */
 export function withWrite<T>(url: string, data: T, change: PendingWrite): T {
   return applyPending(url, structuredClone(data), [change], overlay) as T
@@ -73,7 +121,7 @@ export function withWrite<T>(url: string, data: T, change: PendingWrite): T {
  */
 function change<T>(method: Method, url: string, body?: unknown): Promise<T> {
   if (isQueueable(method, url)) throw new Error(`${method} ${url} is a queueable change: send it with api.send(writes.…)`)
-  return sendNow<T>(method, url, body)
+  return onItsWay(sendNow<T>(method, url, body))
 }
 
 async function sendNow<T>(method: Method, url: string, body?: unknown): Promise<T> {
@@ -89,9 +137,9 @@ async function sendNow<T>(method: Method, url: string, body?: unknown): Promise<
 }
 
 export const api = {
-  get,
+  get: <T>(url: string) => onItsWay(get<T>(url)),
   /** Sends a queueable change (made by offline/writes.ts's builders) through the offline queue. */
-  send: <A>(change: PendingWrite<A>) => write<A>(change.method, change.url, change.body, { optimistic: change.optimistic as A }),
+  send: <A>(change: PendingWrite<A>) => onItsWay(write<A>(change.method, change.url, change.body, { optimistic: change.optimistic as A })),
   post: <T>(url: string, body: unknown) => change<T>('POST', url, body),
   put: <T>(url: string, body: unknown) => change<T>('PUT', url, body),
   delete: (url: string) => change<void>('DELETE', url),

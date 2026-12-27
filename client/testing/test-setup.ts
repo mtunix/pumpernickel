@@ -38,7 +38,8 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 
-// What the modules keep in memory of the person shown (e.g. what is typed in Profile & targets): a test starts without.
+// What the modules keep in memory of the person shown (what is typed in Profile & targets, the answers read, the
+// changes whose saved copies are to be read again) is a test's own: the next one starts without.
 afterEach(forgetKept)
 
 // Answers still on their way when a test ends must not reach a page after the test file's DOM is gone.

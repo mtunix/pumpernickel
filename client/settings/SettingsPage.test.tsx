@@ -40,6 +40,79 @@ test('two choices one after the other, the first answered late: the last one sta
   expect((await api.get('/api/settings')).body.language).toBe('en-GB')
 })
 
+/** Every change of the settings waits until release, then goes to the API; those numbered in failing (1: the first) are lost. */
+function holdChanges(failing: number[] = []) {
+  const toApi = globalThis.fetch
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let changes = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') {
+      const lost = failing.includes(++changes)
+      await released
+      if (lost) throw new TypeError('Failed to fetch')
+    }
+    return toApi(url, init)
+  })
+  return async () => {
+    release()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+  }
+}
+
+test('imperial, then metric again before the answer: metric, here and on the server', async () => {
+  const api = startTestApi()
+  await showTestPerson(api)
+  render(<SettingsPage />)
+  const release = holdChanges()
+  await userEvent.click(screen.getByRole('radio', { name: /^Imperial/ }))
+  expect(screen.getByRole('radio', { name: /^Imperial/ })).toBeChecked() // at once
+  await userEvent.click(screen.getByRole('radio', { name: /^Metric/ }))
+  await release()
+  expect((await api.get('/api/settings')).body.units).toBe('metric')
+  expect(screen.getByRole('radio', { name: /^Metric/ })).toBeChecked()
+})
+
+test('imperial, the page left and opened again, then metric before the first answer: still one after the other', async () => {
+  const api = startTestApi()
+  await showTestPerson(api)
+  const first = render(<SettingsPage />)
+  const release = holdChanges()
+  const held = globalThis.fetch
+  const sent: unknown[] = []
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') sent.push(JSON.parse(init.body as string))
+    return held(url, init)
+  })
+  await userEvent.click(screen.getByRole('radio', { name: /^Imperial/ }))
+  first.unmount()
+  render(<SettingsPage />)
+  await userEvent.click(screen.getByRole('radio', { name: /^Metric/ }))
+  expect(sent).toEqual([{ units: 'imperial' }])
+  await release()
+  expect(sent).toEqual([{ units: 'imperial' }, { units: 'metric' }])
+  expect((await api.get('/api/settings')).body.units).toBe('metric')
+  expect(screen.getByRole('radio', { name: /^Metric/ })).toBeChecked()
+})
+
+test('a choice saved and the next one not: the page shows what the server has, and the error', async () => {
+  const api = startTestApi()
+  await showTestPerson(api)
+  render(<SettingsPage />)
+  const choices = within(screen.getByRole('radiogroup', { name: 'Rest timer' }))
+  const release = holdChanges([2, 3])
+  await userEvent.click(choices.getByRole('radio', { name: /^Off/ }))
+  await userEvent.click(choices.getByRole('radio', { name: /^With sound/ }))
+  await release()
+  expect((await api.get('/api/settings')).body.restTimer).toBe('off')
+  expect(choices.getByRole('radio', { name: /^Off/ })).toBeChecked()
+  expect(screen.getByRole('alert')).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('radio', { name: /^English \(US\)/ })) // the only one, lost: back to the one before
+  await waitFor(() => expect(screen.getByRole('radio', { name: /^Automatic/ })).toBeChecked())
+  expect((await api.get('/api/settings')).body.language).toBe('auto')
+})
+
 test('the meal names and the reminders are here too', async () => {
   startTestApi()
   render(<SettingsPage />)

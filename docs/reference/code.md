@@ -197,6 +197,7 @@ them (units, language & format, adding a theme, the tests).
   on-screen keyboard), `app-settings.ts` (loads the units, the language, the theme and the rest timer's setting once
   per start).
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
+  `saved-copies.ts` keeps the phone's saved answers up with the changes sent (see Offline),
   `page-data.ts` (`usePageData`) loads what a page or card shows from one url (Today's numbers, meals and waist, the
   Training day and week, History, most of More with the account cards and Users, a food import's progress, asked again
   while it runs; a form takes only its first answer, or keeps what is typed over the latest (Profile & targets), not to

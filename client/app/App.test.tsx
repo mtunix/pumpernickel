@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { App } from './App.tsx'
 import { startTestApi } from '../testing/test-api.ts'
@@ -132,7 +132,7 @@ describe('the app stays open over midnight', () => {
   /** Opened on Wednesday 4 November at 22:00, Today loaded. */
   async function openInTheEvening() {
     const api = await startSetUpApi()
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     vi.setSystemTime(new Date(2026, 10, 4, 22, 0))
     render(<App />)
     await screen.findByRole('heading', { name: 'Set up your profile' })
@@ -176,6 +176,28 @@ describe('the app stays open over midnight', () => {
     await screen.findByRole('heading', { name: 'Set up your profile' })
   })
 
+  test('the day it stayed on is not one that was chosen: back after an hour it shows the new day', async () => {
+    await openInTheEvening()
+    away(new Date(2026, 10, 4, 23, 50), new Date(2026, 10, 5, 0, 10))
+    away(new Date(2026, 10, 5, 0, 15), new Date(2026, 10, 5, 0, 30)) // (still the same evening)
+    expect(shownDay()).toBe('Wednesday 4 November')
+    away(new Date(2026, 10, 5, 0, 35), new Date(2026, 10, 5, 7, 0))
+    expect(shownDay()).toBe('Thursday 5 November')
+    expect(address()).toBe('/')
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+  })
+
+  test('the same day opened again by the person stays, however long the app was away', async () => {
+    await openInTheEvening()
+    away(new Date(2026, 10, 4, 23, 50), new Date(2026, 10, 5, 0, 10))
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Today' }))
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Previous day' }))
+    expect(address()).toBe('/?date=2026-11-04')
+    away(new Date(2026, 10, 5, 0, 35), new Date(2026, 10, 5, 7, 0))
+    expect(address()).toBe('/?date=2026-11-04')
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+  })
+
   test('a weigh-in typed and not saved is still there the next morning, on its day', async () => {
     await openInTheEvening()
     await userEvent.type(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' }), '80.4')
@@ -187,10 +209,85 @@ describe('the app stays open over midnight', () => {
 
   test('in front all the time it goes on with the day, whatever is tapped', async () => {
     await openInTheEvening()
-    vi.setSystemTime(new Date(2026, 10, 5, 0, 10))
+    vi.setSystemTime(new Date(2026, 10, 4, 22, 50))
+    fireEvent.pointerDown(document.body)
+    vi.setSystemTime(new Date(2026, 10, 4, 23, 45))
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    aMinuteIn(new Date(2026, 10, 5, 0, 10))
+    expect(shownDay()).toBe('Wednesday 4 November')
     await userEvent.click(nav().getByRole('button', { name: 'Training' }))
     expect(await screen.findByRole('heading', { name: 'Wed 4 Nov' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'No plan yet' })).toBeInTheDocument()
+  })
+
+  /** In front at that time, the app looks at the day once. */
+  function aMinuteIn(time: Date) {
+    vi.setSystemTime(time)
+    act(() => void vi.advanceTimersByTime(60_000))
+  }
+
+  test('left in front over night it goes to the new day by itself, an hour after the last touch', async () => {
+    await openInTheEvening()
+    vi.setSystemTime(new Date(2026, 10, 4, 23, 30))
+    fireEvent.pointerDown(document.body)
+    aMinuteIn(new Date(2026, 10, 5, 0, 20))
+    expect(shownDay()).toBe('Wednesday 4 November')
+    aMinuteIn(new Date(2026, 10, 5, 0, 30))
+    expect(shownDay()).toBe('Thursday 5 November')
+    expect(address()).toBe('/')
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+  })
+
+  test('left in front with something typed, it stays on its day', async () => {
+    await openInTheEvening()
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' }), '80.4')
+    aMinuteIn(new Date(2026, 10, 5, 7, 0))
+    expect(shownDay()).toBe('Wednesday 4 November')
+    expect(address()).toBe('/?date=2026-11-04')
+    expect(screen.getByRole('textbox', { name: 'Weigh-in (kg)' })).toHaveValue('80.4')
+  })
+
+  test('the first tap after a night asleep only brings the new day; the next one counts', async () => {
+    await openInTheEvening()
+    vi.setSystemTime(new Date(2026, 10, 5, 7, 0)) // no timer has fired yet
+    await userEvent.click(nav().getByRole('button', { name: 'Training' }))
+    expect(shownDay()).toBe('Thursday 5 November')
+    expect(address()).toBe('/')
+    await userEvent.click(nav().getByRole('button', { name: 'Training' }))
+    expect(await screen.findByRole('heading', { name: 'Thu 5 Nov' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No plan yet' })).toBeInTheDocument()
+  })
+
+  test('tomorrow opened in the evening is today in the morning: the first tap counts', async () => {
+    await openInTheEvening()
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Next day' }))
+    expect(address()).toBe('/?date=2026-11-05')
+    vi.setSystemTime(new Date(2026, 10, 5, 7, 0))
+    await userEvent.click(nav().getByRole('button', { name: 'Training' }))
+    expect(await screen.findByRole('heading', { name: 'Thu 5 Nov' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No plan yet' })).toBeInTheDocument()
+  })
+
+  test.each([
+    ['a key', () => fireEvent.keyDown(document.body, { key: 'Tab' })],
+    ['a scroll', () => [fireEvent.pointerDown(document.body), fireEvent.pointerCancel(document.body)]],
+  ])('the first touch was %s: a click without a press after it (a screen reader) counts', async (_, touch) => {
+    await openInTheEvening()
+    vi.setSystemTime(new Date(2026, 10, 5, 7, 0))
+    act(() => void touch())
+    expect(shownDay()).toBe('Thursday 5 November')
+    fireEvent.click(nav().getByRole('button', { name: 'Training' }))
+    expect(await screen.findByRole('heading', { name: 'Thu 5 Nov' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No plan yet' })).toBeInTheDocument()
+  })
+
+  test('on a day the person opened the first tap after a night counts', async () => {
+    await openInTheEvening()
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Previous day' }))
+    vi.setSystemTime(new Date(2026, 10, 5, 7, 0))
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Previous day' }))
+    expect(address()).toBe('/?date=2026-11-02')
+    await screen.findByRole('heading', { name: 'Set up your profile' })
   })
 })
 

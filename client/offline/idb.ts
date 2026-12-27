@@ -30,8 +30,13 @@ async function close() {
   if (before) (await before.catch(() => undefined))?.close()
 }
 
-function openNamed(name: string, { create = true } = {}) {
+/** The browser didn't answer in time whether a database opens. */
+class NoAnswer extends Error {}
+
+/** late: gets what the browser answered after all once the wait was given up (no connection: it failed). */
+function openNamed(name: string, { create = true, late = (db?: IDBDatabase) => db?.close() } = {}) {
   return new Promise<IDBDatabase | null>((resolve, reject) => {
+    let gaveUp = false
     const request = indexedDB.open(name, 1)
     request.onupgradeneeded = (event) => {
       if (!create && event.oldVersion === 0) return request.transaction!.abort() // not there: don't make it
@@ -46,18 +51,39 @@ function openNamed(name: string, { create = true } = {}) {
         deleted.add(db) // elsewhere (signing out in another tab)
         db.close()
       }
-      resolve(request.result)
+      if (gaveUp) late(db)
+      else resolve(db)
     }
-    request.onerror = () => (!create && request.error?.name === 'AbortError' ? resolve(null) : reject(request.error))
+    request.onerror = () => {
+      if (gaveUp) late()
+      else if (!create && request.error?.name === 'AbortError') resolve(null)
+      else reject(request.error)
+    }
     // Some browsers never answer (private mode, a stuck upgrade): give up, so the app works online without it.
-    setTimeout(() => reject(new Error('IndexedDB did not open')), openTimeout)
+    setTimeout(() => {
+      gaveUp = true
+      reject(new NoAnswer('IndexedDB did not open'))
+    }, openTimeout)
   })
 }
 
+/**
+ * The connection to the person's database. One that failed to open is tried again at the next use. Without any answer
+ * from the browser it isn't, as each use would wait openTimeout again: they fail at once until the answer comes.
+ */
 function open() {
   if (!person) return Promise.reject(new Error('Nobody is signed in: no offline database'))
-  opening ??= openNamed(databaseName(person)) as Promise<IDBDatabase>
-  return opening
+  if (opening) return opening
+  const attempt = openNamed(databaseName(person), {
+    late(db) {
+      if (opening === attempt) opening = db && Promise.resolve(db)
+      else db?.close() // another person's by now
+    },
+  }) as Promise<IDBDatabase>
+  attempt.catch((error: unknown) => {
+    if (opening === attempt && !(error instanceof NoAnswer)) opening = undefined
+  })
+  return (opening = attempt)
 }
 
 function done<T>(request: IDBRequest<T>) {

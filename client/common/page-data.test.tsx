@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { api } from './api.ts'
 import { usePageData } from './page-data.ts'
-import { type Me, setActivePerson } from './person.ts'
+import { forgetKept, type Me, setActivePerson } from './person.ts'
 import { flush, resetQueue } from '../offline/queue.ts'
 import { notifySynced, setStatus } from '../offline/status.ts'
 import { writes } from '../offline/writes.ts'
@@ -358,10 +358,11 @@ describe("the phone's saved copy (the service worker keeps each answer read) aft
     expect(reads()).toEqual(['abc'])
   })
 
-  test('is read at once when the page is left or the app goes to the background', async () => {
+  test('is read once too when the page is left, and at once when the app goes to the background', async () => {
     const left = await openDay()
     act(() => void left.note('a')) // still on its way
     left.unmount()
+    await left.later()
     await waitFor(() => expect(left.reads()).toEqual(['a']))
     await left.later()
     expect(left.reads()).toEqual(['a'])
@@ -371,7 +372,7 @@ describe("the phone's saved copy (the service worker keeps each answer read) aft
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     onTestFinished(() => void vi.restoreAllMocks())
     act(() => void document.dispatchEvent(new Event('visibilitychange')))
-    await waitFor(() => expect(hidden.reads()).toEqual(['b']))
+    await waitFor(() => expect(hidden.reads()).toEqual(['b']), { timeout: 1500 }) // (not 2 s later)
   })
 
   test('with the changes waiting for a connection, is read once they are sent, the page left or not', async () => {
@@ -382,6 +383,7 @@ describe("the phone's saved copy (the service worker keeps each answer read) aft
     await later()
     goOnline()
     await flush()
+    await later()
     await waitFor(() => expect(reads()).toEqual(['a']))
   })
 
@@ -399,6 +401,7 @@ describe("the phone's saved copy (the service worker keeps each answer read) aft
   test('is not read for whoever uses the app next', async () => {
     const { note, reads, later, unmount } = await openDay()
     await act(() => note('a'))
+    forgetKept()
     setActivePerson({ id: 'bea-id' } as Me)
     onTestFinished(() => setActivePerson(null))
     unmount()

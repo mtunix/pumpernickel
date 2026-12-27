@@ -3,7 +3,7 @@ import { writes } from './writes.ts'
 import type { DiaryDay } from '../diary/diary-types.ts'
 import { startTestApi } from '../testing/test-api.ts'
 import { optimisticQuick } from './optimistic.ts'
-import { deleteDatabase } from './idb.ts'
+import { databasePerson, deleteDatabase, setDatabasePerson } from './idb.ts'
 import { discard, flush, pendingWrites, queueLoaded, resetQueue, retry } from './queue.ts'
 import { getStatus, setStatus } from './status.ts'
 
@@ -37,6 +37,13 @@ function setup() {
   }
 }
 
+/** The connection to the test person's database is closed: the next use opens it again. */
+function closeDatabase() {
+  const person = databasePerson()
+  setDatabasePerson(null)
+  setDatabasePerson(person)
+}
+
 const entriesOn = async (server: ReturnType<typeof startTestApi>) =>
   ((await server.get(`/api/days/${date}/diary`)).body as DiaryDay).meals.flatMap((meal) => meal.entries)
 
@@ -52,6 +59,23 @@ test('online, a write goes straight to the server with an Idempotency-Key', asyn
   expect(calls).toEqual([{ method: 'POST', url: `/api/days/${date}/diary`, key: expect.any(String) }])
   expect(await entriesOn(server)).toHaveLength(1)
   expect(getStatus().pending).toBe(0)
+})
+
+test('the phone could not open its storage at first: the changes made are kept on it once it can, in order', async () => {
+  const { goOffline } = setup()
+  goOffline()
+  await api.send(writes.dayNote({ date }, 'saved before'))
+  closeDatabase()
+  await resetQueue({ keepSaved: true }) // the app starts again
+  const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+    throw new DOMException('busy', 'UnknownError')
+  })
+  await api.send(writes.weighIn({ date }, 80))
+  open.mockRestore()
+  await api.send(writes.dayNote({ date }, 'later'))
+  await resetQueue({ keepSaved: true })
+  await queueLoaded()
+  expect(pendingWrites().map((write) => write.body)).toEqual([{ note: 'saved before' }, { kg: 80 }, { note: 'later' }])
 })
 
 test('offline, writes are queued in order, shown at once, and sent when the connection is back', async () => {

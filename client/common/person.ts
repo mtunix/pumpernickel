@@ -135,6 +135,9 @@ export function forgetKept() {
   for (const forget of kept) forget()
 }
 
+/** The service worker's cache of a person's API answers (sw.js). */
+export const apiCacheName = (personId: string) => `api-${personId}`
+
 /** The localStorage key of a person's own `key`. */
 export const personalKey = (personId: string, key: string) => `person:${personId}:${key}`
 

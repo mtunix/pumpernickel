@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -6,12 +6,12 @@ import { ErrorLine } from '../common/ErrorLine.tsx'
 import { api } from '../common/api.ts'
 import { type AppSettings, applySettings } from '../app/app-settings.ts'
 import { formatShortDay, formatTime, localToday } from '../common/dates.ts'
-import { type LanguageSetting, localeNames, setLanguage, useLanguageSetting, useT } from '../i18n/index.ts'
+import { type LanguageSetting, localeNames, useLanguageSetting, useT } from '../i18n/index.ts'
 import { unitsExample } from '../setup/WelcomePage.tsx'
-import { sameActivePerson } from '../common/person.ts'
+import { keptOfPerson, sameActivePerson } from '../common/person.ts'
 import { MealNamesCard } from '../diary/MealNamesCard.tsx'
 import { RemindersCard } from '../reminders/RemindersCard.tsx'
-import { setThemeId, useDarkMode, useThemeId } from '../common/theme.ts'
+import { useDarkMode, useThemeId } from '../common/theme.ts'
 import { themeById, themes } from '../themes/index.ts'
 import { formatNumber, type UnitSystem, useUnits } from '../common/units.ts'
 import { useRestTimer } from '../training/rest-state.ts'
@@ -88,28 +88,43 @@ function Choice(props: { label: string; hint?: string; preview?: React.ReactNode
 }
 
 /**
- * Saves settings on the server (every phone shows the same) and shows them; a refusal as the error line. One choice after
- * the other, so that the server ends with the one tapped last, and only the last one's answer shows.
+ * The choices on their way, per setting, also once the page is left: last, the one tapped last (its error, or ''), and
+ * onServer, the value the server has as far as it answered.
  */
-function useSaveSettings() {
+const onTheirWay = new Map<string, { last: Promise<string>; onServer: unknown }>()
+keptOfPerson(() => onTheirWay.clear())
+
+/**
+ * One of the app-wide settings, the same on every phone. choose shows a value at once and saves it, one choice after the
+ * other, so that the server ends with the one tapped last. Once they are through, the page shows what the server has: a
+ * choice it refused or never got goes back, with the error line. (Only the answer lost, it shows at the next start.)
+ */
+function useSetting<K extends keyof AppSettings>(key: K, shown: AppSettings[K]) {
   const [error, setError] = useState('')
-  const last = useRef<Promise<unknown>>(Promise.resolve())
-  async function save(change: Partial<AppSettings>) {
-    const before = last.current
+
+  async function choose(value: AppSettings[K]) {
+    if (value === shown) return
     const stillTheirs = sameActivePerson()
-    const request = before.then(() => (stillTheirs() ? api.put<AppSettings>('/api/settings', change) : undefined))
-    const settled = request.catch(() => {})
-    last.current = settled
-    try {
-      const saved = await request
-      if (!saved || last.current !== settled) return
-      applySettings(Object.fromEntries(Object.keys(change).map((key) => [key, saved[key as keyof AppSettings]]))) // only what was changed here
-      setError('')
-    } catch (e) {
-      if (last.current === settled) setError((e as Error).message)
-    }
+    const choices = onTheirWay.get(key) ?? { last: Promise.resolve(''), onServer: shown }
+    onTheirWay.set(key, choices)
+    applySettings({ [key]: value })
+    const saved = choices.last.then(async () => {
+      if (!stillTheirs()) return ''
+      try {
+        choices.onServer = (await api.put<AppSettings>('/api/settings', { [key]: value }))[key]
+        return ''
+      } catch (e) {
+        return (e as Error).message
+      }
+    })
+    choices.last = saved
+    const failure = await saved
+    if (choices.last !== saved || !stillTheirs()) return // another choice, or another person's, shows
+    onTheirWay.delete(key)
+    applySettings({ [key]: choices.onServer })
+    setError(failure)
   }
-  return { error, save }
+  return { error, choose }
 }
 
 const languageOptions: LanguageSetting[] = ['auto', 'en-GB', 'en-US', 'de-DE']
@@ -121,13 +136,7 @@ const formatExample = () => `${formatNumber(1234.5)} · ${formatShortDay(localTo
 function LanguageSection() {
   const t = useT()
   const setting = useLanguageSetting()
-  const { error, save } = useSaveSettings()
-
-  function choose(value: LanguageSetting) {
-    if (value === setting) return
-    setLanguage(value) // at once, also when the save fails (then it is kept on this phone only)
-    save({ language: value })
-  }
+  const { error, choose } = useSetting('language', setting)
 
   return (
     <Section title={t.settings.language.title} description={t.settings.language.description}>
@@ -147,23 +156,17 @@ function LanguageSection() {
   )
 }
 
-/** Metric or imperial: saved on the server (every phone shows the same), shown at once. */
+/** Metric or imperial. */
 function UnitsSection() {
   const t = useT()
   const units = useUnits()
-  const { error, save } = useSaveSettings()
+  const { error, choose } = useSetting('units', units)
 
   return (
     <Section title={t.settings.units.title} description={t.settings.units.description}>
       <Choices label={t.settings.units.title}>
         {(['metric', 'imperial'] as UnitSystem[]).map((value) => (
-          <Choice
-            key={value}
-            label={t.settings.units[value]}
-            hint={unitsExample(value)}
-            checked={units === value}
-            onChoose={() => value !== units && save({ units: value })}
-          />
+          <Choice key={value} label={t.settings.units[value]} hint={unitsExample(value)} checked={units === value} onChoose={() => choose(value)} />
         ))}
       </Choices>
       {units === 'imperial' && <p className="text-xs text-muted-foreground">{t.settings.units.imperialNote}</p>}
@@ -172,17 +175,11 @@ function UnitsSection() {
   )
 }
 
-/** The colour theme (client/themes/): saved on the server (every phone shows the same), shown at once. */
+/** The colour theme (client/themes/). */
 function ThemeSection() {
   const t = useT()
   const chosen = themeById(useThemeId()).id // an unknown id shows as the default, as the app does
-  const { error, save } = useSaveSettings()
-
-  function choose(id: string) {
-    if (id === chosen) return
-    setThemeId(id) // at once, also when the save fails (then it is kept on this phone only)
-    save({ theme: id })
-  }
+  const { error, choose } = useSetting('theme', chosen)
 
   return (
     <Section title={t.settings.theme.title} description={t.settings.theme.description}>
@@ -196,17 +193,17 @@ function ThemeSection() {
   )
 }
 
-/** The rest timer after a set: off, silent or with sound; saved on the server (every phone does the same). */
+/** The rest timer after a set: off, silent or with sound. */
 function RestTimerSection() {
   const t = useT().settings.restTimer
   const chosen = useRestTimer()
-  const { error, save } = useSaveSettings()
+  const { error, choose } = useSetting('restTimer', chosen)
 
   return (
     <Section title={t.title} description={t.description}>
       <Choices label={t.title}>
         {restTimers.map((value) => (
-          <Choice key={value} {...t[value]} checked={chosen === value} onChoose={() => value !== chosen && save({ restTimer: value })} />
+          <Choice key={value} {...t[value]} checked={chosen === value} onChoose={() => choose(value)} />
         ))}
       </Choices>
       {chosen !== 'off' && <p className="text-xs text-muted-foreground">{t.note}</p>}

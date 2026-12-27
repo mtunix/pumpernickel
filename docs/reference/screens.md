@@ -37,7 +37,8 @@ has: any German → de-DE, en-US → en-US, other English → en-GB, none → en
 comma in every language but no thousands separator ("1.234,5" is refused, "1.234" is 1.234), and fields are filled
 without grouping. The week starts on Monday in every language. Like the units, the client keeps the setting in
 localStorage (the first start offline is already in the right language) and asks the server once per start; a change
-shows at once (German the first time once its texts have loaded, a moment: only the language shown is loaded). The server writes its messages (errors the app shows, reminders, default meal names, a quick add's
+shows at once (German the first time once its texts have loaded, a moment: only the language shown is loaded), like
+every choice on More → Settings; one the server didn't take goes back to what it has, with the error. The server writes its messages (errors the app shows, reminders, default meal names, a quick add's
 name, starter content) in the stored language, or with `auto` in the request's `Accept-Language` (the client always
 sends the locale it shows), else en-GB; reminders, which have no request, use the stored language (`auto` → en-GB).
 Starter content is added in the language of that moment and is ordinary data afterwards (never translated again);
@@ -80,5 +81,8 @@ every such address with `index.html`; `/api/*` and missing files (e.g. an old `/
 **Today after midnight** (`client/app/today.ts`): which day is today is worked out when the app starts and whenever it comes back to
 the front, as a phone keeps it open for days. Back on another day than it was left, Today and Training without a date in
 the address show the new day; after less than an hour away, or with something typed and not saved yet (a weigh-in, a food in the add
-sheet), they stay on the day they showed, now with its date in the address, so it is named as any other day and the Today link leads to the new one. A page on
-a date stays there. While the app is in front nothing changes at midnight: what is logged goes on to the day being logged.
+sheet), they stay on the day they showed, now with its date in the address, so it is named as any other day and the Today link leads to the new one. That date isn't one the person chose: back after another hour or longer away, they
+show the new day (a reload in between forgets this). A page on a date the person opened stays there. While the app is in front nothing changes at midnight: what is logged goes on to the day being logged. Left in front
+(a window on a computer over night), it goes to the new day by the same rules once nobody has touched it or typed for
+an hour. A device that slept may get its first tap or key before that: then the tap only brings the new day and does
+nothing else, so that nothing is logged to the wrong day; where the page stays on its day, the tap counts as always.

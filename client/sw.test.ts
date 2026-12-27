@@ -182,6 +182,31 @@ test('an answer that arrives once the person has signed out (their cache is gone
   expect([...caches.stores.keys()]).toEqual([])
 })
 
+test('signed out while the first answers of a new person arrive: the late one is not kept; signed in again, it is', async () => {
+  const caches = fakeCaches()
+  const arrive: (() => void)[] = []
+  const worker = runWorker(build(files), caches, async (request) => {
+    await new Promise<void>((resolve) => arrive.push(resolve))
+    return online(request)
+  })
+  const [first, second, late] = ['/api/a', '/api/b', '/api/c'].map((url) => worker.request(url, ann))
+  await vi.waitFor(() => expect(arrive).toHaveLength(3))
+  arrive[0]() // two at once: both are kept
+  arrive[1]()
+  await Promise.all([first, second])
+  expect(caches.stores.get('api-ann-id')!.size).toBe(2)
+  await caches.delete('api-ann-id')
+  arrive[2]()
+  await late
+  expect([...caches.stores.keys()]).toEqual([])
+
+  const again = worker.request('/api/a', ann)
+  await vi.waitFor(() => expect(arrive).toHaveLength(4))
+  arrive[3]()
+  await again
+  expect([...caches.stores.keys()]).toEqual(['api-ann-id'])
+})
+
 test("a 429 of the server's rate limit answers the saved copy; without one the 429 is passed on", async () => {
   const caches = fakeCaches()
   let network = online
