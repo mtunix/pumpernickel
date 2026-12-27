@@ -10,152 +10,21 @@
 // With AUTH=none nobody signs in: /api/me is the first user's, the config says so, the others answer 404. With
 // AUTH=header the proxy in front signs people in and out (header.ts): /api/me is the person it names, deleting one's
 // account works, and the routes of passwords, links and sessions answer 404 (reason "proxy").
-import type { EntityManager } from '@mikro-orm/core'
-import type { Express, NextFunction, Request, RequestHandler, Response } from 'express'
+import type { Express } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { normalUsername, User, usernameLength, usernameProblem } from '../platform/users.ts'
-import { getInstanceSetting } from '../settings/index.ts'
-import type { LinkProblem } from './links.ts'
-import { checkRedemption, redeemLink, type RedeemProblem } from './redeem.ts'
+import { normalUsername, User, usernameProblem, uuidOf } from '../platform/users.ts'
+import { accountFields, displayNameLength, me, offIn, passwordMessage, redeemRefused, whyRefused, type SignInOptions } from './answers.ts'
+import { checkRedemption, redeemLink } from './redeem.ts'
 import { mayBeginAdding, signedInRecently } from './ways-in.ts'
 import { askerOf, refuseAdding } from './guards.ts'
-import { hashPassword, passwordLength, passwordProblem, verifyPassword } from './passwords.ts'
+import { hashPassword, verifyPassword } from './passwords.ts'
 import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut, signOutOther } from './sessions.ts'
-import { markDeleted } from './people.ts'
+import { markDeleted } from './ending.ts'
 import { adminCanSignIn, changeAccounts, LastAdmin } from './setup.ts'
-import { signInMethods, type AuthSettings } from './settings.ts'
-import type { OidcProvider } from './oidc.ts'
+import { signInMethods } from './settings.ts'
 import { Device, Invite, Session } from './entities.ts'
-
-export type SignInOptions = {
-  settings: AuthSettings
-  /** Hears what the log should have: a claimed setup, a sign-in link used. */
-  log: (message: string) => void
-  /** Before the sign-in with a password: the rate limits of failed tries, per address and per username tried. */
-  passwordLimits?: RequestHandler[]
-  /**
-   * Before the routes of a signed-in person that check their password (a password change, deleting the account, adding
-   * a way in): per address and per person, never per a username in the body (a new one each try
-   * would be a new count each time).
-   */
-  reauthLimits?: RequestHandler[]
-  /** An admin's reset link and invite (people.ts): only a wrong password of re-authentication counts, per person. */
-  linkLimits?: RequestHandler[]
-  /**
-   * Before a sign-in without a username (a passkey's): the limit of failed tries per address only (per name it would
-   * be one count for every such request, so anyone could stop everyone's).
-   */
-  addressLimits?: RequestHandler[]
-  /** The OpenID Connect provider (oidc.ts), with OIDC_* set. */
-  oidc?: OidcProvider
-  /** What a new person needs to start (their first plan; em is theirs): db.ts startUser, handed in by app.ts. */
-  startUser: (em: EntityManager) => Promise<void>
-}
-
-/** Whether text is a UUID (session ids; anything else would be an error in Postgres's uuid column, not "none"). */
-const isUuid = (text: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)
-
-/** A display name: trimmed, 1 to 100 characters. */
-export const displayNameLength = 100
-
-/**
- * The person as GET /api/me (and a sign-in) answers. hasPassword: they have a password and it is a way in now;
- * hasPin: they set a PIN for the account switcher (AUTH=accounts only).
- */
-export async function me(em: EntityManager, userId: string, settings: AuthSettings) {
-  const user = await em.findOneOrFail(User, { id: userId })
-  // first: whether this is the account the migration to accounts gave every row there was (db.ts keeps its id): what
-  // a device kept from before there were accounts (its offline queue, saved answers, settings) is theirs, and moves
-  // to them on the device (client/offline/person-data.ts), never to anyone else, an admin included.
-  const owner = await getInstanceSetting<string>(em, 'device_data_owner')
-  return {
-    id: user.id,
-    username: user.username,
-    displayName: user.displayName,
-    role: user.role,
-    first: owner === user.id,
-    auth: settings.mode,
-    methods: signInMethods(settings),
-    hasPassword: settings.mode === 'accounts' && settings.passwordLogin && !!user.passwordHash,
-    hasPin: settings.mode === 'accounts' && !!user.switchPinHash,
-  }
-}
-
-/**
- * The answer of a route of signing in that settings' mode has not: 404 with why (AUTH=none: nobody signs in;
- * AUTH=header: the proxy does, reason "proxy").
- */
-export const offIn = (settings: AuthSettings) => (res: Response) =>
-  settings.mode === 'header' ? res.status(404).json({ error: t().auth.proxy, reason: 'proxy' }) : res.status(404).json({ error: t().auth.off })
-
-/**
- * handlers (the rate limits of failed password tries) for a request whose body's intent is intent only; the others
- * go on untouched.
- */
-export function forIntent(intent: string, handlers: RequestHandler[] = []) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    if ((req.body as { intent?: unknown } | undefined)?.intent !== intent) return next()
-    const chain = [...handlers]
-    const step = (error?: unknown): void => {
-      if (error) return next(error)
-      const handler = chain.shift()
-      if (!handler) return next()
-      void handler(req, res, step)
-    }
-    step()
-  }
-}
-
-/** The answer to a link that doesn't work: 404 with why. */
-export const linkRefused = (res: Response, problem: LinkProblem) => {
-  const error = { unknown: t().auth.linkUnknown, used: t().auth.linkUsed, expired: t().auth.linkExpired }[problem]
-  res.status(404).json({ error, reason: problem })
-}
-
-/**
- * The answer to a link not redeemed (redeem.ts): the link's 404 (linkRefused), 404 reason closed (the setup), 400 the
- * username taken, 409 reason taken (a passkey someone has).
- */
-export function redeemRefused(res: Response, problem: RedeemProblem) {
-  if (problem === 'closed') return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
-  if (problem === 'usernameTaken') return res.status(400).json({ error: t().auth.usernameTaken })
-  if (problem === 'wayInTaken') return res.status(409).json({ error: t().auth.passkeyTaken, reason: 'taken' })
-  return linkRefused(res, problem)
-}
-
-/** What is wrong with a new password, in the request's language, or undefined. */
-function passwordMessage(password: unknown) {
-  if (typeof password !== 'string') return t().auth.passwordShort(passwordLength.min)
-  const problem = passwordProblem(password)
-  if (problem === 'short') return t().auth.passwordShort(passwordLength.min)
-  if (problem === 'long') return t().auth.passwordLong(passwordLength.max)
-  return undefined
-}
-
-/** What is wrong with a username (normalUsername already), in the request's language, or undefined. */
-function usernameMessage(username: string) {
-  const problem = usernameProblem(username)
-  if (problem === 'length') return t().auth.usernameLength(usernameLength.max)
-  if (problem === 'characters') return t().auth.usernameCharacters
-  return undefined
-}
-
-/**
- * A new account's (or the setup's) username, display name and password from body (without the password: with a
- * passkey instead): the username normalised and the display name trimmed, or what is wrong with one of them, in the
- * request's language.
- */
-export function accountFields(body: { username?: unknown; displayName?: unknown; password?: unknown }, { password = true } = {}) {
-  const username = typeof body.username === 'string' ? normalUsername(body.username) : ''
-  const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : ''
-  const problem =
-    usernameMessage(username) ??
-    (displayName.length < 1 || displayName.length > displayNameLength ? t().auth.displayName(displayNameLength) : undefined) ??
-    (password ? passwordMessage(body.password) : undefined)
-  return { username, displayName, problem }
-}
 
 /** The routes anyone may ask (no session needed): see the top. */
 export function registerSignInRoutes(app: Express, options: SignInOptions) {
@@ -191,7 +60,7 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     if (!user || !ok) return res.status(401).json({ error: t().auth.wrongLogin })
     // Disabled or deleted: said only after the right password (so it tells nothing about whether a name is someone's).
     if (user.disabledAt) {
-      const reason = user.deleteAfter ? 'deleted' : 'disabled'
+      const reason = whyRefused(user)
       return res.status(403).json({ error: t().auth[reason], reason })
     }
     if (rehash) await em.nativeUpdate(User, { id: user.id }, { passwordHash: await hashPassword(password) })
@@ -421,8 +290,8 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
   app.delete('/api/auth/sessions/:id', async (req, res) => {
     if (!accounts) return off(res)
     const em = requestEm()
-    const id = String(req.params.id)
-    const session = isUuid(id) ? await em.findOne(Session, { id, personId: userOf(em) }) : null
+    const id = uuidOf(String(req.params.id))
+    const session = id ? await em.findOne(Session, { id, personId: userOf(em) }) : null
     if (!session) return res.status(404).json({ error: t().auth.noSuchSession })
     if (session.id === authOf(req).session?.sessionId) await signOut(em, req, res, settings)
     else await endSession(em, session.deviceId, session.id)

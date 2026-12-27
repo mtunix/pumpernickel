@@ -22,23 +22,17 @@ import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { adminOnly, askerOf, refuseAdding } from './guards.ts'
-import { User, type Role, type UserRow } from '../platform/users.ts'
+import { User, type Role, type UserRow, uuidOf } from '../platform/users.ts'
 import { createInvite, createLink, linkLifetimeMs, openInvites } from './links.ts'
 import { mayBeginAdding } from './ways-in.ts'
-import type { SignInOptions } from './auth.routes.ts'
+import { usernameOf, type SignInOptions } from './answers.ts'
+import { endEverySession, keepDeletedMs, markDeleted } from './ending.ts'
 import { authOf } from './sessions.ts'
 import { changeAccounts, LastAdmin } from './setup.ts'
-import { ApiToken, Invite, Session } from './entities.ts'
-
-const day = 86_400_000
-/** How long a deleted person's account and data are kept, so that an admin can undo it. */
-export const keepDeletedMs = 30 * day
+import { Invite } from './entities.ts'
 
 /** An invite's note: at most this many characters. */
 export const noteLength = 100
-
-/** Whether text is a UUID (users' ids; anything else would be an error in Postgres's uuid column, not "none"). */
-export const isUuid = (text: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)
 
 /** A person as the admin's list shows them: their account, nothing of their data. you: the admin asking. */
 export function personInfo(user: UserRow, you: string) {
@@ -53,25 +47,6 @@ export function personInfo(user: UserRow, you: string) {
     deleteAfter: user.deleteAfter ?? null,
     you: user.id === you,
   }
-}
-
-/**
- * Ends every session of the person, on every device (a device on which they were active has nobody active from its
- * next request on: sessions.ts resolveRequest), their sign-in and reset links that weren't used, and their API tokens
- * (api-tokens.ts: enabling them again brings none back). Disabling, deleting and a reset link do it; a password change
- * doesn't (auth.routes.ts). Returns how many sessions ended.
- */
-export async function endEverySession(em: EntityManager, personId: string) {
-  await em.nativeDelete(Invite, { personId, kind: { $in: ['login', 'reset'] }, usedAt: null })
-  await em.nativeDelete(ApiToken, { personId })
-  return em.nativeDelete(Session, { personId })
-}
-
-/** The person's account deleted at now: disabled (since now, unless before), removed after keepDeletedMs. */
-export async function markDeleted(em: EntityManager, user: UserRow, now: Date) {
-  const deleteAfter = new Date(now.getTime() + keepDeletedMs).toISOString()
-  await em.nativeUpdate(User, { id: user.id }, { disabledAt: user.disabledAt ?? now.toISOString(), deleteAfter })
-  await endEverySession(em, user.id)
 }
 
 /** Where a link points: PUBLIC_URL's, else the server's own address (the page adds its origin). */
@@ -101,13 +76,10 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     return may.ok
   }
 
-  /** The admin asking: their username, for the log. */
-  const adminName = async (em: EntityManager) => (await em.findOneOrFail(User, { id: userOf(em) })).username
-
   /** The person :id names, or a 404 answered (undefined). */
   async function personFor(req: Request, res: Response, em: EntityManager) {
-    const id = String(req.params.id)
-    const user = isUuid(id) ? await em.findOne(User, { id: id.toLowerCase() }) : null
+    const id = uuidOf(String(req.params.id))
+    const user = id ? await em.findOne(User, { id }) : null
     if (!user) res.status(404).json({ error: t().people.noSuchPerson })
     return user ?? undefined
   }
@@ -135,7 +107,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
         if (error instanceof LastAdmin) return res.status(409).json({ error: t().people.lastAdmin })
         throw error
       }
-      log(`People: "${await adminName(em)}" ${done(`"${user.username}"`)}.`)
+      log(`People: "${await usernameOf(em)}" ${done(`"${user.username}"`)}.`)
       const fresh = em.fork()
       res.json(personInfo(await fresh.findOneOrFail(User, { id: user.id }), admin))
     }
@@ -225,7 +197,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     if (user.disabledAt) return res.status(409).json({ error: t().people.disabledNoLink })
     const now = new Date()
     const token = await createLink(em, 'reset', user.id, now, userOf(em))
-    log(`People: "${await adminName(em)}" made a reset link for "${user.username}".`)
+    log(`People: "${await usernameOf(em)}" made a reset link for "${user.username}".`)
     res.json({ link: linkTo(options, '/reset', token), expiresAt: new Date(now.getTime() + linkLifetimeMs.reset).toISOString() })
   })
 
@@ -258,7 +230,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     const em = requestEm()
     const admin = userOf(em)
     const made = await createInvite(em, { role, note: text || null, createdBy: admin })
-    const name = await adminName(em)
+    const name = await usernameOf(em)
     log(`People: "${name}" made an invite (${role}).`)
     const invite = await em.fork().findOneOrFail(Invite, { tokenHash: made.id })
     res.status(201).json({ link: linkTo(options, '/invite', made.token), invite: inviteInfo(invite, name) })
@@ -270,7 +242,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     const id = String(req.params.id).toLowerCase()
     const gone = /^[0-9a-f]{64}$/.test(id) ? await em.nativeDelete(Invite, { tokenHash: id, kind: 'invite', usedAt: null }) : 0
     if (!gone) return res.status(404).json({ error: t().people.noSuchInvite })
-    log(`People: "${await adminName(em)}" withdrew an invite.`)
+    log(`People: "${await usernameOf(em)}" withdrew an invite.`)
     res.status(204).end()
   })
 }

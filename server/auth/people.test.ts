@@ -9,7 +9,7 @@ import { createUser, firstUserId, User, type UserRow } from '../platform/users.t
 import { makeApiToken } from './api-tokens.ts'
 import { checkInvite, checkLink } from './links.ts'
 import { hashPassword } from './passwords.ts'
-import { keepDeletedMs } from './people.ts'
+import { keepDeletedMs } from './ending.ts'
 import { changeAccounts, LastAdmin, oneAtATime } from './setup.ts'
 import { authSettings } from './settings.ts'
 import { ApiToken, Device, Invite, Session } from './entities.ts'

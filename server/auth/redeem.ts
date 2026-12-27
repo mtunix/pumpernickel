@@ -11,7 +11,7 @@ import { UniqueConstraintViolationException, type EntityManager } from '@mikro-o
 import { userEmIn } from '../platform/owner.ts'
 import { createUser, freeUsername, User, type Role } from '../platform/users.ts'
 import { checkInvite, checkLink, type InviteCheck, type LinkCheck, type LinkProblem, type PersonLinkKind } from './links.ts'
-import { endEverySession } from './people.ts'
+import { endEverySession } from './ending.ts'
 import type { WayIn } from './sessions.ts'
 import type { AuthSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'

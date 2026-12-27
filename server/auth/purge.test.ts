@@ -5,7 +5,7 @@
 import { describeDatabases, testDatabases } from '../testing/test-databases.ts'
 import { createUser, User } from '../platform/users.ts'
 import { createInvite } from './links.ts'
-import { keepDeletedMs } from './people.ts'
+import { keepDeletedMs } from './ending.ts'
 import { purgeDeletedAccounts, startPurgingDeletedAccounts } from './purge.ts'
 import { Invite } from './entities.ts'
 

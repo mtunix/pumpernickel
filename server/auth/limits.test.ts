@@ -102,6 +102,20 @@ test("a device known for one person stays known for them when another signs in o
   await signIn('10.9.2.1', 'ann', password).set('Cookie', shared).expect(200)
 })
 
+test('a try refused at the address counts for no name and no person: elsewhere they still have their tries', async () => {
+  const { orm, app, bea, signIn } = await setUp()
+  const cookie = await signedInCookie(orm, bea)
+  const change = (from: string) =>
+    request(app).post('/api/auth/password').set('Cookie', cookie).set('X-Forwarded-For', from).send({ current: 'not it at all', next: 'a new password' })
+  for (let i = 0; i < 10; i++) await signIn('10.0.0.1', `name${i}`).expect(401, wrong)
+  for (let i = 0; i < 10; i++) {
+    await signIn('10.0.0.1', 'bea').expect(429, tooMany)
+    await change('10.0.0.1').expect(429, tooMany)
+  }
+  await change('10.0.0.2').expect(403)
+  await signIn('10.0.0.2', 'bea', password).expect(200)
+})
+
 test('a long name tried (nobody has one longer than 64 characters) counts by its first 65 characters', async () => {
   const { signIn } = await setUp()
   for (let i = 0; i < 10; i++) await signIn(`10.4.0.${i}`, 'x'.repeat(65) + i).expect(401)

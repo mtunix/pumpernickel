@@ -17,9 +17,9 @@ import type { Express } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { User } from '../platform/users.ts'
+import { User, uuidOf } from '../platform/users.ts'
 import { hashPassword, verifyPassword } from './passwords.ts'
-import { me, offIn, type SignInOptions } from './auth.routes.ts'
+import { me, offIn, type SignInOptions } from './answers.ts'
 import { authOf, deviceCookieHeader, endSession, sessionEnded } from './sessions.ts'
 import { Device, Session } from './entities.ts'
 
@@ -31,8 +31,6 @@ export const pinTries = 5
 
 /** Whether text is a PIN that can be set: 4 to 6 ASCII digits. */
 export const isPin = (text: unknown): text is string => typeof text === 'string' && /^[0-9]{4,6}$/.test(text)
-
-const isUuid = (text: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(text)
 
 /**
  * Counts a PIN try of the session sessionId before it is checked: compare-and-set on pin_failures, again until it
@@ -109,8 +107,8 @@ export function registerSwitchRoutes(app: Express, options: SignInOptions) {
     }
     if (typeof userId !== 'string') return res.status(400).json({ error: 'Send userId: a person signed in on this device, or null.' })
     const signedOut = () => res.status(404).json({ error: t().auth.switchSignedOut, reason: 'signed-out' })
-    const id = userId.toLowerCase()
-    if (!isUuid(id)) return signedOut()
+    const id = uuidOf(userId)
+    if (!id) return signedOut()
     const found = (await devicePeople(em, deviceId)).find(({ user }) => user.id === id)
     if (!found) {
       // Ended, disabled, or never here: whatever there is of it on this device goes.

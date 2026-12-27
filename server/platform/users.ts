@@ -74,6 +74,15 @@ export async function activeUsers(em: EntityManager) {
   return em.find(User, { disabledAt: null }, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
 }
 
+/**
+ * The id text names, as it is stored (lower-case), when it is a UUID: a person's, a session's, a token's; else
+ * undefined, for "none" (a query with anything else is an error in Postgres's uuid column).
+ */
+export function uuidOf(text: string) {
+  const id = text.toLowerCase()
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) ? id : undefined
+}
+
 /** Usernames: 1 to 64 of a–z, 0–9, '.', '_', '-', after trimming and lower-casing. */
 export const usernameLength = { min: 1, max: 64 } as const
 

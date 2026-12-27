@@ -26,7 +26,7 @@ import { userEmIn } from '../platform/owner.ts'
 import { createUser, freeUsername, User, usernameProblem, type UserRow } from '../platform/users.ts'
 import { changeAccounts, LastAdmin, oneAtATime } from './setup.ts'
 import { setAuthOf, touchEveryMs, type HeaderPerson } from './sessions.ts'
-import type { SignInOptions } from './auth.routes.ts'
+import { whyRefused, type SignInOptions } from './answers.ts'
 import { headerName, type AuthSettings } from './settings.ts'
 import { adminToClaim } from './setup.ts'
 import { headerProvider, Identity } from './entities.ts'
@@ -51,8 +51,8 @@ const asksForPerson = (req: Request) => /^\/api(\/|$)/i.test(req.path) && !/^\/a
 /**
  * The middleware (first in createApp with AUTH=header): whom the request's header names, for authOf (sessions.ts)
  * and so for the routes; nobody when the peer is no trusted proxy, or the header names nobody. log hears the first
- * request of each address that didn't come through the proxy, and the first from the proxy without a name (at most 100
- * addresses each); never the header's value.
+ * request of each address that didn't come through the proxy, and the first from the proxy without a name (200 lines
+ * at most); never the header's value.
  */
 export function headerSignIn(orm: Orm, { settings, log, startUser }: SignInOptions) {
   const { header } = settings.header!
@@ -190,7 +190,7 @@ export async function personFor(
   now = new Date(),
 ): Promise<HeaderPerson> {
   const user = (await identityUser(orm.em.fork(), name)) ?? (await oneAtATime(() => findOrMake(orm, settings, name, log, startUser, now)))
-  if (user.disabledAt) return { refused: user.deleteAfter ? 'deleted' : 'disabled' }
+  if (user.disabledAt) return { refused: whyRefused(user) }
   await followAdmins(orm, settings, user, name, log, now, keptAdmin)
   if (!user.lastSignInAt || now.getTime() - Date.parse(user.lastSignInAt) >= touchEveryMs)
     await orm.em.fork().nativeUpdate(User, { id: user.id }, { lastSignInAt: now.toISOString() })

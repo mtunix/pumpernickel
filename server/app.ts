@@ -1,4 +1,4 @@
-import express, { type NextFunction, type Request, type Response } from 'express'
+import express from 'express'
 import { rateLimit, type Options as RateLimitGroup } from 'express-rate-limit'
 import { registerActivityRoutes } from './activities/activities.routes.ts'
 import { registerAdaptiveRoutes } from './energy/adaptive.routes.ts'
@@ -18,7 +18,6 @@ import { registerOntImportRoutes } from './import-ont/import.routes.ts'
 import { registerNutritionHistoryRoutes } from './energy/nutrition-history.routes.ts'
 import type { Orm } from './platform/orm.ts'
 import { answerErrors } from './platform/errors.ts'
-import { refusalText } from './platform/refusals.ts'
 import { jsonBody } from './platform/json-body.ts'
 import { idempotency } from './platform/idempotency.ts'
 import { withSecurityHeaders } from './platform/headers.ts'
@@ -28,7 +27,8 @@ import { requirePerson } from './auth/guards.ts'
 import { asUser } from './platform/owner.ts'
 import { normalUsername } from './platform/users.ts'
 import { registerPeopleRoutes } from './auth/people.ts'
-import { registerAccountRoutes, registerSignInRoutes, type SignInOptions } from './auth/auth.routes.ts'
+import type { SignInOptions } from './auth/answers.ts'
+import { registerAccountRoutes, registerSignInRoutes } from './auth/auth.routes.ts'
 import { csrfGuard } from './auth/csrf.ts'
 import { headerSignIn } from './auth/header.ts'
 import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth/oidc.ts'
@@ -36,7 +36,7 @@ import { registerPasskeyFlowRoutes, registerPasskeyRoutes } from './auth/passkey
 import { registerPinRoutes, registerSwitchRoutes } from './auth/switch.ts'
 import { deviceSessions, personIdOf } from './auth/sessions.ts'
 import { apiTokens, registerApiTokenRoutes, tokenRefuses, tokenScope } from './auth/api-tokens.ts'
-import { knownDevice } from './auth/known-devices.ts'
+import { signInLimits } from './auth/limits.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './platform/rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './settings/request-locale.ts'
@@ -126,35 +126,8 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   const live = ofRoute(limits.live)
   app.get(['/api/foods/barcode/:code', '/api/foods/search-other', '/api/foods/ref/:id'], live)
   app.post('/api/reminders/test', live)
-  // (Sign-in's own: on its routes, after the body is read, auth/auth.routes.ts.)
-  // (A passkey's sign-in has no username: it counts per address only, with the same count as passwords.)
-  // On the routes of a signed-in person (res.locals.onlyWrongPassword) only a wrong password counts
-  // (res.locals.wrongPassword, set where one is refused): a 403 reauth, a 403 for want of the password (none given:
-  // auth/guards.ts), a 400, a 401 person or a passkey being added that fails is no guess, and must not spend the
-  // household's failed sign-ins at the address.
-  const countsOnlyWrongPassword = (_req: Request, res: Response) => (res.locals.onlyWrongPassword ? res.locals.wrongPassword !== true : res.statusCode < 400)
-  const onlyWrongPassword = (_req: Request, res: Response, next: NextFunction) => {
-    res.locals.onlyWrongPassword = true
-    next()
-  }
-  const signInLimit = rateLimit({ ...limits.signIn, requestWasSuccessful: countsOnlyWrongPassword })
-  // A device the person of the username signed in on before is not counted per username, nor refused by it
-  // (auth/known-devices.ts): failed sign-ins for a name don't lock its person out of their own devices.
-  const nameSkip = limits.signInName.skip
-  const signInName = rateLimit({ ...limits.signInName, skip: async (req, res) => (await nameSkip?.(req, res)) || knownDevice(orm.em.fork(), req) })
-  signIn.passwordLimits = [signInLimit, signInName]
-  // (A signed-in person's password: counted per person, whatever username a body names. On an admin's link routes
-  // only a wrong password counts (res.locals.wrongPassword: people.ts), there per person only: an admin's 404 or 409
-  // is no guess, and the household's failed sign-ins at the address don't block the admin's links.)
-  const signInPerson = rateLimit({
-    ...limits.signInName,
-    identifier: 'signInPerson',
-    keyGenerator: (req) => `person:${personIdOf(req) ?? ''}`,
-    requestWasSuccessful: countsOnlyWrongPassword,
-  })
-  signIn.reauthLimits = [onlyWrongPassword, signInLimit, signInPerson]
-  signIn.linkLimits = [onlyWrongPassword, signInPerson]
-  signIn.addressLimits = [signInLimit]
+  // (Sign-in's own are on its routes, after the body is read: auth/limits.ts.)
+  const signInRoutes: SignInOptions = { ...signIn, ...signInLimits(limits, orm) }
 
   // A change (not GET, HEAD, OPTIONS) is JSON or says X-Pumpernickel: 1, and comes from this server's pages, not
   // another site's (auth/csrf.ts); with or without a login.
@@ -173,17 +146,17 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
     res.json({ ok: true, version: appVersion() })
   })
   // Signing in (auth/auth.routes.ts), for anyone; every other /api route only for a signed-in person (401 otherwise).
-  registerSignInRoutes(app, signIn)
-  registerOidcRoutes(app, signIn, signIn.oidc)
-  registerPasskeyFlowRoutes(app, signIn)
-  registerSwitchRoutes(app, signIn) // the account switcher: works while nobody is active on the device
+  registerSignInRoutes(app, signInRoutes)
+  registerOidcRoutes(app, signInRoutes, signIn.oidc)
+  registerPasskeyFlowRoutes(app, signInRoutes)
+  registerSwitchRoutes(app, signInRoutes) // the account switcher: works while nobody is active on the device
   app.use('/api', requirePerson)
-  registerApiTokenRoutes(app, signIn) // (before idempotency: a new token is shown once, never kept to be answered again)
-  registerAccountRoutes(app, signIn)
-  registerIdentityRoutes(app, signIn, signIn.oidc)
-  registerPasskeyRoutes(app, signIn)
-  registerPinRoutes(app, signIn) // (before idempotency: a PIN is kept nowhere but as its hash)
-  registerPeopleRoutes(app, signIn) // the admin's management of people: /api/admin, admins only
+  registerApiTokenRoutes(app, signInRoutes) // (before idempotency: a new token is shown once, never kept to be answered again)
+  registerAccountRoutes(app, signInRoutes)
+  registerIdentityRoutes(app, signInRoutes, signIn.oidc)
+  registerPasskeyRoutes(app, signInRoutes)
+  registerPinRoutes(app, signInRoutes) // (before idempotency: a PIN is kept nowhere but as its hash)
+  registerPeopleRoutes(app, signInRoutes) // the admin's management of people: /api/admin, admins only
   app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice (per person)
 
   registerExportRoutes(app)
@@ -215,13 +188,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   registerSetupRoutes(app, { foodsStatus })
   registerAppSettingsRoutes(app, { languageChanged: options.languageChanged })
 
-  // Constraint violations (duplicate or empty names) are the user's input, not a server fault: said in words.
-  app.use((error: Error, _req: Request, res: Response, next: NextFunction) => {
-    const message = refusalText(error, orm.getMetadata())
-    if (message === undefined) return next(error)
-    res.status(400).json({ error: message })
-  })
-  app.use(answerErrors({ log: options.log })) // every other error (platform/errors.ts)
+  app.use(answerErrors({ log: options.log, tables: orm.getMetadata() })) // what a route didn't answer itself (platform/errors.ts)
 
   return app
 }

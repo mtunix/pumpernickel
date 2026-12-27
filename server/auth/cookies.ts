@@ -1,5 +1,7 @@
 // The Cookie header read, and Set-Cookie written: small enough not to need a package (cookie-parser), and only what
 // the device cookie (sessions.ts) needs.
+import type { Request } from 'express'
+import type { AuthSettings } from './settings.ts'
 
 /**
  * The cookies of a Cookie header (`a=1; b=2`): name → value. The first of a name wins (the browser sends the one of
@@ -25,6 +27,9 @@ export function parseCookies(header: string | undefined): Map<string, string> {
   }
   return cookies
 }
+
+/** Whether a cookie of this app gets Secure for req: COOKIE_SECURE, or with auto whether req came over HTTPS (TRUST_PROXY). */
+export const secureFor = (req: Request, settings: Pick<AuthSettings, 'cookieSecure'>) => (settings.cookieSecure === 'auto' ? req.secure : settings.cookieSecure)
 
 export type CookieOptions = {
   /** Seconds; 0 deletes the cookie. */

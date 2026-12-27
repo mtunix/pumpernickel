@@ -81,11 +81,13 @@ them (units, language & format, adding a theme, the tests).
   `GET/PUT /api/settings` in `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
-  `sessions.ts`, `api-tokens.ts` (API tokens: the Bearer sign-in, the routes a token reaches, `GET /api/me/token`; making, listing and
+  `sessions.ts`, `known-devices.ts` (the devices a person signed in on, which failed tries for their name don't lock
+  out), `api-tokens.ts` (API tokens: the Bearer sign-in, the routes a token reaches, `GET /api/me/token`; making, listing and
   revoking them),
   `links.ts` (the one-time links), `redeem.ts` (using one), `setup.ts` (the first admin, and
-  `changeAccounts`), `auth.routes.ts`, `guards.ts`
-  (`requirePerson`, `requireAdmin`, `refuseAdding`), `csrf.ts`, `people.ts` (the admin's management of people), `purge.ts` (removing
+  `changeAccounts`), `auth.routes.ts`, `answers.ts` (what the routes of signing in share: their options, `me`, the
+  answers several give alike), `ending.ts` (ending a person's sessions, links and tokens; the delete of an account), `guards.ts`
+  (`requirePerson`, `requireAdmin`, `refuseAdding`), `limits.ts` (the rate limits of failed sign-ins), `csrf.ts`, `people.ts` (the admin's management of people), `purge.ts` (removing
   deleted accounts), `header.ts` (`AUTH=header`), `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and
   the PIN), `ways-in.ts` (a person's ways in, and re-authentication before one is added), `sealed.ts` (the
   signed flow cookies); for tests only `fake-oidc.ts` and `fake-authenticator.ts`. Its `index.ts` hands out only

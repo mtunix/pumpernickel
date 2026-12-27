@@ -160,7 +160,7 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
   (`requireAdmin`) refuse a token with 403, its person an admin or not.
 - Last use (`last_used_at`) is written at most once a minute. `GET /api/me/token` tells a program what its token is.
 - **Ending**: what ends every session of a person deletes every token of theirs too, in the same transaction
-  (`endEverySession`, `server/auth/people.ts`): disabling them, deleting their account (an admin's delete or their
+  (`endEverySession`, `server/auth/ending.ts`): disabling them, deleting their account (an admin's delete or their
   own), and using a reset link (with a password or a passkey: a reset is recovery, whoever had the account may have
   made one). Enabling them again or undoing the delete brings none back. Changing the password keeps them. A token at
   or after its end is deleted when it is next presented, as a session is, and by the hourly pruning; one of a
@@ -187,7 +187,8 @@ page there sends `POST /api/auth/link` (a POST: a preview of the address doesn't
 login off too. Signed in by it, the person may set a new password without the current one for 15 minutes (not once
 the switcher switched into that session: Re-authentication). The
 server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`, no
-SQLite file at `DB_PATH`: none is made), 2 (usage). The command line's other command, `backup`, is under Database.
+SQLite file at `DB_PATH`: none is made), 2 (usage). The command line's
+commands for API tokens are below, those for the database (`backup`, `migrate-dry-run`, `row-counts`) under Database.
 
 **API tokens from the command line** (`server/cli.ts`, the same environment; `AUTH=accounts` only, else refused
 without opening the database): `node server/cli.ts api-token <username> <read|write> <name> [--expires <time>]` makes
@@ -539,7 +540,7 @@ switching; both false outside `AUTH=accounts`).
 | `GET /api/auth/oidc/callback` | `?code&state` or `?error` from the provider | 302 to the app (above); 404 no OIDC |
 | `GET /api/auth/identities` | | 200 `[{ id, provider, email, createdAt, removable }]` (`provider`: `OIDC_NAME`; `removable`: not the last way in) |
 | `DELETE /api/auth/identities/:id` | | 204; 404 none of the person's; 409 `lastWayIn`, `lastAdmin` |
-| `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup" \| "invite" \| "reset" \| "oidc", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
+| `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup" \| "invite" \| "reset" \| "oidc" \| "passkey", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
 | `DELETE /api/auth/sessions/:id` | | 204 (the asking device's own: as signing out); 404 none of the person's |
 | `GET /api/me/tokens` | | 200 `[{ id, name, scope: "read" \| "write", createdAt, lastUsedAt, expiresAt }]`, the person's API tokens that haven't ended, newest first (`lastUsedAt` null: never used; `expiresAt` null: until revoked); never a token; 404 `AUTH=none`, `header` (`reason: "proxy"`) |
 | `POST /api/me/tokens` | `{ name, scope: "read" \| "write", expiresAt?, password? }` | 201 `{ id, name, scope, token, createdAt, expiresAt }` (`token` in this answer only; `expiresAt` in UTC); 400 the name (not 1 to 60 characters), scope (English), `expiresAt` not a time with its zone (English) or not after now; 401 `reason: "person"` from a page not the person's; 403 `reason: "reauth"` / wrong password (Re-authentication); 409 `reason: "too-many"` (10 already); 429 (wrong passwords, per address and per person); 404 `AUTH=none`, `header` |

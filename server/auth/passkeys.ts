@@ -37,10 +37,10 @@ import type { Express, Request, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { User } from '../platform/users.ts'
-import { parseCookies, setCookie } from './cookies.ts'
+import { User, uuidOf } from '../platform/users.ts'
+import { parseCookies, secureFor, setCookie } from './cookies.ts'
 import { checkRedemption, redeemLink, type Redemption } from './redeem.ts'
-import { accountFields, forIntent, me, offIn, redeemRefused, type SignInOptions } from './auth.routes.ts'
+import { accountFields, forIntent, me, offIn, redeemRefused, usernameOf, whyRefused, type SignInOptions } from './answers.ts'
 import { askerOf, refuseAdding, removalRefused } from './guards.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
@@ -155,7 +155,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
       maxAge,
       path: flowPath,
       sameSite: 'Strict',
-      secure: settings.cookieSecure === 'auto' ? req.secure : settings.cookieSecure,
+      secure: secureFor(req, settings),
     })
 
   // { intent, token?, username?, displayName?, password? }: a new flow; answers { options } (for the browser) and sets
@@ -351,7 +351,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
     }
     // Disabled or deleted: said only after the passkey checked out (as a password sign-in does).
     if (user.disabledAt) {
-      const reason = user.deleteAfter ? 'deleted' : 'disabled'
+      const reason = whyRefused(user)
       return res.status(403).json({ error: t().auth[reason], reason })
     }
     const { credentialBackedUp, credentialDeviceType } = verified.authenticationInfo
@@ -378,10 +378,8 @@ export function registerPasskeyRoutes(app: Express, options: SignInOptions) {
   async function theirs(req: Request, res: Response, em: EntityManager) {
     const passkeys = settings.passkeys
     if (settings.mode !== 'accounts' || !passkeys) return void passkeysOff(settings, res)
-    const id = String(req.params.id).toLowerCase()
-    const row = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)
-      ? await em.findOne(Passkey, { id, personId: userOf(em), rpId: passkeys.rpId })
-      : null
+    const id = uuidOf(String(req.params.id))
+    const row = id ? await em.findOne(Passkey, { id, personId: userOf(em), rpId: passkeys.rpId }) : null
     if (!row) return void res.status(404).json({ error: t().auth.noSuchPasskey })
     return row
   }
@@ -414,8 +412,7 @@ export function registerPasskeyRoutes(app: Express, options: SignInOptions) {
     const removed = await removeWayIn(em, settings, userOf(em), { kind: 'passkey', id: String(req.params.id) }, authOf(req).session?.sessionId)
     if (removed === 'notFound') return res.status(404).json({ error: t().auth.noSuchPasskey })
     if (removed !== 'removed') return removalRefused(res, removed)
-    const { username } = await em.findOneOrFail(User, { id: userOf(em) })
-    log(`Passkey: "${username}" removed a passkey.`)
+    log(`Passkey: "${await usernameOf(em)}" removed a passkey.`)
     res.status(204).end()
   })
 }

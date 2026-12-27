@@ -3,10 +3,11 @@
 // stack and the server's paths unless NODE_ENV is production, and logs the error with all its properties: of a body
 // that isn't JSON that is the whole body, a password in it too.
 import { STATUS_CODES } from 'node:http'
-import { DriverException, ValidationError } from '@mikro-orm/core'
+import { DriverException, ValidationError, type MetadataStorage } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
 import { serverMessages } from '../../shared/i18n/index.ts'
 import { acceptedLanguages, languageOf, localeFromLanguages } from '../../shared/locale.ts'
+import { refusalText } from './refusals.ts'
 
 /** What Express and its packages (http-errors: status, expose) add to an error. */
 type RequestError = Error & { status?: number; expose?: boolean; type?: string; code?: string }
@@ -41,13 +42,16 @@ function traceOf(error: Error) {
 }
 
 /**
- * Answers an error, whatever NODE_ENV says: under /api with JSON, elsewhere with a line of text, never with the error's
- * own words. log hears the method, the path (without the query, where a link's token stands) and, for a fault, the
- * stack; for a refusal only its kind. Never the body, a header or the error's other properties.
+ * Answers an error, whatever NODE_ENV says. What a constraint of tables refused is the person's input, no fault: a 400
+ * that says it in words (refusals.ts). Any other: under /api JSON, elsewhere a line of text, never the error's own
+ * words. log hears the method, the path (without the query, where a link's token stands) and, for a fault, the stack;
+ * for a refusal only its kind. Never the body, a header or the error's other properties.
  */
-export function answerErrors({ log = console.error }: { log?: (message: string) => void } = {}) {
+export function answerErrors({ log = console.error, tables }: { log?: (message: string) => void; tables?: MetadataStorage } = {}) {
   return (error: RequestError, req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(error) // too late for an answer: Express breaks the connection off
+    const constraint = tables && refusalText(error, tables)
+    if (constraint !== undefined) return void res.status(400).json({ error: constraint })
     const refused = refusedWith(error)
     log(`${req.method} ${req.path}: ${refused ? `${refused} ${error.type ?? error.code ?? error.name}` : traceOf(error)}`)
     res.status(refused ?? 500)

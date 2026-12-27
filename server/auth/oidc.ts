@@ -31,9 +31,9 @@ import { userOf } from '../platform/owner.ts'
 import { namesSomeoneElse, requestEm } from '../platform/request-em.ts'
 import { normalUsername, User } from '../platform/users.ts'
 import { checkRedemption, redeemLink, type Names, type RedeemProblem } from './redeem.ts'
-import { forIntent, redeemRefused, type SignInOptions } from './auth.routes.ts'
+import { forIntent, redeemRefused, whyRefused, type SignInOptions } from './answers.ts'
 import { askerOf, refuseAdding, removalRefused } from './guards.ts'
-import { parseCookies, setCookie } from './cookies.ts'
+import { parseCookies, secureFor, setCookie } from './cookies.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { OidcSettings } from './settings.ts'
@@ -188,7 +188,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
   const used = new Map<string, number>()
 
   const cookieHeader = (req: Request, value: string, maxAge: number) =>
-    setCookie(flowCookie, value, { maxAge, path: flowPath, secure: settings.cookieSecure === 'auto' ? req.secure : settings.cookieSecure })
+    setCookie(flowCookie, value, { maxAge, path: flowPath, secure: secureFor(req, settings) })
 
   // { intent, token?, returnTo?, password? }: a new flow; answers { url } (the provider's page) and sets the flow's
   // cookie. (The password limits for intent link only: the one that may check a password.)
@@ -313,7 +313,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
         return back('stale')
       }
       const user = await em.findOneOrFail(User, { id: identity.personId })
-      if (user.disabledAt) return back(user.deleteAfter ? 'deleted' : 'disabled')
+      if (user.disabledAt) return back(whyRefused(user))
       await signIn(em, req, res, user.id, 'oidc', settings, { identityId: identity.id })
       return res.redirect(flow.returnTo ?? '/more/account')
     }
@@ -330,7 +330,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
     if (identity) {
       // signin, or an invite's flow of someone who has an account already: signs it in (the invite stays unused).
       const user = await em.findOneOrFail(User, { id: identity.personId })
-      if (user.disabledAt) return back(user.deleteAfter ? 'deleted' : 'disabled')
+      if (user.disabledAt) return back(whyRefused(user))
       await signIn(em, req, res, user.id, 'oidc', settings, { identityId: identity.id })
       return res.redirect(flow.returnTo ?? '/')
     }

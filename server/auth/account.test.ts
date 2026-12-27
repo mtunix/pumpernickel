@@ -5,7 +5,7 @@ import { createApp } from '../app.ts'
 import { longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { hashPassword } from './passwords.ts'
-import { keepDeletedMs } from './people.ts'
+import { keepDeletedMs } from './ending.ts'
 import { authSettings } from './settings.ts'
 import { Device, Session } from './entities.ts'
 

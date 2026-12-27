@@ -13,7 +13,7 @@
 // proves it then.
 import { randomUUID } from 'node:crypto'
 import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
-import { User } from '../platform/users.ts'
+import { User, uuidOf } from '../platform/users.ts'
 import { verifyPassword } from './passwords.ts'
 import type { SignedIn, WayIn } from './sessions.ts'
 import type { AuthSettings } from './settings.ts'
@@ -183,9 +183,6 @@ export async function addWayIn(
 /** Refused: the person would have no way in left. */
 class LastWayIn extends Error {}
 
-/** Whether text is a UUID (passkeys' and identities' ids; anything else would be an error in Postgres's uuid column). */
-const isUuid = (text: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(text)
-
 /**
  * Removes the person's passkey or provider's login id names (theirs, for the current RP ID or issuer; else notFound),
  * and ends the sessions signed in with it but keep (a lost phone's session doesn't outlive its way in). All or nothing,
@@ -199,8 +196,8 @@ export async function removeWayIn(
   which: { kind: 'passkey' | 'identity'; id: string },
   keep?: string,
 ): Promise<'removed' | 'notFound' | 'lastWayIn' | 'lastAdmin'> {
-  const id = which.id.toLowerCase()
-  if (!isUuid(id)) return 'notFound'
+  const id = uuidOf(which.id)
+  if (!id) return 'notFound'
   const found =
     which.kind === 'passkey'
       ? !!settings.passkeys && !!(await em.count(Passkey, { id, personId, rpId: settings.passkeys.rpId }))

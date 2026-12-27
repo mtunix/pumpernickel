@@ -1,6 +1,6 @@
 // What a person reads when the database refuses what they sent: a message per kind of constraint, in their language and
 // the same on both databases, never the database's own words. Routes check what they can and say it better; this is
-// for the rest (app.ts answers it with a 400).
+// for the rest (errors.ts answers it with a 400).
 import {
   CheckConstraintViolationException,
   ForeignKeyConstraintViolationException,

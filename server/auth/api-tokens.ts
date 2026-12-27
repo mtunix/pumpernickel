@@ -11,7 +11,7 @@
 //   other answers 403 token-scope. A read token only reads (GET, HEAD): any other method answers 403 read-only. The
 //   instance's routes (requireAdmin) refuse a token, its person an admin or not.
 // - Last use is written at most once a minute (as a session's). Disabling or deleting a person, or a reset link,
-//   deletes their tokens at once with their sessions (people.ts endEverySession); a password change keeps them. An
+//   deletes their tokens at once with their sessions (ending.ts endEverySession); a password change keeps them. An
 //   expired token (or one of a disabled or deleted person found anyway) is deleted when it is next presented, as a
 //   session is; expired ones are pruned with the sessions too.
 // - Made by its person with a session (POST /api/me/tokens, re-authenticated as for adding a way in: ways-in.ts), or
@@ -26,10 +26,9 @@ import { t } from '../../shared/i18n/index.ts'
 import type { Orm } from '../platform/orm.ts'
 import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { User } from '../platform/users.ts'
-import { offIn, type SignInOptions } from './auth.routes.ts'
+import { User, uuidOf } from '../platform/users.ts'
+import { offIn, usernameOf, type SignInOptions } from './answers.ts'
 import { askerOf, refuseAdding, requirePerson } from './guards.ts'
-import { isUuid } from './people.ts'
 import { authOf, setAuthOf, touchEveryMs, type TokenAuth } from './sessions.ts'
 import { mayBeginAdding } from './ways-in.ts'
 import { ApiToken } from './entities.ts'
@@ -214,9 +213,10 @@ export const addApiToken = (em: EntityManager, personId: string, fields: { name:
     return makeApiToken(tx, personId, fields, now)
   })
 
-/** Revokes the person's token id names (in any case): its row, gone now; undefined when it is none of theirs. */
-export async function revokeApiToken(em: EntityManager, personId: string, id: string) {
-  const row = isUuid(id) ? await em.findOne(ApiToken, { id: id.toLowerCase(), personId }) : null
+/** Revokes the person's token named names (in any case): its row, gone now; undefined when it is none of theirs. */
+export async function revokeApiToken(em: EntityManager, personId: string, named: string) {
+  const id = uuidOf(named)
+  const row = id ? await em.findOne(ApiToken, { id, personId }) : null
   if (!row) return undefined
   await em.nativeDelete(ApiToken, { id: row.id })
   return row
@@ -321,9 +321,6 @@ export function registerApiTokenRoutes(app: Express, options: SignInOptions) {
     res.json({ id: row.id, name: row.name, scope: row.scope, createdAt: row.createdAt, expiresAt: row.expiresAt ?? null })
   })
 
-  /** The person asking: their username, for the log. */
-  const username = async (em: EntityManager) => (await em.findOneOrFail(User, { id: userOf(em) })).username
-
   // The person's tokens that haven't ended, newest first.
   app.get('/api/me/tokens', async (_req, res) => {
     if (settings.mode !== 'accounts') return off(res)
@@ -350,7 +347,7 @@ export function registerApiTokenRoutes(app: Express, options: SignInOptions) {
     const made = await addApiToken(em, userOf(em), { name, scope, expiresAt: end.end })
     if (!made) return res.status(409).json({ error: t().auth.apiTokensTooMany(maxApiTokens), reason: 'too-many' })
     // (The name as JSON: whatever was typed, new lines too, stays one line of the log.)
-    log(`API token: "${await username(em)}" made a ${scope} token ${JSON.stringify(name)}.`)
+    log(`API token: "${await usernameOf(em)}" made a ${scope} token ${JSON.stringify(name)}.`)
     const { row, token } = made
     res.status(201).json({ id: row.id, name: row.name, scope: row.scope, token, createdAt: row.createdAt, expiresAt: row.expiresAt })
   })
@@ -361,7 +358,7 @@ export function registerApiTokenRoutes(app: Express, options: SignInOptions) {
     const em = requestEm()
     const row = await revokeApiToken(em, userOf(em), String(req.params.id))
     if (!row) return res.status(404).json({ error: t().auth.noSuchToken })
-    log(`API token: "${await username(em)}" revoked the ${row.scope} token ${JSON.stringify(row.name)}.`)
+    log(`API token: "${await usernameOf(em)}" revoked the ${row.scope} token ${JSON.stringify(row.name)}.`)
     res.status(204).end()
   })
 }

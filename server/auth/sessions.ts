@@ -15,8 +15,8 @@ import { randomUUID } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
 import type { Orm } from '../platform/orm.ts'
-import { User } from '../platform/users.ts'
-import { parseCookies, setCookie } from './cookies.ts'
+import { User, uuidOf } from '../platform/users.ts'
+import { parseCookies, secureFor, setCookie } from './cookies.ts'
 import type { AuthSettings } from './settings.ts'
 import { ApiToken, Device, Invite, KnownDevice, Session, type SignedInWith } from './entities.ts'
 import { knownForMs, rememberDevice } from './known-devices.ts'
@@ -135,9 +135,6 @@ export function deviceSessions(orm: Orm, settings: AuthSettings) {
   }
 }
 
-/** Whether the device cookie gets Secure for req: COOKIE_SECURE, or with auto whether req came over HTTPS (TRUST_PROXY). */
-const secureFor = (req: Request, settings: AuthSettings) => (settings.cookieSecure === 'auto' ? req.secure : settings.cookieSecure)
-
 /** The device cookie with token, or (no token) deleting it. */
 export function deviceCookieHeader(req: Request, settings: AuthSettings, token?: string) {
   return setCookie(deviceCookie, token ?? '', { maxAge: token ? cookieMaxAge : 0, secure: secureFor(req, settings) })
@@ -230,8 +227,9 @@ export async function signOut(em: EntityManager, req: Request, res: Response, se
  */
 export async function signOutOther(em: EntityManager, req: Request, res: Response, userId: string, settings: AuthSettings) {
   const deviceId = authOf(req).deviceId
-  if (!deviceId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return
-  const session = await em.findOne(Session, { deviceId, personId: userId.toLowerCase() }, { fields: ['id'] })
+  const personId = uuidOf(userId)
+  if (!deviceId || !personId) return
+  const session = await em.findOne(Session, { deviceId, personId }, { fields: ['id'] })
   if (session && !(await endSession(em, deviceId, session.id))) {
     auths.set(req, {})
     res.append('Set-Cookie', deviceCookieHeader(req, settings))
