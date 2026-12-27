@@ -25,7 +25,7 @@ test('weigh in, measure the waist and set a goal weight', async ({ page }) => {
   await waist.getByRole('button', { name: 'Save' }).click()
   // Weighed in and measured, the card folds to one line: the 7-day average of 64.9 and 64.5 kg, today's weigh-in, the
   // waist. Saved: a reload shows the same.
-  const summary = page.getByRole('button', { name: 'Weight summary' })
+  const summary = page.getByRole('button', { name: /weighed in/ })
   await expect(summary).toHaveText(/^64\.7 kg ?✓ weighed in 64\.5 kg · waist 78 cm$/)
   await page.reload()
   await expect(summary).toHaveText(/^64\.7 kg ?✓ weighed in 64\.5 kg · waist 78 cm$/)

@@ -10,7 +10,7 @@ import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
 import { MondayCheckIn } from '../energy/CheckInCard.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
-import { addDays, formatDay, formatShortDay } from '../common/dates.ts'
+import { addDays, formatDay, formatShortDayOrDate } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
 import { DiaryMeals } from '../diary/DiaryMeals.tsx'
 import { useT } from '../i18n/index.ts'
@@ -99,9 +99,9 @@ export function TodayOverview(props: {
         </Card>
       )}
 
-      {date === props.today && <MondayCheckIn today={props.today} />}
+      {date === props.today && <MondayCheckIn today={props.today} onChange={reload} />}
 
-      {shown?.ready && <Numbers energy={shown} />}
+      {shown?.ready && <Numbers energy={shown} today={props.today} />}
 
       {/* After the numbers have loaded, so the card doesn't jump down when they arrive. */}
       {(shown || failed) && <SupplementsCard date={date} save={save} onManage={() => props.onOpenSupplements?.()} />}
@@ -116,7 +116,7 @@ export function TodayOverview(props: {
             waistOfDate?.last
               ? t.today.waistSummary(
                   formatLength(waistOfDate.last.cm, getUnits()),
-                  waistOfDate.last.date !== date ? formatShortDay(waistOfDate.last.date) : undefined,
+                  waistOfDate.last.date !== date ? formatShortDayOrDate(waistOfDate.last.date, date) : undefined,
                 )
               : undefined
           }
@@ -139,12 +139,13 @@ export function TodayOverview(props: {
 }
 
 /** kcal left with the target, eaten and activities, the macros and the week; the base and nutrient limits fold away. */
-function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
+function Numbers({ energy, today }: { energy: Extract<Energy, { ready: true }>; today: string }) {
   const t = useT()
   const n = t.today.numbers
   const [open, setOpen] = useState(false)
   const { eaten, macros, nutrients } = energy
   const over = energy.left < 0
+  const thisWeek = energy.week.start <= today && today <= energy.week.end
   const exceeded = [
     eaten.sugar > nutrients.sugarMaxG && n.exceeded.sugar,
     eaten.saturatedFat > nutrients.saturatedFatMaxG && n.exceeded.saturatedFat,
@@ -157,7 +158,7 @@ function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
         <div className="flex items-center gap-4">
           <div className="flex-1">
             <p className={cn('text-4xl font-semibold tracking-tight tabular-nums', over && 'text-destructive')}>{formatKcal(Math.abs(energy.left))}</p>
-            <p className="text-sm text-muted-foreground">{over ? n.over : n.left}</p>
+            <p className="text-sm text-muted-foreground">{(over ? n.over : n.left)(energy.date === today)}</p>
           </div>
           <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-right text-sm">
             <Figure label={n.target} value={formatKcal(energy.target)} />
@@ -172,8 +173,10 @@ function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
           <MacroBar label={t.common.nutrients.fat} eaten={eaten.fat} target={macros.fatG} />
         </div>
         <div className="flex items-center gap-2 border-t pt-2">
-          <p className="flex-1 text-sm" aria-label={n.thisWeek}>
-            <span className="font-medium tabular-nums">{(energy.week.left < 0 ? n.weekOver : n.weekLeft)(formatKcal(Math.abs(energy.week.left)))}</span>
+          <p className="flex-1 text-sm" aria-label={n.week(thisWeek)}>
+            <span className="font-medium tabular-nums">
+              {(energy.week.left < 0 ? n.weekOver : n.weekLeft)(formatKcal(Math.abs(energy.week.left)), thisWeek)}
+            </span>
             <span className="text-muted-foreground"> · {n.weekOf(formatKcal(energy.week.eaten), formatKcal(energy.week.target))}</span>
             {!open && exceeded.length > 0 && <span className="block font-medium text-destructive">{n.overLimit(exceeded.join(', '))}</span>}
           </p>

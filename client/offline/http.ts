@@ -4,8 +4,7 @@ import { activePerson, sameActivePerson } from '../common/person.ts'
 
 /**
  * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
- * 'auto' (server/settings/request-locale.ts). Also for the few fetch() calls of their own (uploads, the barcode
- * lookup).
+ * 'auto' (server/settings/request-locale.ts). Also for the few fetch() calls of their own (uploads).
  */
 export const languageHeaders = () => ({ 'Accept-Language': getLocale() })
 
@@ -98,12 +97,11 @@ const writeTimeout = 15_000
 const readTimeout = 10_000
 
 /**
- * A request to the API; throws HttpError (RateLimited, ServerUnreachable) unless it succeeded. person: whose data it is
- * for (personHeaders; null: nobody's, e.g. GET /api/me and signing in), default the active person's.
+ * A request to the API and its answer, whatever its status; throws (isNetworkError) when the app gave none: no network,
+ * not in time, or only the proxy answered. person as for send.
  */
-export async function send(method: string, url: string, body?: unknown, idempotencyKey?: string, person?: string | null) {
-  const forPerson = personHeaders(person)
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...languageHeaders(), ...forPerson }
+export async function request(method: string, url: string, body?: unknown, idempotencyKey?: string, person?: string | null) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...languageHeaders(), ...personHeaders(person) }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   const response = await fetch(url, {
     method,
@@ -111,8 +109,18 @@ export async function send(method: string, url: string, body?: unknown, idempote
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(method === 'GET' ? readTimeout : writeTimeout) : undefined,
   })
+  if (isGatewayError(response)) throw new ServerUnreachable(response.status)
+  return response
+}
+
+/**
+ * A request to the API; throws HttpError (RateLimited, ServerUnreachable) unless it succeeded. person: whose data it is
+ * for (personHeaders; null: nobody's, e.g. GET /api/me and signing in), default the active person's.
+ */
+export async function send(method: string, url: string, body?: unknown, idempotencyKey?: string, person?: string | null) {
+  const forPerson = personHeaders(person)
+  const response = await request(method, url, body, idempotencyKey, person)
   if (!response.ok) {
-    if (isGatewayError(response)) throw new ServerUnreachable(response.status)
     const { error, reason } = await response.json().catch(() => ({}))
     const message = refusedAsAnotherSite(response.status, error)
       ? getT().offline.errors.anotherSite

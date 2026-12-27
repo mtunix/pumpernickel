@@ -28,6 +28,14 @@ test('creatine from the preset holds water; a past period is filled in; one that
   expect((await api.get('/api/supplements?archived=1')).body).toHaveLength(1)
 })
 
+test('a supplement last taken in an earlier year says so', async () => {
+  const api = startTestApi()
+  await api.post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' })
+  await api.put('/api/supplements/1/intake/2024-03-03').send({})
+  render(<SupplementsPage />)
+  expect(await screen.findByRole('button', { name: /^Zinc/ })).toHaveTextContent(/last 3 Mar 2024/)
+})
+
 test("a supplement's time of day is picked by name (the meals as renamed in the diary) and shown in the list", async () => {
   const api = startTestApi()
   await api.put('/api/meals').send([{ key: 'lunch', name: 'Mittag' }])
@@ -66,7 +74,7 @@ test('how often: every day, as needed, training days, or chosen weekdays; days n
     expect(missed.length).toBeGreaterThan(0)
     expect(missed.filter((title) => !/^(Sat|Sun) /.test(title))).toEqual([])
   })
-  expect(screen.getAllByTitle(/^Mon .*: not due$/).length).toBeGreaterThan(0)
+  expect(screen.getAllByRole('img', { name: /^Mon .*: not due$/ }).length).toBeGreaterThan(0)
 
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How often' }), 'As needed')
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))

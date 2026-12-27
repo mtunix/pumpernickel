@@ -122,13 +122,15 @@ function CameraView(props: { onCode: (code: string) => void; paused: boolean; on
 
 /**
  * Full-screen barcode scanner: camera on top, below it what is going on (`children`, e.g. "Looking up…") and a field
- * to type the code. onCode gets a code read twice in a row (or typed); detection pauses while `paused`.
+ * to type the code. onCode gets a code read twice in a row (or typed); detection pauses while `paused`, and nothing
+ * else can be typed in while `busy` with a code.
  */
 export function BarcodeScanner(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onCode: (code: string) => void
   paused?: boolean
+  busy?: boolean
   children?: React.ReactNode
 }) {
   const t = useT().barcode
@@ -179,7 +181,7 @@ export function BarcodeScanner(props: {
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
             />
-            <Button type="submit" variant="outline" size="lg" className="h-10" disabled={!typed.trim() || props.paused}>
+            <Button type="submit" variant="outline" size="lg" className="h-10" disabled={!typed.trim() || props.busy}>
               {t.lookUp}
             </Button>
           </form>
@@ -199,10 +201,19 @@ export function ScanFoodButton({ actions }: { actions: AddSheetActions }) {
   const t = useT().barcode
   const [open, setOpen] = useState(false)
   const [state, setState] = useState<ScanState>({ name: 'scanning' })
+  const asked = useRef(0) // counts the lookups: an answer nobody waits for any more (the scanner closed) changes nothing
+
+  function show(open: boolean) {
+    asked.current++
+    setState({ name: 'scanning' })
+    setOpen(open)
+  }
 
   async function lookup(code: string) {
+    const mine = ++asked.current
     setState({ name: 'looking', code })
     const outcome = await lookupBarcode(code)
+    if (mine !== asked.current) return
     if (outcome.action === 'retry') return setState({ name: 'failed', code, message: outcome.message })
     setOpen(false)
     if (outcome.action === 'pick') actions.pick(outcome.food)
@@ -211,10 +222,10 @@ export function ScanFoodButton({ actions }: { actions: AddSheetActions }) {
 
   return (
     <>
-      <Button variant="outline" size="lg" className="h-11" aria-label={t.title} onClick={() => (setState({ name: 'scanning' }), setOpen(true))}>
+      <Button variant="outline" size="lg" className="h-11" aria-label={t.title} onClick={() => show(true)}>
         <ScanBarcode /> {t.scan}
       </Button>
-      <BarcodeScanner open={open} onOpenChange={setOpen} onCode={lookup} paused={state.name !== 'scanning'}>
+      <BarcodeScanner open={open} onOpenChange={show} onCode={lookup} paused={state.name !== 'scanning'} busy={state.name === 'looking'}>
         {state.name === 'looking' && (
           <p role="status" className="flex items-center gap-2 text-sm">
             <LoaderCircle className="size-4 animate-spin" aria-hidden /> {t.lookingUp(state.code)}

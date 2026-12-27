@@ -14,6 +14,7 @@ export const foods: Messages['foods'] = {
     newFood: 'Neues Lebensmittel',
     create: 'Anlegen',
     search: 'Deine Lebensmittel durchsuchen',
+    searchHint: 'Suchen',
     list: 'Deine Lebensmittel',
     noArchived: 'Keine archivierten Lebensmittel.',
     nothingFound: 'Nichts gefunden.',

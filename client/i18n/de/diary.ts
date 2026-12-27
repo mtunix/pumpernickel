@@ -30,6 +30,7 @@ export const diary: Messages['diary'] = {
     logCombo: 'Kombi eintragen',
     createFood: 'Lebensmittel anlegen',
     createAndContinue: 'Anlegen und weiter',
+    kcalUnknown: 'Die Lebensmitteldatenbank kennt die kcal nicht. Trag sie vom Etikett ein.',
     added: (food, amount) => `Hinzugefügt: ${food}, ${amount}.`,
   },
 

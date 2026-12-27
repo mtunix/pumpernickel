@@ -3,6 +3,7 @@ import { userEvent } from '@testing-library/user-event'
 import { DiaryMeals } from '../DiaryMeals.tsx'
 import { FoodsPage } from '../FoodsPage.tsx'
 import { startTestApi } from '../../testing/test-api.ts'
+import { holdRequests } from '../../testing/test-requests.ts'
 
 // jsdom has no camera and no video: getUserMedia, the stream, play() and readyState are faked, and the
 // BarcodeDetector answers from a list of frames (the codes "seen" in each read).
@@ -84,6 +85,25 @@ test('not found → "Create food" with the barcode filled in', async () => {
   expect(screen.getByRole('textbox', { name: 'Barcode 1' })).toHaveValue('4000000000017')
 })
 
+test('a product without kcal → "Create food" with what is known of it, and why; created, it is logged', async () => {
+  const product = { code: '80012345', product_name: 'Gewürz', brands: 'Ostmann', nutriments: { proteins_100g: 3 } }
+  startTestApi({ fetch: (async () => new Response(JSON.stringify({ status: 1, product }))) as typeof fetch })
+  fakeCamera()
+  fakeDetector([['80012345'], ['80012345']])
+  await openScanner()
+
+  expect(await screen.findByText("The food database doesn't know its kcal. Add them from the label.")).toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Gewürz')
+  expect(screen.getByRole('textbox', { name: 'Brand (optional)' })).toHaveValue('Ostmann')
+  expect(screen.getByRole('textbox', { name: 'Protein (g)' })).toHaveValue('3')
+  expect(screen.getByRole('textbox', { name: 'Barcode 1' })).toHaveValue('80012345')
+
+  await userEvent.type(screen.getByRole('textbox', { name: 'kcal' }), '250')
+  await userEvent.click(screen.getByRole('button', { name: 'Create and continue' }))
+  await userEvent.click(within(await screen.findByRole('form', { name: 'Amount' })).getByRole('button', { name: 'Add' }))
+  expect(await within(await screen.findByRole('region', { name: 'Breakfast' })).findByText('Gewürz')).toBeInTheDocument()
+})
+
 test('Open Food Facts unreachable → the message and Retry, which then finds the product', async () => {
   let calls = 0
   const flaky = (async () => {
@@ -99,6 +119,34 @@ test('Open Food Facts unreachable → the message and Retry, which then finds th
   expect(await scanner.findByRole('alert')).toHaveTextContent("80012345: Not in your foods or the food database. Open Food Facts can't be reached right now.")
   await userEvent.click(scanner.getByRole('button', { name: 'Retry' }))
   expect(within(await screen.findByRole('form', { name: 'Amount' })).getByText('Pesto Genovese')).toBeInTheDocument()
+})
+
+test('after a failed lookup another barcode can be typed and looked up', async () => {
+  const api = startTestApi() // Open Food Facts unreachable
+  await api.post('/api/your-foods').send(skyr)
+  fakeCamera()
+  fakeDetector([['80012345'], ['80012345']])
+  const scanner = await openScanner()
+  await scanner.findByRole('button', { name: 'Retry' })
+  await userEvent.type(scanner.getByRole('textbox', { name: 'Barcode' }), '4056489000000')
+  await userEvent.click(scanner.getByRole('button', { name: 'Look up' }))
+  expect(within(await screen.findByRole('form', { name: 'Amount' })).getByText('Skyr natur')).toBeInTheDocument()
+})
+
+test('closed while it looks up, the scanner leaves the sheet alone: what is typed meanwhile stays', async () => {
+  const api = startTestApi({ fetch: notFound })
+  await api.post('/api/your-foods').send(skyr)
+  fakeCamera()
+  fakeDetector([['4056489000000'], ['4056489000000']])
+  const lookup = holdRequests((request) => request.startsWith('GET /api/foods/barcode/'))
+  const scanner = await openScanner()
+  await scanner.findByText('Looking up 4056489000000…')
+  await userEvent.click(scanner.getByRole('button', { name: 'Close' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Quick add' }))
+  await userEvent.type(within(await screen.findByRole('form', { name: 'Quick add' })).getByRole('textbox', { name: 'Name' }), 'Pizza')
+
+  await lookup.release()
+  expect(screen.getByDisplayValue('Pizza')).toBeInTheDocument()
 })
 
 test('camera access denied → says so; the barcode can be typed instead', async () => {

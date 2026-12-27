@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Ruler, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
-import { formatShortDay } from '../common/dates.ts'
+import { formatShortDayOrDate } from '../common/dates.ts'
+import { focusAfter, useFocusWhenLost } from '../common/focus.ts'
 import { usePageData } from '../common/page-data.ts'
 import type { Measured, Waist } from './body-types.ts'
 import { useT } from '../i18n/index.ts'
@@ -25,6 +26,8 @@ export function WaistEntry(props: {
   const waist = usePageData<Waist>(`/api/waist/${props.date}`)
   const shown = waist.data
   const [open, setOpen] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null) // where the focus goes when the form with it closes
+  const whenFocusLost = useFocusWhenLost()
   const { onLoaded } = props
   const units = useUnits()
   const t = useT().today.waist
@@ -36,7 +39,10 @@ export function WaistEntry(props: {
 
   // props.save is the Today screen's: a refused change says why at the top, and the numbers there load again.
   async function run(request: Promise<unknown>) {
-    if (await props.save(request)) setOpen(false)
+    if (await props.save(request)) {
+      whenFocusLost(() => opener.current)
+      setOpen(false)
+    }
     waist.reload()
   }
 
@@ -48,14 +54,14 @@ export function WaistEntry(props: {
           {shown?.last ? (
             <>
               {t.title} <span className="font-medium text-foreground tabular-nums">{length1(shown.last.cm, units)}</span>
-              {shown.last.date !== props.date && ` · ${formatShortDay(shown.last.date)}`}
+              {shown.last.date !== props.date && ` · ${formatShortDayOrDate(shown.last.date, props.date)}`}
             </>
           ) : (
             t.notMeasured
           )}
         </span>
         {!open && (
-          <Button variant="link" size="sm" className="h-7 px-0" onClick={() => setOpen(true)}>
+          <Button ref={opener} variant="link" size="sm" className="h-7 px-0" onClick={() => setOpen(true)}>
             {shown?.cm != null ? t.change : t.measure}
           </Button>
         )}
@@ -79,12 +85,18 @@ export function WaistEntry(props: {
       )}
       {open && shown && (
         <WaistForm
+          date={props.date}
           cm={shown.cm}
           neckCm={shown.neckCm}
           lastNeck={shown.lastNeck?.date !== props.date ? shown.lastNeck : null}
           onSave={(cm, neckCm) => run(api.send(writes.waist({ date: props.date }, { cm, neckCm })))}
           onDelete={() => run(api.send(writes.waist({ date: props.date }, null)))}
-          onCancel={() => setOpen(false)}
+          onCancel={() =>
+            focusAfter(
+              () => setOpen(false),
+              () => opener.current,
+            )
+          }
         />
       )}
     </div>
@@ -92,6 +104,7 @@ export function WaistEntry(props: {
 }
 
 function WaistForm(props: {
+  date: string
   cm: number | null
   neckCm: number | null
   lastNeck: Measured | null // an earlier one, which a waist without a neck is paired with
@@ -106,12 +119,13 @@ function WaistForm(props: {
   const typed = (cm: number | null) => (cm === null ? '' : inputNumber(cmToShown(cm, units), 2))
   const [value, setValue] = useState(typed(props.cm))
   const [neck, setNeck] = useState(typed(props.neckCm))
-  const toCm = (text: string) => shownToCm(parseNumber(text), units)
+  // left as shown it stays exact: 82 cm are 32.28 in, which would be 81.99 cm
+  const toCm = (text: string, stored: number | null) => (stored !== null && text === typed(stored) ? stored : shownToCm(parseNumber(text), units))
   const imperial = units === 'imperial'
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    props.onSave(toCm(value), neck.trim() ? toCm(neck) : null)
+    props.onSave(toCm(value, props.cm), neck.trim() ? toCm(neck, props.neckCm) : null)
   }
 
   return (
@@ -124,7 +138,7 @@ function WaistForm(props: {
           className="flex-1"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          pattern={imperial ? '\\d{2}([.,]\\d)?' : '\\d{2,3}([.,]\\d)?'}
+          pattern={imperial ? '\\d{2}([.,]\\d{1,2})?' : '\\d{2,3}([.,]\\d{1,2})?'}
           required
           autoFocus
         />
@@ -135,7 +149,7 @@ function WaistForm(props: {
           className="flex-1"
           value={neck}
           onChange={(e) => setNeck(e.target.value)}
-          pattern={imperial ? '\\d{1,2}([.,]\\d)?' : '\\d{2}([.,]\\d)?'}
+          pattern={imperial ? '\\d{1,2}([.,]\\d{1,2})?' : '\\d{2}([.,]\\d{1,2})?'}
         />
         <Button type="submit" variant="outline">
           {t.common.save}
@@ -152,7 +166,7 @@ function WaistForm(props: {
       </div>
       <p className="text-xs text-muted-foreground">
         {t.today.waist.howTo}
-        {props.lastNeck ? t.today.waist.keepNeck(length1(props.lastNeck.cm, units), formatShortDay(props.lastNeck.date)) : ''}.
+        {props.lastNeck ? t.today.waist.keepNeck(length1(props.lastNeck.cm, units), formatShortDayOrDate(props.lastNeck.date, props.date)) : ''}.
       </p>
     </form>
   )

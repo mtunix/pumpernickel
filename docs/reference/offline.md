@@ -66,7 +66,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   starts, after syncing and when the add sheet opens (at most once a minute). Offline the add sheet searches them on
   the phone with the server's folding (`shared/food-data/normalize.ts` is shared: "musli" finds "Müsli") and order (most
   used first), and says the generic foods and products need a connection. Suggestions are the last ones loaded for
-  that meal (else favourites and foods logged in the last 30 days); the search ranks by use only, not per meal. A barcode scan offline finds your foods' barcodes only.
+  that meal (else favourites and foods logged in the last 30 days); the search ranks by use only, not per meal. A barcode scan offline, or without an answer of the server in 10 s, finds your foods' barcodes only.
 - **Updates after a deploy**: the browser checks `/sw.js` on every start (and the app every hour and whenever it comes
   back to the front). A new build has a new version, so a new worker installs in the background. If the app is open,
   "A new version of the app is ready — Reload" appears; otherwise the waiting version takes over on the next launch

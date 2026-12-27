@@ -118,10 +118,11 @@ function Week(props: { monday: string; today: string; taken: Map<string, number>
         const future = date > props.today
         const skipped = amount === undefined && props.notDue.has(date) // not due: no missed day
         const said = amount !== undefined ? amountText(amount, props.unit) : skipped ? t.supplements.history.notDue : t.supplements.history.notTaken
+        const text = t.supplements.history.day(formatWeekdayShort(date), said)
         return (
           <span
             key={date}
-            title={future ? formatWeekdayShort(date) : t.supplements.history.day(formatWeekdayShort(date), said)}
+            {...(future ? { title: formatWeekdayShort(date), 'aria-hidden': true } : { title: text, role: 'img', 'aria-label': text })}
             className={cn(
               'mx-auto flex size-5 items-center justify-center rounded-full',
               status === 'complete'

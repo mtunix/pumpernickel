@@ -30,7 +30,7 @@ const noBands: Band[] = [] // offline and never loaded: sets show "Band 3", char
 
 export function HistoryPage({ today }: { today: string }) {
   const t = useT().history
-  const { data: history, failed } = usePageData<History>(`/api/history/${today}?weeks=${weekCount}`)
+  const { data: history, failed, reload } = usePageData<History>(`/api/history/${today}?weeks=${weekCount}`)
   const exercises = usePageData<Exercise[]>('/api/exercises').data ?? noExercises
 
   return (
@@ -39,7 +39,7 @@ export function HistoryPage({ today }: { today: string }) {
       <WeightHistory today={today} />
       <WaistHistory today={today} />
       <h2 className="mt-2 font-heading text-lg font-semibold">{t.training.title}</h2>
-      {failed && <NotLoaded what={t.training.notLoaded} />}
+      {failed && <NotLoaded what={t.training.notLoaded} onRetry={reload} />}
       {history && <GroupWeeks history={history} />}
       {history && <TrainingDays history={history} today={today} />}
       <ClimbHistory today={today} />
@@ -306,12 +306,17 @@ function SessionChart({
   const units = useUnits()
   const unit = weightUnit(units)
   const oldestFirst = [...sessions].reverse()
-  const marks = settingMarks(oldestFirst, setting)
+  // Of the sessions with a point only: a change at one the chart leaves out shows from its next one on.
+  const marksOf = (points: { date: string }[]) =>
+    settingMarks(
+      oldestFirst.filter((session) => points.some((point) => point.date === session.date)),
+      setting,
+    )
   const assisted = order === 'least help first'
   const ranking = { harder: null, order, bands } // of one session's sets, all at one setting
   // (a session from before its boulders were noted has none to chart: left out, not 0)
   const climbed = oldestFirst.flatMap(({ date, climbs }) => (climbs?.length ? [{ date, value: climbs.reduce((sum, row) => sum + topped(row), 0) }] : []))
-  if (climbed.length) return <LineChart label={t.toppedPerSession} unit={t.unitBoulders} points={climbed} {...marks} />
+  if (climbed.length) return <LineChart label={t.toppedPerSession} unit={t.unitBoulders} points={climbed} {...marksOf(climbed)} />
   if (banded) {
     // Each session's best set, with its bands' range when known.
     const strongest = oldestFirst.flatMap((session) => {
@@ -322,6 +327,7 @@ function SessionChart({
         : []
     })
     if (strongest.length) {
+      const marks = marksOf(strongest)
       const notes = Object.fromEntries(strongest.map((point) => [point.date, [point.load, marks.notes[point.date]].filter(Boolean).join(' · ')]))
       return (
         <LineChart
@@ -336,11 +342,16 @@ function SessionChart({
       )
     }
   }
-  if (order === 'kg first')
-    for (const session of oldestFirst) {
-      const ids = bestOf(session.details, ranking)?.bands
-      if (ids?.length) marks.notes[session.date] = [combinationText(ids, bands), marks.notes[session.date]].filter(Boolean).join(' · ')
-    }
+  /** With the bands of each session's best set in the tooltip, for an exercise with kg and bands. */
+  function withBands(points: { date: string }[]) {
+    const { markers, notes } = marksOf(points)
+    if (order === 'kg first')
+      for (const session of oldestFirst) {
+        const ids = bestOf(session.details, ranking)?.bands
+        if (ids?.length) notes[session.date] = [combinationText(ids, bands), notes[session.date]].filter(Boolean).join(' · ')
+      }
+    return { markers, notes }
+  }
   const percents = oldestFirst
     .map((s) => ({ date: s.date, value: percentOfBody(maxOf(s.details.map((d) => d.weightKg)), s.bodyKg) }))
     .filter((point): point is { date: string; value: number } => point.value !== null)
@@ -361,7 +372,7 @@ function SessionChart({
           ))}
         </div>
         {ofBody ? (
-          <LineChart label={t.heaviestPercent(unit)} unit="%" points={percents} fromZero={false} {...marks} />
+          <LineChart label={t.heaviestPercent(unit)} unit="%" points={percents} fromZero={false} {...withBands(percents)} />
         ) : (
           <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} banded={banded} order={order} bands={bands} />
         )}
@@ -375,11 +386,15 @@ function SessionChart({
   const mostTimedReps = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.timedReps ?? null)) }))
   const logged = (points: { date: string; value: number | null }[]) => points.filter((point): point is { date: string; value: number } => point.value !== null)
 
-  if (logged(heaviest).length) return <LineChart label={t.heaviest(unit)} unit={unit} points={logged(heaviest)} {...marks} />
-  if (logged(mostTimedReps).length) return <LineChart label={t.mostTimedReps} unit={t.unitReps} points={logged(mostTimedReps)} {...marks} />
-  if (logged(mostReps).length && measure === 'seconds') return <LineChart label={t.longestHold} unit={t.unitSeconds} points={logged(mostReps)} {...marks} />
-  if (logged(mostReps).length) return <LineChart label={t.mostReps} unit={t.unitReps} points={logged(mostReps)} {...marks} />
-  return <LineChart label={t.setsPerSession} unit={t.unitSets} points={oldestFirst.map((s) => ({ date: s.date, value: s.setsDone }))} {...marks} />
+  if (logged(heaviest).length) return <LineChart label={t.heaviest(unit)} unit={unit} points={logged(heaviest)} {...withBands(logged(heaviest))} />
+  if (logged(mostTimedReps).length)
+    return <LineChart label={t.mostTimedReps} unit={t.unitReps} points={logged(mostTimedReps)} {...withBands(logged(mostTimedReps))} />
+  if (logged(mostReps).length && measure === 'seconds')
+    return <LineChart label={t.longestHold} unit={t.unitSeconds} points={logged(mostReps)} {...withBands(logged(mostReps))} />
+  if (logged(mostReps).length) return <LineChart label={t.mostReps} unit={t.unitReps} points={logged(mostReps)} {...withBands(logged(mostReps))} />
+  return (
+    <LineChart label={t.setsPerSession} unit={t.unitSets} points={oldestFirst.map((s) => ({ date: s.date, value: s.setsDone }))} {...withBands(oldestFirst)} />
+  )
 }
 
 function SessionTable({

@@ -1,6 +1,7 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { startTestApi } from '../testing/test-api.ts'
+import { holdRequests } from '../testing/test-requests.ts'
 import { TodayOverview } from './TodayOverview.tsx'
 import { goalLines } from '../body/WeightCard.tsx'
 
@@ -171,6 +172,76 @@ test('adds an activity from the Compendium and deletes it', async () => {
   expect(await screen.findByText('No activities.')).toBeInTheDocument()
 })
 
+test('the activity search says "Nothing found." only once it is answered', async () => {
+  await seed()
+  renderToday()
+  const searching = holdRequests((request) => request.startsWith('GET /api/activities/search'))
+  await userEvent.click(await screen.findByRole('button', { name: 'Add activity' }))
+  await searching.sent(1)
+  expect(screen.queryByText('Nothing found.')).not.toBeInTheDocument()
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search activities' }), 'q')
+  await searching.release()
+  await searching.release()
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search activities' }), 'qq')
+  await searching.release()
+  await searching.release()
+  expect(await screen.findByText('Nothing found.')).toBeInTheDocument()
+})
+
+describe('the focus, when what had it goes', () => {
+  test('a weigh-in saved or deleted: on the button that is there then', async () => {
+    await seed()
+    renderToday()
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' }), '80')
+    await userEvent.click(screen.getByRole('button', { name: 'Weigh in' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Update' })).toHaveFocus())
+    await userEvent.click(screen.getByRole('button', { name: 'Delete weigh-in' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weigh in' })).toHaveFocus())
+  })
+
+  test('the waist saved: on its button, or on the folded weight card', async () => {
+    const api = await seed()
+    const measure = async (name: string, cm: string) => {
+      await userEvent.click(await screen.findByRole('button', { name }))
+      const field = screen.getByRole('textbox', { name: 'Waist (cm)' })
+      await userEvent.clear(field)
+      await userEvent.type(field, cm)
+      await userEvent.click(within(screen.getByRole('group', { name: 'Waist' })).getByRole('button', { name: 'Save' }))
+    }
+    renderToday()
+    await measure('Measure waist', '90')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change waist' })).toHaveFocus())
+    cleanup()
+
+    await api.delete('/api/waist/2026-11-10').set('X-Pumpernickel', '1')
+    await api.put('/api/weights/2026-11-10').send({ kg: 80 })
+    renderToday()
+    await measure('Measure waist', '90')
+    await waitFor(() => expect(screen.getByRole('button', { name: /weighed in/ })).toHaveFocus())
+  })
+
+  test('an entry deleted: on the + of its meal', async () => {
+    const api = await seed()
+    await api.post('/api/days/2026-11-10/diary').send({ meal: 'dinner', quick: { name: 'Pizza', nutrients: { kcal: 900 } } })
+    renderToday()
+    await userEvent.click(await screen.findByRole('button', { name: /Pizza/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByText('Pizza')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Add to Dinner' })).toHaveFocus()
+  })
+
+  test('a supplement taken: on its chip; the last one: on the folded card', async () => {
+    const api = await seed()
+    await api.post('/api/supplements').send({ name: 'Omega-3', dose: 1, unit: 'capsule' })
+    await api.post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' })
+    renderToday()
+    await userEvent.click(await screen.findByRole('button', { name: 'Omega-3: not taken' }))
+    expect(screen.getByRole('button', { name: 'Omega-3: taken' })).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Zinc: not taken' }))
+    expect(screen.getByRole('button', { name: 'Show supplements' })).toHaveFocus()
+  })
+})
+
 test('switches days', async () => {
   await seed()
   renderToday()
@@ -179,8 +250,14 @@ test('switches days', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
   expect(screen.getByRole('heading', { name: 'Monday 9 November' })).toBeInTheDocument()
   expect(await screen.findByText('80.0 kg')).toBeInTheDocument()
+  // Only today says "today", and only its week "this week".
+  expect(screen.getByText('kcal left')).toBeInTheDocument()
+  expect(screen.getByLabelText('This week')).toHaveTextContent('left this week')
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  expect(await screen.findByLabelText('That week')).toHaveTextContent('left that week')
   await userEvent.click(screen.getByRole('button', { name: 'Today' }))
   expect(screen.getByRole('heading', { name: 'Tuesday 10 November' })).toBeInTheDocument()
+  expect(await screen.findByText('kcal left today')).toBeInTheDocument()
 })
 
 test('quick taps on the arrows: a slower answer for a day already left does not blank the day shown', async () => {
@@ -197,7 +274,7 @@ test('quick taps on the arrows: a slower answer for a day already left does not 
   await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
   expect(screen.getByRole('heading', { name: 'Sunday 8 November' })).toBeInTheDocument()
   await new Promise((resolve) => setTimeout(resolve, 500)) // the answers for the 9th have arrived
-  expect(screen.getByText('kcal left today')).toBeInTheDocument()
+  expect(screen.getByText('kcal left')).toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'Breakfast' })).toBeInTheDocument()
 })
 
@@ -284,6 +361,24 @@ test('supplements: a tap adds a step, minus takes one back, the pencil any amoun
   expect(await amountOf(0)).toBeNull()
   // A fortnight after the last dose the stores are running down.
   expect((await api.get('/api/supplements/day/2026-11-23')).body.creatine[0]).toMatchObject({ taking: false, saturationPct: 34 })
+})
+
+test('supplements: quick taps on a slow connection count each step; the answer to an earlier one takes none back', async () => {
+  const api = await seed()
+  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 4, step: 1, unit: 'capsule' })
+  renderToday()
+  const omega = () => screen.getByRole('button', { name: /^Omega-3:/ })
+  await screen.findByRole('button', { name: /^Omega-3:/ })
+  const saving = holdRequests((request) => request.startsWith('PUT /api/supplements/1/intake'))
+  await userEvent.click(omega())
+  await userEvent.click(omega())
+  await saving.release()
+  expect(omega()).toHaveTextContent('2 of 4 capsules')
+  await userEvent.click(omega())
+  await saving.release()
+  await saving.release()
+  expect(omega()).toHaveTextContent('3 of 4 capsules')
+  expect((await api.get('/api/supplements/day/2026-11-10')).body.items[0].amount).toBe(3)
 })
 
 test('supplements by time of day: each time not complete under its name, Take all where two or more are open', async () => {
@@ -380,6 +475,18 @@ test('a supplement opened from its chip, taken back and taken again, is a chip a
   expect(card.queryByRole('button', { name: 'Take back one step of Omega-3' })).not.toBeInTheDocument()
 })
 
+test('measurements of an earlier year say so', async () => {
+  const api = startTestApi()
+  await api.put('/api/weights/2025-12-20').send({ kg: 80 })
+  await api.put('/api/waist/2025-12-20').send({ cm: 90, neckCm: 39 })
+  render(<TodayOverview today="2026-01-09" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  expect(await screen.findByText('7-day average until 20 Dec 2025')).toBeInTheDocument()
+  const waist = within(screen.getByRole('group', { name: 'Waist' }))
+  expect(await waist.findByText(/20 Dec 2025/)).toBeInTheDocument()
+  await userEvent.click(waist.getByRole('button', { name: 'Measure waist' }))
+  expect(waist.getByText(/39 cm.*20 Dec 2025/)).toBeInTheDocument()
+})
+
 test('weight folds once weighed in and the waist measured in the last 7 days; it opens on a tap', async () => {
   const api = await seed()
   await api.put('/api/waist/2026-11-05').send({ cm: 85 })
@@ -388,13 +495,13 @@ test('weight folds once weighed in and the waist measured in the last 7 days; it
   expect(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' })).toBeVisible()
   await userEvent.type(screen.getByRole('textbox', { name: 'Weigh-in (kg)' }), '80')
   await userEvent.click(screen.getByRole('button', { name: 'Weigh in' }))
-  const summary = await screen.findByRole('button', { name: 'Weight summary' })
+  const summary = await screen.findByRole('button', { name: /^80\.0 kg.*weighed in/ })
   expect(summary).toHaveTextContent('80.0 kg✓ weighed in 80.0 kg · waist 85 cm, 5 Nov')
   expect(screen.getByRole('textbox', { name: 'Weigh-in (kg)', hidden: true })).not.toBeVisible()
   await userEvent.click(summary)
   expect(screen.getByRole('textbox', { name: 'Weigh-in (kg)' })).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Fold weight' }))
-  expect(screen.getByRole('button', { name: 'Weight summary' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /weighed in/ })).toBeInTheDocument()
 
   // The waist last measured over a week ago: stays open (the waist is due).
   await api.delete('/api/waist/2026-11-05').set('X-Pumpernickel', '1')
@@ -402,5 +509,5 @@ test('weight folds once weighed in and the waist measured in the last 7 days; it
   await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
   await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
   expect(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: 'Weight summary' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /weighed in/ })).not.toBeInTheDocument()
 })

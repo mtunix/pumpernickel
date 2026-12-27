@@ -3,6 +3,7 @@ import { userEvent } from '@testing-library/user-event'
 import type { FoodOptions } from '../../server/food-data/foods.routes.ts'
 import { buildTestFoodsDb } from '../testing/test-foods.ts'
 import { startTestApi } from '../testing/test-api.ts'
+import { holdRequests } from '../testing/test-requests.ts'
 import { TodayOverview } from '../today/TodayOverview.tsx'
 
 let dbPath: string
@@ -182,6 +183,23 @@ test('your foods come first; without the food database a calm hint says so', asy
   expect(await screen.findByText(/The kcal don't match protein, carbs and fat/)).toBeInTheDocument()
 })
 
+test('a search that fails says so, without the foods of the search before', async () => {
+  const api = await seed()
+  await api.post('/api/your-foods').send(skyr)
+  const toApi = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    url.includes('q=skyr%20mild') ? new Response(JSON.stringify({ error: 'Something went wrong.' }), { status: 500 }) : toApi(url, init),
+  )
+  renderToday()
+  await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: 'Add to Lunch' }))
+  const search = await screen.findByRole('searchbox', { name: 'Search foods' })
+  await userEvent.type(search, 'skyr')
+  expect(await screen.findByRole('button', { name: /^Skyr natur/ })).toBeInTheDocument()
+  await userEvent.type(search, ' mild')
+  expect(await screen.findByText("The search didn't answer. Check the connection and try again.")).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Skyr natur/ })).not.toBeInTheDocument()
+})
+
 test('"Other countries" is asked only when opened, each product with its countries', async () => {
   const calls: string[] = []
   const hit = {
@@ -213,14 +231,20 @@ test('"Other countries" is asked only when opened, each product with its countri
   expect(meal('Dinner').getAllByText('258 kcal')).toHaveLength(2)
 })
 
-test('a live error in the other countries is a hint, not a failure', async () => {
-  const fetch = (async () => new Response('{}', { status: 503 })) as typeof globalThis.fetch
+test('a live error in the other countries is a hint, not a failure; closed and opened again, it is asked again', async () => {
+  let status = 503
+  const fetch = (async () => new Response('{"hits":[]}', { status })) as typeof globalThis.fetch
   await seed({ dbPath, fetch })
   renderToday()
   await userEvent.click(await (await inMeal('Dinner')).findByRole('button', { name: 'Add to Dinner' }))
   await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'pesto')
-  await userEvent.click(await screen.findByRole('button', { name: 'Other countries' }))
+  const others = await screen.findByRole('button', { name: 'Other countries' })
+  await userEvent.click(others)
   expect(await screen.findByText("Open Food Facts can't be reached right now. Try again later.")).toBeInTheDocument()
+
+  status = 200
+  await userEvent.dblClick(others)
+  expect(await screen.findByText('Nothing found in other countries.')).toBeInTheDocument()
 })
 
 test('an entry can be changed (amount, portion, meal) and deleted', async () => {
@@ -338,6 +362,24 @@ test('create a food from its label with a portion and a barcode, then log it', a
   expect((await api.get('/api/foods/barcode/4001234567890')).body).toMatchObject({ name: 'Hüttenkäse', source: 'own' })
 })
 
+test('Create food left with Back before it is saved: the food is there, and what is typed since stays', async () => {
+  const api = await seed()
+  renderToday()
+  await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: 'Add to Lunch' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Create food' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Protein-Riegel')
+  await userEvent.type(screen.getByRole('textbox', { name: 'kcal' }), '350')
+  const saving = holdRequests((request) => request === 'POST /api/your-foods')
+  await userEvent.click(screen.getByRole('button', { name: 'Create and continue' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Quick add' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Pizza')
+
+  await saving.release()
+  expect(screen.getByDisplayValue('Pizza')).toBeInTheDocument()
+  expect((await api.get('/api/your-foods?q=Protein')).body).toHaveLength(1)
+})
+
 test('copies a meal or the whole day from yesterday; says when there is nothing', async () => {
   const api = await seed()
   await api.post('/api/days/2026-11-09/diary').send({ meal: 'breakfast', quick: { name: 'Müsli', nutrients: { kcal: 400 } } })
@@ -391,6 +433,48 @@ test('a double tap on Add logs the food once', async () => {
   expect(await (await inMeal('Lunch')).findByText('Apfel roh')).toBeInTheDocument()
   const { body } = await api.get('/api/days/2026-11-10/diary')
   expect(body.meals.find((m: { key: string }) => m.key === 'lunch').entries).toHaveLength(1)
+})
+
+describe('a double tap', () => {
+  const entries = async (api: Awaited<ReturnType<typeof seed>>) =>
+    (await api.get('/api/days/2026-11-10/diary')).body.meals.flatMap((m: { entries: { name: string }[] }) => m.entries.map((entry) => entry.name))
+
+  test('on the + of a steady food logs it once; the next food tapped before it is saved is logged too', async () => {
+    const api = await seed()
+    await api.post('/api/your-foods').send(skyr)
+    await api.post('/api/your-foods').send({ ...skyr, name: 'Banane', portions: [] })
+    for (const day of ['07', '08', '09'])
+      for (const foodId of [1, 2]) await api.post(`/api/days/2026-11-${day}/diary`).send({ meal: 'breakfast', foodId, amount: 200 })
+    renderToday()
+    await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Add to Breakfast' }))
+    const next = await screen.findByRole('button', { name: 'Add 200 g Banane' })
+    const saving = holdRequests((request) => request === 'POST /api/days/2026-11-10/diary')
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Add 200 g Skyr natur' }))
+    await userEvent.click(next)
+    await saving.release()
+    await saving.release()
+    expect((await entries(api)).sort()).toEqual(['Banane', 'Skyr natur'])
+  })
+
+  test('on "Copy from yesterday" copies the meal once', async () => {
+    const api = await seed()
+    await api.post('/api/days/2026-11-09/diary').send({ meal: 'lunch', quick: { name: 'Riegel', nutrients: { kcal: 200 } } })
+    renderToday()
+    await userEvent.dblClick(await (await inMeal('Lunch')).findByRole('button', { name: 'Copy from yesterday' }))
+    expect(await (await inMeal('Lunch')).findByText('Riegel')).toBeInTheDocument()
+    expect(await entries(api)).toEqual(['Riegel'])
+  })
+
+  test('on "Save combo" saves one combo', async () => {
+    const api = await seed()
+    await api.post('/api/your-foods').send(skyr)
+    await api.post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: 1, amount: 200 })
+    renderToday()
+    await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: 'Save as combo' }))
+    await userEvent.dblClick(within(await screen.findByRole('form', { name: 'Save as combo' })).getByRole('button', { name: 'Save combo' }))
+    expect(await screen.findByText('Saved as combo "Lunch". It shows up in the add sheet.')).toBeInTheDocument()
+    expect((await api.get('/api/combos')).body).toHaveLength(1)
+  })
 })
 
 test('the change sheet takes the focus (not left on the entry behind it), without focusing a field', async () => {

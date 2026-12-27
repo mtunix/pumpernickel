@@ -8,8 +8,10 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { AdaptiveTdeeCard } from '../energy/AdaptiveTdeeCard.tsx'
 import { api } from '../common/api.ts'
 import { usePageData } from '../common/page-data.ts'
+import { withoutSent } from '../common/unsaved.ts'
 import { NotLoaded } from '../common/NotLoaded.tsx'
-import { formatShortDay } from '../common/dates.ts'
+import { formatShortDayOrDate } from '../common/dates.ts'
+import { keptOfPerson } from '../common/person.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { dailyDeficit, paceKgPerWeek, type Goal } from '../../shared/energy.ts'
 import { versionOn } from '../../shared/profile.ts'
@@ -117,6 +119,16 @@ export function paceHint(goal: string, goalMode: string, value: string, weight: 
   return t.full(first, kgText(perWeekKg * (30 / 7)), kgText(weight.kg))
 }
 
+/** The fields changed and not saved yet, in the units they were typed in. */
+type Typed = { units: UnitSystem; fields: Partial<Form> }
+
+const withoutSaved = (typed: Typed | undefined, saved: Form | undefined): Typed | undefined => typed && { ...typed, fields: withoutSent(typed.fields, saved) }
+
+// What is typed and not saved yet, and the date chosen for it, for a page left by the bottom bar: it is there again on
+// the way back, and still unsaved. Only the fields changed, so a version saved elsewhere meanwhile shows in all others.
+let unsavedHere: { typed?: Typed; chosenDate?: string } = {}
+keptOfPerson(() => (unsavedHere = {}))
+
 /**
  * Body, goal, macros, nutrient limits and daily base: one form in one card, with one Save. Its bar ends the card and
  * stays in view while something isn't saved (styles.css, .save-bar). It shows the version in force on the "applies
@@ -125,15 +137,15 @@ export function paceHint(goal: string, goalMode: string, value: string, weight: 
  */
 export function ProfilePage({ today }: { today: string }) {
   const { data: versions, failed, error, clearError, save, reload } = usePageData<Profile[]>('/api/profile/versions')
-  const [chosenDate, setChosenDate] = useState<string>()
+  const [chosenDate, setChosenDate] = useState(unsavedHere.chosenDate)
   const validFrom = chosenDate ?? today
   // The version in force from validFrom ('' while a date is being typed: today): null before the profile was filled in
   // (then the form starts from the defaults).
   const saved = versions && (versionOn(versions, validFrom || today) ?? null)
   const defaults = usePageData<Partial<ProfileSettings>>(saved === null ? '/api/profile/defaults' : null)
-  // The fields changed and not saved yet (in the units they were typed in), over what is loaded: reading it again (after a
-  // sync, or once the adaptive card saved a version) never undoes them, and the other fields follow it.
-  const [typed, setTyped] = useState<{ units: UnitSystem; fields: Partial<Form> }>()
+  // Over what is loaded: reading it again (after a sync, or once the adaptive card saved a version) never undoes what is
+  // typed, and the other fields follow it.
+  const [typed, setTyped] = useState(unsavedHere.typed)
   const [sent, setSent] = useState<Form>() // saved so, and not read again since
   const [savedFrom, setSavedFrom] = useState('') // the date the last save applies from, until something is changed
   const weight = usePageData<WeightInfo | null>(`/api/weight/${today}`).data ?? null // for the pace hint
@@ -146,9 +158,11 @@ export function ProfilePage({ today }: { today: string }) {
   useEffect(() => {
     if (!sent) return
     setSent(undefined)
-    const unsaved = ([key, value]: [string, string]) => sent[key as keyof Form] !== value
-    setTyped((typed) => typed && { ...typed, fields: Object.fromEntries(Object.entries(typed.fields).filter(unsaved)) })
+    setTyped((typed) => withoutSaved(typed, sent))
   }, [versions])
+  useEffect(() => {
+    unsavedHere = { typed: withoutSaved(typed, sent), chosenDate }
+  }, [typed, sent, chosenDate])
 
   if (failed || defaults.failed) return <NotLoaded onRetry={failed ? reload : defaults.reload} />
   if (saved === undefined || (!saved && !defaults.data)) return null
@@ -169,7 +183,9 @@ export function ProfilePage({ today }: { today: string }) {
   const later = versions?.find((version) => version.validFrom > today && version.validFrom > validFrom && version !== saved)
   const set = (key: keyof Form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { value } = event.target
-    setTyped((typed) => ({ units, fields: { ...(typed?.units === units && typed.fields), [key]: value } }))
+    const { [key]: _, ...others } = typedFields
+    // typed back to what is saved, it is no change: the field follows a version saved elsewhere again
+    setTyped({ units, fields: !sent && value === initial[key] ? others : { ...typedFields, [key]: value } })
     setSavedFrom('')
     clearError()
   }
@@ -186,6 +202,7 @@ export function ProfilePage({ today }: { today: string }) {
     const done = await save(api.put<Profile>('/api/profile', fromForm(form, validFrom, units, { form: initial, profile })))
     setSavedFrom(done ? validFrom : '')
     if (!done) return
+    unsavedHere = { typed: withoutSaved(unsavedHere.typed, form) } // (also when the page was left before the answer)
     setSent(form)
     setChosenDate(undefined)
   }
@@ -298,7 +315,7 @@ export function ProfilePage({ today }: { today: string }) {
           </Section>
 
           <Section title={p.base.title} description={p.base.description}>
-            <Field label={p.base.from}>
+            <Field label={p.base.from} className="col-span-2">
               <NativeSelect className="w-full" value={form.tdeeMode} onChange={set('tdeeMode')}>
                 <NativeSelectOption value="formula">{p.base.formula}</NativeSelectOption>
                 <NativeSelectOption value="adaptive">{p.base.adaptive}</NativeSelectOption>
@@ -336,14 +353,14 @@ export function ProfilePage({ today }: { today: string }) {
                 />
               </label>
               <p className="save-bar-hint text-xs text-muted-foreground">
-                {p.appliesFromHint} {later && p.laterFrom(formatShortDay(later.validFrom))}
+                {p.appliesFromHint} {later && p.laterFrom(formatShortDayOrDate(later.validFrom, today))}
               </p>
             </div>
             <div className="flex min-h-9 flex-wrap items-center justify-end gap-2">
               <div className="flex-1 text-sm">
                 {savedFrom && !changed && (
                   <p role="status" className="flex items-center gap-1.5 text-success">
-                    <CircleCheck className="size-4 shrink-0" aria-hidden /> {p.savedFrom(formatShortDay(savedFrom))}
+                    <CircleCheck className="size-4 shrink-0" aria-hidden /> {p.savedFrom(formatShortDayOrDate(savedFrom, today))}
                   </p>
                 )}
                 {!chosen ? (
@@ -352,7 +369,8 @@ export function ProfilePage({ today }: { today: string }) {
                   <p className="font-medium">{p.unsaved}</p>
                 ) : (
                   // (just saved: only once read again, and when another version is in force)
-                  !sent && saved.validFrom !== savedFrom && <p className="text-muted-foreground">{p.currentFrom(formatShortDay(saved.validFrom))}</p>
+                  !sent &&
+                  saved.validFrom !== savedFrom && <p className="text-muted-foreground">{p.currentFrom(formatShortDayOrDate(saved.validFrom, today))}</p>
                 )}
               </div>
               {unsaved && (

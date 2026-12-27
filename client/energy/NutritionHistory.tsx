@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { usePageData } from '../common/page-data.ts'
 import { CheckInCard, reopenCheckIn } from './CheckInCard.tsx'
-import { addDays, formatShortDay, formatWeekdayShort } from '../common/dates.ts'
+import { addDays, formatShortDayOrDate, formatWeekdayShort } from '../common/dates.ts'
 import {
   estimateReason,
   formatKcal,
@@ -30,7 +30,7 @@ export function NutritionHistory({ today }: { today: string }) {
   const [weeks, setWeeks] = useState('4')
   const from = addDays(mondayOf(today), -(Number(weeks) - 1) * 7)
   // The weeks shown stay (dimmed) while the other range loads.
-  const { data: history, loading, failed } = usePageData<History>(`/api/nutrition-history?from=${from}&to=${today}`, { keep: true })
+  const { data: history, loading, failed, reload } = usePageData<History>(`/api/nutrition-history?from=${from}&to=${today}`, { keep: true })
 
   return (
     <section aria-label={t.title} className="flex flex-col gap-4">
@@ -43,7 +43,7 @@ export function NutritionHistory({ today }: { today: string }) {
           </TabsList>
         </Tabs>
       </div>
-      {failed && <NotLoaded what={t.notLoaded} />}
+      {failed && <NotLoaded what={t.notLoaded} onRetry={reload} />}
       {history && (
         <div className={cn('flex flex-col gap-4 transition-opacity', loading && 'opacity-60')}>
           <Card>
@@ -57,7 +57,7 @@ export function NutritionHistory({ today }: { today: string }) {
           <PhasesCard phases={history.phases} today={today} />
         </div>
       )}
-      <CheckInAgain today={today} />
+      <CheckInAgain today={today} onChange={reload} />
     </section>
   )
 }
@@ -74,18 +74,18 @@ function DayTable({ days }: { days: HistoryDay[] }) {
           <tr>
             <th className="pb-1 font-normal">{common.date}</th>
             <th className="pb-1 text-right font-normal">{common.nutrients.kcal}</th>
-            <th className="pb-1 text-right font-normal">{t.target}</th>
-            <th className="pb-1 text-right font-normal">{common.nutrients.protein}</th>
-            <th className="pb-1 pl-2 font-normal">{t.logged}</th>
+            <th className="pb-1 pl-1.5 text-right font-normal">{t.target}</th>
+            <th className="pb-1 pl-1.5 text-right font-normal">{common.nutrients.protein}</th>
+            <th className="pb-1 pl-1.5 font-normal">{t.logged}</th>
           </tr>
         </thead>
         <tbody>
           {days.toReversed().map((d) => (
             <tr key={d.date} className="border-t">
-              <td className="py-1 pr-2 whitespace-nowrap">{formatWeekdayShort(d.date)}</td>
+              <td className="py-1 pr-1 whitespace-nowrap">{formatWeekdayShort(d.date)}</td>
               <td className="py-1 text-right tabular-nums">{d.logged ? formatKcal(d.eaten.kcal) : common.unknown}</td>
-              <td className="py-1 text-right text-muted-foreground tabular-nums">{d.targets ? formatKcal(d.targets.kcal) : ''}</td>
-              <td className="py-1 text-right tabular-nums">
+              <td className="py-1 pl-1.5 text-right text-muted-foreground tabular-nums">{d.targets ? formatKcal(d.targets.kcal) : ''}</td>
+              <td className="py-1 pl-1.5 text-right whitespace-nowrap tabular-nums">
                 {d.logged && `${formatNumber(d.eaten.protein)} g`}
                 {d.proteinHit && <span className="sr-only">{t.targetHit}</span>}
                 {d.proteinHit && (
@@ -95,7 +95,7 @@ function DayTable({ days }: { days: HistoryDay[] }) {
                   </span>
                 )}
               </td>
-              <td className={cn('py-1 pl-2 text-xs', d.logged && d.complete ? '' : 'text-muted-foreground')}>{dayState(d)}</td>
+              <td className={cn('py-1 pl-1.5 text-xs', d.logged && d.complete ? '' : 'text-muted-foreground')}>{dayState(d)}</td>
             </tr>
           ))}
         </tbody>
@@ -238,6 +238,7 @@ function TdeeCard({ history }: { history: History }) {
 function PhasesCard({ phases, today }: { phases: DietPhase[]; today: string }) {
   const t = useT().history.phases
   if (phases.length === 0) return null
+  const day = (date: string) => formatShortDayOrDate(date, today)
   const weeksOf = (phase: DietPhase) => {
     const end = phase.to ?? today
     return Math.max(1, Math.round((Date.parse(end) - Date.parse(phase.from)) / (7 * 864e5)))
@@ -254,7 +255,7 @@ function PhasesCard({ phases, today }: { phases: DietPhase[]; today: string }) {
             <li key={phase.from} className="flex justify-between gap-2 py-1.5">
               <span className="font-medium">{phaseLabel(phase)}</span>
               <span className="text-muted-foreground">
-                {phase.to ? `${formatShortDay(phase.from)} – ${formatShortDay(phase.to)}` : t.since(formatShortDay(phase.from))} · {t.weeks(weeksOf(phase))}
+                {phase.to ? `${day(phase.from)} – ${day(phase.to)}` : t.since(day(phase.from))} · {t.weeks(weeksOf(phase))}
               </span>
             </li>
           ))}
@@ -265,10 +266,10 @@ function PhasesCard({ phases, today }: { phases: DietPhase[]; today: string }) {
 }
 
 /** Opens last week's check-in here (and shows it on Today again, if it was closed there). */
-function CheckInAgain({ today }: { today: string }) {
+function CheckInAgain({ today, onChange }: { today: string; onChange: () => void }) {
   const t = useT().history
   const [open, setOpen] = useState(false)
-  if (open) return <CheckInCard today={today} onDismiss={() => setOpen(false)} />
+  if (open) return <CheckInCard today={today} onChange={onChange} onDismiss={() => setOpen(false)} />
   return (
     <Button
       variant="outline"

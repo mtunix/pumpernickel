@@ -20,14 +20,15 @@ export const today = {
 
   /** The card with kcal left, the macros and the week. */
   numbers: {
-    left: 'kcal left today',
-    over: 'kcal over today',
+    left: (today: boolean) => `kcal left${today ? ' today' : ''}`,
+    over: (today: boolean) => `kcal over${today ? ' today' : ''}`,
     target: 'Target',
     eaten: 'Eaten',
     activities: 'Activities',
-    thisWeek: 'This week',
-    weekLeft: (kcal: string) => `${kcal} kcal left this week`,
-    weekOver: (kcal: string) => `${kcal} kcal over this week`,
+    /** The week of the day shown; current: today is in it. */
+    week: (current: boolean): string => (current ? 'This week' : 'That week'),
+    weekLeft: (kcal: string, current: boolean) => `${kcal} kcal left ${current ? 'this' : 'that'} week`,
+    weekOver: (kcal: string, current: boolean) => `${kcal} kcal over ${current ? 'this' : 'that'} week`,
     weekOf: (eaten: string, target: string) => `${eaten} of ${target}`,
     overLimit: (names: string) => `Over the limit: ${names}`,
     /** In "Over the limit: sugar, sat. fat, salt". */
@@ -52,7 +53,6 @@ export const today = {
     title: 'Weight',
     fold: 'Fold weight',
     show: 'Show weight',
-    summary: 'Weight summary',
     /** Folded: "✓ weighed in 80.2 kg". */
     weighedIn: (weight: string) => `✓ weighed in ${weight}`,
     average: (until?: string) => (until ? `7-day average until ${until}` : '7-day average'),

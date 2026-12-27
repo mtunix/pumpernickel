@@ -2,7 +2,7 @@
 // a code twice before trusting it, and what to do with the lookup's answer. The camera view is BarcodeScanner.tsx.
 import type { FoodItem } from '../diary-types.ts'
 import { getT } from '../../i18n/index.ts'
-import { languageHeaders, personHeaders } from '../../offline/http.ts'
+import { request } from '../../offline/http.ts'
 import { offlineBarcode } from '../../offline/local-data.ts'
 
 /** What the scanner looks for (names of the BarcodeDetector API). */
@@ -82,11 +82,12 @@ export function scanOutcome(status: number, body: { error?: string; liveError?: 
 }
 
 /**
- * Your foods → foods.db → live Open Food Facts (see server/food-data/foods.routes.ts). Offline: your saved foods only.
+ * Your foods → foods.db → live Open Food Facts (see server/food-data/foods.routes.ts). Offline, or with the server not
+ * there (no answer in time, only the proxy's): your saved foods only.
  */
 export async function lookupBarcode(code: string): Promise<ScanOutcome> {
   try {
-    const response = await fetch(`/api/foods/barcode/${encodeURIComponent(code)}`, { headers: { ...languageHeaders(), ...personHeaders() } })
+    const response = await request('GET', `/api/foods/barcode/${encodeURIComponent(code)}`)
     return scanOutcome(response.status, await response.json().catch(() => ({})))
   } catch {
     const food = await offlineBarcode(code)

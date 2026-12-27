@@ -3,6 +3,7 @@ import { userEvent } from '@testing-library/user-event'
 import { SettingsPage } from './SettingsPage.tsx'
 import { personalKey } from '../common/person.ts'
 import { showTestPerson, startTestApi } from '../testing/test-api.ts'
+import { holdRequests } from '../testing/test-requests.ts'
 
 test('the rest timer: silent until chosen otherwise, saved for every phone and kept for the next start', async () => {
   const api = startTestApi()
@@ -44,4 +45,30 @@ test('the meal names and the reminders are here too', async () => {
   render(<SettingsPage />)
   expect(await screen.findByRole('form', { name: 'Meal names' })).toBeInTheDocument()
   expect(await screen.findByRole('form', { name: 'Reminders' })).toBeInTheDocument()
+})
+
+test('meal names and reminders: what is typed while they are being saved stays, unsaved', async () => {
+  const api = startTestApi()
+  render(<SettingsPage />)
+  const meals = within(await screen.findByRole('form', { name: 'Meal names' }))
+  const reminders = within(await screen.findByRole('form', { name: 'Reminders' }))
+  await userEvent.type(meals.getByRole('textbox', { name: 'Name of meal 1' }), ' early')
+  await userEvent.click(reminders.getByRole('switch', { name: 'Reminders on' }))
+  const topic = reminders.getByRole('textbox', { name: 'Topic' })
+  await userEvent.type(topic, '-mine')
+
+  const saving = holdRequests((request) => request.startsWith('PUT '))
+  await userEvent.click(meals.getByRole('button', { name: 'Save meal names' }))
+  await userEvent.type(meals.getByRole('textbox', { name: 'Name of meal 2' }), ' late')
+  await saving.release()
+  expect(meals.getByRole('textbox', { name: 'Name of meal 2' })).toHaveValue('Lunch late')
+  expect(meals.getByRole('button', { name: 'Save meal names' })).toBeEnabled()
+
+  await userEvent.click(reminders.getByRole('button', { name: 'Save reminders' }))
+  await userEvent.type(topic, '-phone')
+  await saving.release()
+  expect(topic).toHaveValue('training-mine-phone')
+  expect(reminders.getByRole('button', { name: 'Save reminders' })).toBeEnabled()
+  expect((await api.get('/api/meals')).body.slice(0, 2).map((meal: { name: string }) => meal.name)).toEqual(['Breakfast early', 'Lunch'])
+  expect((await api.get('/api/reminders')).body.topic).toBe('training-mine')
 })

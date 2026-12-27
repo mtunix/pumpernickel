@@ -150,7 +150,7 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
           <Input
             type="search"
             aria-label={t.foods.yours.search}
-            placeholder={t.foods.yours.search}
+            placeholder={t.foods.yours.searchHint}
             className="h-10 bg-background pl-9"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

@@ -55,6 +55,18 @@ test('lookupBarcode asks the API: your food, not found, Open Food Facts unreacha
   expect(await lookupBarcode('04056489000000')).toMatchObject({ action: 'pick', food: { name: 'Skyr' } }) // leading zero: the same code
 })
 
+test('the server restarting behind its proxy, or not answering: your saved foods, as offline', async () => {
+  startTestApi()
+  keepForOffline('/api/your-foods', [{ id: 'food:1', name: 'Skyr', barcodes: ['4056489000000'], archived: false }])
+  let signal: AbortSignal | null | undefined
+  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+    signal = init?.signal
+    return new Response('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } })
+  })
+  expect(await lookupBarcode('4056489000000')).toMatchObject({ action: 'pick', food: { name: 'Skyr' } })
+  expect(signal).toBeInstanceOf(AbortSignal) // it gives up after a while
+})
+
 test("the browser's BarcodeDetector is used when it reads EAN/UPC", async () => {
   const made: string[][] = []
   vi.stubGlobal(

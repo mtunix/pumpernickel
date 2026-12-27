@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Scale, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
-import { formatShortDay, formatShortDayOrDate } from '../common/dates.ts'
+import { formatShortDayOrDate } from '../common/dates.ts'
+import { useFocusWhenLost } from '../common/focus.ts'
 import { getT, useT } from '../i18n/index.ts'
 import type { GoalForecast, WeightInfo } from '../energy/nutrition-types.ts'
 import {
@@ -87,8 +88,21 @@ export function WeightCard(props: {
     setOpen(false)
   }
   const folded = !!props.done && !open && weight !== null
+
+  // The form starts afresh with each weigh-in saved or deleted, and the card may fold: the focus goes on to the button
+  // that is there then.
+  const card = useRef<HTMLDivElement>(null)
+  const button = () => card.current?.querySelector<HTMLElement>('[data-slot=card-content]:not([hidden]) button')
+  const whenFocusLost = useFocusWhenLost()
+  useLayoutEffect(() => {
+    if (folded && document.activeElement?.closest('[data-slot=card-content][hidden]')) button()?.focus({ preventScroll: true })
+  }, [folded])
+  async function change(request: Promise<boolean>) {
+    whenFocusLost(button)
+    if (!(await request)) whenFocusLost()
+  }
   return (
-    <Card>
+    <Card ref={card}>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">{t.title}</h2>
         {props.done && weight && (
@@ -101,7 +115,7 @@ export function WeightCard(props: {
       </CardHeader>
       {folded && (
         <CardContent>
-          <button type="button" className="flex w-full flex-wrap items-baseline gap-x-2 text-left" onClick={() => setOpen(true)} aria-label={t.summary}>
+          <button type="button" className="flex w-full flex-wrap items-baseline gap-x-2 text-left" onClick={() => setOpen(true)}>
             <span className="text-lg font-semibold tabular-nums">{weight1(weight!.kg, units)}</span>
             <span className="text-sm text-muted-foreground">
               <span className="text-success">{t.weighedIn(weighIn !== null ? weight1(weighIn, units) : '')}</span>
@@ -114,7 +128,9 @@ export function WeightCard(props: {
         {weight ? (
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-2xl font-semibold tabular-nums">{weight1(weight.kg, units)}</span>
-            <span className="text-sm text-muted-foreground">{t.average(weight.asOf !== props.date ? formatShortDay(weight.asOf) : undefined)}</span>
+            <span className="text-sm text-muted-foreground">
+              {t.average(weight.asOf !== props.date ? formatShortDayOrDate(weight.asOf, props.date) : undefined)}
+            </span>
             {weight.fewDataPoints && <Badge variant="secondary">{t.fewDataPoints}</Badge>}
             {weight.changeKg !== null && weight.changePct !== null && (
               <span className="w-full text-sm text-muted-foreground">
@@ -136,14 +152,19 @@ export function WeightCard(props: {
           <p className="text-muted-foreground">{t.noWeighIns}</p>
         )}
         {/* key: a new date, a saved weigh-in or other units start the field afresh (never lb under "kg") */}
-        <WeighInForm key={`${props.date}-${weighIn}-${units}`} weighIn={weighIn} onSave={props.onSave} onDelete={props.onDelete} />
+        <WeighInForm
+          key={`${props.date}-${weighIn}-${units}`}
+          weighIn={weighIn}
+          onSave={(kg) => change(props.onSave(kg))}
+          onDelete={() => change(props.onDelete())}
+        />
         {props.children}
       </CardContent>
     </Card>
   )
 }
 
-function WeighInForm(props: { weighIn: number | null; onSave: (kg: number) => Promise<boolean>; onDelete: () => Promise<boolean> }) {
+function WeighInForm(props: { weighIn: number | null; onSave: (kg: number) => void; onDelete: () => void }) {
   const t = useT().today.weight
   const units = useUnits()
   const unit = weightUnit(units)

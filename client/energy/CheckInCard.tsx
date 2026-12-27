@@ -18,16 +18,17 @@ const writeDismissed = (value: string | null) => setPersonal(dismissedKey, value
 
 export const isMonday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() === 1
 
-/** On Today: the check-in on Mondays until it is closed. */
-export function MondayCheckIn({ today }: { today: string }) {
-  const [dismissed, setDismissed] = useState(() => readDismissed() === today)
-  if (!isMonday(today) || dismissed) return null
+/** On Today: the check-in on Mondays until it is closed. onChange: a base was accepted there, so the day's target is another. */
+export function MondayCheckIn({ today, onChange }: { today: string; onChange: () => void }) {
+  const [dismissed, setDismissed] = useState(readDismissed) // (the app may stay open until the next Monday)
+  if (!isMonday(today) || dismissed === today) return null
   return (
     <CheckInCard
       today={today}
+      onChange={onChange}
       onDismiss={() => {
         writeDismissed(today)
-        setDismissed(true)
+        setDismissed(today)
       }}
     />
   )
@@ -39,7 +40,7 @@ export function reopenCheckIn() {
 }
 
 /** Last week (Mon–Sun before today's week): weight vs goal, intake vs target, protein, logging, training, adaptive suggestion. */
-export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: () => void }) {
+export function CheckInCard({ today, onChange, onDismiss }: { today: string; onChange?: () => void; onDismiss?: () => void }) {
   const read = usePageData<CheckIn>(`/api/check-in/${today}`)
   // The suggestion as the server answered a tap on it, until the check-in is read again.
   const [answered, setAnswered] = useState<{ base: CheckIn; adaptive: CheckIn['adaptive'] }>()
@@ -135,7 +136,7 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
         {adaptive.differs ? (
           <div className="flex flex-col gap-2 border-t pt-3">
             <p className="text-sm font-medium">{c.differs}</p>
-            <AdaptiveSuggestion summary={adaptive} onChange={(next) => read.data && setAnswered({ base: read.data, adaptive: next })} compact />
+            <AdaptiveSuggestion summary={adaptive} onChange={(next) => (setAnswered({ base: read.data!, adaptive: next }), onChange?.())} compact />
           </div>
         ) : (
           <p className="border-t pt-3 text-sm text-muted-foreground">

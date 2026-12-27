@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, CheckCheck, ChevronDown, Droplets, Minus, Pencil, Pill, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
 import { formatTime } from '../common/dates.ts'
+import { focusAfter } from '../common/focus.ts'
 import { usePageData } from '../common/page-data.ts'
 import { writes } from '../offline/writes.ts'
 import { getT, useT } from '../i18n/index.ts'
@@ -38,6 +39,7 @@ export function SupplementsCard(props: { date: string; save: (request: Promise<u
   const [open, setOpen] = useState(false)
   const [opened, setOpened] = useState<number>() // the taken one shown as a full row
   const shown = day.data
+  const card = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     setEditing(undefined)
@@ -46,19 +48,20 @@ export function SupplementsCard(props: { date: string; save: (request: Promise<u
   }, [props.date])
 
   // Shown at once, sent through the queue (works offline) with the day's new total, so a resent tap can't count twice.
-  async function setAmount(item: Item, amount: number | null) {
+  // Two pages follow it: the day here (day.save: read again once the taps after this one are saved too, so it never
+  // shows, nor counts on from, an older total) and Today's numbers, which also say why a change was refused.
+  function setAmount(item: Item, amount: number | null) {
     const write = writes.supplementIntake({ id: item.id, date: props.date }, amount, item.name)
     day.show(write)
-    await props.save(api.send(write))
-    day.reload()
+    const request = api.send(write)
+    void day.save(request)
+    void props.save(request)
   }
 
-  /** Take all: each one brought to its dose, shown at once, one request each through the queue. */
-  async function takeAll(items: Item[]) {
-    const changes = items.map((item) => writes.supplementIntake({ id: item.id, date: props.date }, item.dose, item.name))
-    for (const write of changes) day.show(write)
-    for (const write of changes) await props.save(api.send(write))
-    day.reload()
+  /** Makes a change to a supplement's row, which may turn it into a chip or fold the card: the focus goes with it. */
+  function withFocus(id: number, change: () => void) {
+    const find = (selector: string) => card.current?.querySelector<HTMLElement>(selector)
+    focusAfter(change, () => find(`[data-supplement="${id}"]`) ?? find('[data-slot=card-action] button'))
   }
 
   if (!shown) return null
@@ -84,16 +87,18 @@ export function SupplementsCard(props: { date: string; save: (request: Promise<u
       creatine={creatineOf(item)}
       editing={editing === item.id}
       onEdit={() => setEditing(editing === item.id ? undefined : item.id)}
-      onAmount={(amount) => {
-        setEditing(undefined)
-        setOpened(undefined)
-        setAmount(item, amount)
-      }}
+      onAmount={(amount) =>
+        withFocus(item.id, () => {
+          setEditing(undefined)
+          setOpened(undefined)
+          setAmount(item, amount)
+        })
+      }
       onFold={onFold}
     />
   )
   return (
-    <Card>
+    <Card ref={card}>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">{t.supplements.card.title}</h2>
         {counted.length > 0 && (
@@ -150,7 +155,12 @@ export function SupplementsCard(props: { date: string; save: (request: Promise<u
                         )}
                       </div>
                       {items.filter(isDue).length > 1 && (
-                        <Button variant="outline" size="sm" aria-label={t.supplements.card.takeAllAt(slot.name)} onClick={() => takeAll(items.filter(isDue))}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={t.supplements.card.takeAllAt(slot.name)}
+                          onClick={() => withFocus(items[0].id, () => items.filter(isDue).forEach((item) => setAmount(item, item.dose)))}
+                        >
                           <CheckCheck /> {t.supplements.card.takeAll}
                         </Button>
                       )}
@@ -168,6 +178,7 @@ export function SupplementsCard(props: { date: string; save: (request: Promise<u
                         <li key={item.id}>
                           <button
                             type="button"
+                            data-supplement={item.id}
                             aria-label={`${item.name}: ${t.supplements.card.status.complete}`}
                             onClick={() => setOpened(item.id)}
                             className="flex min-h-11 items-center gap-1.5 rounded-full border border-success/40 bg-success/10 py-1 pr-3 pl-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -211,6 +222,7 @@ function SupplementRow(props: {
       <div className="flex items-center gap-1">
         <button
           type="button"
+          data-supplement={item.id}
           aria-label={`${item.name}: ${t.supplements.card.status[status]}`}
           aria-pressed={status === 'complete' ? true : status === 'partial' ? 'mixed' : false}
           aria-expanded={props.onFold ? true : undefined}

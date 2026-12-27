@@ -69,7 +69,7 @@ export function FoodSearch(props: {
       .get<SearchResult>(`/api/foods/search?q=${encodeURIComponent(query)}${mealParams}`)
       // products ?? []: an answer from before the group was renamed (it was "germany")
       .then((found) => current && (setResult({ ...found, products: found.products ?? [], query }), setFailed(false)))
-      .catch(() => current && setFailed(true))
+      .catch(() => current && (setResult(undefined), setFailed(true))) // not the foods of the search before
     return () => {
       current = false
     }
@@ -98,6 +98,11 @@ export function FoodSearch(props: {
       current = false
     }
   }, [othersOpen, query, others?.query])
+
+  function toggleOthers() {
+    if (!othersOpen && others?.error) setOthers(undefined) // opened again: asked again
+    setOthersOpen(!othersOpen)
+  }
 
   const shown = searchable(props.query) && result ? result : undefined
   const shownCombos = shown && combos?.query === shown.query ? combos.items : []
@@ -166,7 +171,7 @@ export function FoodSearch(props: {
           <button
             type="button"
             aria-expanded={othersOpen}
-            onClick={() => setOthersOpen(!othersOpen)}
+            onClick={toggleOthers}
             className="flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground outline-none focus-visible:underline"
           >
             <ChevronDown className={cn('size-4 transition-transform', !othersOpen && '-rotate-90')} aria-hidden />

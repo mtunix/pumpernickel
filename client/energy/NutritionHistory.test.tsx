@@ -1,10 +1,12 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { addDays } from '../common/dates.ts'
 import { HistoryPage } from '../history/HistoryPage.tsx'
 import { ProfilePage } from '../body/ProfilePage.tsx'
 import { WeekReview } from '../training/WeekReview.tsx'
 import { CheckInCard } from './CheckInCard.tsx'
+import type { NutritionHistory as History } from './history-types.ts'
+import { TdeeChart } from './NutritionCharts.tsx'
 import { personalKey } from '../common/person.ts'
 import { showTestPerson, startTestApi } from '../testing/test-api.ts'
 import { TodayOverview } from '../today/TodayOverview.tsx'
@@ -74,6 +76,13 @@ test('History shows weekly averages, the adaptive estimate per week and the diet
   expect(await within(screen.getByRole('table', { name: 'Days' })).findAllByRole('row')).toHaveLength(79) // 31 Aug to 16 Nov
 })
 
+test('a diet phase since an earlier year says so', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ ...person, validFrom: '2025-12-20' })
+  render(<HistoryPage today="2026-01-16" />)
+  expect(await screen.findByRole('list', { name: 'Diet phases' })).toHaveTextContent('since 20 Dec 2025 · 4 wk')
+})
+
 test('the profile page shows the estimate and accepts it as a new version', async () => {
   await seed('2026-10-18')
   render(<ProfilePage today="2026-11-17" />)
@@ -136,6 +145,34 @@ test("Today shows the weekly check-in on Mondays until it is closed (the person'
   expect(localStorage.getItem(personalKey(me.id, 'check-in-dismissed'))).toBeNull()
 })
 
+test('the check-in closed on one Monday is there on the next, with the app open all week', async () => {
+  localStorage.clear()
+  startTestApi()
+  const on = (today: string) => <TodayOverview today={today} onOpenProfile={() => {}} onOpenTraining={() => {}} date={today} />
+  const { rerender } = render(on('2026-11-16'))
+  await userEvent.click(await screen.findByRole('button', { name: 'Close check-in' }))
+  rerender(on('2026-11-17'))
+  rerender(on('2026-11-23'))
+  expect(await screen.findByRole('region', { name: 'Weekly check-in' })).toHaveTextContent('Last week, 16–22 Nov')
+})
+
+test("the estimate accepted in the check-in: the day's target follows, on Today and in History", async () => {
+  localStorage.clear()
+  const api = await seed()
+  const { unmount } = render(<TodayOverview today="2026-11-16" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Use this estimate' }))
+  // maintaining, nothing else to take off: the target is the estimate (2,985)
+  await waitFor(() => expect(screen.getByText('Target').nextElementSibling).toHaveTextContent('2,985'))
+  unmount()
+
+  await api.post('/api/adaptive-tdee/2026-11-16/formula').send({})
+  render(<HistoryPage today="2026-11-16" />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Weekly check-in' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Use this estimate' }))
+  const today = () => within(screen.getByRole('table', { name: 'Days' })).getAllByRole('row')[1]
+  await waitFor(() => expect(today()).toHaveTextContent('Mon 16 Nov–2,985'))
+})
+
 test('no check-in on other days', async () => {
   await seed()
   render(<TodayOverview today="2026-11-17" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
@@ -148,6 +185,14 @@ test('a new user (no profile, nothing logged) gets a kcal axis in kcal, not 0–
   render(<HistoryPage today="2026-11-16" />)
   const chart = await screen.findByRole('img', { name: 'kcal eaten per day against the target' })
   expect([...chart.querySelectorAll('text')].map((text) => text.textContent).slice(0, 4)).toEqual(['0', '500', '1k', '1.5k'])
+})
+
+test('the axis of the estimate names its ticks as they are: 2.25k, not 2.3k', () => {
+  const week = (to: string, tdee: number, formulaBase: number) => ({ start: to, end: to, formulaBase, adaptive: { to, tdee } })
+  const weeks = [week('2026-11-08', 2050, 2690), week('2026-11-15', 2400, 2700)] as unknown as History['weeks']
+  render(<TdeeChart weeks={weeks} />)
+  const texts = [...screen.getByRole('img').querySelectorAll('text')].map((text) => text.textContent)
+  expect(texts.filter((text) => text?.endsWith('k'))).toEqual(['2k', '2.25k', '2.5k', '2.75k'])
 })
 
 describe("the check-in's training", () => {

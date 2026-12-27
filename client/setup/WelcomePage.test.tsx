@@ -1,8 +1,11 @@
 // The first-run setup, step by step: what each step saves, which steps follow from "What is it for?", skipping.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { resetAccount, signIn, startAccount } from '../accounts/account.ts'
 import { startAccountsTestApi, startTestApi } from '../testing/test-api.ts'
+import { holdRequests, settleRequests } from '../testing/test-requests.ts'
+import { setUnits } from '../common/units.ts'
+import { YouStep } from './steps/YouStep.tsx'
 import { stepsFor, WelcomePage } from './WelcomePage.tsx'
 
 const step = (title: string) => screen.findByRole('region', { name: title })
@@ -90,6 +93,55 @@ test('nutrition only: no training step; every step can be skipped', async () => 
   ).toEqual(['Log your first meal'])
   expect((await api.get('/api/profile')).body).toBeNull()
   await waitFor(async () => expect((await api.get('/api/setup')).body.uses).toEqual({ training: false, nutrition: true }))
+})
+
+test('uses and units chosen before and read only while their step shows are shown there, and stay', async () => {
+  const api = startTestApi()
+  await api.put('/api/setup').send({ uses: { training: false, nutrition: true } })
+  await api.put('/api/settings').send({ units: 'imperial' })
+  const reading = holdRequests((request) => request === 'GET /api/setup')
+  render(<WelcomePage today="2026-12-16" />)
+  await click(await step('Welcome'), /Get started/)
+  const uses = await step('What is it for?')
+  await reading.release()
+  act(() => setUnits('imperial')) // as the app's start does once the settings are read
+  expect(within(uses).getByRole('checkbox', { name: /^Training/ })).not.toBeChecked()
+  expect(within(uses).getByRole('radio', { name: /^Imperial/ })).toBeChecked()
+
+  await click(uses, /Next/)
+  await step('About you')
+  await settleRequests()
+  expect((await api.get('/api/setup')).body.uses).toEqual({ training: false, nutrition: true })
+  expect((await api.get('/api/settings')).body.units).toBe('imperial')
+})
+
+describe('About you with a profile there already', () => {
+  const profile = { validFrom: '2026-09-01', sex: 'male', birthDate: '1990-01-01', heightCm: 175, pal: 1.4 }
+
+  test('what is not asked, and what is left as shown, keeps its value', async () => {
+    const api = startTestApi()
+    await api.put('/api/profile').send({ ...profile, goal: 'cut', goalMode: 'kcal', fixedKcal: 300, proteinPerKg: 2.4, goalWeightKg: 70 })
+    setUnits('imperial')
+    render(<YouStep today="2026-12-16" onNext={() => {}} />)
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Height (in)' })).toHaveValue('8.9')) // read back: 174.99 cm
+    await userEvent.type(screen.getByRole('textbox', { name: 'Weight today (lb)' }), '180')
+    await userEvent.click(screen.getByRole('radio', { name: /On your feet a fair bit/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Save/ }))
+    await step('Your target')
+    const kept = { heightCm: 175, goal: 'cut', goalMode: 'kcal', fixedKcal: 300, proteinPerKg: 2.4, goalWeightKg: 70 }
+    expect((await api.get('/api/profile')).body).toMatchObject({ validFrom: '2026-12-16', pal: 1.6, ...kept })
+  })
+
+  test('read after the first answers, it fills in only the others', async () => {
+    const api = startTestApi()
+    await api.put('/api/profile').send(profile)
+    const reading = holdRequests((request) => request === 'GET /api/profile')
+    render(<YouStep today="2026-12-16" onNext={() => {}} />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Height (cm)' }), '181')
+    await reading.release()
+    expect(screen.getByRole('radio', { name: 'Male' })).toBeChecked()
+    expect(screen.getByRole('textbox', { name: 'Height (cm)' })).toHaveValue('181')
+  })
 })
 
 /** Through the first steps with training only, to the training step. */

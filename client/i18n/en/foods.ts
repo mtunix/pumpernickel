@@ -20,6 +20,7 @@ export const foods = {
     newFood: 'New food',
     create: 'Create',
     search: 'Search your foods',
+    searchHint: 'Search your foods', // in the empty field, which is short on a phone
     list: 'Your foods',
     noArchived: 'No archived foods.',
     nothingFound: 'Nothing found.',

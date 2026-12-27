@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { HistoryPage } from './HistoryPage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
@@ -157,12 +157,48 @@ test('a late answer for an exercise no longer chosen does not show under the one
   expect(await firstRow()).toHaveTextContent('Fri 6 Nov2 sets')
 })
 
+test('not loaded: both histories can be tried again', async () => {
+  await seed()
+  const online = globalThis.fetch
+  vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
+  render(<HistoryPage today="2026-11-06" />)
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2))
+  vi.stubGlobal('fetch', online)
+  for (const button of screen.getAllByRole('button', { name: 'Try again' })) await userEvent.click(button)
+  expect(await screen.findByText('4 training days in 8 weeks')).toBeInTheDocument()
+  expect(await screen.findByRole('table', { name: 'Days' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+})
+
 test('keeps archived exercises in the progress picker', async () => {
   const api = await seed()
   await api.put('/api/exercises/2').send({ name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: true })
   render(<HistoryPage today="2026-11-06" />)
 
   expect(await screen.findByRole('option', { name: 'Weighted pull-ups (archived)' })).toBeInTheDocument()
+})
+
+test('a setting changed at a session without reps is marked at the next one with a point, inside the chart', async () => {
+  const api = startTestApi()
+  await api.post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
+  const setting = { name: 'Feet', unit: 'cm', harder: 'less' }
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [], measure: 'reps', archived: false, setting })
+  const log = async (date: string, height: number, reps?: number) => {
+    await api.put(`/api/days/${date}/exercises/1`).send({ setsDone: 3 })
+    if (reps) await api.put(`/api/days/${date}/exercises/1/sets/1`).send({ reps })
+    await api.put(`/api/days/${date}/exercises/1/setting`).send({ value: height })
+  }
+  await log('2026-10-01', 60)
+  await log('2026-10-15', 50)
+  await log('2026-11-01', 50, 8)
+  await log('2026-11-05', 40)
+  await log('2026-11-08', 40, 9)
+  await log('2026-11-15', 30)
+  render(<HistoryPage today="2026-11-16" />)
+  await screen.findByRole('option', { name: 'Push-ups' })
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Exercise' }), 'Push-ups')
+  const chart = await screen.findByRole('img', { name: 'Most reps in a set' })
+  expect([...chart.querySelectorAll('g[aria-label]')].map((marker) => marker.getAttribute('aria-label'))).toEqual(['40 cm from 8 Nov'])
 })
 
 test('charts holds in seconds', async () => {

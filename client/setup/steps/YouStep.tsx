@@ -1,6 +1,6 @@
 // The setup's step about you, with nutrition (WelcomePage.tsx): the profile and the first weigh-in, then the target
 // they give.
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ChevronRight, CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -48,57 +48,65 @@ type You = {
   ratePct: number | null
 }
 
+const nothing: You = { sex: '', birthDate: '', heightCm: '', heightFt: '', heightIn: '', kg: '', pal: null, goal: '', ratePct: null }
+
+/** The step filled in from a profile there already (from an earlier try, or the app used before); today's weight is asked. */
+function fromProfile(profile: Profile): You {
+  const { feet, inches } = feetAndInches(profile.heightCm)
+  return {
+    ...nothing,
+    sex: profile.sex,
+    birthDate: profile.birthDate,
+    heightCm: inputNumber(profile.heightCm),
+    heightFt: String(feet),
+    heightIn: inputNumber(inches),
+    pal: profile.pal,
+    goal: profile.goal,
+    ratePct: profile.goalMode === 'rate' ? profile.ratePct : null, // a pace in kcal is none of the presets
+  }
+}
+
 /** Sex, birth date, height, today's weight, activity and goal: the profile and the first weigh-in, then the target. */
 export function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
   const all = useT()
   const t = all.setup.you
   const units = useUnits()
   const imperial = units === 'imperial'
-  const [you, setYou] = useState<You>({ sex: '', birthDate: '', heightCm: '', heightFt: '', heightIn: '', kg: '', pal: null, goal: '', ratePct: null })
+  const profile = usePageData<Profile | null>('/api/profile').data
+  // What is answered here, over the profile there already: it may be read after the first answers.
+  const [answers, setAnswers] = useState<Partial<You>>({})
+  const you: You = { ...(profile ? fromProfile(profile) : nothing), ...answers }
+  const answer = (fields: Partial<You>) => setAnswers((last) => ({ ...last, ...fields }))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [target, setTarget] = useState<number | null>()
   const complete = you.sex && you.birthDate && (imperial ? you.heightFt : you.heightCm) && you.kg && you.pal && you.goal
 
-  // A profile there already (from an earlier try): its values to start from (the first answer only: then they are
-  // being typed here).
-  const profile = usePageData<Profile | null>('/api/profile').data
-  const started = useRef(false)
-  useEffect(() => {
-    if (profile === undefined || started.current) return
-    started.current = true
-    if (profile)
-      setYou((last) => ({
-        ...last,
-        sex: profile.sex,
-        birthDate: profile.birthDate,
-        heightCm: inputNumber(profile.heightCm),
-        heightFt: String(feetAndInches(profile.heightCm).feet),
-        heightIn: inputNumber(feetAndInches(profile.heightCm).inches),
-        pal: profile.pal,
-        goal: profile.goal,
-        ratePct: profile.ratePct,
-      }))
-  }, [profile])
-
   function pickGoal(goal: string) {
+    if (goal === you.goal) return
     const steady = goal === 'cut' ? 0.5 : goal === 'gain' ? 0.25 : 0
-    setYou({ ...you, goal, ratePct: steady })
+    answer({ goal, ratePct: steady })
   }
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
     setBusy(true)
     try {
+      // The settings there already stay (macros, goal weight, an accepted base): only the answers go over them. Left as
+      // shown, the height keeps its exact cm and the pace its own percentage or kcal.
+      const known = profile === undefined ? await api.get<Profile | null>('/api/profile') : profile
+      const heightAnswered = imperial ? (answers.heightFt ?? answers.heightIn) !== undefined : answers.heightCm !== undefined
       await api.put('/api/profile', {
+        ...known,
         validFrom: today,
         sex: you.sex,
         birthDate: you.birthDate,
-        heightCm: imperial ? feetAndInchesToCm(parseNumber(you.heightFt), parseNumber(you.heightIn || '0')) : parseNumber(you.heightCm),
         pal: you.pal,
         goal: you.goal,
-        goalMode: 'rate',
-        ratePct: you.ratePct ?? 0,
+        ...(heightAnswered && {
+          heightCm: imperial ? feetAndInchesToCm(parseNumber(you.heightFt), parseNumber(you.heightIn || '0')) : parseNumber(you.heightCm),
+        }),
+        ...(answers.ratePct !== undefined && { goalMode: 'rate', ratePct: you.ratePct }),
       })
       await api.send(writes.weighIn({ date: today }, shownToKg(parseNumber(you.kg), units))) // 154 lb: the exact kg
       setError('')
@@ -154,16 +162,16 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
             { value: 'female', label: t.female },
             { value: 'male', label: t.male },
           ]}
-          onChange={(sex) => setYou({ ...you, sex })}
+          onChange={(sex) => answer({ sex })}
         />
         <div className="grid grid-cols-2 gap-3">
           <Field label={t.birthDate} className="col-span-2">
-            <Input type="date" className="h-11" value={you.birthDate} max={today} onChange={(e) => setYou({ ...you, birthDate: e.target.value })} required />
+            <Input type="date" className="h-11" value={you.birthDate} max={today} onChange={(e) => answer({ birthDate: e.target.value })} required />
           </Field>
           {imperial ? (
             <div className="grid grid-cols-2 gap-2">
               <Field label={t.heightFt}>
-                <Input inputMode="numeric" className="h-11" value={you.heightFt} onChange={(e) => setYou({ ...you, heightFt: e.target.value })} required />
+                <Input inputMode="numeric" className="h-11" value={you.heightFt} onChange={(e) => answer({ heightFt: e.target.value })} required />
               </Field>
               <Field label={t.inches}>
                 <Input
@@ -171,17 +179,17 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
                   aria-label={t.heightIn}
                   className="h-11"
                   value={you.heightIn}
-                  onChange={(e) => setYou({ ...you, heightIn: e.target.value })}
+                  onChange={(e) => answer({ heightIn: e.target.value })}
                 />
               </Field>
             </div>
           ) : (
             <Field label={t.heightCm}>
-              <Input inputMode="decimal" className="h-11" value={you.heightCm} onChange={(e) => setYou({ ...you, heightCm: e.target.value })} required />
+              <Input inputMode="decimal" className="h-11" value={you.heightCm} onChange={(e) => answer({ heightCm: e.target.value })} required />
             </Field>
           )}
           <Field label={t.weightToday(weightUnit(units))}>
-            <Input inputMode="decimal" className="h-11" value={you.kg} onChange={(e) => setYou({ ...you, kg: e.target.value })} required />
+            <Input inputMode="decimal" className="h-11" value={you.kg} onChange={(e) => answer({ kg: e.target.value })} required />
           </Field>
         </div>
         <div role="radiogroup" aria-label={t.activity} className="flex flex-col gap-2">
@@ -193,7 +201,7 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
               label={t.levels[level.level].label}
               hint={t.levels[level.level].hint}
               checked={you.pal === level.pal}
-              onChange={() => setYou({ ...you, pal: level.pal })}
+              onChange={() => answer({ pal: level.pal })}
             />
           ))}
         </div>
@@ -217,7 +225,7 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
               detail: `${formatNumber(pace.pct, { digits: 2 })} %`,
             }))}
             hint={t.paceHint}
-            onChange={(pct) => setYou({ ...you, ratePct: Number(pct) })}
+            onChange={(pct) => answer({ ratePct: Number(pct) })}
           />
         )}
         {error && (

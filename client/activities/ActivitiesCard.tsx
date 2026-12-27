@@ -175,7 +175,7 @@ function AddActivityForm(props: {
   onAdd: (body: { code: string; minutes: number; note: string }, activity: CompendiumActivity) => unknown
 }) {
   const [query, setQuery] = useState('')
-  const { data: results = [], readError } = usePageData<CompendiumActivity[]>(`/api/activities/search?q=${encodeURIComponent(query)}`, { keep: true })
+  const { data: results, readError } = usePageData<CompendiumActivity[]>(`/api/activities/search?q=${encodeURIComponent(query)}`, { keep: true })
   const [chosen, setChosen] = useState<CompendiumActivity>()
   const [minutes, setMinutes] = useState('')
   const [note, setNote] = useState('')
@@ -244,7 +244,7 @@ function AddActivityForm(props: {
         </Button>
       </div>
       <ul aria-label={t.today.activities.found} className="flex max-h-80 flex-col overflow-y-auto rounded-lg border bg-background">
-        {results.map((activity) => (
+        {results?.map((activity) => (
           <li key={activity.code} className="border-b last:border-b-0">
             <button
               type="button"
@@ -256,7 +256,9 @@ function AddActivityForm(props: {
             </button>
           </li>
         ))}
-        {results.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">{readError || t.today.activities.nothingFound}</li>}
+        {!results?.length && (readError || results) && (
+          <li className="px-3 py-2 text-sm text-muted-foreground">{readError || t.today.activities.nothingFound}</li>
+        )}
       </ul>
     </div>
   )

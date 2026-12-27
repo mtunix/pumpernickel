@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, CloudUpload, Copy, Layers, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { formatNumber } from '../common/units.ts'
 import { ScanFoodButton } from './barcode/BarcodeScanner.tsx'
 import { addDays, localToday } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
+import { useBusy } from '../common/use-busy.ts'
 import { getT, useT } from '../i18n/index.ts'
 import type { AmountChoice, DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
 
@@ -31,6 +32,8 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
   const [editing, setEditing] = useState<DiaryEntry>()
   const [savingCombo, setSavingCombo] = useState<Meal>()
   const [notice, setNotice] = useState('')
+  const [copying, runCopy] = useBusy()
+  const addButtons = useRef<Partial<Record<MealKey, HTMLButtonElement | null>>>({})
   // A combo saved after a refused change: its notice takes the place of the error line (the next save clears it).
   const error = notice ? '' : diary.error
 
@@ -44,11 +47,12 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
 
   function copyFromYesterday(meal?: Meal) {
     const yesterday = addDays(props.date, -1)
-    const copy = api.post<{ copied: number }>(`/api/days/${props.date}/diary/copy`, { from: yesterday, meal: meal?.key })
-    return save(
-      copy.then(({ copied }) => {
-        if (copied === 0) throw new Error(meal ? m.nothingInMealYesterday(meal.name) : m.nothingYesterday)
-      }),
+    return runCopy(() =>
+      save(
+        api.post<{ copied: number }>(`/api/days/${props.date}/diary/copy`, { from: yesterday, meal: meal?.key }).then(({ copied }) => {
+          if (copied === 0) throw new Error(meal ? m.nothingInMealYesterday(meal.name) : m.nothingYesterday)
+        }),
+      ),
     )
   }
 
@@ -78,7 +82,13 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                   {meal.entries.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{macroText(meal.totals)}</span>}
                 </div>
                 <span className="text-sm text-muted-foreground tabular-nums">{formatNumber(meal.totals.kcal, { digits: 0 })} kcal</span>
-                <Button size="icon-lg" className="rounded-full" aria-label={m.addTo(meal.name)} onClick={() => setAdding(meal.key)}>
+                <Button
+                  ref={(button) => void (addButtons.current[meal.key] = button)}
+                  size="icon-lg"
+                  className="rounded-full"
+                  aria-label={m.addTo(meal.name)}
+                  onClick={() => setAdding(meal.key)}
+                >
                   <Plus />
                 </Button>
               </div>
@@ -92,8 +102,8 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                         onClick={() => setEditing(entry)}
                       >
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="flex items-center gap-1 truncate text-sm font-medium">
-                            {entry.name}
+                          <span className="flex items-center gap-1 text-sm font-medium">
+                            <span className="truncate">{entry.name}</span>
                             {entry.id < 0 && <CloudUpload className="size-3.5 shrink-0 text-muted-foreground" aria-label={m.waitingToSync} />}
                           </span>
                           <span className="truncate text-xs text-muted-foreground">{entry.quick ? t.diary.quickAdd : amountText(entry)}</span>
@@ -108,7 +118,13 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                 </ul>
               )}
               {meal.entries.length === 0 && (
-                <Button variant="link" size="sm" className="h-7 self-start px-0 text-muted-foreground" onClick={() => copyFromYesterday(meal)}>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-7 self-start px-0 text-muted-foreground"
+                  disabled={copying}
+                  onClick={() => copyFromYesterday(meal)}
+                >
                   <Copy /> {m.copyFromYesterday}
                 </Button>
               )}
@@ -135,7 +151,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
               </span>
             </label>
             {dayEmpty && (
-              <Button variant="outline" size="sm" onClick={() => copyFromYesterday()}>
+              <Button variant="outline" size="sm" disabled={copying} onClick={() => copyFromYesterday()}>
                 <Copy /> {m.copyDayFromYesterday}
               </Button>
             )}
@@ -176,6 +192,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
           await save(request)
           setEditing(undefined)
         }}
+        focusAfterDelete={(meal) => addButtons.current[meal]?.focus({ preventScroll: true })}
       />
     </section>
   )
@@ -210,11 +227,31 @@ function changedAmount(entry: DiaryEntry, { amount, portionName, portionCount }:
 }
 
 /** Change an entry's amount, portion or meal (a quick add: its values), or delete it. */
-function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () => void; onSave: (request: Promise<unknown>) => Promise<void> }) {
+function EditEntrySheet(props: {
+  entry?: DiaryEntry
+  meals: Meal[]
+  onClose: () => void
+  onSave: (request: Promise<unknown>) => Promise<void>
+  focusAfterDelete: (meal: MealKey) => void // the entry the sheet was opened from is gone with it
+}) {
   const { entry } = props
   const t = useT()
+  const deletedFrom = useRef<MealKey>(undefined)
+
+  function remove(entry: DiaryEntry) {
+    deletedFrom.current = entry.meal
+    void props.onSave(api.send(writes.deleteEntry({ id: entry.id })))
+  }
+
+  function onCloseAutoFocus(event: Event) {
+    if (!deletedFrom.current) return
+    event.preventDefault()
+    props.focusAfterDelete(deletedFrom.current)
+    deletedFrom.current = undefined
+  }
+
   const deleteButton = entry && (
-    <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => props.onSave(api.send(writes.deleteEntry({ id: entry.id })))}>
+    <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => remove(entry)}>
       <Trash2 /> {t.common.delete}
     </Button>
   )
@@ -224,6 +261,7 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
         side="bottom"
         className="mx-auto max-h-[92%] max-w-xl overflow-y-auto pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl"
         onOpenAutoFocus={focusSheet} // no keyboard popping up over the form
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <div className="border-b px-4 py-3 pr-12">
           <SheetTitle>{t.diary.editEntry.title}</SheetTitle>
@@ -267,6 +305,7 @@ function SaveComboSheet(props: { meal?: Meal; onClose: () => void; onSave: (name
   const t = useT()
   const [name, setName] = useState('')
   const [problem, setProblem] = useState('')
+  const [busy, run] = useBusy()
 
   useEffect(() => {
     if (props.meal) {
@@ -275,9 +314,9 @@ function SaveComboSheet(props: { meal?: Meal; onClose: () => void; onSave: (name
     }
   }, [props.meal])
 
-  async function submit(event: React.FormEvent) {
+  function submit(event: React.FormEvent) {
     event.preventDefault()
-    setProblem((await props.onSave(name.trim())) ?? '')
+    void run(async () => setProblem((await props.onSave(name.trim())) ?? ''))
   }
 
   return (
@@ -297,7 +336,7 @@ function SaveComboSheet(props: { meal?: Meal; onClose: () => void; onSave: (name
               {problem}
             </p>
           )}
-          <Button type="submit" size="lg" className="h-11 text-base">
+          <Button type="submit" size="lg" className="h-11 text-base" disabled={busy}>
             {t.diary.saveCombo.submit}
           </Button>
         </form>

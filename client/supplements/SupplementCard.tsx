@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
-import { formatShortDay, formatTime } from '../common/dates.ts'
+import { formatShortDayOrDate, formatTime } from '../common/dates.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { amountText, scheduleText, type SupplementListItem, type Slot } from './supplement-types.ts'
 import { SupplementForm, type Other, type Run } from './SupplementForm.tsx'
@@ -57,7 +57,7 @@ export function SupplementCard(props: {
             {item.slot && item.slot !== 'any' && ` · ${props.slots.find((slot) => slot.key === item.slot)?.name ?? ''}`}
             {scheduleText(item) && ` · ${scheduleText(item)}`}
             {remindBy && ` · ${t.supplements.page.reminder(formatTime(remindBy))}`} · {takenText(item)}
-            {item.lastTaken && item.lastTaken !== props.today && `, ${t.supplements.page.last(formatShortDay(item.lastTaken))}`}
+            {item.lastTaken && item.lastTaken !== props.today && `, ${t.supplements.page.last(formatShortDayOrDate(item.lastTaken, props.today))}`}
           </span>
         </span>
         <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', props.open && 'rotate-180')} aria-hidden />

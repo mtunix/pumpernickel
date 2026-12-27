@@ -22,7 +22,6 @@ afterEach(async () => {
   if (activePerson() === null && shownPerson() === undefined) return
   // a test showed a person, or nobody (showTestPerson, the sign-in tests): as at the start again, with the stand-in's
   // queue, sending
-  forgetKept()
   setActivePerson(null)
   resetShown()
   setDatabasePerson('tests')
@@ -38,6 +37,9 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 }
+
+// What the modules keep in memory of the person shown (e.g. what is typed in Profile & targets): a test starts without.
+afterEach(forgetKept)
 
 // Answers still on their way when a test ends must not reach a page after the test file's DOM is gone.
 afterEach(settleRequests)

@@ -1,7 +1,7 @@
 // The first-run setup: the wizard (what is asked, in which order, and the frame around it) and the step that picks
 // what the app is used for and the units. The other steps are in steps/, one file each; WelcomeStep.tsx also holds
 // StepCard and ChoiceRow, which every step uses.
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Apple, ChevronRight, Dumbbell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -10,7 +10,7 @@ import { usePageData } from '../common/page-data.ts'
 import { navigate, type Route } from '../app/router.ts'
 import type { AppSettings } from '../app/app-settings.ts'
 import { useT } from '../i18n/index.ts'
-import { formatHeight, formatWeight, getUnits, setUnits, type UnitSystem } from '../common/units.ts'
+import { formatHeight, formatWeight, getUnits, setUnits, type UnitSystem, useUnits } from '../common/units.ts'
 import type { Setup, Uses } from './setup-types.ts'
 import { ChoiceRow, StepCard, WelcomeStep } from './steps/WelcomeStep.tsx'
 import { YouStep } from './steps/YouStep.tsx'
@@ -43,22 +43,15 @@ export function stepsFor(uses: Uses, instanceSteps = true): Step[] {
  */
 export function WelcomePage({ today }: { today: string }) {
   const t = useT().setup
-  const [uses, setUses] = useState<Uses>({ training: true, nutrition: true })
+  const [picked, setPicked] = useState<Uses>()
   const [step, setStep] = useState<Step>('welcome')
   // reloaded when the food import finishes (the food step then says what the food data holds)
   const setupRead = usePageData<Setup>('/api/setup')
   const setup = setupRead.data
+  const uses = picked ?? setup?.uses ?? { training: true, nutrition: true } // as chosen here, else in an earlier try
   const instanceSteps = setup?.instanceSteps === true // (not known yet: none; the food step comes after the others)
   const steps = stepsFor(uses, instanceSteps)
   const index = steps.indexOf(step)
-
-  // What it is used for, as chosen in an earlier try: from the first answer only (then it is being chosen here).
-  const usesTaken = useRef(false)
-  useEffect(() => {
-    if (!setup || usesTaken.current) return
-    usesTaken.current = true
-    if (setup.uses) setUses(setup.uses)
-  }, [setup])
 
   const next = () => {
     setStep(steps[index + 1])
@@ -96,10 +89,11 @@ export function WelcomePage({ today }: { today: string }) {
         {step === 'uses' && (
           <UsesStep
             uses={uses}
+            onSkip={next}
             onNext={(picked, units) => {
-              setUses(picked)
+              setPicked(picked)
               api.put('/api/setup', { uses: picked }).catch(() => {}) // only decides the steps and the first tab
-              if (units && units !== getUnits()) {
+              if (units !== getUnits()) {
                 setUnits(units) // the next steps ask in these units already
                 api.put<AppSettings>('/api/settings', { units }).catch(() => {}) // else it can be set under More → Settings
               }
@@ -120,11 +114,15 @@ export function WelcomePage({ today }: { today: string }) {
 /** How a unit system looks: "70 kg · 175 cm", "154 lb · 5′ 9″". */
 export const unitsExample = (units: UnitSystem) => `${formatWeight(70, units, { digits: 0 })} · ${formatHeight(175, units)}`
 
-function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units?: UnitSystem) => void }) {
+function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units: UnitSystem) => void; onSkip: () => void }) {
   const all = useT()
   const t = all.setup.uses
-  const [uses, setUses] = useState(props.uses)
-  const [units, setUnitsPicked] = useState(getUnits)
+  // Until something is ticked here, as the server has it: its answer may come after the step.
+  const [ticked, setTicked] = useState<Uses>()
+  const uses = ticked ?? props.uses
+  const [unitsPicked, setUnitsPicked] = useState<UnitSystem>()
+  const unitsNow = useUnits()
+  const units = unitsPicked ?? unitsNow
   return (
     <StepCard
       title={t.title}
@@ -134,7 +132,7 @@ function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units?: UnitSystem) 
           {all.common.next} <ChevronRight />
         </Button>
       }
-      onSkip={() => props.onNext(props.uses)}
+      onSkip={props.onSkip}
     >
       <div className="flex flex-col gap-2">
         <ChoiceRow
@@ -142,14 +140,14 @@ function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units?: UnitSystem) 
           label={t.training}
           hint={t.trainingHint}
           checked={uses.training}
-          onChange={() => setUses({ ...uses, training: !uses.training })}
+          onChange={() => setTicked({ ...uses, training: !uses.training })}
         />
         <ChoiceRow
           icon={<Apple className="size-5 text-primary" aria-hidden />}
           label={t.nutrition}
           hint={t.nutritionHint}
           checked={uses.nutrition}
-          onChange={() => setUses({ ...uses, nutrition: !uses.nutrition })}
+          onChange={() => setTicked({ ...uses, nutrition: !uses.nutrition })}
         />
       </div>
       <div role="radiogroup" aria-label={all.settings.units.title} className="flex flex-col gap-2">

@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
-import { formatShortDay, formatTime } from '../common/dates.ts'
+import { localDate } from '../../shared/dates.ts'
+import { formatShortDayOrDate, formatTime } from '../common/dates.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { formatCount, formatNumber, formatWeight, getUnits } from '../common/units.ts'
 import { languageHeaders, personHeaders } from '../offline/http.ts'
@@ -26,7 +27,9 @@ async function upload<T>(file: File, query: string): Promise<T> {
 
 /** A count with its noun, from the texts: plural(3, t.days) → "3 days". */
 const plural = (n: number, noun: (n: number, count: string) => string) => noun(n, formatCount(n))
-const dates = (list: string[]) => list.slice(0, 5).map(formatShortDay).join(', ') + (list.length > 5 ? getT().data.ont.moreDates(list.length - 5) : '')
+/** A day as the summary names it: with its year when it isn't this one, as an export is often years old. */
+const shortDay = (date: string) => formatShortDayOrDate(date, localDate())
+const dates = (list: string[]) => list.slice(0, 5).map(shortDay).join(', ') + (list.length > 5 ? getT().data.ont.moreDates(list.length - 5) : '')
 
 /** More → Data: OpenNutriTracker export → dry run summary (counts, conflicts, choices) → import. */
 export function OntImportCard() {
@@ -129,7 +132,7 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
     <div className="flex flex-col gap-3 text-sm" aria-label={t.summary} role="region">
       <p>
         {t.format(plan.format.toUpperCase())}
-        {plan.from && plan.to && `, ${formatShortDay(plan.from)} – ${formatShortDay(plan.to)}`}
+        {plan.from && plan.to && `, ${shortDay(plan.from)} – ${shortDay(plan.to)}`}
         {plan.dayStartMinutes > 0 && t.dayStart(formatTime(dayStart))}
       </p>
       <ul className="flex flex-col gap-2">
@@ -173,7 +176,7 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
             {profile.lastCalorieGoal && (
               <li>
                 {t.dailyGoal(
-                  formatShortDay(profile.lastCalorieGoal.date),
+                  shortDay(profile.lastCalorieGoal.date),
                   formatKcal(profile.lastCalorieGoal.kcal),
                   profile.lastCalorieGoal.proteinG !== null ? formatNumber(profile.lastCalorieGoal.proteinG, { digits: 0 }) : undefined,
                 )}
@@ -190,7 +193,7 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
               </li>
             )}
             {profile.lastWeight && (
-              <li>{t.lastWeight(formatWeight(profile.lastWeight.kg, getUnits(), { digits: 2 }), formatShortDay(profile.lastWeight.date))}</li>
+              <li>{t.lastWeight(formatWeight(profile.lastWeight.kg, getUnits(), { digits: 2 }), shortDay(profile.lastWeight.date))}</li>
             )}
           </ul>
           <p className="mt-1 text-xs text-muted-foreground">{t.noProfile}</p>

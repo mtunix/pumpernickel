@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, CircleAlert, PackagePlus, Zap } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -34,7 +34,8 @@ import { kcalFromMacros } from '../../shared/diary/rules.ts'
 
 /** What a toolbar (e.g. the barcode scanner) can do in the sheet. */
 export type AddSheetActions = {
-  pick: (food: FoodItem) => void // go to the amount step with this food (from the search, a barcode lookup, …)
+  /** Go on with this food (from the search, a barcode lookup, …): its amount, or "Create food" when its kcal are not known. */
+  pick: (food: FoodItem) => void
   createFood: (draft?: FoodDraft, note?: string) => void // open "Create food", e.g. with { barcodes: [code] } and why
   quickAdd: () => void
 }
@@ -45,6 +46,9 @@ type Step =
   | { name: 'combo'; combo: Combo }
   | { name: 'quick' }
   | { name: 'create'; draft: FoodDraft; note?: string }
+
+/** "Create food" filled in with what is known of a food that can't be logged as it is. */
+const draftOf = ({ name, brand, unit, nutrients, portions, barcodes }: FoodItem): FoodDraft => ({ name, brand, unit, nutrients, portions, barcodes })
 
 /** The body of POST /api/days/:date/diary for a food: your food by id, a reference food by its id (copied on first use). */
 export function logBody(food: FoodItem, choice: AmountChoice & { meal: MealKey }) {
@@ -73,6 +77,10 @@ export function AddFoodSheet(props: {
 }) {
   const t = useT()
   const [step, setStep] = useState<Step>({ name: 'search' })
+  // An answer moves the sheet on only from the step it was sent from, not one opened meanwhile (Back, or closed and
+  // opened again): what is typed there stays.
+  const stepNow = useRef(step)
+  stepNow.current = step
   const [query, setQuery] = useState('')
   // Asked afresh each time it opens (url null while closed), and again after each "+".
   const suggestionsRead = usePageData<Suggestions>(props.open ? `/api/diary/suggestions?meal=${props.meal}&date=${props.date}` : null)
@@ -100,7 +108,7 @@ export function AddFoodSheet(props: {
   }
 
   const actions: AddSheetActions = {
-    pick: (food) => go({ name: 'amount', food }),
+    pick: (food) => go(food.nutrients.kcal === null ? { name: 'create', draft: draftOf(food), note: t.diary.sheet.kcalUnknown } : { name: 'amount', food }),
     createFood: (draft, note) => go({ name: 'create', draft: draft ?? {}, note }),
     quickAdd: () => go({ name: 'quick' }),
   }
@@ -116,14 +124,17 @@ export function AddFoodSheet(props: {
     try {
       const entry = await api.send(writes.logFood({ date: props.date }, body, optimistic()))
       props.onAdded([entry])
-      props.onOpenChange(false)
+      if (stepNow.current === step) props.onOpenChange(false)
     } catch (e) {
       setError((e as Error).message)
     }
   }
 
+  const adding = useRef(new Set<number>()) // by "+", on their way: a double tap logs one once, two foods in a row both
   /** "+" on a suggested food: logged with its steady amount; the sheet stays open. */
   async function addSteady(food: SuggestedFood) {
+    if (adding.current.has(food.foodId)) return
+    adding.current.add(food.foodId)
     const choice = { ...food.last!, meal: props.meal }
     try {
       setError('')
@@ -133,6 +144,8 @@ export function AddFoodSheet(props: {
       suggestionsRead.reload() // what goes with it moves up
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      adding.current.delete(food.foodId)
     }
   }
 
@@ -145,7 +158,7 @@ export function AddFoodSheet(props: {
         entries.push(await api.send(writes.logFood({ date: props.date }, logBody(food, choice), optimisticEntry(props.date, food, choice))))
       }
       props.onAdded(entries)
-      props.onOpenChange(false)
+      if (stepNow.current === step) props.onOpenChange(false)
     } catch (e) {
       if (entries.length) props.onAdded(entries)
       setError((e as Error).message)
@@ -156,7 +169,7 @@ export function AddFoodSheet(props: {
     try {
       const { entries } = await api.send(writes.logCombo({ date: props.date }, body, optimisticCombo(props.date, combo, body)))
       props.onAdded(entries)
-      props.onOpenChange(false)
+      if (stepNow.current === step) props.onOpenChange(false)
     } catch (e) {
       setError((e as Error).message)
     }
@@ -165,7 +178,7 @@ export function AddFoodSheet(props: {
   async function create(food: FoodInput) {
     try {
       const created = await api.post<YourFood>('/api/your-foods', food)
-      go({ name: 'amount', food: created })
+      if (stepNow.current === step) go({ name: 'amount', food: created })
     } catch (e) {
       setError((e as Error).message)
     }
@@ -210,7 +223,8 @@ export function AddFoodSheet(props: {
                   {added.text}
                 </p>
               )}
-              <div className="grid grid-cols-2 gap-2">
+              {/* The German names take two lines on a small phone. */}
+              <div className="grid grid-cols-2 gap-2 *:h-auto *:min-h-9 *:py-1.5 *:whitespace-normal">
                 <Button variant="outline" size="lg" onClick={actions.quickAdd}>
                   <Zap /> {t.diary.quickAdd}
                 </Button>

@@ -65,7 +65,8 @@ progress dots at the top, every step can be skipped and "Skip setup" ends it (an
    four plain choices (mostly sitting 1.4, on your feet 1.6, physical job 1.8, very physical 2.0) and the goal (lose,
    keep, gain) with the pace as presets (lose 0.25 / 0.5 / 0.75 %, gain 0.1 / 0.25 % of body weight a week; steady
    picked). Saved through `PUT /api/profile` (from today) and `PUT /api/weights/:date` (the first weigh-in), then it
-   shows the day's kcal target from `/api/energy/:date`.
+   shows the day's kcal target from `/api/energy/:date`. A profile there already fills the step in, and only what is
+   answered here changes: its macros, goal weight, a pace in kcal or an accepted base stay, the height as it is stored.
 4. **Your training** (training): the starter plans with a preview of the picked one's week, and "Also add 46
    common exercises" (off by default). A plan that has entries already is refused with the reason.
 5. **Food data** (nutrition; the instance's step: only with `instanceSteps`): the state from `/api/foods/status` in plain words and, while it runs, the food import

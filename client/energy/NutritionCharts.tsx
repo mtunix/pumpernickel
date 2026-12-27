@@ -19,7 +19,7 @@ const plotHeight = height - margin.top - margin.bottom
 const day = 24 * 60 * 60 * 1000
 
 const kcalTick = (tick: number) =>
-  tick >= 1000 ? getT().history.kcalChart.thousands(formatNumber(tick / 1000, { digits: 1 })) : formatNumber(tick, { digits: 0 })
+  tick >= 1000 ? getT().history.kcalChart.thousands(formatNumber(tick / 1000, { digits: 2 })) : formatNumber(tick, { digits: 0 })
 
 /** Column with a rounded top (4px, less on thin columns) and a square base. */
 function columnPath(x: number, y: number, w: number, h: number) {

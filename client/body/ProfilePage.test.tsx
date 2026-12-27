@@ -4,6 +4,7 @@ import { forgetKept } from '../common/person.ts'
 import { paceHint, ProfilePage } from './ProfilePage.tsx'
 import { notifySynced } from '../offline/status.ts'
 import { startTestApi } from '../testing/test-api.ts'
+import { holdRequests } from '../testing/test-requests.ts'
 
 /** A new profile has no sex and goal picked: Save waits for both. */
 async function chooseSexAndGoal(sex = 'male', goal = 'lose weight') {
@@ -169,6 +170,71 @@ test('read again after a sync, what is typed and not saved stays, the other fiel
   await vi.waitFor(() => expect(goal).toHaveValue('75'))
 })
 
+test('settings in force since an earlier year say so', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2025-12-20', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  render(<ProfilePage today="2026-11-17" />)
+  expect(await screen.findByText('Current settings apply from 20 Dec 2025.')).toBeInTheDocument()
+})
+
+describe('left with something typed and not saved', () => {
+  const stored = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180, pal: 1.4, goalWeightKg: 80 }
+  const pal = () => screen.findByRole('textbox', { name: 'Activity level (PAL)' })
+  const goalWeight = () => screen.getByRole('textbox', { name: 'Goal weight (kg)' })
+
+  /** Types a PAL of 1.6 to apply from 20 Nov, goes to another page and back. */
+  async function typeAndComeBack() {
+    const api = startTestApi()
+    await api.put('/api/profile').send(stored)
+    const left = render(<ProfilePage today="2026-11-17" />)
+    await userEvent.clear(await pal())
+    await userEvent.type(await pal(), '1.6')
+    fireEvent.change(screen.getByLabelText('Applies from'), { target: { value: '2026-11-20' } })
+    left.unmount()
+    const { unmount } = render(<ProfilePage today="2026-11-17" />)
+    expect(await pal()).toHaveValue('1.6')
+    expect(screen.getByLabelText('Applies from')).toHaveValue('2026-11-20')
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    return { api, unmount }
+  }
+
+  test('it is there on the way back, unsaved and with its date, over a version saved elsewhere meanwhile', async () => {
+    const { api, unmount } = await typeAndComeBack()
+    await userEvent.clear(goalWeight())
+    await userEvent.type(goalWeight(), '80') // as saved: no change of this page
+    unmount()
+    await api.put('/api/profile').send({ ...stored, validFrom: '2026-11-17', goalWeightKg: 75 })
+    render(<ProfilePage today="2026-11-17" />)
+    expect(await pal()).toHaveValue('1.6')
+    expect(goalWeight()).toHaveValue('75')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Saved. Applies from 20 Nov.')
+    expect((await api.get('/api/profile?date=2026-11-20')).body).toMatchObject({ pal: 1.6, goalWeightKg: 75 })
+  })
+
+  test('saved while the page is left, it is not unsaved again', async () => {
+    const { api, unmount } = await typeAndComeBack()
+    const saving = holdRequests((request) => request === 'PUT /api/profile')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    unmount()
+    await saving.release()
+    expect((await api.get('/api/profile?date=2026-11-20')).body.pal).toBe(1.6)
+    render(<ProfilePage today="2026-11-17" />)
+    expect(await pal()).toHaveValue('1.4') // today's
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
+  })
+
+  test('someone else at the app sees nothing of it', async () => {
+    const { unmount } = await typeAndComeBack()
+    unmount()
+    forgetKept() // as a change of person does
+    render(<ProfilePage today="2026-11-17" />)
+    expect(await pal()).toHaveValue('1.4')
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
+  })
+})
+
 test('saved for a date before a later version: the page goes back to the version in force, once it is read again', async () => {
   const api = startTestApi()
   const stored = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
@@ -211,7 +277,7 @@ describe('several versions', () => {
     const { api, goal, pal } = await plannedMaintain()
     expect(goal).toHaveValue('cut')
     expect(screen.getByText('Current settings apply from 1 Nov.')).toBeInTheDocument()
-    expect(screen.getByText(/Other settings apply from 1 Jan\./)).toBeInTheDocument()
+    expect(screen.getByText(/Other settings apply from 1 Jan 2027\./)).toBeInTheDocument()
 
     await userEvent.clear(pal)
     await userEvent.type(pal, '1.6')
@@ -253,10 +319,10 @@ describe('several versions', () => {
     chooseDate('2027-01-01')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved. Applies from 1 Jan.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved. Applies from 1 Jan 2027.')
     await vi.waitFor(() => expect(goal).toHaveValue('cut'))
     expect(screen.getByLabelText('Applies from')).toHaveValue('2026-11-17')
-    expect(screen.getByText(/Other settings apply from 1 Jan\./)).toBeInTheDocument()
+    expect(screen.getByText(/Other settings apply from 1 Jan 2027\./)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     expect(await versionsOf(api)).toMatchObject([{ goal: 'cut' }, { validFrom: '2027-01-01', goal: 'maintain' }])
   })

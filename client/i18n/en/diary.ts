@@ -36,6 +36,8 @@ export const diary = {
     logCombo: 'Log combo',
     createFood: 'Create food',
     createAndContinue: 'Create and continue',
+    /** Over the filled in form, for a product nobody has entered the kcal of (Open Food Facts). */
+    kcalUnknown: "The food database doesn't know its kcal. Add them from the label.",
     /** After "+" on a suggested food: "Added Oats, 50 g." */
     added: (food: string, amount: string) => `Added ${food}, ${amount}.`,
   },

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from '../common/api.ts'
 import { usePageData } from '../common/page-data.ts'
+import { withoutSent } from '../common/unsaved.ts'
 import { useT } from '../i18n/index.ts'
 
 export type Reminders = {
@@ -38,7 +39,7 @@ export function RemindersCard() {
     try {
       const { defaultServerUrl: _, ...settings } = form
       setAnswered(await api.put<Reminders>('/api/reminders', settings))
-      setChanged({})
+      setChanged((changed) => withoutSent(changed, form))
       setMessage({ text: t.common.saved })
     } catch (e) {
       setMessage({ text: (e as Error).message, error: true })
@@ -96,7 +97,7 @@ export function RemindersCard() {
               <p className="text-xs text-muted-foreground">{r.emptyTime}</p>
             </>
           )}
-          {message && (
+          {message && (message.error || !unsaved) && (
             <p role="status" className={`flex items-center gap-1.5 text-sm ${message.error ? 'text-destructive' : 'text-success'}`}>
               {message.error ? <CircleAlert className="size-4 shrink-0" aria-hidden /> : <CircleCheck className="size-4 shrink-0" aria-hidden />}
               {message.text}

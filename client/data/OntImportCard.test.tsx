@@ -6,6 +6,10 @@ import { startTestApi } from '../testing/test-api.ts'
 
 const exportFile = () => new File([ontFixtureZip()], 'opennutritracker-export.zip', { type: 'application/zip' })
 
+// (A date of this year is shown without it.)
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }))
+afterEach(() => vi.useRealTimers())
+
 test('shows a dry run of an ONT export, then imports it', async () => {
   const api = startTestApi()
   render(<DataPage />)
@@ -23,6 +27,16 @@ test('shows a dry run of an ONT export, then imports it', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Import' }))
   expect(await screen.findByRole('status')).toHaveTextContent('Imported 9 diary entries, 2 foods, 3 weigh-ins and 3 activities; 3 days marked complete.')
   expect((await api.get('/api/days/2026-10-06/status')).body.complete).toBe(true)
+})
+
+test("dates of another year say it: an export is often years old", async () => {
+  vi.setSystemTime(new Date('2027-01-02T12:00:00'))
+  startTestApi()
+  render(<DataPage />)
+  await userEvent.upload(screen.getByLabelText('Export file (.zip)'), exportFile())
+  const summary = await screen.findByRole('region', { name: 'Import summary' })
+  expect(summary).toHaveTextContent('JSON export, 5 Oct 2026 – 7 Oct 2026')
+  expect(summary).toHaveTextContent('Daily goal on 7 Oct 2026')
 })
 
 test('asks what to do with dates that already have entries', async () => {

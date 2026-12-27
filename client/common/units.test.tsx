@@ -6,6 +6,7 @@ import { portionLabel } from '../diary/AmountStep.tsx'
 import { App } from '../app/App.tsx'
 import { FoodsPage } from '../diary/FoodsPage.tsx'
 import { ProfilePage } from '../body/ProfilePage.tsx'
+import { WaistEntry } from '../body/WaistEntry.tsx'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
 import { buildTestFoodsDb } from '../testing/test-foods.ts'
 import { personalKey } from './person.ts'
@@ -114,6 +115,26 @@ test('a weigh-in left as it shows in lb keeps its exact kg', async () => {
   const saved = () => sent.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]?.body
   await waitFor(() => expect(saved()).toBeDefined())
   expect(JSON.parse(String(saved()))).toMatchObject({ kg: 84 })
+})
+
+test('a waist kept in the other unit can be saved again with the neck added, and keeps its exact cm', async () => {
+  const api = startTestApi()
+  const measure = async (date: string, neck: string) => {
+    const { unmount } = render(<WaistEntry date={date} save={(request) => request.then(() => true)} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Change waist' }))
+    await userEvent.type(screen.getByRole('textbox', { name: /^Neck/ }), neck)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText(/^Neck/)
+    unmount()
+    return (await api.get(`/api/waist/${date}`)).body
+  }
+  await api.put('/api/waist/2026-11-10').send({ cm: 82.55 }) // 32.5 in, typed before the change to metric
+  expect(await measure('2026-11-10', '38')).toMatchObject({ cm: 82.55, neckCm: 38 })
+
+  await api.put('/api/settings').send({ units: 'imperial' })
+  setUnits('imperial')
+  await api.put('/api/waist/2026-11-11').send({ cm: 82 }) // shows as 32.28 in, which would be 81.99 cm
+  expect(await measure('2026-11-11', '15')).toMatchObject({ cm: 82, neckCm: 38.1 })
 })
 
 test('a set in lb: last time, the next step and + in lb steps; stored as kg', async () => {
