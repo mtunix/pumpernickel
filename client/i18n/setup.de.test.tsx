@@ -129,6 +129,7 @@ test('More → Exercises in German: the per-set choice, archiving, the groups, A
   await api.post('/api/groups').send({ name: 'Chest' })
   await api.post('/api/exercises').send({ name: 'Dips', groupIds: [1] })
   await api.put('/api/training-activities/1').send({ activityCode: '02022', minutesPerSet: 3.5 })
+  await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 1 }) // (used: archived, not deleted)
   setLanguage('de-DE')
   render(<ExercisesPage />)
 

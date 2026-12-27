@@ -228,14 +228,26 @@ function ExercisesTab() {
               <div className="flex items-center gap-2">
                 <NameInput label={t.name} name={exercise.name} maxLength={maxExerciseName} onSave={(name) => saveExercise({ ...exercise, name })} />
                 <CopyButton name={exercise.name} onCopy={(name) => saveAndReload(api.post(`/api/exercises/${exercise.id}/copy`, { name }))} />
-                <ConfirmButton
-                  icon={<Archive />}
-                  buttonLabel={all.common.archive}
-                  title={t.archiveTitle(exercise.name)}
-                  description={t.archiveText}
-                  actionLabel={all.common.archive}
-                  onConfirm={() => saveExercise({ ...exercise, archived: true })}
-                />
+                {exercise.used === false ? (
+                  <ConfirmButton
+                    icon={<Trash2 />}
+                    buttonLabel={t.deleteName(exercise.name)}
+                    title={t.deleteTitle(exercise.name)}
+                    description={t.deleteText(!!exercise.libraryId)}
+                    actionLabel={all.common.delete}
+                    destructive
+                    onConfirm={() => saveAndReload(api.delete(`/api/exercises/${exercise.id}?unused=1`))}
+                  />
+                ) : (
+                  <ConfirmButton
+                    icon={<Archive />}
+                    buttonLabel={all.common.archive}
+                    title={t.archiveTitle(exercise.name)}
+                    description={t.archiveText}
+                    actionLabel={all.common.archive}
+                    onConfirm={() => saveExercise({ ...exercise, archived: true })}
+                  />
+                )}
               </div>
               <LibraryLink exercise={exercise} onUnlink={() => link(exercise, null)} have={exercises} onAdded={reload} />
               <GroupChips exercise={exercise} groups={groups} onSave={(muscles) => saveExercise({ ...exercise, ...muscles })} />

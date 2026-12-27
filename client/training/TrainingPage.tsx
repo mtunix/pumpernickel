@@ -233,10 +233,12 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
 
   // An extra is a log entry for this date only: it never touches the plan. It comes up on top: added to be done now.
   // Online the extra shows once the server has it (it comes with the plan's targets); offline at once, with its name.
-  function addExtra(exerciseId: number) {
-    const name = exercises.find((exercise) => exercise.id === exerciseId)?.name
-    send(api.send(writes.sets({ date, exerciseId }, 0, name)), { reload: true })
-    open(exerciseId)
+  function addExtra(exercise: Exercise) {
+    const known = exerciseOf(exercise.id)
+    if (!known) setExercises((list) => [...list, exercise]) // just added from the library
+    if (!known || known.archived) exercisesRead.reload() // (or restored)
+    send(api.send(writes.sets({ date, exerciseId: exercise.id }, 0, exercise.name)), { reload: true })
+    open(exercise.id)
   }
 
   /** Takes an extra off the day, with the sets its card has shown (and asked about), never with others. */
@@ -543,7 +545,9 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
             exercises={exercises
               .filter((exercise) => !exercise.archived && !shownDay.entries.some((entry) => entry.exerciseId === exercise.id))
               .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))}
+            have={exercises}
             onAdd={addExtra}
+            onReload={exercisesRead.reload}
             onOpenLibrary={exercises.some((exercise) => !exercise.archived) ? undefined : () => setLibraryOpen(true)}
           />
         </div>

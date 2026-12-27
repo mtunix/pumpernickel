@@ -60,7 +60,7 @@ function changeProblem(body: Record<string, unknown>) {
 
 export function registerExerciseRoutes(app: Express) {
   app.get('/api/exercises', async (_req, res) => {
-    res.json(await exercisesOf(requestEm()))
+    res.json(await exercisesOf(requestEm(), localDate()))
   })
 
   // Its name trimmed, 1–80 characters; its groups a list of ids, and which of them only help (left out: none); what it
@@ -133,13 +133,15 @@ export function registerExerciseRoutes(app: Express) {
   app.put('/api/exercises/:id/library', async (req, res) => {
     const libraryId: unknown = req.body?.libraryId
     if (libraryId !== null && !isLibraryId(libraryId)) return res.status(400).json({ error: 'libraryId is the id of a library exercise, or null.' })
-    const exercise = await linkExercise(requestEm(), req.params.id, libraryId)
+    const exercise = await linkExercise(requestEm(), req.params.id, libraryId, localDate())
     if ('refused' in exercise) return res.status(404).json({ error: t().training.noSuchExercise })
     res.json(exercise)
   })
 
+  // With all that is logged of it; ?unused=1: only while nothing is, else 409.
   app.delete('/api/exercises/:id', async (req, res) => {
-    await deleteExercise(requestEm(), req.params.id)
+    const deleted = await deleteExercise(requestEm(), req.params.id, req.query.unused === '1' ? localDate() : undefined)
+    if (deleted === 'used') return res.status(409).json({ error: t().training.exerciseUsed })
     res.status(204).end()
   })
 }

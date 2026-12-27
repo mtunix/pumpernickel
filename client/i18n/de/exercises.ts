@@ -35,6 +35,8 @@ export const exercises: Messages['exercises'] = {
     easier: 'Leichter',
     harder: 'Schwerer',
     yours: (archived) => `Du hast sie${archived ? ', archiviert' : ' schon'}`,
+    addToYours: 'Zu deinen Übungen hinzufügen',
+    backTo: (name) => `Zurück zu ${name}`,
     notLoaded: 'Die Anleitung konnte nicht geladen werden. Prüf deine Verbindung oder lade die App neu.',
     figure: {
       label: (name) => `Figur bei der Übung: ${name}`,
@@ -68,7 +70,11 @@ export const exercises: Messages['exercises'] = {
   empty: 'Noch keine Übungen. Füge gängige aus der Bibliothek hinzu oder gib unten einen Namen ein.',
   name: 'Name der Übung',
   archiveTitle: (name) => `„${name}“ archivieren?`,
-  archiveText: 'Sie verschwindet aus dem Plan. Ihre erfassten Sätze bleiben, und du kannst sie wiederherstellen.',
+  archiveText:
+    'Sie verschwindet aus dem Plan, ihre erfassten Sätze bleiben. Unter „Archiv“ am Ende dieser Seite kannst du sie wiederherstellen oder endgültig löschen.',
+  deleteTitle: (name) => `„${name}“ löschen?`,
+  deleteText: (inLibrary) =>
+    `Mit ihr ist noch nichts erfasst, es geht also nichts verloren. Sie verschwindet aus dem Plan${inLibrary ? ', und du kannst sie jederzeit wieder aus der Bibliothek hinzufügen' : ''}.`,
   perSet: {
     label: 'Pro Satz erfassen',
     sets: 'nur den Satz',

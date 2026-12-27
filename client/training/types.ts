@@ -19,6 +19,7 @@ export type Exercise = {
   assisted?: boolean // with track bands: they help, less is harder (missing in a list saved on the phone before)
   easier: string | null // the easier variation each set ends with ("Box pistols"), its reps noted too; null = none
   archived: boolean // hidden from plan and pickers, history kept
+  used?: boolean // false: nothing is logged with it, so it can be deleted, not only archived (missing in a list saved on the phone before)
   bodyweight: boolean // its kg are added to body weight (pull-ups, hangs): sets also show as % of body weight
   ownEffort: boolean // its own effort (RPE) per day, apart from the rest of the day (bouldering)
   timer: Timer | null // the hang timer's settings; null = from the plan's reps

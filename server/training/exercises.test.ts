@@ -12,6 +12,6 @@ test('a name stored before the limit stays: the other fields save with it; a new
 
   expect(await changeExercise(em.fork(), id, { ...change, track: 'weighted' }, '2026-12-07')).toMatchObject({ name, track: 'weighted' })
   expect(await changeExercise(em.fork(), id, { ...change, name: `${name}!`, track: 'amount' }, '2026-12-07')).toEqual({ refused: 'name', problem: 'long' })
-  expect(await exercisesOf(em.fork())).toMatchObject([{ name, track: 'weighted' }])
+  expect(await exercisesOf(em.fork(), '2026-12-07')).toMatchObject([{ name, track: 'weighted' }])
   expect(await changeExercise(em.fork(), id, { ...change, name: 'Nordic curls' }, '2026-12-07')).toMatchObject({ name: 'Nordic curls' })
 })

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Check, Info, Plus } from 'lucide-react'
+import { ArchiveRestore, Check, Info, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
@@ -11,11 +11,13 @@ import { localStarter, type LocalStarterExercise } from '../../shared/training/s
 import { libraryFinds, librarySuggestions } from '../../shared/training/starter/match.ts'
 import { ExerciseInfo } from '../training/exercises/ExerciseInfo.tsx'
 import { ownOf } from '../training/exercises/library.ts'
+import { restoreExercise } from '../training/exercises/yours.ts'
 import type { Exercise } from '../training/types.ts'
 
 /**
  * Common exercises to add with one tap, found by name or muscle group (shared/training/starter/exercises.ts). One you
- * have already (added from here, whatever its name is now, or of the same name) shows as added; one that one of yours
+ * have already (added from here, whatever its name is now, or of the same name) shows as added, one you archived with a
+ * tap to restore it; one that one of yours
  * looks like ("You have it as Dips") can be linked to it, or added anyway. The sheet stays open, so several can be added
  * in a row; onAdded follows each. The i of each opens how it is done (ExerciseInfo).
  */
@@ -54,7 +56,6 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
   const [error, setError] = useState('')
   const [info, setInfo] = useState<{ libraryId: string; open: boolean }>()
   const shown = starter.exercises.filter((exercise) => libraryFinds(exercise, query) && (!group || groupsOf(exercise).includes(group)))
-  const isYours = (exercise: LocalStarterExercise) => added.includes(exercise.id) || !!ownOf(props.have, exercise)
 
   const similar = new Map(
     librarySuggestions(props.have)
@@ -118,8 +119,10 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
         {shown.length > 0 ? (
           <ul className="divide-y">
             {shown.map((exercise) => {
-              const yours = isYours(exercise)
-              const like = yours ? undefined : similar.get(exercise.id)
+              const own = ownOf(props.have, exercise)
+              const archived = own?.archived && !added.includes(exercise.id) ? own : undefined
+              const yours = !archived && (!!own || added.includes(exercise.id))
+              const like = own || yours ? undefined : similar.get(exercise.id)
               if (like)
                 return (
                   <li key={exercise.id} className="flex flex-col gap-2 py-2 pr-1 pl-4">
@@ -145,12 +148,13 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
                   <button
                     type="button"
                     disabled={yours}
-                    aria-label={yours ? t.added(exercise.name) : t.add(exercise.name)}
+                    aria-label={yours ? t.added(exercise.name) : archived ? texts.archive.restoreName(archived.name) : t.add(exercise.name)}
                     className="flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:hover:bg-transparent"
-                    onClick={() => add(exercise.id)}
+                    onClick={() => (archived ? have(exercise.id, () => restoreExercise(archived)) : add(exercise.id))}
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className={cn(yours && 'text-muted-foreground')}>{exercise.name}</span>
+                      {archived && <span className="text-xs text-muted-foreground">{texts.info.yours(true)}</span>}
                       <span className="flex text-xs text-muted-foreground">
                         <span className="truncate">{groupsOf(exercise).join(', ')}</span>
                         {exercise.perSide && <span className="shrink-0 whitespace-pre"> · {t.perSide}</span>}
@@ -158,6 +162,8 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
                     </span>
                     {yours ? (
                       <Check className="size-5 shrink-0 text-success" aria-hidden />
+                    ) : archived ? (
+                      <ArchiveRestore className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                     ) : (
                       <Plus className="size-5 shrink-0 rounded-full border border-dashed p-0.5 text-muted-foreground" aria-hidden />
                     )}

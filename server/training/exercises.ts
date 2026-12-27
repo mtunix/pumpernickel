@@ -7,8 +7,8 @@ import { exerciseNameProblem, type Setting, type Timer, type Track } from '../..
 import { type Equipment, equipmentIn, equipmentText } from '../../shared/training/starter/equipment.ts'
 import { neededOnceLinked, starterExercises } from '../../shared/training/starter/exercises.ts'
 import { plainRows, rowId } from '../platform/orm-types.ts'
-import { DayEffort, Exercise, ExerciseGroup, SetLog } from './entities.ts'
-import { type Refusal, takeOutOfPlansFrom } from './plan.ts'
+import { DayEffort, Exercise, ExerciseGroup, Milestone, SetLog, SettingChange, SkippedExercise } from './entities.ts'
+import { exercisesPlannedBefore, type Refusal, takeOutOfPlansFrom } from './plan.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
 
 /** An exercise's fields as the routes checked and converted what was sent; one left out stays as it is. */
@@ -50,8 +50,8 @@ export function musclesOf(links: { groupId: number; secondary: number }[]): Musc
   return { groupIds: links.map((link) => link.groupId), secondaryGroupIds: secondary.length < links.length ? secondary.map((link) => link.groupId) : [] }
 }
 
-/** An exercise as the API sends it. */
-function exerciseOf(row: InferEntity<typeof Exercise>, { groupIds, secondaryGroupIds }: Muscles) {
+/** An exercise as the API sends it; used: usedExercises, false for a new one. */
+function exerciseOf(row: InferEntity<typeof Exercise>, { groupIds, secondaryGroupIds }: Muscles, used = false) {
   return {
     id: row.id,
     name: row.name,
@@ -62,6 +62,7 @@ function exerciseOf(row: InferEntity<typeof Exercise>, { groupIds, secondaryGrou
     assisted: row.assisted === 1,
     easier: row.easier ?? null,
     archived: row.archived === 1,
+    used,
     bodyweight: row.bodyweight === 1,
     ownEffort: row.ownEffort === 1,
     timer: row.timer === null || row.timer === undefined ? null : (JSON.parse(String(row.timer)) as Timer),
@@ -93,11 +94,28 @@ async function setExerciseGroups(em: EntityManager, exerciseId: number, groupIds
 const exerciseMuscles = async (em: EntityManager, exerciseId: number) =>
   musclesOf(await plainRows(em, ExerciseGroup, { exerciseId }, { fields: ['groupId', 'secondary'], orderBy: { groupId: 'asc' } }))
 
-/** Every exercise, archived ones too, by id; its groups by id. */
-export async function exercisesOf(em: EntityManager): Promise<ExerciseSummary[]> {
+/**
+ * The exercises (ids) deleting would take something of: a set done, a day skipped, an effort, a milestone, a setting's
+ * value, or a place in a plan that has ended. Only being planned now, or added to a day without a set, is no use yet.
+ */
+async function usedExercises(em: EntityManager, today: string) {
+  const only = { fields: ['exerciseId' as const], distinct: true }
+  const rows = [
+    await plainRows(em, SetLog, { setsDone: { $gt: 0 } }, only),
+    await plainRows(em, SkippedExercise, {}, only),
+    await plainRows(em, DayEffort, {}, only), // (0, the rest's, is no exercise)
+    await plainRows(em, Milestone, { exerciseId: { $ne: null } }, only),
+    await plainRows(em, SettingChange, {}, only),
+  ]
+  return new Set([...rows.flat().map(({ exerciseId }) => exerciseId), ...(await exercisesPlannedBefore(em, today))])
+}
+
+/** Every exercise, archived ones too, by id; its groups by id, and whether it was ever used (usedExercises). */
+export async function exercisesOf(em: EntityManager, today: string): Promise<ExerciseSummary[]> {
   const exercises = await em.find(Exercise, {}, { orderBy: { id: 'asc' } })
   const links = await em.find(ExerciseGroup, {}, { orderBy: { groupId: 'asc', exerciseId: 'asc' } })
-  return exercises.map((exercise) => exerciseOf(exercise, musclesOf(links.filter((link) => link.exerciseId === exercise.id))))
+  const used = await usedExercises(em, today)
+  return exercises.map((exercise) => exerciseOf(exercise, musclesOf(links.filter((link) => link.exerciseId === exercise.id)), used.has(exercise.id)))
 }
 
 /**
@@ -220,10 +238,10 @@ export async function changeExercise(
     const changed = await em.nativeUpdate(Exercise, { id: row }, columnsOf(renamed ? { ...change, name: change.name.trim() } : change))
     if (!changed) return { refused: 'no such exercise' } as const // (deleted since it was read, on Postgres)
     const muscles = await setExerciseGroups(em, row, change.groupIds, change.secondaryGroupIds)
-    const exercise = exerciseOf((await em.findOne(Exercise, { id: row }))!, muscles) // as it is now: first read here
+    const changedRow = (await em.findOne(Exercise, { id: row }))! // as it is now: first read here
     if (change.setting !== undefined) await syncLevelUps(em, row)
     if (change.archived) await takeOutOfPlansFrom(em, row, today)
-    return exercise
+    return exerciseOf(changedRow, muscles, (await usedExercises(em, today)).has(row))
   })
 }
 
@@ -231,7 +249,12 @@ export async function changeExercise(
  * Links an exercise to the library exercise it is, or to none (null). What it needs is filled in from the library while
  * it is not said, and goes with the link again while it is still that (neededOnceLinked); nothing else of it changes.
  */
-export async function linkExercise(em: EntityManager, id: unknown, libraryId: string | null): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
+export async function linkExercise(
+  em: EntityManager,
+  id: unknown,
+  libraryId: string | null,
+  today: string,
+): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
   const row = rowId(id)
   return em.transactional(async (em) => {
     if (row === undefined) return { refused: 'no such exercise' } as const
@@ -240,17 +263,22 @@ export async function linkExercise(em: EntityManager, id: unknown, libraryId: st
     if (!before) return { refused: 'no such exercise' } as const
     const needs = neededOnceLinked({ equipment: equipmentIn(before.equipment), libraryId: before.libraryId }, libraryId)
     await em.nativeUpdate(Exercise, { id: row }, { libraryId, equipment: needs && equipmentText(needs) })
-    return exerciseOf((await em.findOne(Exercise, { id: row }))!, await exerciseMuscles(em, row))
+    return exerciseOf((await em.findOne(Exercise, { id: row }))!, await exerciseMuscles(em, row), (await usedExercises(em, today)).has(row))
   })
 }
 
-/** Deletes an exercise; its groups, plan entries and logged sets go with it (ON DELETE CASCADE). One transaction. */
-export async function deleteExercise(em: EntityManager, id: unknown) {
+/**
+ * Deletes an exercise; its groups, plan entries and logged sets go with it (ON DELETE CASCADE). One transaction.
+ * unusedOn: only while it is unused on that day (usedExercises), as the person was told that nothing is lost.
+ */
+export async function deleteExercise(em: EntityManager, id: unknown, unusedOn?: string): Promise<'deleted' | 'used'> {
   const row = rowId(id) // one no row can have deletes nothing, as SQLite found nothing
-  if (row === undefined) return
-  await em.transactional(async (em) => {
+  if (row === undefined) return 'deleted'
+  return em.transactional(async (em) => {
+    if (unusedOn && (await usedExercises(em, unusedOn)).has(row)) return 'used'
     await em.nativeDelete(DayEffort, { exerciseId: row }) // its own effort (0 is the rest's)
     await em.nativeDelete(Exercise, { id: row })
+    return 'deleted'
   })
 }
 

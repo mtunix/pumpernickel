@@ -159,7 +159,11 @@ async function openExtras() {
 }
 
 const extraNames = (sheet: HTMLElement) =>
-  within(within(sheet).queryByRole('list') ?? document.createElement('ul'))
+  within(
+    within(sheet)
+      .queryAllByRole('list')
+      .find((list) => !list.hasAttribute('aria-labelledby')) ?? document.createElement('ul'), // (not the library's, below yours)
+  )
     .queryAllByRole('button')
     .map((button) => button.textContent)
 
@@ -180,6 +184,99 @@ test('offers the extras in alphabetical order', async () => {
   expect(extraNames(sheet)).toEqual(['calf raises'])
   await userEvent.type(within(sheet).getByRole('searchbox', { name: 'Find an exercise' }), 'x')
   expect(within(sheet).getByText('No exercise matches “ CALFx”.')).toBeInTheDocument()
+})
+
+describe('an extra that is not in your exercises', () => {
+  const find = (sheet: HTMLElement) => within(sheet).getByRole('searchbox', { name: 'Find an exercise' })
+  const others = (sheet: HTMLElement) => within(sheet).getByRole('list', { name: 'Not in your exercises' })
+  const names = (sheet: HTMLElement) =>
+    within(others(sheet))
+      .getAllByRole('listitem')
+      .map((item) => within(item).getAllByRole('button')[0].getAttribute('aria-label'))
+
+  test('a search shows a few of the library below yours, and more on a tap', async () => {
+    await seedMondayPlan()
+    render(<TrainingPage today="2026-11-02" />)
+    await screen.findByRole('listitem', { name: 'Push-ups' })
+    const sheet = await openExtras()
+    expect(within(sheet).queryByRole('list', { name: 'Not in your exercises' })).not.toBeInTheDocument() // only once searched
+
+    await userEvent.type(find(sheet), 'curl')
+    expect(names(sheet)).toHaveLength(5)
+    await userEvent.click(within(sheet).getByRole('button', { name: /^Show \d+ more$/ }))
+    expect(names(sheet).length).toBeGreaterThan(5)
+    expect(names(sheet)).toContain('Add Sliding leg curl')
+    expect(within(sheet).queryByRole('button', { name: /^Show \d+ more$/ })).not.toBeInTheDocument()
+
+    await userEvent.clear(find(sheet))
+    await userEvent.type(find(sheet), 'dip') // yours looks like the library's Dip: it isn't offered twice
+    expect(within(sheet).getByRole('button', { name: 'Dips' })).toBeInTheDocument()
+    expect(names(sheet)).not.toContain('Add Dip')
+  })
+
+  test('one tap adds it to your exercises and to the day', async () => {
+    const api = await seedMondayPlan()
+    render(<TrainingPage today="2026-11-02" />)
+    await screen.findByRole('listitem', { name: 'Push-ups' })
+    const sheet = await openExtras()
+    await userEvent.type(find(sheet), 'towel leg curl')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Add Sliding leg curl' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add an extra' })).not.toBeInTheDocument())
+
+    const curl = await screen.findByRole('listitem', { name: 'Sliding leg curl' })
+    expect(within(curl).getByText('extra')).toBeInTheDocument()
+    expect((await api.get('/api/exercises')).body.at(-1)).toMatchObject({ name: 'Sliding leg curl', libraryId: 'sliding-leg-curl' })
+    expect((await api.get('/api/plan')).body).toHaveLength(2)
+  })
+
+  test('one you archived is restored and added; yours is found by the library’s other names too', async () => {
+    const api = await seedMondayPlan()
+    await api.post('/api/setup/starter').send({ exercises: ['sliding-leg-curl', 'plank'] })
+    const plank = (await api.get('/api/exercises')).body.find((e: { name: string }) => e.name === 'Plank')
+    await api.put(`/api/exercises/${plank.id}`).send({ ...plank, archived: true })
+    render(<TrainingPage today="2026-11-02" />)
+    await screen.findByRole('listitem', { name: 'Push-ups' })
+    const sheet = await openExtras()
+    await userEvent.type(find(sheet), 'towel')
+    expect(within(sheet).getByRole('button', { name: 'Sliding leg curl' })).toBeInTheDocument()
+
+    await userEvent.clear(find(sheet))
+    await userEvent.type(find(sheet), 'plank')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Restore Plank' }))
+    expect(await screen.findByRole('listitem', { name: 'Plank' })).toBeInTheDocument()
+    expect((await api.get('/api/exercises')).body.find((e: { name: string }) => e.name === 'Plank').archived).toBe(false)
+  })
+
+  test('added in its info, the only match becomes one of yours, and the info stays open', async () => {
+    await seedMondayPlan()
+    render(<TrainingPage today="2026-11-02" />)
+    await screen.findByRole('listitem', { name: 'Push-ups' })
+    const sheet = await openExtras()
+    await userEvent.type(find(sheet), 'superman')
+    expect(names(sheet)).toEqual(['Add Superman'])
+    await userEvent.click(within(sheet).getByRole('button', { name: 'About Superman' }))
+    const info = await screen.findByRole('dialog', { name: 'Superman' })
+    await userEvent.click(within(info).getByRole('button', { name: 'Add to your exercises' }))
+
+    expect(await within(sheet).findByRole('button', { name: 'Superman', hidden: true })).toBeInTheDocument() // one of yours now
+    expect(within(sheet).queryByRole('list', { name: 'Not in your exercises', hidden: true })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Superman' })).toBeInTheDocument()
+  })
+
+  test('one the server refuses keeps the sheet open and says why', async () => {
+    await seedMondayPlan()
+    const api = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      init?.method === 'POST' ? new Response(JSON.stringify({ error: 'No POST' }), { status: 500 }) : api(url, init),
+    )
+    render(<TrainingPage today="2026-11-02" />)
+    await screen.findByRole('listitem', { name: 'Push-ups' })
+    const sheet = await openExtras()
+    await userEvent.type(find(sheet), 'plank')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Add Plank' }))
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent('No POST')
+    expect(within(sheet).getByRole('button', { name: 'Add Plank' })).toBeEnabled()
+  })
 })
 
 test('adds an extra exercise to just this day, without changing the plan', async () => {

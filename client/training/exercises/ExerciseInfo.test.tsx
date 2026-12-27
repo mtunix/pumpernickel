@@ -94,6 +94,24 @@ test("Training: the name on a linked exercise's card opens its info, and a set b
   expect(own.queryByRole('button', { name: /^About/ })).not.toBeInTheDocument()
 })
 
+test('Add from library: one you archived is restored with a tap, not shown as added', async () => {
+  const api = startTestApi()
+  await api.post('/api/setup/starter').send({ exercises: ['plank'] })
+  const [plank] = (await api.get('/api/exercises')).body
+  await api.put(`/api/exercises/${plank.id}`).send({ ...plank, archived: true })
+  render(<ExercisesPage />)
+  await screen.findByRole('list', { name: 'Archived exercises' })
+  await userEvent.click(screen.getByRole('button', { name: 'Add from library' }))
+  const library = within(await screen.findByRole('dialog', { name: 'Add from library' }))
+  await userEvent.type(library.getByRole('searchbox', { name: 'Find an exercise' }), 'plank')
+
+  const restore = library.getByRole('button', { name: 'Restore Plank' })
+  expect(restore).toHaveTextContent('archived')
+  await userEvent.click(restore)
+  expect(await library.findByRole('button', { name: 'Plank, added' })).toBeDisabled()
+  await waitFor(async () => expect((await api.get('/api/exercises')).body).toMatchObject([{ name: 'Plank', archived: false }]))
+})
+
 describe('variations', () => {
   /** The info of an exercise of yours on Exercises, opened. */
   async function openInfo(name: string) {
@@ -112,10 +130,54 @@ describe('variations', () => {
 
     await userEvent.click(within(harder).getByRole('button', { name: 'Add One-arm push-up' }))
     await waitFor(() => expect(harder).toHaveTextContent('You have it'))
-    expect(within(harder).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(harder).queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument()
     expect(within(easier).getByRole('button', { name: 'Add Decline push-up' })).toBeInTheDocument()
     const all = (await api.get('/api/exercises')).body as { libraryId: string }[]
     expect(all.map(({ libraryId }) => libraryId).sort()).toEqual(['archer-push-up', 'one-arm-push-up'])
+  })
+
+  test('a tap on a variation opens its info, which can add it too, and Back leads back', async () => {
+    const api = startTestApi()
+    await api.post('/api/setup/starter').send({ exercises: ['sliding-leg-curl'] })
+    render(<ExercisesPage />)
+    const info = await openInfo('Sliding leg curl')
+    expect(info.queryByRole('button', { name: /^Back/ })).not.toBeInTheDocument()
+
+    await userEvent.click(info.getByRole('button', { name: 'About Single-leg sliding leg curl' }))
+    const next = within(await screen.findByRole('dialog', { name: 'Single-leg sliding leg curl' }))
+    expect(await next.findByText(english['single-leg-sliding-leg-curl'])).toBeInTheDocument()
+    expect(next.getByRole('button', { name: 'Back to Sliding leg curl' })).toHaveFocus()
+    await userEvent.click(next.getByRole('button', { name: 'Add to your exercises' }))
+    expect(next.getByRole('status')).toHaveTextContent('You have it')
+    expect(next.getByRole('status')).toHaveFocus() // (the button that had it is gone)
+    await waitFor(() => expect(next.queryByRole('button', { name: 'Add to your exercises' })).not.toBeInTheDocument())
+    await waitFor(async () => expect((await api.get('/api/exercises')).body).toHaveLength(2))
+
+    await userEvent.click(next.getByRole('button', { name: 'About Negative Nordic curl' })) // and on
+    const third = within(await screen.findByRole('dialog', { name: 'Negative Nordic curl' }))
+    await userEvent.click(third.getByRole('button', { name: 'Back to Single-leg sliding leg curl' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Single-leg sliding leg curl' })).getByRole('button', { name: 'Back to Sliding leg curl' }),
+    )
+    const first = within(await screen.findByRole('dialog', { name: 'Sliding leg curl' }))
+    expect(first.getByRole('list', { name: 'Variations' })).toHaveTextContent('HarderSingle-leg sliding leg curlYou have it')
+    expect(first.getByRole('button', { name: 'About Single-leg sliding leg curl' })).toHaveFocus()
+  })
+
+  test('one you archived is restored with a tap', async () => {
+    const api = startTestApi()
+    await api.post('/api/setup/starter').send({ exercises: ['pull-up', 'negative-pull-up'] })
+    const negative = (await api.get('/api/exercises')).body.find((e: { libraryId: string }) => e.libraryId === 'negative-pull-up')
+    await api.put(`/api/exercises/${negative.id}`).send({ ...negative, name: 'Slow pull-ups', archived: true })
+    render(<ExercisesPage />)
+    const info = await openInfo('Pull-up')
+    await userEvent.click(info.getByRole('button', { name: 'Restore Slow pull-ups' }))
+    await waitFor(() =>
+      expect(info.getByRole('list', { name: 'Variations' })).toHaveTextContent('EasierNegative pull-upYou have it as Slow pull-ups' + 'Harder'),
+    )
+    const all = (await api.get('/api/exercises')).body
+    expect(all).toHaveLength(2)
+    expect(all.map(({ archived }: { archived: boolean }) => archived)).toEqual([false, false])
   })
 
   test('one you have is shown under your name instead: linked, archived, or only looking like it', async () => {
@@ -135,12 +197,12 @@ describe('variations', () => {
       within(pull)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Add Weighted pull-up'])
+    ).toEqual(['About Slow pull-ups', 'Restore Slow pull-ups', 'About Weighted pull-up', 'Add Weighted pull-up'])
     await userEvent.keyboard('{Escape}')
 
     const negativeDip = (await openInfo('Negative dip')).getByRole('list', { name: 'Variations' })
     expect(negativeDip).toHaveTextContent('HarderDipYou have it as Dips')
-    expect(within(negativeDip).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(negativeDip).queryByRole('button', { name: /^(Add|Restore)/ })).not.toBeInTheDocument()
   })
 
   test('one the server refuses is not shown as yours; an exercise without a family has none', async () => {

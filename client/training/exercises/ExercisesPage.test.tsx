@@ -182,14 +182,48 @@ test('renames an exercise when leaving its name field', async () => {
   expect(saved.body[1].name).toBe('Ring dips')
 })
 
+test('one never used is deleted, not archived, and is back in the library', async () => {
+  const api = await seed()
+  await api.post('/api/setup/starter').send({ exercises: ['pistol-squat'] })
+  render(<ExercisesPage />)
+  const pistols = await screen.findByRole('group', { name: 'Pistol squat' })
+  expect(within(pistols).queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+
+  await userEvent.click(within(pistols).getByRole('button', { name: 'Delete Pistol squat' }))
+  const dialog = screen.getByRole('alertdialog', { name: 'Delete "Pistol squat"?' })
+  expect(dialog).toHaveTextContent('Nothing is logged with it yet, so nothing is lost. It leaves the plan, and you can add it again from the library.')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+
+  await waitFor(() => expect(screen.queryByRole('group', { name: 'Pistol squat' })).not.toBeInTheDocument())
+  expect(screen.queryByRole('list', { name: 'Archived exercises' })).not.toBeInTheDocument()
+  expect((await api.get('/api/exercises')).body).toHaveLength(2)
+  await userEvent.click(screen.getByRole('button', { name: 'Add from library' }))
+  expect(await screen.findByRole('button', { name: 'Add Pistol squat' })).toBeEnabled()
+})
+
+test('one used on another device meanwhile is kept: the page says why and offers to archive it', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const dips = await screen.findByRole('group', { name: 'Dips' })
+  await userEvent.click(within(dips).getByRole('button', { name: 'Delete Dips' }))
+  await api.put('/api/days/2026-11-02/exercises/2').send({ setsDone: 1 })
+  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+  expect(await screen.findByText('This exercise has been used by now, so it was not deleted. You can archive it.')).toBeInTheDocument()
+  expect(await within(screen.getByRole('group', { name: 'Dips' })).findByRole('button', { name: 'Archive' })).toBeInTheDocument()
+})
+
 test('archives an exercise after asking: it leaves the list, its history stays', async () => {
   const api = await seed()
+  await api.put('/api/days/2026-11-02/exercises/2').send({ setsDone: 1 })
   render(<ExercisesPage />)
   const dips = await screen.findByRole('group', { name: 'Dips' })
 
   await userEvent.click(within(dips).getByRole('button', { name: 'Archive' }))
   const dialog = screen.getByRole('alertdialog', { name: 'Archive "Dips"?' })
-  expect(dialog).toHaveTextContent('It leaves the plan. Its logged sets stay, and you can restore it.')
+  expect(dialog).toHaveTextContent(
+    'It leaves the plan, and its logged sets stay. Under Archive, at the end of this page, you can restore it or delete it for good.',
+  )
   await userEvent.click(within(dialog).getByRole('button', { name: 'Archive' }))
 
   const archive = await screen.findByRole('list', { name: 'Archived exercises' })
@@ -200,6 +234,7 @@ test('archives an exercise after asking: it leaves the list, its history stays',
 
 test('keeps the exercise when archiving is cancelled', async () => {
   const api = await seed()
+  await api.put('/api/days/2026-11-02/exercises/2').send({ setsDone: 1 })
   render(<ExercisesPage />)
   const dips = await screen.findByRole('group', { name: 'Dips' })
 

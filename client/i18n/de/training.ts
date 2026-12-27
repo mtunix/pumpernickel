@@ -128,6 +128,9 @@ export const training: Messages['training'] = {
     fromLibrary: 'Aus der Bibliothek hinzufügen',
     noMatch: (query) => `Keine Übung passt zu „${query}“.`,
     allOnDay: 'Alle Übungen sind schon an diesem Tag.',
+    others: 'Nicht in deinen Übungen',
+    othersNote: 'Antippen fügt sie deinen Übungen und diesem Tag hinzu.',
+    more: (n) => `${n} weitere zeigen`,
   },
   week: {
     title: 'Diese Woche',

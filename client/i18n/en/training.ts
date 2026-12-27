@@ -173,6 +173,10 @@ export const training = {
     fromLibrary: 'Add from library',
     noMatch: (query: string) => `No exercise matches “${query}”.`,
     allOnDay: 'Every exercise is on this day already.',
+    /** Below yours, once something is searched: the library's matches and those you archived. */
+    others: 'Not in your exercises',
+    othersNote: 'One tap adds it to your exercises and to this day.',
+    more: (n: number) => `Show ${n} more`,
   },
   week: {
     title: 'This week',

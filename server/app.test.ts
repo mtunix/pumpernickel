@@ -56,6 +56,7 @@ describe('exercises', () => {
         assisted: false,
         easier: null,
         archived: false,
+        used: false,
         bodyweight: false,
         ownEffort: false,
         timer: null,
@@ -79,6 +80,7 @@ describe('exercises', () => {
           assisted: false,
           easier: null,
           archived: false,
+          used: false,
           bodyweight: false,
           ownEffort: false,
           timer: null,
@@ -132,6 +134,7 @@ describe('exercises', () => {
       .send({ name: 'Push-ups', groupIds: [2], measure: 'reps', archived: false })
       .expect(200, {
         id: 1,
+        used: false,
         name: 'Push-ups',
         groupIds: [2],
         measure: 'reps',
@@ -155,6 +158,7 @@ describe('exercises', () => {
       .expect(200, [
         {
           id: 1,
+          used: false,
           name: 'Push-ups',
           groupIds: [2],
           measure: 'reps',
@@ -486,6 +490,7 @@ describe('set details', () => {
     const exercise = { name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: false }
     const saved = {
       id: 1,
+      used: true,
       ...exercise,
       track: 'weighted',
       assisted: false,
@@ -521,6 +526,7 @@ describe('set details', () => {
       .send({ ...plank, countsReps: true })
       .expect(200, {
         id: 1,
+        used: false,
         ...plank,
         assisted: false,
         easier: null,
@@ -573,6 +579,7 @@ describe('set details', () => {
     const app = await appWithLoggedPullUps()
     const exercise = { name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: false }
     const flags = {
+      used: true,
       assisted: false,
       bodyweight: false,
       ownEffort: false,

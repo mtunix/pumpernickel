@@ -9,7 +9,7 @@ import { addDays, localDate } from '../../shared/dates.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
 import { type Equipment, equipmentIn, equipmentText } from '../../shared/training/starter/equipment.ts'
 import { Exercise, KeptApart, Plan, PlanEntry, SetLog } from './entities.ts'
-import { compareText, rowId } from '../platform/orm-types.ts'
+import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
 
 type PlanRow = { id: number; startsOn: string; note: string }
 
@@ -198,14 +198,24 @@ export async function changePlan(
  * its transaction.
  */
 export async function takeOutOfPlansFrom(em: EntityManager, exerciseId: number, date: string) {
+  await em.nativeDelete(PlanEntry, { exerciseId, planId: { $in: await plansFrom(em, date) } })
+}
+
+/** The exercises (ids) in a usual plan or a holiday that has ended by date: those that plan's days were planned with. */
+export const exercisesPlannedBefore = async (em: EntityManager, date: string) =>
+  (await plainRows(em, PlanEntry, { planId: { $nin: await plansFrom(em, date) } }, { fields: ['exerciseId'], distinct: true })).map(
+    ({ exerciseId }) => exerciseId,
+  )
+
+/** The usual plan that applies on date and the later ones, and the holidays not ended by then (ids). */
+async function plansFrom(em: EntityManager, date: string) {
   const plans = await plansByStart(em)
   const holidays = (await holidaysOf(em)).filter((holiday) => compareText(holiday.endsOn, date) >= 0)
-  const from = [
+  return [
     planIdIn({ plans, holidays: [] }, date),
     ...plans.filter((plan) => compareText(plan.startsOn, date) > 0).map((plan) => plan.id),
     ...holidays.map((holiday) => holiday.id),
-  ]
-  await em.nativeDelete(PlanEntry, { exerciseId, planId: { $in: from } })
+  ].filter((id) => id !== undefined)
 }
 
 /** The id of the plan chosen, if there is such a plan. */

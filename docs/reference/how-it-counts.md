@@ -44,8 +44,12 @@
   and Details (the done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
   "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
   to note log a set with +), "Done · 4" (sets on the right; tap to open it in place, Fold closes it; skipped ones with
-  Undo skip or, swapped, Undo swap) and "Add an extra" (a sheet from the bottom: filter, one tap adds it). Then effort (rows without a header, a one-line note) and "This week" (one row per
+  Undo skip or, swapped, Undo swap) and "Add an extra" (a sheet: search, one tap adds it; see Add an extra). Then effort (rows without a header, a one-line note) and "This week" (one row per
   group with its bar, the 3 furthest behind; "All 12" shows all with scale and legend).
+- **Add an extra** lists your exercises that are not on the day. Its search goes by your name and, for one linked to the
+  library, by the library's other names. Below them a search shows **Not in your exercises**: those you archived, then the
+  library's you don't have, the common ones first; 5 at first, all with "Show 12 more". A tap adds (or restores) it to
+  your exercises and puts it on the day; that needs a connection, and refused the sheet stays open and says why.
 - A week runs Monday to Sunday. The weekly aim per muscle group is 8–12 sets (the "goldilocks" zone,
   `weeklyZone` in `client/training/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
   It lists the three groups furthest behind ("1 of 12 groups at 8+ sets"); "All 12 muscle groups" shows the rest.
@@ -214,6 +218,14 @@
 - **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups (the same
   ones secondary), per-set logging, easier variation, activity and minutes, body weight, own effort, timer and rest,
   equipment and the same library exercise; not its plan entries, sets or milestones (`POST /api/exercises/:id/copy`).
+- **Delete or archive** (More → Exercises): an exercise never used has **Delete**, one used **Archive**, as foods and
+  supplements do. Used (`used` in `GET /api/exercises`, `usedExercises` in `server/training/exercises.ts`): a set done, a
+  day it was skipped, an effort, a milestone, a value of its setting, or a place in a usual plan or holiday that has
+  ended. Only planned now, or added to a day without a set, is not: it goes with its plan entries, and one from the
+  library can be added again. `DELETE /api/exercises/:id?unused=1` checks that again and answers 409 for one used
+  meanwhile; without `unused` it deletes with all that is logged, which the app asks for from the Archive only. An
+  archived one leaves the plan and the pickers and keeps its sets. It is restored from the Archive (at the end of the
+  page), or with a tap where the library shows it: Add from library, the variations, a search in Add an extra.
 - **Library exercise** (`exercises.library_id`, sent as `libraryId`): the exercise of the library (see First run) one of
   yours is, or null for your own. Adding it from the library sets it; name, muscle groups and logging are yours to change
   and stay. Several of yours may be the same one. `PUT /api/exercises/:id` doesn't take it, so an app from before it wipes
@@ -241,7 +253,7 @@
   - **Info** (`client/training/exercises/ExerciseInfo.tsx`): a centred sheet with a figure doing the exercise
     ([figure.md](figure.md)), how it is done, its main and
     other muscles, its equipment and its variations, all as the library has them, and "Counted: per side" where its
-    number is for one side. It opens from the i of each exercise in Add from library, from **How to do it** of a linked
+    number is for one side. It opens from the i of each exercise in Add from library and of the library's in Add an extra, from **How to do it** of a linked
     exercise on Exercises, and from a linked exercise's name on its Training card (the name, with an i behind it, as a
     button of its own would crowd the card on a small phone). It lies over the page: a set being typed stays. Exercises
     linked to none have no info.
@@ -250,8 +262,9 @@
     13 in all), an exercise in one at most and only where the order is not in dispute: how hard an incline push-up is
     depends on the height, so it is in none. Nor is one that trains something else (narrow push-ups, for the triceps) or
     has a risk of its own (Copenhagen planks, max hangs). The info shows the next one as **Easier** and **Harder**, with **Add** (one tap, as from the
-    library). One you have already is shown instead: linked to it, of its name, or looking like it ("You have it as
-    Dips", ", archived"), and the hint on Training calls it so too. The easier variation a set ends with (`exercises.easier`) is another thing: a text of yours,
+    library). A tap on its name opens its info in place of this one, with Back; one that isn't yours has **Add to your
+    exercises** there too. One you have already is shown instead: linked to it, of its name, or looking like it ("You have
+    it as Dips", ", archived" with **Restore**), and the hint on Training calls it so too. The easier variation a set ends with (`exercises.easier`) is another thing: a text of yours,
     copied from the library when added, whose reps are logged; it is never the harder of two in a family.
   - **How-to texts** (`shared/training/library/how-to.en.ts`, `how-to.de.ts`): for each library exercise two or three
     short sentences, the set-up, the movement and the usual mistake, or how to begin safely (Nordic curls, max hangs);

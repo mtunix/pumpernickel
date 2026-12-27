@@ -48,6 +48,7 @@ describe('copying an exercise', () => {
       assisted: false,
       easier: 'Box hangs',
       archived: false,
+      used: false, // (the sets stay with the original)
       bodyweight: true,
       ownEffort: false,
       timer,

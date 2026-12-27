@@ -228,7 +228,8 @@ them (units, language & format, adding a theme, the tests).
     training), `ExerciseEquipment` (what an exercise needs), `KitCard` (the equipment you have), `BandsCard` (the bands
     you own), `GymsCard` (the gyms you boulder in and their colours), `ExerciseInfo`
     (how a library exercise is done, its muscles, equipment and variations; its texts through `how-to.ts`),
-    `library.ts` (the library's names in the language shown, and which of yours a library exercise is).
+    `library.ts` (the library's names in the language shown, and which of yours a library exercise is), `yours.ts` (making
+    a library exercise one of yours: added, or restored from the archive).
   - `figure/`: the anatomical figure that does each library exercise (figure.md): `Figure` what the page shows, `stage.ts`
     playing it on a canvas, `render.ts` the drawing (WebGL 2), `player.ts` its timing, `poses.worker.ts` the worker that
     works the poses out; only that one loads `moves.ts` + `moves/` (every exercise's movement), `pace.ts` (how a movement

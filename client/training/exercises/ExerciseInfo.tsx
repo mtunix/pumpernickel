@@ -1,16 +1,18 @@
 // What the library knows of an exercise: a figure doing it, how it is done, its muscles, its equipment and the next easier and harder
-// variation, to add with a tap. Opened from Add from library, and for an exercise of yours linked to the library from
-// Exercises and from its card on Training.
-import { useState } from 'react'
-import { Check, Plus, RotateCcw } from 'lucide-react'
+// variation, to open or to add with a tap. Opened from Add from library and Add an extra, and for an exercise of yours
+// linked to the library from Exercises and from its card on Training.
+import { useRef, useState } from 'react'
+import { ArchiveRestore, Check, ChevronLeft, Plus, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { variationsOf } from '../../../shared/training/library/families.ts'
-import { api } from '../../common/api.ts'
+import type { LocalStarterExercise } from '../../../shared/training/starter/localized.ts'
+import { focusAfter } from '../../common/focus.ts'
 import { useT } from '../../i18n/index.ts'
 import { Figure } from '../figure/Figure.tsx'
 import { useHowTo } from './how-to.ts'
 import { isNamedAsLibrary, libraryExercise, sameName, yoursOf } from './library.ts'
+import { useMakeYours } from './yours.ts'
 import type { Exercise } from '../types.ts'
 
 type Info = {
@@ -31,26 +33,51 @@ export function ExerciseInfo({ open, onOpenChange, ...info }: Info & { open: boo
   )
 }
 
-/** What is in the sheet: only there while it is open. */
-function InfoContent({ libraryId, name, have, onAdded }: Info) {
+/**
+ * What is in the sheet: only there while it is open. A variation opens in place of the exercise, and Back leads back the
+ * way one came.
+ */
+function InfoContent(props: Info) {
   const all = useT()
   const t = all.exercises.info
+  const [path, setPath] = useState([props.libraryId]) // from the one opened to the one shown
+  const content = useRef<HTMLDivElement>(null)
+  const make = useMakeYours(props.have, props.onAdded)
+  const libraryId = path.at(-1)!
   const exercise = libraryExercise(libraryId)!
+  const nameOf = (id: string) => (id === props.libraryId ? props.name : yoursOf(props.have, libraryExercise(id)!)?.name) ?? libraryExercise(id)!.name
+  const name = nameOf(libraryId)
+  const { yours, inUse, justMade, make: makeYours } = make.of(exercise)
   const facts = [
     [t.primary, exercise.primary.join(', ')],
     [t.secondary, exercise.secondary.join(', ')],
     [t.needs, exercise.needs.map((id) => t.equipment[id]).join(', ') || t.noEquipment],
     [t.counted, exercise.perSide && all.setup.library.perSide],
   ].filter(([, value]) => value)
+
+  const go = (to: string[], focus: string) =>
+    focusAfter(
+      () => setPath(to),
+      () => content.current?.querySelector<HTMLElement>(focus),
+    )
+  const back = () => go(path.slice(0, -1), `[data-variation="${libraryId}"]`)
+
   return (
-    <>
-      <div className="border-b px-4 pt-4 pb-3 pr-12">
-        <SheetTitle>{name ?? exercise.name}</SheetTitle>
-        {name && !isNamedAsLibrary(libraryId, name) && <p className="text-xs text-muted-foreground">{all.exercises.library.in(exercise.name)}</p>}
-        <SheetDescription className="sr-only">{t.description}</SheetDescription>
+    <div ref={content} className="contents">
+      <div className="flex items-center gap-1 border-b px-4 pt-4 pb-3 pr-12">
+        {path.length > 1 && (
+          <Button data-back variant="ghost" size="icon" className="-my-2 -ml-2 shrink-0" aria-label={t.backTo(nameOf(path.at(-2)!))} onClick={back}>
+            <ChevronLeft />
+          </Button>
+        )}
+        <div className="min-w-0">
+          <SheetTitle>{name}</SheetTitle>
+          {!isNamedAsLibrary(libraryId, name) && <p className="text-xs text-muted-foreground">{all.exercises.library.in(exercise.name)}</p>}
+          <SheetDescription className="sr-only">{t.description}</SheetDescription>
+        </div>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
-        <Figure key={libraryId} libraryId={libraryId} name={name ?? exercise.name} />
+      <div key={libraryId} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+        <Figure libraryId={libraryId} name={name} />
         <HowToText libraryId={libraryId} />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
           {facts.map(([label, value]) => (
@@ -60,9 +87,33 @@ function InfoContent({ libraryId, name, have, onAdded }: Info) {
             </div>
           ))}
         </dl>
-        <Variations libraryId={libraryId} have={have} onAdded={onAdded} />
+        {!inUse && (
+          <Button
+            variant="outline"
+            className="h-11 shrink-0"
+            onClick={() =>
+              focusAfter(
+                () => void makeYours(),
+                () => content.current?.querySelector<HTMLElement>('[data-made]'),
+              )
+            }
+          >
+            {yours ? <ArchiveRestore /> : <Plus />} {yours ? all.exercises.archive.restoreName(yours.name) : t.addToYours}
+          </Button>
+        )}
+        {justMade && (
+          <p data-made role="status" tabIndex={-1} className="flex h-11 shrink-0 items-center justify-center gap-2 outline-none">
+            <Check className="size-5 text-success" aria-hidden /> {t.yours(false)}
+          </p>
+        )}
+        <Variations libraryId={libraryId} make={make} onOpen={(id) => go([...path, id], '[data-back]')} />
+        {make.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {make.error}
+          </p>
+        )}
       </div>
-    </>
+    </div>
   )
 }
 
@@ -86,67 +137,51 @@ function HowToText({ libraryId }: { libraryId: string }) {
   )
 }
 
-/** The next easier and harder one of its family (families.ts): the one of yours if you have it, else a button to add it. */
-function Variations({ libraryId, have, onAdded }: Info) {
+/** The next easier and harder one of its family (families.ts), each to open; not one of yours yet, or archived: also to add or restore. */
+function Variations({ libraryId, make, onOpen }: { libraryId: string; make: ReturnType<typeof useMakeYours>; onOpen: (libraryId: string) => void }) {
   const all = useT()
   const t = all.exercises.info
-  const [added, setAdded] = useState<string[]>([]) // (ids) before the list of yours has reloaded
-  const [error, setError] = useState('')
   const { easier, harder } = variationsOf(libraryId)
   const variations = [
     { label: t.easier, exercise: libraryExercise(easier) },
     { label: t.harder, exercise: libraryExercise(harder) },
-  ]
+  ].filter((variation): variation is { label: string; exercise: LocalStarterExercise } => !!variation.exercise)
 
-  async function add(id: string) {
-    setAdded((ids) => [...ids, id])
-    try {
-      await api.post('/api/setup/starter', { exercises: [id] })
-      setError('')
-      onAdded()
-    } catch (e) {
-      setAdded((ids) => ids.filter((other) => other !== id))
-      setError((e as Error).message)
-    }
-  }
-
-  if (!easier && !harder) return null
+  if (!variations.length) return null
   return (
-    <div>
-      <ul aria-label={t.variations} className="divide-y rounded-lg border">
-        {variations.map(({ label, exercise }) => {
-          if (!exercise) return null
-          const { id, name } = exercise
-          const yours = yoursOf(have, exercise)
-          return (
-            <li key={id} className="flex min-h-12 items-center gap-3 px-3 py-2">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-xs text-muted-foreground">{label}</span>
-                <span>{name}</span>
-                {yours && (
-                  <span className="text-xs text-muted-foreground">
-                    {sameName(yours.name, name) ? t.yours(yours.archived) : all.setup.library.yours(yours.name, yours.archived)}
-                  </span>
-                )}
-              </span>
-              {yours ? (
-                <Check className="size-5 shrink-0 text-success" aria-hidden />
-              ) : added.includes(id) ? (
-                <Check className="size-5 shrink-0 text-success" role="img" aria-label={t.yours(false)} />
-              ) : (
-                <Button variant="outline" aria-label={all.setup.library.add(name)} onClick={() => add(id)}>
-                  <Plus /> {all.common.add}
-                </Button>
+    <ul aria-label={t.variations} className="divide-y rounded-lg border">
+      {variations.map(({ label, exercise }) => {
+        const { id, name } = exercise
+        const { yours, inUse, make: makeYours } = make.of(exercise)
+        return (
+          <li key={id} className="flex min-h-12 items-center gap-3 pr-3">
+            <button
+              type="button"
+              data-variation={id}
+              aria-label={t.about(yours?.name ?? name)}
+              className="flex min-w-0 flex-1 flex-col rounded-lg py-2 pl-3 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              onClick={() => onOpen(id)}
+            >
+              <span className="text-xs text-muted-foreground">{label}</span>
+              <span className="underline decoration-muted-foreground/50 underline-offset-4">{name}</span>
+              {yours && (
+                <span className="text-xs text-muted-foreground">
+                  {sameName(yours.name, name) ? t.yours(!inUse) : all.setup.library.yours(yours.name, !inUse)}
+                </span>
               )}
-            </li>
-          )
-        })}
-      </ul>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
+            </button>
+            {!inUse ? (
+              <Button variant="outline" aria-label={yours ? all.exercises.archive.restoreName(yours.name) : all.setup.library.add(name)} onClick={makeYours}>
+                {yours ? <ArchiveRestore /> : <Plus />} {yours ? all.exercises.archive.restore : all.common.add}
+              </Button>
+            ) : yours ? (
+              <Check className="size-5 shrink-0 text-success" aria-hidden />
+            ) : (
+              <Check className="size-5 shrink-0 text-success" role="img" aria-label={t.yours(false)} />
+            )}
+          </li>
+        )
+      })}
+    </ul>
   )
 }

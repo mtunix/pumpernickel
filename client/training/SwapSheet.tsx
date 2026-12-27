@@ -9,10 +9,10 @@ import { type Equipment, equipment } from '../../shared/training/starter/equipme
 import { neededBy } from '../../shared/training/starter/exercises.ts'
 import { localStarter } from '../../shared/training/starter/localized.ts'
 import { type Swap, swapsFor } from '../../shared/training/swaps.ts'
-import { api } from '../common/api.ts'
 import { useT } from '../i18n/index.ts'
 import { EquipmentChips, useEquipmentText } from './EquipmentChips.tsx'
 import { libraryExercise } from './exercises/library.ts'
+import { addFromLibrary } from './exercises/yours.ts'
 import type { Exercise, Group } from './types.ts'
 
 /** What a swap is picked from: each list the same one as long as it says the same, as the choice is worked out anew with a new one. */
@@ -26,18 +26,6 @@ export type SwapChoices = {
 /** What can stand in for an exercise with what is there, the best first. */
 export const swapsOf = (exercise: Exercise, { exercises, groups, have, onDay }: SwapChoices) =>
   swapsFor(exercise, { own: exercises, groups, library: localStarter().exercises, have, onDay, families })
-
-/**
- * Makes the exercise picked one of yours: one of the library is added first, which needs a connection. Answers it as the
- * server has it.
- */
-async function addedToYours(swap: Swap, exercises: Exercise[]): Promise<Exercise> {
-  const yours = exercises.find(({ id }) => id === swap.id)
-  if (yours) return yours
-  await api.post('/api/setup/starter', { exercises: [swap.libraryId] })
-  const now = await api.get<Exercise[]>('/api/exercises')
-  return (now.find(({ libraryId }) => libraryId === swap.libraryId) ?? now.find(({ name }) => name === swap.name))!
-}
 
 /** How many are listed at first. */
 const few = 6
@@ -116,7 +104,7 @@ function SwapList(props: SwapChoices & { exercise: Exercise; text: string; clear
     if (adding) return
     setAdding(true)
     try {
-      props.onPick(await addedToYours(swap, exercises))
+      props.onPick(exercises.find(({ id }) => id === swap.id) ?? (await addFromLibrary(swap)))
     } catch (e) {
       setError((e as Error).message)
       setAdding(false)

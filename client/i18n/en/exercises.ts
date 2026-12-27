@@ -65,6 +65,9 @@ export const exercises = {
     easier: 'Easier',
     harder: 'Harder',
     yours: (archived: boolean) => `You have it${archived ? ', archived' : ''}`,
+    addToYours: 'Add to your exercises',
+    /** From a variation to the exercise it was opened from. */
+    backTo: (name: string) => `Back to ${name}`,
     notLoaded: "How it is done couldn't be loaded. Check your connection, or reload the app.",
     /** The moving figure (training/figure/Figure.tsx). */
     figure: {
@@ -82,7 +85,11 @@ export const exercises = {
   empty: 'No exercises yet. Add common ones from the library, or type a name below.',
   name: 'Exercise name',
   archiveTitle: (name: string) => `Archive "${name}"?`,
-  archiveText: 'It leaves the plan. Its logged sets stay, and you can restore it.',
+  archiveText: 'It leaves the plan, and its logged sets stay. Under Archive, at the end of this page, you can restore it or delete it for good.',
+  /** One never used. */
+  deleteTitle: (name: string) => `Delete "${name}"?`,
+  deleteText: (inLibrary: boolean) =>
+    `Nothing is logged with it yet, so nothing is lost. It leaves the plan${inLibrary ? ', and you can add it again from the library' : ''}.`,
   /** What Today asks for per set; unit: kg or lb. */
   perSet: {
     label: 'Per set, log',
@@ -120,7 +127,7 @@ export const exercises = {
     newGroup: 'New muscle group',
     addGroup: 'Add muscle group',
   },
-  /** Delete button of a group or an archived exercise. */
+  /** Delete button of a group, an exercise never used or an archived one. */
   deleteName: (name: string) => `Delete ${name}`,
   archive: {
     title: 'Archive',
