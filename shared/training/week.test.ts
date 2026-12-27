@@ -7,6 +7,20 @@ test('an exercise planned twice on a day: the sets done count against each of it
   ])
 })
 
+test('one swapped in is planned the sets the skipped one had still to do', () => {
+  const chest = [{ id: 1, name: 'Chest' }]
+  const exercises = [1, 2].map((id) => ({ id, groupIds: [1] }))
+  const day = { date: '2026-11-10', exerciseId: 1, planned: [4], setsDone: 1, skipped: true }
+  const instead = { ...day, exerciseId: 2, planned: [], setsDone: 0, skipped: false, insteadOf: 1 }
+  const [bench, pushUps] = [day, instead]
+  const count = (...days: (typeof instead | typeof day)[]) =>
+    weekTotals(chest, { exercises, days }).map(({ setsDone, setsPlanned }) => [setsDone, setsPlanned])[0]
+  expect(count(bench, pushUps)).toEqual([1, 3])
+  expect(count(bench, { ...pushUps, setsDone: 2 })).toEqual([3, 1])
+  expect(count({ ...bench, skipped: false }, pushUps)).toEqual([1, 3]) // to do again: its own three, none for the other
+  expect(count(bench, { ...pushUps, date: '2026-11-11' })).toEqual([1, 0]) // another day's
+})
+
 test('what a set counts for a group: all of it, half for a secondary one when these count half, nothing for another', () => {
   const dips = { groupIds: [1, 2], secondaryGroupIds: [2] }
   const shares = (counting?: SecondarySets) => [1, 2, 3].map((groupId) => shareOf(dips, groupId, counting))

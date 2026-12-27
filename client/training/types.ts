@@ -57,7 +57,7 @@ export type PlanEntry = {
   apart: boolean // its plan, a holiday's, keeps its exercise apart (not sent with the entry: /api/holidays/:id/apart)
 }
 
-// extra: added to just this date, not part of the plan
+// extra: added to just this date, not part of the plan (one swapped in too)
 export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> & {
   name: string
   // a session kept apart from the usual progression (its holiday keeps its exercise apart; missing on an extra added
@@ -66,6 +66,7 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> &
   setsDone: number
   extra: boolean
   skipped: boolean // left out on purpose on this date
+  insteadOf?: number // swapped in for this exercise, skipped on this date: sets and reps are what it takes over (missing: for none)
   details: SetDetail[] // only the done sets that have reps or weight noted
   // the setting's value on this date and the day it was set (null: none yet; missing on an extra added offline)
   setting?: { value: number; since: string } | null

@@ -21,16 +21,21 @@ export function setsLabel(setsDone: number, sets: string) {
 }
 
 /**
- * What of a day is still to do, in the order to do it: the plan's, and the extras without a set before the first optional
- * entry (one swapped in is in place of a planned one). The server has the extras after the whole plan.
+ * What of a day is still to do, in the order to do it: the plan's, one swapped in in the place of its planned one, and the
+ * other extras without a set before the first optional entry. The server has those after the whole plan.
  */
 export function stillToDo(entries: readonly DayEntry[]) {
   const left = entries.filter((entry) => !entry.skipped && !isDone(entry.setsDone, entry.sets))
-  const [planned, extras] = [left.filter((entry) => !entry.extra), left.filter((entry) => entry.extra)]
+  const isAdded = (entry: DayEntry) => entry.extra && entry.insteadOf === undefined
+  const [planned, extras] = [left.filter((entry) => !isAdded(entry)), left.filter(isAdded)]
   const optional = planned.findIndex((entry) => entry.optional)
   const at = optional < 0 ? planned.length : optional
   return [...planned.slice(0, at), ...extras, ...planned.slice(at)]
 }
+
+/** The exercise swapped in for a skipped one, while undoing the swap takes nothing else with it: without a set. */
+export const swappedIn = (skipped: DayEntry, entries: readonly DayEntry[]) =>
+  entries.find((entry) => entry.insteadOf === skipped.exerciseId && !entry.setsDone && !entry.climbs?.length)?.exerciseId
 
 /** A setting's value (or a detail as a field holds it), to 2 decimals: "55", "22.5" ("22,5" in German). */
 const kgText = (value: number) => inputNumber(value, 2)

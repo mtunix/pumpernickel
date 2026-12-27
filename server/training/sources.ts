@@ -5,6 +5,8 @@ import { datesIn, weekdayOf } from '../../shared/dates.ts'
 import type { TrainingSource } from '../../shared/activities/from-training.ts'
 import { calendarOf, planIdIn } from './plan.ts'
 import { Exercise, PlanEntry, SetLog, SkippedExercise } from './entities.ts'
+import { askedInstead } from '../../shared/training/instead.ts'
+import { type SwapMade, swapsMade } from './swaps.ts'
 import { groupBy } from '../platform/orm-types.ts'
 
 /**
@@ -17,6 +19,7 @@ export async function trainingSourcesFrom(em: EntityManager, from: string, to: s
   const range = { date: { $gte: from, $lte: to } }
   const logs = groupBy(await em.find(SetLog, range), (log) => log.date)
   const skips = groupBy(await em.find(SkippedExercise, range), (row) => row.date)
+  const swaps = groupBy(await swapsMade(em, from, to), (swap) => swap.date)
   const calendar = await calendarOf(em)
   const planIds = [...new Set(datesIn(from, to).map((date) => planIdIn(calendar, date)))].filter((id) => id !== undefined)
   // Each plan's entries by weekday, in the day's order (entries from before positions first, as SQLite sorts NULLs).
@@ -30,33 +33,44 @@ export async function trainingSourcesFrom(em: EntityManager, from: string, to: s
       new Map((logs.get(date) ?? []).map((log) => [log.exerciseId, log.setsDone])),
       new Set((skips.get(date) ?? []).map((row) => row.exerciseId)),
       entries.get(`${planIdIn(calendar, date)} ${weekdayOf(date)}`) ?? [],
+      swaps.get(date) ?? [],
     )
 }
 
 /**
- * The sources from the exercises with an activity (by id), a date's sets done, skipped exercises and the entries of
- * its plan on its weekday (an exercise planned twice that day: its first entry).
+ * The sources from the exercises with an activity (by id), a date's sets done, skipped exercises, the entries of its plan
+ * on its weekday (an exercise planned twice that day: its first entry) and its swaps: one swapped in has what it takes
+ * over, in its own minutes per set.
  */
 function sourcesOf(
   exercises: InferEntity<typeof Exercise>[],
   done: Map<number, number>,
   skipped: Set<number>,
   entries: InferEntity<typeof PlanEntry>[],
+  swaps: SwapMade[],
 ): TrainingSource[] {
+  const entryOf = (exerciseId: number) => entries.find((entry) => entry.exerciseId === exerciseId)
+  function planOf(exerciseId: number): TrainingSource['plan'] {
+    const entry = entryOf(exerciseId)
+    if (entry) return { sets: entry.sets, minutes: entry.minutes ?? null, optional: entry.optional === 1 }
+    const swap = done.has(exerciseId) ? swaps.find(({ instead }) => instead === exerciseId) : undefined
+    const instead = swap && entryOf(swap.planned)
+    if (!instead) return null
+    const { sets, reps } = instead
+    const asked = askedInstead({ sets, reps, optional: instead.optional === 1, setsDone: done.get(swap.planned) ?? 0 }, swap.from, swap.to)
+    return asked.sets ? { sets: asked.sets, minutes: null, optional: asked.optional, insteadOf: swap.planned } : null
+  }
   return exercises
     .filter((e) => e.archived === 0 || (done.get(e.id) ?? 0) > 0)
-    .map((e) => {
-      const entry = entries.find((entry) => entry.exerciseId === e.id)
-      return {
-        exerciseId: e.id,
-        name: e.name,
-        code: e.activityCode!,
-        minutesPerSet: e.minutesPerSet,
-        setsDone: done.get(e.id) ?? 0,
-        skipped: skipped.has(e.id),
-        plan: entry ? { sets: entry.sets, minutes: entry.minutes ?? null, optional: entry.optional === 1 } : null,
-      }
-    })
+    .map((e) => ({
+      exerciseId: e.id,
+      name: e.name,
+      code: e.activityCode!,
+      minutesPerSet: e.minutesPerSet,
+      setsDone: done.get(e.id) ?? 0,
+      skipped: skipped.has(e.id),
+      plan: planOf(e.id),
+    }))
 }
 
 /**

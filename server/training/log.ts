@@ -103,12 +103,12 @@ export async function addExtra(em: EntityManager, date: string, exerciseId: numb
 
 /**
  * Takes an exercise out of a date's log (an extra disappears): its details and boulders go with it (ON DELETE CASCADE),
- * and its own effort. One transaction.
+ * and its own effort. The one it was swapped in for stays skipped. One transaction.
  */
 export async function takeOut(em: EntityManager, date: string, exerciseId: number) {
   await em.transactional(async (em) => {
     await em.nativeDelete(SetLog, { date, exerciseId })
-    await dropEffort(em, date, exerciseId)
+    await leaveDay(em, date, exerciseId)
   })
 }
 
@@ -120,22 +120,23 @@ export async function takeOffExtra(em: EntityManager, date: string, exerciseId: 
   return em.transactional(async (em) => {
     await em.nativeDelete(SetLog, { date, exerciseId, setsDone: 0 })
     if (await em.count(SetLog, { date, exerciseId })) return 'has sets'
-    await dropEffort(em, date, exerciseId)
+    await leaveDay(em, date, exerciseId)
     return 'taken off'
   })
 }
 
-/** An exercise's own effort of a date goes with it; 0, the one of the rest, is no exercise's. */
-const dropEffort = async (em: EntityManager, date: string, exerciseId: number) => {
+/** What goes with an exercise taken off a date: its own effort (0, the one of the rest, is no exercise's), and that it stood in for another. */
+async function leaveDay(em: EntityManager, date: string, exerciseId: number) {
   if (exerciseId !== 0) await clearEffort(em, date, exerciseId)
+  await em.nativeUpdate(SkippedExercise, { date, insteadId: exerciseId }, { insteadId: null })
 }
 
-/** Skips an exercise planned on a date; skipped already, nothing changes. */
+/** Skips an exercise planned on a date; skipped already, nothing changes. (Another done instead: swaps.ts.) */
 export async function skip(em: EntityManager, date: string, exerciseId: number) {
   await insertIfNew(em, SkippedExercise, { date, exerciseId })
 }
 
-/** Takes a skip back. */
+/** Takes a skip back; one swapped in for it stays on the date as an extra. */
 export async function unskip(em: EntityManager, date: string, exerciseId: number) {
   await em.nativeDelete(SkippedExercise, { date, exerciseId })
 }

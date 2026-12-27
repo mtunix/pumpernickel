@@ -1,5 +1,5 @@
 // The training log's routes (log.ts notes it, day.ts, week.ts and csv.ts read it back): the Training day of a date and
-// what is done in it (/api/days/:date: sets, extras, set details, boulders, skips, efforts, the note), the week
+// what is done in it (/api/days/:date: sets, extras, set details, boulders, skips, swaps, efforts, the note), the week
 // (/api/weeks/:date), the history (/api/history/:date), an exercise's sessions, and the sets done as CSV
 // (/api/export.csv).
 import type { Express, Response } from 'express'
@@ -14,6 +14,7 @@ import { allClimbs, noteClimbs } from './climbs.ts'
 import { setsCsv } from './csv.ts'
 import { trainingDay } from './day.ts'
 import { addExtra, clearEffort, noteDay, noteEffort, noteSet, setSetsDone, skip, takeOffExtra, takeOut, unskip } from './log.ts'
+import { swapBack, swapIn } from './swaps.ts'
 import { lastSessions, trainingHistory, trainingWeek } from './week.ts'
 
 /** Most weeks GET /api/history/:date sends (ten years; the app asks for 8). */
@@ -72,6 +73,24 @@ export function registerLogRoutes(app: Express) {
     if (refuseNoDate(req.params.date, res)) return
     const exerciseId = rowId(req.params.exerciseId)
     if (exerciseId !== undefined) await unskip(requestEm(), req.params.date, exerciseId)
+    res.status(204).end()
+  })
+
+  // A swap: :insteadId is done instead of :exerciseId, both changed or neither. Taken back it is refused once the one
+  // swapped in has sets, which may be from another device (as below, 400).
+  app.put('/api/days/:date/exercises/:exerciseId/instead/:insteadId', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
+    const [exerciseId, insteadId] = [rowId(req.params.exerciseId), rowId(req.params.insteadId)]
+    if (exerciseId === undefined || insteadId === undefined) return res.status(400).json({ error: t().training.noSuchExercise })
+    if ((await swapIn(requestEm(), req.params.date, exerciseId, insteadId)) === 'itself') return res.status(400).json({ error: t().training.swapItself })
+    res.status(204).end()
+  })
+
+  app.delete('/api/days/:date/exercises/:exerciseId/instead/:insteadId', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
+    const [exerciseId, insteadId] = [rowId(req.params.exerciseId), rowId(req.params.insteadId)]
+    if (exerciseId !== undefined && insteadId !== undefined && (await swapBack(requestEm(), req.params.date, exerciseId, insteadId)) === 'has sets')
+      return res.status(400).json({ error: t().training.extraHasSets })
     res.status(204).end()
   })
 

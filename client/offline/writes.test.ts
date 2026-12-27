@@ -357,6 +357,135 @@ test('training: the own effort of an exercise goes with it, with its sets or as 
   ])
 })
 
+describe('a swap waiting', () => {
+  const at = { date: '2026-11-10', exerciseId: 1, insteadId: 3 }
+  const asked = { sets: '3', reps: '8–12', optional: false }
+  const swap = build.swap(at, { name: 'Push-ups', ...asked })
+  const back = build.undoSwap(at)
+  const removed = build.removeExtra({ date: at.date, exerciseId: 3 })
+  const taken = build.sets({ date: at.date, exerciseId: 3 }, null)
+  const unskipped = build.skip(at, false)
+  const oneSet = build.sets({ date: at.date, exerciseId: 3 }, 1)
+
+  const planned = { notes: '', optional: false, extra: false, skipped: false, details: [], previous: null }
+  const day = (): Day => ({
+    date: at.date,
+    note: '',
+    efforts: [{ exerciseId: 3, rpe: 8 }],
+    bodyKg: null,
+    entries: [
+      { ...planned, exerciseId: 1, name: 'Bench press', sets: '4', reps: '8–12', setsDone: 1 },
+      { ...planned, exerciseId: 2, name: 'Squats', sets: '3', reps: '5', setsDone: 0 },
+    ],
+  })
+  const onDay = (...writes: PendingWrite[]) => {
+    const { entries, efforts } = applyPending('/api/days/2026-11-10', day(), writes, context()) as Day
+    return { entries: entries.map((e) => [e.skipped ? `(${e.name})` : e.name, e.sets, e.reps, e.insteadOf]), efforts: efforts.length }
+  }
+  const [bench, squats] = [
+    ['Bench press', '4', '8–12', undefined],
+    ['Squats', '3', '5', undefined],
+  ]
+  const skipped = ['(Bench press)', '4', '8–12', undefined]
+
+  test('on the day: the other comes after the skipped one, with what it takes over; undone, both are as they were', () => {
+    expect(onDay(swap).entries).toEqual([skipped, ['Push-ups', '3', '8–12', 1], squats])
+    expect(onDay(swap, swap)).toEqual(onDay(swap))
+    expect(onDay(swap, back)).toEqual({ entries: [bench, squats], efforts: 0 }) // (its effort goes with it)
+    expect(onDay(back)).toEqual({ entries: [bench, squats], efforts: 1 }) // (nothing was swapped)
+  })
+
+  test('on the day: with a set it is not taken back; the skip alone undone, or itself removed, it takes over nothing', () => {
+    expect(onDay(swap, oneSet, back).entries).toEqual([skipped, ['Push-ups', '3', '8–12', 1], squats])
+    expect(onDay(swap, unskipped).entries).toEqual([bench, ['Push-ups', '', '', undefined], squats])
+    for (const gone of [removed, taken]) expect(onDay(swap, gone).entries).toEqual([skipped, squats])
+  })
+
+  test('on the day: another one swapped in takes the place of the first; one the plan has that day keeps its own sets', () => {
+    const dips = build.swap({ ...at, insteadId: 4 }, { name: 'Dips', ...asked })
+    expect(onDay(swap, dips).entries).toEqual([skipped, ['Dips', '3', '8–12', 1], ['Push-ups', '', '', undefined], squats])
+    expect(onDay(build.swap({ ...at, insteadId: 2 }, { name: 'Squats', ...asked })).entries).toEqual([skipped, squats])
+  })
+
+  test('on the day: planned twice, both are skipped, and to do again once it is undone', () => {
+    const { entries } = day()
+    const twice = { ...day(), entries: [...entries, { ...entries[0]!, sets: '2' }] }
+    const skips = (...writes: PendingWrite[]) =>
+      (applyPending('/api/days/2026-11-10', structuredClone(twice), writes, context()) as Day).entries.map((e) => e.skipped)
+    expect(skips(swap)).toEqual([true, false, false, true])
+    expect(skips(build.skip(at, true))).toEqual([true, false, true])
+    expect(skips(swap, back)).toEqual([false, false, false])
+  })
+
+  test('in the week: the sets still to do go over to the other, and back', () => {
+    const week: Week = {
+      start: '2026-11-09',
+      end: '2026-11-15',
+      groups: [
+        { id: 1, name: 'Chest', setsDone: 1, setsPlanned: 3 },
+        { id: 2, name: 'Triceps', setsDone: 0, setsPlanned: 0 },
+      ],
+      sources: {
+        exercises: [
+          { id: 1, groupIds: [1] },
+          { id: 3, groupIds: [1, 2] },
+        ],
+        days: [{ date: at.date, exerciseId: 1, planned: [4], setsDone: 1, skipped: false }],
+      },
+    }
+    const count = (...writes: PendingWrite[]) =>
+      (applyPending('/api/weeks/2026-11-09', structuredClone(week), writes, context()) as Week).groups.map((g) => [g.setsDone, g.setsPlanned])
+    const over = [
+      [1, 3],
+      [0, 3],
+    ]
+    const none = [
+      [1, 0],
+      [0, 0],
+    ]
+    const before = [
+      [1, 3],
+      [0, 0],
+    ]
+    expect(count(swap)).toEqual(over)
+    expect(count(swap, oneSet)).toEqual([
+      [2, 2],
+      [1, 2],
+    ])
+    expect(count(swap, back)).toEqual(before)
+    expect(count(swap, unskipped)).toEqual(before)
+    // Skipped again after its skip was undone, the swap stays ended: the other's set counts, and none are to come.
+    expect(count(swap, oneSet, unskipped, build.skip(at, true))).toEqual([
+      [2, 0],
+      [1, 0],
+    ])
+    expect(count(build.swap(at, { name: 'Push-ups', ...asked, optional: true }))).toEqual(none) // (planned twice, the first optional)
+    for (const gone of [removed, taken]) expect(count(swap, gone)).toEqual(none)
+    const session = build.swap(at, { name: 'Bouldering', sets: '', reps: '', optional: false })
+    expect(count(session)).toEqual(none) // it takes over nothing
+    expect(count(session, back)).toEqual(before)
+  })
+
+  test('in what today is counted from: the other is planned instead, in its own minutes, and nothing is once it is removed', () => {
+    const source = { setsDone: 0, skipped: false, plan: null }
+    const sources = [
+      { ...source, exerciseId: 1, name: 'Bench press', code: '02054', minutesPerSet: 3, setsDone: 1, plan: { sets: '4', minutes: 40, optional: false } },
+      { ...source, exerciseId: 3, name: 'Push-ups', code: '02022', minutesPerSet: 2 },
+    ]
+    const energy = { ready: false, activities: [], planned: [], training: { sources, overrides: [], codes: {}, planned: true } } as unknown as Energy
+    const plans = (...writes: PendingWrite[]) =>
+      (applyPending('/api/energy/2026-11-10', structuredClone(energy), writes, context()) as Energy).training!.sources.map((s) =>
+        s.skipped ? 'skipped' : s.plan,
+      )
+    const own = sources[0].plan
+    expect(plans(swap)).toEqual(['skipped', { sets: '3', minutes: null, optional: false, insteadOf: 1 }])
+    expect(plans(swap, back)).toEqual([own, null])
+    expect(plans(swap, unskipped)).toEqual([own, null])
+    expect(plans(swap, oneSet, back)).toEqual(plans(swap))
+    for (const gone of [removed, taken]) expect(plans(swap, gone)).toEqual(['skipped', null])
+  })
+})
+
 test('the Training week: sets and skips waiting count as the server will count them, in the week they are of only', () => {
   const week: Week = {
     start: '2026-11-09',
@@ -649,6 +778,17 @@ test("each builder's write is recognised as its kind: its url, its body and its 
     ],
     [build.skip(exercise, true), { method: 'PUT', url: '/api/days/2026-11-10/exercises/4/skip', body: {} }, 'Sets · 2026-11-10'],
     [build.skip(exercise, false), { method: 'DELETE', url: '/api/days/2026-11-10/exercises/4/skip' }, 'Sets · 2026-11-10'],
+    [
+      build.swap({ ...exercise, insteadId: 7 }, { name: 'Plank', sets: '3', reps: '', optional: true }),
+      {
+        method: 'PUT',
+        url: '/api/days/2026-11-10/exercises/4/instead/7',
+        body: {},
+        optimistic: { name: 'Plank', sets: '3', reps: '', optional: true },
+      },
+      'Sets · “Plank” · 2026-11-10',
+    ],
+    [build.undoSwap({ ...exercise, insteadId: 7 }), { method: 'DELETE', url: '/api/days/2026-11-10/exercises/4/instead/7' }, 'Sets · 2026-11-10'],
     [build.setting(exercise, 55), { method: 'PUT', url: '/api/days/2026-11-10/exercises/4/setting', body: { value: 55 } }, 'Setting · 2026-11-10'],
     [
       build.setting(exercise, 55, 60),

@@ -1,9 +1,8 @@
-// Swapping an exercise for one day on Training: the planned one is skipped and another added as an extra.
+// Swapping an exercise for one day on Training: the planned one is skipped and another takes its place.
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { swapsOf } from './SwapSheet.tsx'
 import { TrainingPage } from './TrainingPage.tsx'
-import { type Me, setActivePerson, setPersonal } from '../common/person.ts'
 import { flush } from '../offline/queue.ts'
 import type { Exercise } from './types.ts'
 import { startTestApi } from '../testing/test-api.ts'
@@ -22,7 +21,6 @@ const today = '2026-11-02' // a Monday
  */
 async function seed() {
   const api = startTestApi()
-  setActivePerson((await api.get('/api/me').expect(200)).body as Me) // (a swap is remembered as the person's)
   for (const name of ['Shoulders', 'Quads']) await api.post('/api/groups').send({ name }).expect(201)
   const exercises = [
     ['Military press', 1, ['barbell']],
@@ -124,7 +122,7 @@ test('what you usually have decides what is ticked and offered; on a holiday wha
   expect(offered(away)).toContain('Band pressBands')
 })
 
-test('a pick skips the planned one and brings the other up as an extra; one tap undoes both, and it is swapped again', async () => {
+test('a pick skips the planned one and brings the other up in its place, with its sets and reps; one tap undoes both, and it is swapped again', async () => {
   const { day } = await seed()
   render(<TrainingPage today={today} />)
   for (const time of ['first', 'again']) {
@@ -133,13 +131,15 @@ test('a pick skips the planned one and brings the other up as an extra; one tap 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     const pikes = await row('Pike push-ups')
     expect(pikes.getByRole('heading', { name: 'Up next' })).toBeInTheDocument()
-    expect(pikes.getByText('extra')).toBeInTheDocument()
+    expect(pikes.getByText('swapped in')).toBeInTheDocument()
+    expect(pikes.getByText('4 × 8')).toBeInTheDocument()
+    expect(pikes.getByText('0 / 4 sets')).toBeInTheDocument()
     expect((await row('Military press')).getByText('skipped')).toBeInTheDocument()
     await waitFor(async () =>
       expect(await day(), time).toEqual([
         ['Military press', 'skipped', 0],
-        ['Squats', 0],
         ['Pike push-ups', 'extra', 0],
+        ['Squats', 0],
       ]),
     )
 
@@ -157,12 +157,9 @@ const swapToPikes = async (name?: string) => {
   await screen.findByRole('listitem', { name: 'Pike push-ups' })
 }
 
-test('after a reload a swap is still undone with one tap', async () => {
-  const { day } = await seed()
-  const page = render(<TrainingPage today={today} />)
-  await swapToPikes()
-  await waitFor(async () => expect(await day()).toHaveLength(3))
-  page.unmount()
+test('a swap made on another device, or before a reload, is undone with one tap', async () => {
+  const { api, day } = await seed()
+  await api.put(`/api/days/${today}/exercises/1/instead/3`).send({}).expect(204)
   render(<TrainingPage today={today} />)
   await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo swap' }))
   await waitFor(async () => expect(await day()).toEqual(planned))
@@ -189,16 +186,13 @@ test('once the one swapped in has sets, or is gone, only the skip is left to und
   expect((await row('Squats')).getByRole('button', { name: 'Undo skip' })).toBeInTheDocument()
 })
 
-test.each([
-  ['the skip', 'DELETE', '/exercises/1/skip'],
-  ['the extra', 'DELETE', '/extras/3'],
-])('undoing a swap is both or neither: with %s refused it stays swapped', async (_what, method, ending) => {
+test('undoing a swap refused, it stays swapped', async () => {
   const { day } = await seed()
   render(<TrainingPage today={today} />)
   await swapToPikes()
   await waitFor(async () => expect(await day()).toHaveLength(3))
   const swapped = await day()
-  refuse(ending, method)
+  refuse('/exercises/1/instead/3', 'DELETE')
   await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo swap' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Showing what is saved.')
   await waitFor(async () => expect((await row('Military press')).getByRole('button', { name: 'Undo swap' })).toBeInTheDocument())
@@ -229,7 +223,7 @@ test('a swap undone while it is still being sent is undone, whatever the connect
   await userEvent.click(sheet.getByRole('button', { name: /^Pike push-ups/ }))
   await userEvent.click((await row('Military press')).getByRole('button', { name: 'Undo swap' }))
   held.release()
-  await waitFor(() => expect(held.answered).toBe(4))
+  await waitFor(() => expect(held.answered).toBe(2))
   expect(await day()).toEqual(planned)
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
@@ -244,8 +238,8 @@ test('sets logged on another device meanwhile are never taken: Undo swap and Rem
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Showing what is saved.')
   const kept = [
     ['Military press', 'skipped', 0],
-    ['Squats', 0],
     ['Pike push-ups', 'extra', 3],
+    ['Squats', 0],
   ]
   await waitFor(async () => expect(await day()).toEqual(kept))
   expect(await (await row('Military press')).findByRole('button', { name: 'Undo skip' })).toBeInTheDocument()
@@ -260,8 +254,8 @@ test('sets logged on another device meanwhile stay when the same exercise is swa
   await waitFor(async () =>
     expect(await day()).toEqual([
       ['Military press', 'skipped', 0],
-      ['Squats', 0],
       ['Pike push-ups', 'extra', 3],
+      ['Squats', 0],
     ]),
   )
 })
@@ -289,14 +283,6 @@ test('an exercise swapped in is taken back by its own swap only: not by an earli
   expect((await row('Z press')).getByRole('button', { name: 'Undo swap' })).toBeInTheDocument()
   expect((await row('Military press')).getByRole('button', { name: 'Undo skip' })).toBeInTheDocument()
   await waitFor(async () => expect(await day()).toHaveLength(4))
-})
-
-test.each(['[null]', '[{"date":1}]', '{', '"x"'])('what is stored of the swaps and is none (%s) counts for nothing', async (stored) => {
-  const { api } = await seed()
-  await api.put(`/api/days/${today}/exercises/1/skip`).send({}).expect(204)
-  setPersonal('swapped', stored)
-  render(<TrainingPage today={today} />)
-  expect((await row('Military press')).getByRole('button', { name: 'Undo skip' })).toBeInTheDocument()
 })
 
 test('an extra with sets asks before it goes with them; one without goes at once', async () => {
@@ -356,9 +342,9 @@ test('two swapped one after the other are both kept, and what is on the day is n
   await waitFor(async () =>
     expect(await day()).toEqual([
       ['Military press', 'skipped', 0],
+      ['Pike push-ups', 'extra', 0],
       ['Squats', 'skipped', 0],
       ['Bodyweight squat', 'extra', 0],
-      ['Pike push-ups', 'extra', 0],
     ]),
   )
   await userEvent.click((await row('Pike push-ups')).getByRole('button', { name: /^Pike push-ups/ }))
@@ -378,6 +364,7 @@ test('with sets logged already they stay: the sheet says so, the skipped line sh
   expect(sheet.getByText(/Its 2 logged sets stay\./)).toBeInTheDocument()
   await userEvent.click(sheet.getByRole('button', { name: /^Pike push-ups/ }))
   expect((await row('Military press')).getByText('2 sets')).toBeInTheDocument()
+  expect((await row('Pike push-ups')).getByText('0 / 2 sets')).toBeInTheDocument() // the two still to do
   await waitFor(async () => expect((await day())[0]).toEqual(['Military press', 'skipped', 2]))
   expect(await screen.findByRole('row', { name: /^Shoulders 2 / })).toBeInTheDocument() // the week counts them
 })
@@ -399,8 +386,8 @@ test('one of the library is added to yours first; without a connection it says w
   await waitFor(async () =>
     expect(await day()).toEqual([
       ['Military press', 'skipped', 0],
-      ['Squats', 0],
       ['Pike push-up', 'extra', 0],
+      ['Squats', 0],
     ]),
   )
   expect((await api.get('/api/exercises')).body.at(-1)).toMatchObject({ name: 'Pike push-up', libraryId: 'pike-push-up', equipment: [] })
@@ -430,34 +417,31 @@ test.each([
   expect(await day()).toEqual(planned)
 })
 
-test('offline one of yours is swapped at once, and both changes are sent with the next connection', async () => {
+test('offline one of yours is swapped at once, and the swap is sent with the next connection', async () => {
   const { day } = await seed()
   render(<TrainingPage today={today} />)
   const sheet = await openSwap()
   const online = globalThis.fetch
   vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
   await userEvent.click(sheet.getByRole('button', { name: /^Pike push-ups/ }))
-  expect((await row('Pike push-ups')).getByText('extra')).toBeInTheDocument()
+  expect((await row('Pike push-ups')).getByText('0 / 4 sets')).toBeInTheDocument()
   expect((await row('Military press')).getByText('skipped')).toBeInTheDocument()
   vi.stubGlobal('fetch', online)
   await flush()
   await waitFor(async () =>
     expect(await day()).toEqual([
       ['Military press', 'skipped', 0],
-      ['Squats', 0],
       ['Pike push-ups', 'extra', 0],
+      ['Squats', 0],
     ]),
   )
 })
 
-test.each([
-  ['the extra', '/extras/3'],
-  ['the skip', '/exercises/1/skip'],
-])('both or neither: with %s refused the day is as it was', async (_what, ending) => {
+test('a swap refused, the day is as it was', async () => {
   const { day } = await seed()
   render(<TrainingPage today={today} />)
   const sheet = await openSwap()
-  refuse(ending)
+  refuse('/exercises/1/instead/3')
   await userEvent.click(sheet.getByRole('button', { name: /^Pike push-ups/ }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Showing what is saved.')
   await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Pike push-ups' })).not.toBeInTheDocument())
@@ -475,4 +459,34 @@ test('an extra and a done exercise have no Swap', async () => {
   await userEvent.click((await row('Military press')).getByRole('button', { name: /^Military press/ }))
   expect((await row('Military press')).getByRole('button', { name: 'Undo set 4' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^Swap/ })).not.toBeInTheDocument()
+})
+
+test('one swapped in that counts seconds takes the sets, not the reps: the sheet says so beforehand', async () => {
+  const { api } = await seed()
+  await api
+    .put('/api/exercises/4')
+    .send({ name: 'Band press', groupIds: [1], measure: 'seconds', archived: false, equipment: ['bands'] })
+    .expect(200)
+  render(<TrainingPage today={today} />)
+  const sheet = await openSwap()
+  await showAll(sheet)
+  const pick = sheet.getByRole('button', { name: /^Band press/ })
+  expect(pick).toHaveTextContent('Counts seconds: the reps are cleared')
+  await userEvent.click(pick)
+  const held = await row('Band press')
+  expect(held.getByText('0 / 4 sets')).toBeInTheDocument()
+  expect(held.getByText('4')).toBeInTheDocument()
+})
+
+test('a bouldering session takes over no sets: the sheet says so beforehand, instead of the reps', async () => {
+  const { api } = await seed()
+  await api
+    .put('/api/exercises/4')
+    .send({ name: 'Bouldering', groupIds: [1], measure: 'reps', archived: false, equipment: [], track: 'climbs' })
+    .expect(200)
+  render(<TrainingPage today={today} />)
+  const sheet = await openSwap()
+  await showAll(sheet)
+  expect(sheet.getByRole('button', { name: /^Bouldering/ })).toHaveTextContent('Counts differently: takes over no sets')
+  expect(sheet.getByRole('button', { name: /^Pike push-ups/ })).not.toHaveTextContent('Counts')
 })

@@ -24,21 +24,24 @@ export const restFor = (exercise: Pick<Exercise, 'restSeconds'> | undefined, pla
 export const longer = (rest: Rest, seconds: number): Rest => ({ ...rest, seconds: within(rest.seconds + seconds) })
 
 type SetLogged = { exerciseId: number; setsDone: number; track: Track; byHangTimer: boolean } // setsDone: with this set
-type DayLogged = { date: string; entries: Pick<DayEntry, 'exerciseId' | 'sets' | 'setsDone' | 'skipped'>[] } // as before it
+type DayLogged = { date: string; entries: Pick<DayEntry, 'exerciseId' | 'sets' | 'setsDone' | 'skipped' | 'insteadOf'>[] } // as before it
 
 /**
  * Whether logging a set starts a rest. Not on another date than today, not for a set the hang timer logged (it has its
  * own rest), not after a session (bouldering, however many are planned; one planned as `1` set; an extra that notes
- * nothing per set, a run), and not once nothing is left to do that day. Left is every exercise still to do, optional
- * ones too, and more of this one: up to the upper end of "5–6"; any other extra has no planned sets, so there may
- * always be another.
+ * nothing per set, a run), and not once nothing is left to do that day. One swapped in may have a single set left to take
+ * over, so the plan of the exercise it is done instead of says whether it is a session. Left is every exercise still to
+ * do, optional ones too, and more of this one: up to the upper end of "5–6"; any other extra has no planned sets, so
+ * there may always be another.
  */
 export function startsRest(set: SetLogged, day: DayLogged, today: string) {
   if (day.date !== today || set.byHangTimer || set.track === 'climbs') return false
-  const planned = day.entries.find((entry) => entry.exerciseId === set.exerciseId)?.sets ?? ''
+  const entryOf = (exerciseId: number | undefined) => day.entries.find((entry) => entry.exerciseId === exerciseId)
+  const entry = entryOf(set.exerciseId)
+  const planned = entry?.sets ?? ''
   const { max } = setRange(planned)
   const counted = /\d/.test(planned)
-  if (counted ? max === 1 : set.track === 'sets') return false
+  if (counted ? setRange(entryOf(entry?.insteadOf)?.sets ?? planned).max === 1 : set.track === 'sets') return false
   if (!counted || set.setsDone < max) return true
   return day.entries.some((entry) => entry.exerciseId !== set.exerciseId && !entry.skipped && !isDone(entry.setsDone, entry.sets))
 }

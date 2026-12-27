@@ -101,7 +101,8 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
   /api/diary/:id`, `GET /api/days/:date/status`; and of training (How it counts) `GET /api/days/:date`, `PUT` +
   `DELETE /api/days/:date/exercises/:exerciseId`, `PUT /api/days/:date/extras/:exerciseId`, `PUT
   /api/days/:date/exercises/:exerciseId/sets/:setNumber`, `PUT
-  /api/days/:date/exercises/:exerciseId/climbs/:colourId`, `PUT` + `DELETE /api/days/:date/exercises/:exerciseId/skip`, `PUT` + `DELETE /api/days/:date/efforts/:exerciseId`, `PUT
+  /api/days/:date/exercises/:exerciseId/climbs/:colourId`, `PUT` + `DELETE /api/days/:date/exercises/:exerciseId/skip`, `PUT` + `DELETE
+  /api/days/:date/exercises/:exerciseId/instead/:insteadId`, `PUT` + `DELETE /api/days/:date/efforts/:exerciseId`, `PUT
   /api/days/:date/note`, `GET` + `POST /api/exercises`, `PUT /api/exercises/:id`, `PUT /api/exercises/:id/library`,
   `POST /api/exercises/:id/copy`, `POST /api/setup/starter`, `GET /api/exercises/:id/sessions`, `GET
   /api/weeks/:date`, `GET /api/check-in/:date`, `GET /api/groups`, `GET /api/bands`, `GET` + `POST /api/gyms`, `PUT
@@ -115,9 +116,11 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
   tokens until it is added there and here. `server/auth/api-tokens.test.ts` walks the Express app's routes.
   - **Why these training routes**: a leaked `write` token can do whatever they do (each route checks what it is sent
     as for the app), so each was weighed by what it can take away. Each request of the day's writes changes one
-    exercise on one date: at worst its sets that day (sets done 0, or taken out of the day). A token sends as many
-    requests as it likes, though: date by date it can take back every set logged, as it can every diary entry, and a
-    `read` token can read every day. (Adding an extra takes nothing back: one on the day already stays as it is.) Against that the defences are revoking the token and the backups (Database),
+    exercise on one date (a swap two): at worst its sets that day (sets done 0, or taken out of the day). A token sends
+    as many requests as it likes, though: date by date it can take back every set logged, as it can every diary entry,
+    and a `read` token can read every day. (Adding an extra takes nothing back: one on the day already stays as it is.
+    Nor does a swap: the planned one keeps its sets, and it is undone only while the other has none.) Against that the
+    defences are revoking the token and the backups (Database),
     not the routes. The plans' entries and a day's order change a plan's week, never a set logged, and can be
     written back. The server takes entry writes to an ended plan too (the app shows it read-only), so a token can
     change what earlier days were planned with (their planned sets, and the minutes in all that their activity kcal
@@ -141,7 +144,7 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     read, and with the training they read the body weight: `bodyKg` (the 7-day average of the date) in the day, its
     `previous` and `best`, the sessions and the records. The week (`GET /api/weeks/:date`: its start and end, per
     muscle group the sets done and still planned, and as `sources` what these are counted from: each exercise's muscle
-    groups, how the person counts secondary ones, and per day its sets planned and done and whether it is skipped)
+    groups, how the person counts secondary ones, and per day its sets planned and done, whether it is skipped and what it was swapped in for)
     carries nothing more than the days and the exercises do, but for that one setting. The weekly check-in (`GET
     /api/check-in/:date`) carries more of the body: the average weight at the week's end and its change, the goal and
     the goal weight, the worked-out energy expenditure and the supplements taken.
@@ -685,7 +688,6 @@ and the food data, but only an admin changes the country or starts the import.
 | Language | `language` | `person:<id>:language` | `language`: the last chosen on the device, for the sign-in page |
 | Theme | `theme` | `person:<id>:theme` | `theme`: as the language |
 | The rest timer's setting, the rest under way | – | `person:<id>:rest-timer`, `person:<id>:rest` | |
-| The swaps made on Training, for Undo swap | – | `person:<id>:swapped` | |
 | The Monday check-in closed | `check-in-dismissed` | `person:<id>:check-in-dismissed` | |
 | The server's version last seen | `appVersion` | `appVersion` | yes (not a person's) |
 | The offline queue, temporary ids, saved foods and suggestions | IndexedDB `training-offline` | IndexedDB `pumpernickel-offline-<id>` | |

@@ -10,7 +10,7 @@ export const training: Messages['training'] = {
   done: 'Erledigt',
   upNext: 'Als Nächstes',
   justDone: 'Gerade erledigt',
-  badges: { extra: 'extra', newBest: 'Neue Bestleistung', skipped: 'übersprungen' },
+  badges: { extra: 'extra', swappedIn: 'eingetauscht', newBest: 'Neue Bestleistung', skipped: 'übersprungen' },
   logSetOf: (n, name) => `Satz ${n} von ${name} eintragen`,
   undoSkip: 'Rückgängig',
   undoSwap: 'Zurücktauschen',
@@ -19,12 +19,13 @@ export const training: Messages['training'] = {
   swap: {
     title: (name) => `${name} tauschen`,
     forDay: (sets) =>
-      `Nur für diesen Tag: Sie wird übersprungen, und die gewählte kommt als Extra dazu.${sets ? ` ${sets === 1 ? 'Ihr erfasster Satz bleibt' : `Ihre ${sets} erfassten Sätze bleiben`}.` : ''}`,
+      `Nur für diesen Tag: Die gewählte nimmt ihren Platz ein, mit den Sätzen, die noch offen sind.${sets ? ` ${sets === 1 ? 'Ihr erfasster Satz bleibt' : `Ihre ${sets} erfassten Sätze bleiben`}.` : ''}`,
     untick: 'Wähle an, was da ist, und ab, was fehlt:',
     instead: 'Stattdessen',
     noEquipment: 'Keine Ausrüstung',
     notSaid: 'Ausrüstung nicht angegeben',
     clearsReps: (seconds) => (seconds ? 'Zählt Sekunden: Die Wdh. werden geleert' : 'Zählt Wdh.: Die Sekunden werden geleert'),
+    clearsSets: 'Zählt anders: übernimmt keine Sätze',
     fromLibrary: 'aus der Bibliothek',
     libraryNote: 'Aus der Bibliothek: kommt zuerst zu deinen Übungen, das braucht eine Verbindung.',
     none: 'Für ihre Hauptmuskeln geht mit dem, was da ist, nichts anderes.',

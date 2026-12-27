@@ -1,6 +1,6 @@
 import type { Band } from '../../shared/training/bands.ts'
 import { setRange } from '../../shared/training/rules.ts'
-import { detailsLabel, parseAmount, parseKg, recordGain, setLabel, stillToDo, suggestedBands, suggestedSet } from './sets.ts'
+import { detailsLabel, parseAmount, parseKg, recordGain, setLabel, stillToDo, suggestedBands, suggestedSet, swappedIn } from './sets.ts'
 import type { DayEntry, SetDetail } from './types.ts'
 
 test.each([
@@ -29,6 +29,19 @@ test('what is still to do, in the order to do it: the plan’s, an extra before 
     'Dips',
   ])
   expect(names(entry('Squats'), entry('Hangs', extra))).toEqual(['Squats', 'Hangs'])
+  // One swapped in keeps the place of the one it is done instead of.
+  const swapped = [entry('Curls', { exerciseId: 5, skipped: true }), entry('Rows', { extra: true, insteadOf: 5 }), entry('Squats')]
+  expect(names(...swapped, entry('Hangs', extra))).toEqual(['Rows', 'Squats', 'Hangs'])
+})
+
+test('a swap is undone as one while the exercise swapped in has no set and no boulder', () => {
+  const skipped = { exerciseId: 1, skipped: true, setsDone: 0 } as DayEntry
+  const instead = (change: Partial<DayEntry> = {}) => ({ exerciseId: 3, extra: true, insteadOf: 1, setsDone: 0, ...change }) as DayEntry
+  expect(swappedIn(skipped, [skipped, instead()])).toBe(3)
+  expect(swappedIn(skipped, [skipped, instead({ setsDone: 1 })])).toBeUndefined()
+  expect(swappedIn(skipped, [skipped, instead({ climbs: [{ colourId: 1, flashes: 1, sends: 0, tries: 0 }] })])).toBeUndefined()
+  expect(swappedIn(skipped, [skipped, instead({ insteadOf: 2 })])).toBeUndefined()
+  expect(swappedIn(skipped, [skipped])).toBeUndefined()
 })
 
 test('set details in short', () => {

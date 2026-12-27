@@ -119,6 +119,7 @@ const requests: [string, Record<string, unknown>, string, string, unknown][] = [
   ['get_training_day', { date: '2026-12-23' }, 'GET', '/api/days/2026-12-23', undefined],
   ['skip_exercise', { date: '2026-12-23', exerciseId: 4 }, 'PUT', '/api/days/2026-12-23/exercises/4/skip', undefined],
   ['unskip_exercise', { date: '2026-12-23', exerciseId: 4 }, 'DELETE', '/api/days/2026-12-23/exercises/4/skip', undefined],
+  ['undo_swap', { date: '2026-12-23', exerciseId: 4, insteadId: 9 }, 'DELETE', '/api/days/2026-12-23/exercises/4/instead/9', undefined],
   ['set_effort', { date: '2026-12-23', rpe: 7 }, 'PUT', '/api/days/2026-12-23/efforts/0', { rpe: 7 }],
   ['set_effort', { date: '2026-12-23', rpe: null }, 'DELETE', '/api/days/2026-12-23/efforts/0', undefined],
   ['set_effort', { date: '2026-12-23', exerciseId: 9, rpe: null }, 'DELETE', '/api/days/2026-12-23/efforts/9', undefined],
@@ -552,6 +553,7 @@ test('a training tool that changes something but answers nothing says what it di
   for (const [name, args, answer] of [
     ['skip_exercise', day, { skipped: true }],
     ['unskip_exercise', day, { skipped: false }],
+    ['undo_swap', { ...day, insteadId: 9 }, { swapped: false }],
     ['set_effort', { date: '2026-12-23', rpe: 7 }, { rpe: 7 }],
     ['set_effort', { date: '2026-12-23', rpe: null }, { rpe: null }],
     ['set_day_note', { date: '2026-12-23', note: '' }, { note: '' }],
@@ -834,6 +836,8 @@ const writers = [
   'update_training_settings',
   'skip_exercise',
   'unskip_exercise',
+  'swap_exercise',
+  'undo_swap',
   'set_effort',
   'set_day_note',
   'remove_extra',
@@ -877,6 +881,7 @@ test('what replaces or takes away something says so (destructiveHint): every cha
     'create_recipe',
     'log_food',
     'skip_exercise',
+    'swap_exercise',
   ])
 })
 

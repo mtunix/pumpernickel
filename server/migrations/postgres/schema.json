@@ -7584,6 +7584,23 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "instead_id": {
+          "name": "instead_id",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",
@@ -7630,6 +7647,18 @@
           ],
           "referencedTableName": "public.exercises",
           "deleteRule": "cascade"
+        },
+        "skipped_exercises_instead_id_foreign": {
+          "columnNames": [
+            "instead_id"
+          ],
+          "constraintName": "skipped_exercises_instead_id_foreign",
+          "localTableName": "public.skipped_exercises",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.exercises",
+          "deleteRule": "set null"
         },
         "skipped_exercises_user_id_foreign": {
           "columnNames": [

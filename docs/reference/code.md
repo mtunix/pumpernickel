@@ -20,6 +20,7 @@ them (units, language & format, adding a theme, the tests).
   - `training/week.ts`: what a set counts for a muscle group (`shareOf`) and a week's sets per group, done and still
     planned (`weekTotals`), also run offline by the client;
   - `training/swaps.ts`: what can stand in for an exercise with the equipment there is, the best first;
+    `training/instead.ts`: what one swapped in for a day takes over from the planned one, also run offline by the client;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library (its ids are permanent), `equipment.ts` the equipment there is to need, `match.ts` finding one of
     them by its names, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the server's
@@ -242,7 +243,7 @@ them (units, language & format, adding a theme, the tests).
   `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `ClimbHistory` (the bouldering pyramid, in History), `WeekReview` (last week's
   training in the check-in), `bands.ts` (a band's
   swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look, the gym a session starts with, its boulders in short), `Swatch` (a gym's or, as `BandSwatch`, a
-  band's colour as a dot), `EquipmentChips` (equipment to tick), `SwapSheet` (what to do instead of an exercise; `swapped.ts` the swaps made on this device, for Undo swap), `types.ts` (the API's shapes).
+  band's colour as a dot), `EquipmentChips` (equipment to tick), `SwapSheet` (what to do instead of an exercise), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan: the week and which plan is shown; + `PlansCard` the plans' card, `StarterCard` the
     way out of an empty plan, `HolidayCards` the holidays' cards, `use-keep-apart.ts` what a holiday keeps apart,
     `HolidayEquipment` what there is there and what to swap, `PlanEntryFields`, `DateInput` a date saved once it is
@@ -388,6 +389,7 @@ them (units, language & format, adding a theme, the tests).
   entry), `log_climbs` (the boulders of a session, each colour given whole, `PUT …/climbs/:colourId`: a count left out is 0;
   answers the same entry), `skip_exercise`, `unskip_exercise`, `set_effort` (`rpe` null: `DELETE`; without `exerciseId` the day's
   effort of the rest, `0`; an exercise without `ownEffort` is refused, nothing sent), `set_day_note`, `remove_extra` (`DELETE /api/days/:date/exercises/:exerciseId`),
+  `swap_exercise` and `undo_swap` (`PUT` and `DELETE …/exercises/:exerciseId/instead/:insteadId`; the first answers the entry of the one swapped in),
   `add_plan_entry`, `update_plan_entry` and `delete_plan_entry` (each names its plan, `planId`, needed: the usual one
   and a holiday's are told apart; the change and the delete read the plan first and refuse an entry not in it, nothing
   sent; the change sends the whole entry with only the fields given changed), `order_plan_day`, `create_holiday`,

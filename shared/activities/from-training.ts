@@ -14,8 +14,9 @@ export type TrainingSource = {
   setsDone: number
   skipped: boolean
   // Its entry in the date's plan on that weekday (null: not planned that day; missing in copies of older versions):
-  // the planned sets as text ("5–6"), the minutes it takes in all (null: sets × minutesPerSet), optional or not.
-  plan?: { sets: string; minutes: number | null; optional: boolean } | null
+  // the planned sets as text ("5–6"), the minutes it takes in all (null: sets × minutesPerSet), optional or not. insteadOf:
+  // no entry of its own, but what it takes over from the exercise it was swapped in for (training/instead.ts).
+  plan?: { sets: string; minutes: number | null; optional: boolean; insteadOf?: number } | null
 }
 
 /** What "From training" of a date is worked out from. */

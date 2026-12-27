@@ -7,6 +7,7 @@
 import { weekOf } from '../../shared/dates.ts'
 import { activityKcal } from '../../shared/energy.ts'
 import { detailsWithin, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
+import type { Asked } from '../../shared/training/instead.ts'
 import { weekTotals, type WeekSources } from '../../shared/training/week.ts'
 import { bandIdsOf, isBandIds } from '../../shared/training/bands.ts'
 import { climbsWithin, isClimbCounts, withClimbs, type Climbs, type ClimbSession } from '../../shared/training/climbs.ts'
@@ -23,7 +24,8 @@ export type Method = 'POST' | 'PUT' | 'DELETE'
 /**
  * A queueable change, ready to send, made by one of the builders below (`writes.sets(…)`): what the queue keeps
  * (queue.ts keeps more about it). `optimistic` is what it shows meanwhile: the server's answer with temporary ids
- * (log food, log combo, add activity) or `{ name }` (an extra exercise, a supplement: for the label). `A` is what the
+ * (log food, log combo, add activity) or `{ name }` (an extra exercise, a supplement: for the label; one swapped in: with
+ * what it takes over). `A` is what the
  * server answers, never set: it only types what sending it resolves to.
  */
 export type PendingWrite<A = unknown> = { method: Method; url: string; body?: unknown; optimistic?: unknown; readonly answer?: A }
@@ -74,6 +76,7 @@ const at = (pattern: string) =>
       .replace(':date', '(?<date>[\\d-]+)')
       .replace(':id', '(?<id>-?\\d+)')
       .replace(':exerciseId', '(?<exerciseId>\\d+)')
+      .replace(':insteadId', '(?<insteadId>\\d+)')
       .replace(':setNumber', '(?<setNumber>\\d+)')
       .replace(':colourId', '(?<colourId>\\d+)')
       .replace(':code', '(?<code>[^/]+)'),
@@ -90,6 +93,29 @@ const trainingOf = (energy: Energy, write: Write, date: string) =>
 /** The same in what the Training week is counted from, on the write's own date. */
 const weekEntryOf = (sources: WeekSources, write: Write) =>
   sources.days.find((day) => day.date === write.params.date && day.exerciseId === Number(write.params.exerciseId))
+
+const nothingAsked: Asked = { sets: '', reps: '', optional: false }
+
+/** An exercise planned twice that day is skipped, and to do again, in both its entries. */
+function setSkipped(entries: DayEntry[], exerciseId: number, skipped: boolean) {
+  for (const entry of entries) if (entry.exerciseId === exerciseId) entry.skipped = skipped
+}
+
+/** The swapped-in one of a skipped exercise asks for nothing any more, once that is to do again or another is swapped in. */
+function endSwap(entries: DayEntry[], exerciseId: number) {
+  for (const entry of entries) if (entry.insteadOf === exerciseId) Object.assign(entry, nothingAsked, { insteadOf: undefined })
+}
+
+/** The same in what the week is counted from, on the write's own date. */
+function endSwapInWeek(sources: WeekSources, { params }: Write) {
+  for (const day of sources.days) if (day.date === params.date && day.insteadOf === Number(params.exerciseId)) delete day.insteadOf
+}
+
+/** The same in what the energy counts the day's training from; instead: only of the exercise swapped in, taken off the day. */
+function endPlannedSwap(energy: Energy, { exerciseId, instead }: { exerciseId?: number; instead?: number }) {
+  for (const source of energy.training?.sources ?? [])
+    if (source.plan?.insteadOf !== undefined && (source.plan.insteadOf === exerciseId || source.exerciseId === instead)) source.plan = null
+}
 
 const neckOf = (write: Write) => (typeof write.body.neckCm === 'number' ? write.body.neckCm : null)
 
@@ -118,6 +144,12 @@ const extraOf = (write: Write, exerciseId: number, setsDone: number): DayEntry =
   details: [],
   previous: null,
 })
+
+/** What an exercise swapped in takes over, as its change carries it; nothing on one that carries nothing. */
+const askedOf = (write: Write): Asked => {
+  const { sets, reps, optional } = { ...nothingAsked, ...(write.optimistic as Partial<Asked> | undefined) }
+  return { sets, reps, optional }
+}
 
 /** An exercise's own effort goes with it when it is taken out of the day, as on the server; 0, the rest's, is no exercise's. */
 const dropEffort = (day: Day, exerciseId: number) => (day.efforts = (day.efforts ?? []).filter((e) => e.exerciseId === 0 || e.exerciseId !== exerciseId))
@@ -307,10 +339,12 @@ const kinds = {
         const day = weekEntryOf(sources, write)
         if (day) day.setsDone = setsDone
         else sources.days.push({ date, exerciseId, planned: [], setsDone, skipped: false }) // an extra
+        if (day && write.method === 'DELETE') delete day.insteadOf
       },
       energy(energy, write, date) {
         const source = trainingOf(energy, write, date)
         if (source) source.setsDone = write.method === 'PUT' ? Number(write.body.setsDone) : 0
+        if (source && write.method === 'DELETE') endPlannedSwap(energy, { instead: source.exerciseId })
       },
     },
   },
@@ -322,7 +356,7 @@ const kinds = {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/extras/:exerciseId',
-    onServer: null, // (the Training week's answer lists it, but without a set it counts nothing there)
+    onServer: { week: ['energy/:date'] }, // the week's target, when one swapped in goes (the Training week lists an extra, but without a set it counts nothing)
     effects: {
       training(day, write, date) {
         if (write.params.date !== date) return
@@ -336,25 +370,100 @@ const kinds = {
         day.entries = day.entries.filter((e) => e.exerciseId !== exerciseId || !e.extra)
         dropEffort(day, exerciseId)
       },
+      // One swapped in takes with it what it was asked for.
+      week(sources, write) {
+        const day = weekEntryOf(sources, write)
+        if (day && write.method === 'DELETE' && !day.setsDone) delete day.insteadOf
+      },
+      energy(energy, write, date) {
+        const source = trainingOf(energy, write, date)
+        if (source && write.method === 'DELETE' && !source.setsDone) endPlannedSwap(energy, { instead: source.exerciseId })
+      },
     },
   },
   skip: {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/exercises/:exerciseId/skip',
-    onServer: { laterDays: ['days/:date'] }, // a stall
+    onServer: { week: ['energy/:date'], laterDays: ['days/:date'] }, // the week's target; a stall
     effects: {
       training(day, write, date) {
-        const entry = entryOf(day, write, date)
-        if (entry) entry.skipped = write.method === 'PUT'
+        if (write.params.date !== date) return
+        const exerciseId = Number(write.params.exerciseId)
+        setSkipped(day.entries, exerciseId, write.method === 'PUT')
+        if (write.method === 'DELETE') endSwap(day.entries, exerciseId)
       },
       week(sources, write) {
         const day = weekEntryOf(sources, write)
         if (day) day.skipped = write.method === 'PUT'
+        if (write.method === 'DELETE') endSwapInWeek(sources, write)
       },
       energy(energy, write, date) {
         const source = trainingOf(energy, write, date)
         if (source) source.skipped = write.method === 'PUT'
+        if (write.method === 'DELETE' && write.params.date === date) endPlannedSwap(energy, { exerciseId: Number(write.params.exerciseId) })
+      },
+    },
+  },
+  /**
+   * Another exercise done instead of a planned one (PUT: that one skipped, the other on the day with what it takes over,
+   * the Asked its change carries), or that taken back (DELETE: the server refuses it once the other has sets).
+   */
+  swap: {
+    label: 'sets',
+    methods: ['PUT', 'DELETE'],
+    path: 'days/:date/exercises/:exerciseId/instead/:insteadId',
+    onServer: { week: ['energy/:date'], laterDays: ['days/:date'] }, // the week's target; a stall
+    effects: {
+      training(day, write, date) {
+        if (write.params.date !== date) return
+        const [exerciseId, insteadId] = [Number(write.params.exerciseId), Number(write.params.insteadId)]
+        const planned = day.entries.find((e) => e.exerciseId === exerciseId)
+        const instead = day.entries.find((e) => e.exerciseId === insteadId)
+        if (write.method === 'DELETE') {
+          if (instead?.insteadOf !== exerciseId || instead.setsDone > 0) return
+          day.entries = day.entries.filter((e) => e !== instead)
+          dropEffort(day, insteadId)
+          setSkipped(day.entries, exerciseId, false)
+          return
+        }
+        setSkipped(day.entries, exerciseId, true)
+        endSwap(day.entries, exerciseId)
+        if (instead && !instead.extra) return // (in the plan that day itself)
+        const entry: DayEntry = { ...(instead ?? extraOf(write, insteadId, 0)), ...askedOf(write), insteadOf: planned && exerciseId }
+        const others = day.entries.filter((e) => e !== instead)
+        day.entries = planned ? others.flatMap((e) => (e === planned ? [e, entry] : [e])) : [...others, entry]
+      },
+      week(sources, write) {
+        const { date } = write.params
+        const [exerciseId, insteadId] = [Number(write.params.exerciseId), Number(write.params.insteadId)]
+        const planned = weekEntryOf(sources, write)
+        const instead = sources.days.find((day) => day.date === date && day.exerciseId === insteadId)
+        if (write.method === 'DELETE') {
+          if (instead && instead.setsDone > 0) return
+          if (instead?.insteadOf === exerciseId) delete instead.insteadOf // (without it: a bouldering session, which takes over nothing)
+          if (planned) planned.skipped = false
+          return
+        }
+        if (!planned) return // nothing of it done or planned to come
+        planned.skipped = true
+        endSwapInWeek(sources, write)
+        const asked = askedOf(write)
+        if (!asked.sets || asked.optional || instead?.planned.length) return
+        if (instead) instead.insteadOf = exerciseId
+        else sources.days.push({ date, exerciseId: insteadId, planned: [], setsDone: 0, skipped: false, insteadOf: exerciseId })
+      },
+      energy(energy, write, date) {
+        if (write.params.date !== date) return
+        const [exerciseId, insteadId] = [Number(write.params.exerciseId), Number(write.params.insteadId)]
+        const planned = trainingOf(energy, write, date)
+        const instead = energy.training?.sources.find((source) => source.exerciseId === insteadId)
+        if (write.method === 'DELETE' && instead && instead.setsDone > 0) return
+        if (planned) planned.skipped = write.method === 'PUT'
+        endPlannedSwap(energy, { exerciseId })
+        const asked = askedOf(write)
+        if (write.method === 'PUT' && instead && !instead.plan && asked.sets)
+          instead.plan = { sets: asked.sets, minutes: null, optional: asked.optional, insteadOf: exerciseId }
       },
     },
   },
@@ -471,6 +580,7 @@ function make<A = unknown>(kind: Definition, method: Method, params: Params, bod
 
 type At = { date: string }
 type AtExercise = { date: string; exerciseId: number }
+type AtSwap = AtExercise & { insteadId: number }
 
 /**
  * The queueable changes, one builder each: a page says which change it makes and the builder makes its url, body and
@@ -502,6 +612,10 @@ export const writes = {
   /** The boulders of one colour, the whole row (all 0: none). */
   climbs: (at: AtExercise, { colourId, ...counts }: Climbs) => make(kinds.climbs, 'PUT', { ...at, colourId }, counts),
   skip: (at: AtExercise, skipped: boolean) => (skipped ? make(kinds.skip, 'PUT', at, {}) : make(kinds.skip, 'DELETE', at)),
+  /** Does insteadId instead of exerciseId that day. shown while it waits: its name and what it takes over (askedInstead). */
+  swap: (at: AtSwap, shown: Asked & { name: string }) => make(kinds.swap, 'PUT', at, {}, shown),
+  /** Takes the swap back; sets the one swapped in got on another device meanwhile refuse it. */
+  undoSwap: (at: AtSwap) => make(kinds.swap, 'DELETE', at),
   /** value null takes this date's change back; before: what it was until now, for the sessions logged before. */
   setting: (at: AtExercise, value: number | null, before?: number) => make(kinds.setting, 'PUT', at, before === undefined ? { value } : { value, before }),
   dayNote: (at: At, note: string) => make(kinds.dayNote, 'PUT', at, { note }),

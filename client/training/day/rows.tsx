@@ -85,7 +85,7 @@ export function NameBadges({ entry, record = false }: { entry: DayEntry; record?
   return (
     <>
       {entry.optional && <Badge variant="outline">{t.common.optional}</Badge>}
-      {entry.extra && <Badge variant="secondary">{t.training.badges.extra}</Badge>}
+      {entry.extra && <Badge variant="secondary">{entry.insteadOf === undefined ? t.training.badges.extra : t.training.badges.swappedIn}</Badge>}
       {record && (
         <Badge>
           <Trophy /> {t.training.badges.newBest}

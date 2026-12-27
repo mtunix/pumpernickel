@@ -134,6 +134,7 @@ async function seed(as: Client, who: 'A' | 'B') {
   }
   await ok(call('put', `/api/days/2026-12-07/exercises/${copy}`, { setsDone: 1 })) // an extra
   await ok(call('put', `/api/days/2026-11-30/exercises/${squat}/skip`))
+  await ok(call('put', `/api/days/2026-11-30/exercises/${squat}/instead/${copy}`)) // a swap
   await ok(call('put', '/api/days/2026-11-30/note', { note: `${M} felt strong` }))
   await ok(call('put', '/api/days/2026-11-30/efforts/0', { rpe: 7 }))
   await ok(call('put', `/api/days/2026-12-07/exercises/${pull}/setting`, { value: 30 + n, before: 40 + n })) // a level-up
@@ -414,6 +415,9 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     refused(404, call('put', `/api/days/${date}/exercises/${bPull}/climbs/${a.gymColours[0]}`, { flashes: 1, sends: 0, tries: 0 })),
     refused(400, call('put', `/api/days/${date}/exercises/${aPull}/skip`)),
     call('delete', `/api/days/2026-11-30/exercises/${aSquat}/skip`),
+    refused(400, call('put', `/api/days/${date}/exercises/${aPull}/instead/${bPull}`)),
+    refused(400, call('put', `/api/days/${date}/exercises/${bPull}/instead/${aPull}`)),
+    call('delete', `/api/days/2026-11-30/exercises/${aSquat}/instead/${a.exercises[2]}`),
     refused(400, call('put', `/api/days/${date}/efforts/${aPull}`, { rpe: 3 })),
     call('delete', `/api/days/${date}/efforts/${aPull}`),
     refused(404, call('put', `/api/days/${date}/exercises/${aPull}/setting`, { value: 5 })),

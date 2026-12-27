@@ -55,7 +55,8 @@
   It lists the three groups furthest behind ("1 of 12 groups at 8+ sets"); "All 12 muscle groups" shows the rest.
   Its bars run 0–14 with a scale on top: done sets solid, planned ones striped, the 8–12 zone shaded and a line at 8.
   Planned are the sets still to do of each day's required, not skipped entries from today to Sunday (the lower end of
-  "5–6", less the sets done that day), by the plan of each date, a holiday's on its dates (`GET /api/weeks/:date`,
+  "5–6", less the sets done that day), one swapped in for a skipped one with what it takes over (see Swaps), by the plan
+  of each date, a holiday's on its dates (`GET /api/weeks/:date`,
   from `?from`, else the date).
 - The day's "x of y done" leaves out optional exercises until they are done, and skipped ones. A planned exercise
   without done sets can be skipped on purpose for that date (and the skip undone), one with some swapped (see Swaps).
@@ -192,7 +193,7 @@
     so do the muscle groups and which of them help).
   - **It does not start** on another date than today (or, in a workout past midnight, the day the app stays on), for a set the hang timer logged (it has its own rest; starting the
     hang timer ends the rest), after a session (one with boulders, `track` `climbs`, however many sets
-    are planned: each is a whole session; an exercise planned as `1` set; an extra with nothing to note per set, `track`
+    are planned: each is a whole session; an exercise planned as `1` set, for one swapped in the one it is done instead of; an extra with nothing to note per set, `track`
     `sets`), or once nothing is left to do that day: no exercise still to do, optional
     ones included, and no more of this one, up to the upper end of "5–6". Any other extra has no planned sets, so one
     more may always follow.
@@ -315,26 +316,35 @@
   - **For a day**: the arrows beside Skip on a card of Training (planned, not done yet) open a sheet
     (`client/training/SwapSheet.tsx`) with what the exercise needs, to tick what is there and untick what is missing, and what to do instead: six
     at first, then more. There is what you usually have, on a holiday what there is there; what is missing by
-    that is unticked already, what stays ticked counts as there. One tap swaps: the planned one is skipped and the other
-    added as an extra, on top. These are two changes of the offline queue, shown together: the extra is sent first,
-    and when either is refused neither stays. (Made offline, each is sent later by itself; one refused then is shown as
-    any change is, the other stays.) **Undo swap** on the skipped line takes both back with one tap, both or neither again,
-    and the planned one is on top. The device remembers what was swapped for what (`client/training/swapped.ts`, the last
-    20, `person:<id>:swapped`), as the server knows only a skip and an extra. Once the other has a set or a boulder, was
-    removed, or on another device, the line says Undo skip, and that and the extra's × take back one each. The × asks
+    that is unticked already, what stays ticked counts as there. One tap swaps, in one change (`PUT
+    /api/days/:date/exercises/:exerciseId/instead/:insteadId`, `server/training/swaps.ts`): the planned one is skipped and
+    the other put on the day in its place, on top; refused, nothing is swapped. Offline it is shown at once and sent
+    later, as any change.
+  - **What it takes over** (`askedInstead` in `shared/training/instead.ts`): the sets the planned one had still to do (of
+    4 after 1: 3; of 5–6 after 2: 3–4), its reps when both count the same (10–12 reps are no 10–12 s; the sheet says so
+    beside each that doesn't), and whether it was optional. Not its notes, written for the other exercise, nor its
+    minutes in all: it counts its own per set. So its card shows "0 / 4 sets" and the next-step hint for the planned
+    reps, from its own last time, and it is done as a planned one is; the week's "+N planned", the planned kcal and the check-in
+    count it in the place of the planned one. A bouldering session is no number of sets: swapped for sets, or sets for
+    it, the other takes over nothing (the sheet says so beside it) and counts as any extra does. Of an exercise planned
+    twice that day it takes over the first entry, and both are skipped. The badge says "swapped in".
+  - **Undo swap** on the skipped line takes it back with one tap, on any device (the skip knows what is done instead:
+    `skipped_exercises.instead_id`), and the planned one is on top. Once the other has a set or a boulder, or was removed,
+    the line says Undo skip: the planned one is to do again, and the other, if it is there, an extra like any. An
+    exercise stands in for one a day, the last it was swapped for; one the plan has that day itself keeps its own
+    sets. The × on it takes it off, and the planned one stays skipped; it asks
     first when the extra has sets logged ("Remove Pike push-up?", "Its 2 logged sets go with it."), or a session its
-    boulders; a bouldering session without any goes at once. Undo swap, and × on an extra shown without sets, never take
-    what was logged on another device meanwhile: the server refuses them then (`DELETE /api/days/:date/extras/:exerciseId`).
-    Nor does the swap itself, sent late or for one already on the day: `PUT` of the same path (see Extras).
+    boulders; a bouldering session without any goes at once. Undo swap (`DELETE` of the same path), and × on an extra
+    shown without sets, never take what was logged on another device meanwhile: the server refuses them then (`DELETE
+    /api/days/:date/extras/:exerciseId`). Nor does the swap itself, sent late or for one already on the day.
     The sheet closed, the focus is back on
     the arrows; after a swap it is on the new one's Log button (on a holiday on the next Swap), and what takes its own
     button away (Undo skip, Undo swap, ×, Undo set, Skip) hands it to the exercise's line or Log button. One of the library is added to
     yours first, which needs a connection; without one the sheet stays open and says so, and nothing is swapped.
-  - Sets logged before the swap stay and count; the skipped line shows them ("2 sets"). The sheet says so. An extra has
-    no target, so a swapped-in exercise shows no "0 / 4 sets" and no next-step hint for the plan's reps, and the
-    week's "+N planned" is less until its sets are done. The rest timer goes on. The activity kcal count those sets too
-    (From training in [Body & energy](body-and-energy.md)), a session cut short like that is none without progress (see
-    Stall), and the day counts as planned in the weekly check-in (unless only optional ones were skipped).
+  - Sets logged before the swap stay and count; the skipped line shows them ("2 sets"). The sheet says so. The rest timer
+    goes on. The activity kcal count those sets too (From training in [Body & energy](body-and-energy.md)), a session cut
+    short like that is none without progress (see Stall), and the day counts as planned in the weekly check-in (unless
+    only optional ones were skipped, and the one swapped in isn't done).
   - **For a holiday** (`client/training/plan/HolidayEquipment.tsx`, on the holiday's card while it has not ended):
     "Equipment there: Pull-up bar, Bands" opens to the kinds to tick, from what you usually have until one is changed;
     "As usual" goes back to that. Under it the entries of its week that need something else ("Monday · Military press",

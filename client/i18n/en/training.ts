@@ -16,7 +16,7 @@ export const training = {
   done: 'Done',
   upNext: 'Up next',
   justDone: 'Just done',
-  badges: { extra: 'extra', newBest: 'New best', skipped: 'skipped' },
+  badges: { extra: 'extra', swappedIn: 'swapped in', newBest: 'New best', skipped: 'skipped' },
   /** The + on a row still to do: "Log set 2 of Squat" */
   logSetOf: (n: number, name: string) => `Log set ${n} of ${name}`,
   undoSkip: 'Undo skip',
@@ -37,13 +37,15 @@ export const training = {
     title: (name: string) => `Swap ${name}`,
     /** sets: those logged already */
     forDay: (sets: number) =>
-      `For this day only: it is skipped, and the one you pick is added as an extra.${sets ? ` Its ${sets === 1 ? 'logged set stays' : `${sets} logged sets stay`}.` : ''}`,
+      `For this day only: the one you pick takes its place, with the sets still to do.${sets ? ` Its ${sets === 1 ? 'logged set stays' : `${sets} logged sets stay`}.` : ''}`,
     untick: 'Tick what is there, untick what is missing:',
     instead: 'Instead',
     noEquipment: 'No equipment',
     notSaid: 'Equipment not said',
     /** seconds: the exercise counts seconds, the planned one reps; else the other way round */
     clearsReps: (seconds: boolean): string => (seconds ? 'Counts seconds: the reps are cleared' : 'Counts reps: the seconds are cleared'),
+    /** Between a bouldering session and sets, on a day */
+    clearsSets: 'Counts differently: takes over no sets',
     fromLibrary: 'from the library',
     libraryNote: 'From the library: added to your exercises first, which needs a connection.',
     none: 'Nothing else for its main muscles works with what is there.',

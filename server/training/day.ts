@@ -4,6 +4,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import { weekdayOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../body/index.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
+import { askedInstead } from '../../shared/training/instead.ts'
 import { calendarOf, keptApart, planIdIn } from './plan.ts'
 import { DayNote, Exercise, PlanEntry, SetLog, SkippedExercise } from './entities.ts'
 import { bodyKgOn, effortsOn, setDetails } from './log.ts'
@@ -14,6 +15,7 @@ import { rankingOf } from '../../shared/training/rules.ts'
 import { lighterWeek, stallOf, type StallSession } from '../../shared/training/stall.ts'
 import { bandsOf } from './bands.ts'
 import { climbedBefore, climbsOfDay } from './climbs.ts'
+import { swapsMade } from './swaps.ts'
 
 /** The last session before a date, as "Last time" shows it, to repeat or beat: also its effort, body weight and setting. */
 async function lastTime(em: EntityManager, weights: WeightLog, exerciseId: number, { date, rpe, setting }: StallSession) {
@@ -31,14 +33,16 @@ type DayRow = {
   setsDone: number
   extra: boolean
   skipped: boolean
+  insteadOf?: number // an extra done instead of this exercise, which the plan has that day (a swap)
 }
 
 /**
- * The Training day: entries of the weekday in the plan that applies on date (with sets done, skipped), extras,
- * details, the setting that day (and since when), whether it is kept apart and last time, record, stall (and the lighter
- * week it asked for), note; the holiday the date lies in (or null). Last time, the record and the stall are of the
- * sessions before date: what is logged on it changes none of them. Boulders only where there are any: an entry's
- * climbs, and what was climbed before the day.
+ * The Training day: entries of the weekday in the plan that applies on date (with sets done, skipped), each followed by
+ * the one swapped in for it, with what that takes over (swaps.ts), then the other extras; details, the setting that day
+ * (and since when), whether it is kept apart and last time, record, stall (and the lighter week it asked for), note; the
+ * holiday the date lies in (or null). Last time, the record and the stall are of the sessions before date: what is
+ * logged on it changes none of them. Boulders only where there are any: an entry's climbs, and what was climbed before
+ * the day.
  */
 export async function trainingDay(em: EntityManager, date: string) {
   const calendar = await calendarOf(em)
@@ -53,34 +57,40 @@ export async function trainingDay(em: EntityManager, date: string) {
   const extraIds = logs.filter((log) => !planned.has(log.exerciseId)).map((log) => log.exerciseId)
   const exercises = await em.find(Exercise, { id: { $in: [...planned, ...extraIds] } }, { orderBy: { name: 'asc' } })
   const exercise = new Map(exercises.map((e) => [e.id, e]))
-  const rows: DayRow[] = [
-    ...entries
-      .filter((entry) => exercise.has(entry.exerciseId))
-      .map((entry) => ({
-        exerciseId: entry.exerciseId,
-        name: exercise.get(entry.exerciseId)!.name,
-        sets: entry.sets,
-        reps: entry.reps,
-        notes: entry.notes,
-        optional: entry.optional === 1,
-        setsDone: setsDone.get(entry.exerciseId) ?? 0,
-        extra: false,
-        skipped: skipped.has(entry.exerciseId),
-      })),
-    ...exercises
-      .filter((e) => extraIds.includes(e.id))
-      .map((e) => ({
-        exerciseId: e.id,
-        name: e.name,
-        sets: '',
-        reps: '',
-        notes: '',
-        optional: false,
-        setsDone: setsDone.get(e.id)!,
-        extra: true,
-        skipped: false,
-      })),
-  ]
+  const plannedRows = entries
+    .filter((entry) => exercise.has(entry.exerciseId))
+    .map((entry): DayRow => ({
+      exerciseId: entry.exerciseId,
+      name: exercise.get(entry.exerciseId)!.name,
+      sets: entry.sets,
+      reps: entry.reps,
+      notes: entry.notes,
+      optional: entry.optional === 1,
+      setsDone: setsDone.get(entry.exerciseId) ?? 0,
+      extra: false,
+      skipped: skipped.has(entry.exerciseId),
+    }))
+  const extras = exercises
+    .filter((e) => extraIds.includes(e.id))
+    .map((e): DayRow => ({
+      exerciseId: e.id,
+      name: e.name,
+      sets: '',
+      reps: '',
+      notes: '',
+      optional: false,
+      setsDone: setsDone.get(e.id)!,
+      extra: true,
+      skipped: false,
+    }))
+  // One swapped in comes after the planned one, asked for what that one had still to do.
+  const swappedIn = new Map<DayRow, DayRow>()
+  for (const swap of await swapsMade(em, date, date)) {
+    const planned = plannedRows.find((row) => row.exerciseId === swap.planned)
+    const extra = extras.find((row) => row.exerciseId === swap.instead)
+    if (planned && extra) swappedIn.set(planned, Object.assign(extra, askedInstead(planned, swap.from, swap.to), { insteadOf: swap.planned }))
+  }
+  const rows = [...plannedRows.flatMap((row) => [row, swappedIn.get(row) ?? []].flat()), ...extras.filter((row) => row.insteadOf === undefined)]
   const note = (await em.findOne(DayNote, { date }))?.note ?? ''
   const weights = await loadWeightLog(em)
   const climbs = await climbsOfDay(em, date)
@@ -88,7 +98,7 @@ export async function trainingDay(em: EntityManager, date: string) {
   const bands = await bandsOf(em)
   const rpeOn = await effortsBefore(em, date)
   const setsBefore = await recordSetsOf(em, [...exercise.keys()], date) // read once: the records, last time and the stalls
-  const othersPlanned = await othersPlannedIn(em, calendar, [...planned])
+  const othersPlanned = await othersPlannedIn(em, calendar, [...exercise.keys()])
   const skippedOn = await skippedIn(em, [...exercise.keys()])
   const dayEntries = []
   for (const row of rows) {

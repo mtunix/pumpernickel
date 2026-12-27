@@ -7,6 +7,7 @@ import { Band, Exercise, ExerciseGroup, Milestone, MuscleGroup, Plan, PlanEntry,
 import { noteSet, setSetsDone } from './log.ts'
 import { addHoliday, keepApart } from './plan.ts'
 import { trainingReview } from './review.ts'
+import { swapIn } from './swaps.ts'
 
 const [dips, squats, pistols] = [1, 2, 3]
 const entry = { planId: 1, sets: '4', reps: '5–10', notes: '', optional: 0 }
@@ -338,5 +339,25 @@ describe('beside a swap: skipped after some sets, another done instead', () => {
     expect((await lastWeek(em))!.days).toEqual({ done: 2, planned: 2 }) // Monday and Friday: Sunday had nothing it asked for
     await log(em, '2026-12-15', dips, 1, 8, 20)
     expect((await lastWeek(em))!.days).toEqual({ done: 3, planned: 2 })
+  })
+
+  test('one swapped in is planned in its place: its day counts, done or not, and an optional one once it is done', async () => {
+    const em = await planned()
+    await log(em, '2026-12-14', dips, 4, 8, 20)
+    await swapIn(em, '2026-12-18', squats, pistols) // Friday: nothing done
+    expect((await lastWeek(em))!.days).toEqual({ done: 1, planned: 3 }) // Monday, Wednesday and Friday
+    await swapIn(em, '2026-12-20', pistols, dips) // Sunday's are optional
+    await log(em, '2026-12-20', dips, 2, 8, 20)
+    expect((await lastWeek(em))!.days).toEqual({ done: 2, planned: 3 })
+    await setSetsDone(em, '2026-12-20', dips, 3)
+    expect((await lastWeek(em))!.days).toEqual({ done: 2, planned: 4 })
+  })
+
+  test('the week had a range of reps for one swapped in: its stall is named', async () => {
+    const em = await planned()
+    for (const date of mondaysBefore.slice(1)) await log(em, date, pistols, 4, 5)
+    await swapIn(em, '2026-12-14', squats, pistols)
+    await log(em, '2026-12-14', pistols, 4, 5)
+    expect(await lastWeek(em)).toMatchObject({ stalled: [{ name: 'Pistols', sessions: 4 }] })
   })
 })

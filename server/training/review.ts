@@ -14,6 +14,7 @@ import { trainingWeek } from './week.ts'
 import { calendarOf, keptApart, planIdIn } from './plan.ts'
 import { recordSetsOf, recordSteps } from './records.ts'
 import { loggingOf, sessionsOf, skippedIn, type Logging } from './stall.ts'
+import { swapsMade } from './swaps.ts'
 
 /** Weeks before the week whose best sets last week's are held against ("weaker"). */
 const weeksBefore = 4
@@ -42,9 +43,15 @@ export async function trainingReview(em: EntityManager, from: string, to: string
     !skipped && entriesOn(date, exerciseId).some((entry) => entry.optional === 0 || isDone(setsDone, entry.sets))
   const done = new Set(sources.days.filter((day) => day.setsDone > 0).map((day) => day.date))
   const planned = new Set(sources.days.filter(isPlanned).map((day) => day.date))
-  // Something else done instead of what was planned (a swap): a planned day too, unless all of that was optional.
+  // Something else done instead of what was planned: a planned day too, unless all of that was optional.
   const skips = await em.find(SkippedExercise, { date: { $in: [...done] } })
   for (const { date, exerciseId } of skips) if (entriesOn(date, exerciseId).some((entry) => entry.optional === 0)) planned.add(date)
+  // One swapped in counts in the place of the planned one, done or not.
+  const swaps = (await swapsMade(em, from, to)).filter(({ date, instead }) => !entriesOn(date, instead).length)
+  const setsOn = (date: string, exerciseId: number) => sources.days.find((day) => day.date === date && day.exerciseId === exerciseId)?.setsDone ?? 0
+  for (const { date, planned: exerciseId, instead } of swaps)
+    if (entriesOn(date, exerciseId).some((entry) => entry.optional === 0 || isDone(setsOn(date, exerciseId) + setsOn(date, instead), entry.sets)))
+      planned.add(date)
   // The first plan covers the days before it started too (planIdIn), but nobody missed those: a week before it, with
   // nothing done, has no plan either.
   const isBefore = (date: string) => date < calendar.plans[0].startsOn && !holidayOn(calendar.holidays, date)
@@ -78,7 +85,12 @@ export async function trainingReview(em: EntityManager, from: string, to: string
     const isApart = (session: StallSession) => keptApart(calendar.holidays, session.date, exercise.id)
     const runs = [true, false].map((apart) => sessions.filter((session) => isApart(session) === apart)).filter((run) => (run.at(-1)?.date ?? '') >= from)
     // Only what the Training page has a next step for: not "hold" or "~10 min", and nothing the week had no plan for.
-    const reps = dates.flatMap((date) => entriesOn(date, exercise.id)).map((entry) => entry.reps)
+    const reps = [
+      ...dates.flatMap((date) => entriesOn(date, exercise.id)).map((entry) => entry.reps),
+      ...swaps
+        .filter(({ instead }) => instead === exercise.id)
+        .flatMap(({ date, planned, from, to }) => (from.measure === to.measure ? entriesOn(date, planned).map((entry) => entry.reps) : [])),
+    ]
     const stalls = runs
       .filter((run) => reps.some((planned) => hintRange(planned, exercise.track, run.at(-1)!.sets)))
       .map((run) => stallOf(run, logging, bands, after))

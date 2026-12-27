@@ -98,8 +98,8 @@ export const trainingTools: Tool[] = [
   tool({
     name: 'get_training_day',
     description:
-      'A day of training: holiday (the holiday the date lies in, or null) and the entries: the exercises planned that weekday in the plan of the date, in the day’s order, then extras (logged that day though not planned). ' +
-      'Each: exerciseId, name, sets and reps planned (text), notes, optional, setsDone, skipped, extra, details (per done set: setNumber, reps (or seconds), weightKg, easierReps, timedReps, bands), the setting that day, apart (a session its holiday keeps apart), climbs (bouldering: per colour of the gym, list_gyms, its flashes, sends and tries; missing without any), previous ("Last time": the last earlier session with details, to repeat or beat; kept apart on a holiday: the last session kept apart), best (the record before the day), stall (null, or no progress in the last sessions before the day: how many (sessions, 4 or more), since the last progress (since), and whether at least half were RPE 9 or 10 (hard); null too when other reps were planned at the last one) and lighterWeek (null, or the lighter week that a hard stall asked for: kg to use, null for none; over: false for its 7 days, then true for a week, with the kg to go back to). ' +
+      'A day of training: holiday (the holiday the date lies in, or null) and the entries: the exercises planned that weekday in the plan of the date, in the day’s order, each followed by the one swapped in for it, then the other extras (logged that day though not planned). ' +
+      'Each: exerciseId, name, sets and reps planned (text), notes, optional, setsDone, skipped, extra, insteadOf (only on one swapped in: the exerciseId it is done instead of; its sets and reps are what it takes over), details (per done set: setNumber, reps (or seconds), weightKg, easierReps, timedReps, bands), the setting that day, apart (a session its holiday keeps apart), climbs (bouldering: per colour of the gym, list_gyms, its flashes, sends and tries; missing without any), previous ("Last time": the last earlier session with details, to repeat or beat; kept apart on a holiday: the last session kept apart), best (the record before the day), stall (null, or no progress in the last sessions before the day: how many (sessions, 4 or more), since the last progress (since), and whether at least half were RPE 9 or 10 (hard); null too when other reps were planned at the last one) and lighterWeek (null, or the lighter week that a hard stall asked for: kg to use, null for none; over: false for its 7 days, then true for a week, with the kg to go back to). ' +
       'Also the day’s note, its efforts (session RPE 1–10; exerciseId 0 is the one of every exercise without its own) and bodyKg (the 7-day average). Weights are in kg.',
     inputSchema: z.strictObject({ date }),
     annotations: reads,
@@ -229,6 +229,29 @@ export const trainingTools: Tool[] = [
     run: async ({ date, exerciseId }, api) => {
       await api.delete(`${day(date)}/exercises/${exerciseId}/skip`)
       return { skipped: false }
+    },
+  }),
+  tool({
+    name: 'swap_exercise',
+    description:
+      'Does another exercise instead of a planned one, on one day: the planned one is skipped (its sets logged already stay) and the other is put on the day in its place, with the sets still to do, the reps when both count the same (reps or seconds) and whether it was optional. ' +
+      'suggest_swaps says what fits; insteadId is one of yours (add_library_exercises adds one), not planned that day itself. Log it with log_sets. undo_swap takes it back. Safe to repeat. Answers the entry of the one swapped in, as get_training_day shows it.',
+    inputSchema: z.strictObject({ date, exerciseId, insteadId: exerciseId.describe('The exercise done instead (list_exercises).') }),
+    annotations: changes,
+    async run({ date, exerciseId, insteadId }, api) {
+      await api.put(`${day(date)}/exercises/${exerciseId}/instead/${insteadId}`, undefined)
+      return (await entryOf(api, date, insteadId)) ?? { date, exerciseId: insteadId, insteadOf: exerciseId }
+    },
+  }),
+  tool({
+    name: 'undo_swap',
+    description:
+      'Undoes swap_exercise: the one swapped in goes off the day, and the planned one is to do again. Refused once the one swapped in has sets: unskip_exercise then plans the other again beside it. Safe to repeat. Answers { swapped: false }.',
+    inputSchema: z.strictObject({ date, exerciseId, insteadId: exerciseId.describe('The exercise swapped in (its entry’s insteadOf is exerciseId).') }),
+    annotations: removes,
+    async run({ date, exerciseId, insteadId }, api) {
+      await api.delete(`${day(date)}/exercises/${exerciseId}/instead/${insteadId}`)
+      return { swapped: false }
     },
   }),
   tool({

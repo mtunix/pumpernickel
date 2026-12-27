@@ -241,6 +241,7 @@ export const en = {
     noSuchExercise: 'There is no such exercise.',
     archivedExercise: 'This exercise is archived. Restore it first.',
     exerciseUsed: 'This exercise has been used by now, so it was not deleted. You can archive it.',
+    swapItself: 'An exercise can’t be swapped for itself.',
     extraHasSets: 'Sets are logged for this exercise on this day: remove it together with them, or keep it.',
     noSuchGroup: 'There is no such muscle group.',
     noSuchPlan: 'There is no such plan.',

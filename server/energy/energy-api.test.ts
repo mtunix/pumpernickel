@@ -227,6 +227,23 @@ describe("today's plan counts as Planned until it is logged", () => {
     expect((await request(optional).get('/api/energy/2026-11-10')).body).toMatchObject({ planned: [{ code: '02054' }], plannedKcal: 40 })
   })
 
+  test('one swapped in is planned instead: the sets still to do, in its own minutes per set', async () => {
+    const app = await planned()
+    await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] }).expect(201)
+    await request(app).put('/api/training-activities/3').send({ activityCode: '15537', minutesPerSet: 2 }).expect(200)
+    await request(app).put('/api/days/2026-11-10/exercises/1').send({ setsDone: 1 }).expect(204)
+    await request(app).put('/api/days/2026-11-10/exercises/1/instead/3').send({}).expect(204)
+    const { body } = await request(app).get('/api/energy/2026-11-10').expect(200)
+    expect(body.activities).toMatchObject([{ code: '02054', minutes: 3 }])
+    // Bouldering's 60 minutes, and 3 of the 4–5 sets at 2 minutes.
+    expect(body.planned).toMatchObject([{ code: '15537', minutes: 66, note: 'Bouldering, Push-ups' }])
+    await request(app).delete('/api/days/2026-11-10/exercises/1/instead/3').set('X-Pumpernickel', '1').expect(204)
+    expect((await request(app).get('/api/energy/2026-11-10')).body.planned).toMatchObject([
+      { code: '02054', minutes: 9 },
+      { code: '15537', minutes: 60 },
+    ])
+  })
+
   test("without minutes the entry counts its sets × the exercise's minutes per set", async () => {
     const app = await planned({ minutes: null })
     expect((await request(app).get('/api/energy/2026-11-10')).body.planned[1]).toMatchObject({ code: '15537', minutes: 90, kcal: 576 })

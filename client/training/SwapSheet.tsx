@@ -4,6 +4,7 @@ import { CircleAlert, Library } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
+import { countsAlike } from '../../shared/training/instead.ts'
 import { families } from '../../shared/training/library/families.ts'
 import { type Equipment, equipment } from '../../shared/training/starter/equipment.ts'
 import { neededBy } from '../../shared/training/starter/exercises.ts'
@@ -40,6 +41,7 @@ export function SwapSheet(
     exercise: Exercise | undefined // undefined: closed
     text: string
     clearsReps?: boolean // the pick loses the planned reps when it counts something else (reps, seconds): said beside it
+    clearsSets?: boolean // … and the sets, when one of the two is a bouldering session and the other isn't
     onPick: (exercise: Exercise) => void
     onClose: () => void
     focusAfter?: () => void // after a pick, when the button that opened the sheet goes with it
@@ -85,7 +87,7 @@ export function SwapSheet(
   )
 }
 
-function SwapList(props: SwapChoices & { exercise: Exercise; text: string; clearsReps?: boolean; onPick: (exercise: Exercise) => void }) {
+function SwapList(props: SwapChoices & { exercise: Exercise; text: string; clearsReps?: boolean; clearsSets?: boolean; onPick: (exercise: Exercise) => void }) {
   const { exercise, exercises, groups, have, onDay } = props
   const all = useT()
   const t = all.training.swap
@@ -101,11 +103,13 @@ function SwapList(props: SwapChoices & { exercise: Exercise; text: string; clear
     return swapsOf(exercise, { exercises, groups, have: kit, onDay })
   }, [exercise, exercises, groups, have, onDay, needs, there])
 
-  /** What a swap's set counts, when that isn't what the exercise's does. */
-  function otherMeasure({ id, libraryId }: Swap) {
+  /** What of the plan a swap doesn't take over, as it counts something else. */
+  function lost({ id, libraryId }: Swap) {
     const other = id === undefined ? libraryExercise(libraryId) : exercises.find((one) => one.id === id)
-    const measure = other?.measure ?? 'reps'
-    return measure === exercise.measure ? undefined : measure
+    if (!other) return
+    const { track, measure = 'reps' } = other // (the library leaves out reps)
+    if (props.clearsSets && !countsAlike({ track, measure }, exercise)) return t.clearsSets
+    if (props.clearsReps && measure !== exercise.measure) return t.clearsReps(measure === 'seconds')
   }
 
   async function pick(swap: Swap) {
@@ -141,7 +145,7 @@ function SwapList(props: SwapChoices & { exercise: Exercise; text: string; clear
         {swaps.length > 0 ? (
           <ul aria-label={t.instead} className="divide-y">
             {swaps.slice(0, shown).map((swap) => {
-              const counts = props.clearsReps && otherMeasure(swap)
+              const note = lost(swap)
               return (
                 <li key={swap.id ?? swap.libraryId}>
                   <button
@@ -154,7 +158,7 @@ function SwapList(props: SwapChoices & { exercise: Exercise; text: string; clear
                       <span className="text-xs text-muted-foreground">
                         {swap.needs?.length ? equipmentText(swap.needs) : swap.needs ? t.noEquipment : t.notSaid}
                       </span>
-                      {counts && <span className="text-xs text-muted-foreground">{t.clearsReps(counts === 'seconds')}</span>}
+                      {note && <span className="text-xs text-muted-foreground">{note}</span>}
                     </span>
                     {swap.id === undefined && <Library role="img" aria-label={t.fromLibrary} className="size-4 shrink-0 text-muted-foreground" />}
                   </button>

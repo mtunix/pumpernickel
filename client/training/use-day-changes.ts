@@ -9,10 +9,10 @@ import { getStatus } from '../offline/status.ts'
 import { type PendingWrite, writes } from '../offline/writes.ts'
 import { weekOf } from '../../shared/dates.ts'
 import type { Climbs } from '../../shared/training/climbs.ts'
+import { askedInstead } from '../../shared/training/instead.ts'
 import type { SetValues } from '../../shared/training/rules.ts'
 import { endRestOf, endRestStarted, restAfterSets, restAfterSkip, type RestDay } from './rest-changes.ts'
 import { setRest, useRestTimer } from './rest-state.ts'
-import { forgetSwap, rememberSwap } from './swapped.ts'
 import type { Beeper } from './timer-hooks.ts'
 import type { Day, DayEntry, Exercise, SetDetail, Week } from './types.ts'
 
@@ -26,9 +26,6 @@ function useOnVisible(run: () => void) {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
 }
-
-/** A change and the one that takes it back. */
-type TakenBack = { change: PendingWrite; back: PendingWrite }
 
 /**
  * The day shown on the Training screen and its week, and every change of that day: what it sends, in which order, what
@@ -157,66 +154,27 @@ export function useDayChanges({
   function removeExtra({ exerciseId, setsDone }: DayEntry) {
     endRestOf(date, exerciseId)
     const at = { date, exerciseId }
-    const refused = swapForgotten(exerciseId)
+    const refused = () => onBack(exerciseId)
     send(api.send(setsDone ? writes.sets(at, null) : writes.removeExtra(at)), { reload: true, afterwards: week.reload, refused })
   }
 
   function setSkipped(exerciseId: number, skipped: boolean) {
     if (skipped && restDay) restAfterSkip(restDay, exerciseId)
-    send(writes.skip({ date, exerciseId }, skipped), { afterwards: week.reload, refused: swapForgotten(exerciseId) })
+    send(writes.skip({ date, exerciseId }, skipped), { afterwards: week.reload, refused: () => onBack(exerciseId) })
   }
 
-  /** Forgets the swap an exercise is part of, as it is taken back; answers what to do when that is refused. */
-  function swapForgotten(exerciseId: number) {
-    const swap = forgetSwap(date, exerciseId)
-    return () => {
-      if (swap) rememberSwap(swap)
-      onBack(exerciseId)
-    }
+  /** Another exercise instead of a planned one, for this day, with what it takes over. The sets logged already stay. */
+  function swap(planned: DayEntry, instead: Exercise) {
+    const { exerciseId } = planned
+    const exercise = exerciseOf(exerciseId)
+    const asked = askedInstead(planned, { measure: exercise?.measure ?? 'reps', track: exercise?.track ?? 'sets' }, instead)
+    const change = writes.swap({ date, exerciseId, insteadId: instead.id }, { name: instead.name, ...asked })
+    send(change, { reload: true, afterwards: week.reload, refused: () => onBack(exerciseId) })
   }
 
-  /**
-   * Another exercise instead of a planned one, for this day: it is skipped and the other added as an extra, two changes
-   * shown at once. Either refused, neither stays. undoSwap takes both back. The sets logged already stay.
-   */
-  function swap(exerciseId: number, instead: Exercise) {
-    const added = { date, exerciseId: instead.id }
-    const planned = { date, exerciseId }
-    rememberSwap({ date, exerciseId, instead: instead.id })
-    sendBoth(
-      { change: writes.addExtra(added, instead.name), back: writes.removeExtra(added) },
-      { change: writes.skip(planned, true), back: writes.skip(planned, false) },
-      () => void forgetSwap(date, exerciseId),
-    )
-  }
-
-  /** Takes a swap back: the one swapped in (without sets, swapped.ts) goes, the planned one is to do again. */
+  /** Takes a swap back: the one swapped in goes, the planned one is to do again. */
   function undoSwap(exerciseId: number, insteadId: number) {
-    const planned = { date, exerciseId }
-    const added = { date, exerciseId: insteadId }
-    sendBoth(
-      { change: writes.removeExtra(added), back: writes.addExtra(added, exerciseOf(insteadId)?.name) },
-      { change: writes.skip(planned, false), back: writes.skip(planned, true) },
-      swapForgotten(exerciseId),
-    )
-  }
-
-  /**
-   * Two changes of the day shown at once, both or neither: with one refused, the other is taken back. Both are handed to
-   * the queue at once, so what is tapped next is sent after them, not in between (a swap undone while it is still sent).
-   */
-  function sendBoth(first: TakenBack, second: TakenBack, refused: () => void) {
-    async function both() {
-      const pair = [first, second]
-      const answers = await Promise.allSettled(pair.map(({ change }) => api.send(change)))
-      const failed = answers.find((answer) => answer.status === 'rejected')
-      if (!failed) return
-      for (const [i, { back }] of pair.entries()) if (answers[i].status === 'fulfilled') await api.send(back)
-      throw failed.reason
-    }
-    day.show(first.change)
-    day.show(second.change)
-    send(both(), { reload: true, afterwards: week.reload, refused })
+    send(writes.undoSwap({ date, exerciseId, insteadId }), { reload: true, afterwards: week.reload, refused: () => onBack(exerciseId) })
   }
 
   function saveNote(note: string) {

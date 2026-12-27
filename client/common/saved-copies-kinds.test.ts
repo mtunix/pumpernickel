@@ -39,6 +39,7 @@ async function setup() {
   for (const name of ['Bench', 'Rows', 'Bouldering']) await make('post', '/api/exercises', { name, groupIds: [1] })
   await make('put', '/api/exercises/3', { name: 'Bouldering', groupIds: [1], measure: 'reps', archived: false, track: 'climbs', ownEffort: true })
   await make('put', '/api/training-activities/1', { activityCode: '02054', minutesPerSet: 5 })
+  await make('put', '/api/training-activities/2', { activityCode: '02050', minutesPerSet: 4 })
   await make('put', '/api/training-activities/3', { activityCode: '15537', minutesPerSet: 90 })
   await make('post', '/api/gyms', { name: 'Hall', colours: [{ name: 'Blue', swatch: 'blue' }] })
   for (const weekday of [1, 2, 3])
@@ -69,6 +70,8 @@ test('every kind of change: the answers it changes on the server are found, but 
     supplementIntake: [() => writes.supplementIntake({ id: 1, date }, 5, 'Creatine'), () => writes.supplementIntake({ id: 1, date }, null, 'Creatine')],
     addActivity: [() => writes.addActivity({ date }, { code: '17080', minutes: 60 }, hike as never)],
     deleteActivity: [async () => writes.deleteActivity({ id: await activity() })],
+    swap: [() => writes.swap({ ...on, insteadId: 2 }, { name: 'Rows', sets: '3', reps: '8', optional: false })],
+    undoSwap: [() => writes.undoSwap({ ...on, insteadId: 2 })],
     sets: [() => writes.sets(on, 3)],
     setDetail: [() => writes.setDetail({ ...on, setNumber: 2 }, { reps: 8, weightKg: 60 } as never)],
     trainingMinutes: [() => writes.trainingMinutes({ date, code: '02054' }, 50), () => writes.trainingMinutes({ date, code: '02054' }, null)],

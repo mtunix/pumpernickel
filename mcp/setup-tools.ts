@@ -181,7 +181,7 @@ export const setupTools = [
     description:
       'What can stand in for an exercise on a day with the equipment that is there, the best first, as the app’s Swap offers it: for the same main muscles, needing only what is there, not on that day already. What is there: equipment if given, else the holiday’s the date lies in, else what the person usually has (null: everything). ' +
       'Each: exerciseId (one of yours) or libraryId (one to add first: add_library_exercises), name, needs (null: not said, so it may not fit) and measure (reps or seconds). It changes nothing. ' +
-      'To swap on one day: skip_exercise the planned one, then log the other with log_sets once it is done (it becomes an extra). In a holiday’s week: update_plan_entry with the other exerciseId, minutes null, and other reps when the measure differs.',
+      'To swap on one day: swap_exercise. In a holiday’s week: update_plan_entry with the other exerciseId, minutes null, and other reps when the measure differs.',
     inputSchema: z.strictObject({
       exerciseId,
       date,

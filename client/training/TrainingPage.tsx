@@ -17,8 +17,7 @@ import { planRange } from './plan/plan-dates.ts'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { useT } from '../i18n/index.ts'
 import { SwapSheet } from './SwapSheet.tsx'
-import { stillToDo } from './sets.ts'
-import { swappedIn } from './swapped.ts'
+import { stillToDo, swappedIn } from './sets.ts'
 import { AddExtraForm } from './day/AddExtraForm.tsx'
 import { EntryCard } from './day/EntryCard.tsx'
 import { FinishCard } from './day/FinishCard.tsx'
@@ -143,10 +142,10 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
     changes.removeExtra(entry)
   }
 
-  function swap(exerciseId: number, instead: Exercise) {
+  function swap(planned: DayEntry, instead: Exercise) {
     yours.add(instead)
     yours.reload()
-    changes.swap(exerciseId, instead)
+    changes.swap(planned, instead)
     open(instead.id)
   }
 
@@ -213,6 +212,7 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
     )
   }
 
+  const toSwap = entries.find((entry) => entry.exerciseId === swapping)
   const counted = entries.filter(counts)
   const listed = later.length + finished.length
 
@@ -293,7 +293,7 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
               <SectionTitle>{t.training.doneSection(finished.length)}</SectionTitle>
               <ul className="divide-y">
                 {finished.map((entry) => {
-                  const instead = swappedIn(date, entry, entries)
+                  const instead = swappedIn(entry, entries)
                   return entry.skipped ? (
                     <SkippedRow
                       key={entry.exerciseId}
@@ -335,12 +335,14 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
       {shownDay && (
         <SwapSheet
           exercise={swapping === undefined ? undefined : exerciseOf(swapping)}
-          text={t.training.swap.forDay(entries.find((entry) => entry.exerciseId === swapping)?.setsDone ?? 0)}
+          text={t.training.swap.forDay(toSwap?.setsDone ?? 0)}
+          clearsReps={!!toSwap?.reps}
+          clearsSets
           exercises={exercises}
           groups={groups}
           have={shownDay.holiday?.equipment ?? usualKit}
           onDay={onDay}
-          onPick={(instead) => swap(swapping!, instead)}
+          onPick={(instead) => toSwap && swap(toSwap, instead)}
           onClose={() => setSwapping(undefined)}
           focusAfter={() => focusLog(focusId ?? 0, false)}
         />

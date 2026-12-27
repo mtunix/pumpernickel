@@ -180,7 +180,7 @@ export const SetDetail = defineEntity({
   },
 })
 
-/** Planned exercises left out on purpose on one date. */
+/** Planned exercises left out on purpose on one date; insteadId: the exercise done instead (a swap, swaps.ts). */
 export const SkippedExercise = defineEntity({
   name: 'SkippedExercise',
   tableName: 'skipped_exercises',
@@ -188,6 +188,7 @@ export const SkippedExercise = defineEntity({
     userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(),
     exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    insteadId: () => p.manyToOne(Exercise).mapToPk().fieldName('instead_id').nullable().deleteRule('set null').updateRule('no action'),
   },
 })
 

@@ -47,6 +47,12 @@ describe('which sets start it', () => {
     expect(startsRest(logged(1), day(entry(1, '1–2'), entry(2, '3')), today)).toBe(true)
   })
 
+  test('the last set left of an exercise swapped for is no session, unless that one was', () => {
+    const instead = (sets: string) => ({ ...entry(1, sets), insteadOf: 3 })
+    expect(startsRest(logged(1), day(entry(3, '4', 3, true), instead('1'), entry(2, '3')), today)).toBe(true)
+    expect(startsRest(logged(1), day(entry(3, '1', 0, true), instead('1'), entry(2, '3')), today)).toBe(false)
+  })
+
   test('not after a session logged as an extra: one without anything to note per set', () => {
     expect(startsRest(logged(1, false, 'sets'), day(entry(1, ''), entry(2, '3')), today)).toBe(false)
     expect(startsRest(logged(1, false, 'sets'), day(entry(1, '4')), today)).toBe(true) // planned: sets that are only counted
