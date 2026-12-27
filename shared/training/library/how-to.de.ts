@@ -89,6 +89,8 @@ export const howTo: HowTo = {
     'Knie dich auf etwas Weiches, die Fersen fest gehalten. Lass den Körper von den Knien bis zum Kopf in einer Linie so langsam wie möglich sinken, fang dich mit den Händen ab und drück dich mit ihnen wieder hoch. Wer in der Hüfte einknickt, macht es sich zu leicht; fang mit 2 oder 3 Sätzen zu 3 bis 5 an.',
   'sliding-leg-curl':
     'Leg dich auf glattem Boden auf den Rücken, die Fersen auf einem Handtuch, die Hüfte oben wie beim Beckenheben. Schieb die Fersen weg, bis die Beine fast gestreckt sind, und zieh sie wieder heran. Die Hüfte sinkt dabei nicht ab; klappt das nicht, schieb nur raus und leg sie dann ab.',
+  'single-leg-sliding-leg-curl':
+    'Leg dich auf glattem Boden auf den Rücken, eine Ferse auf einem Handtuch, das andere Knie gebeugt über der Hüfte, und heb die Hüfte wie beim Beckenheben. Schieb die Ferse weg, bis das Bein fast gestreckt ist, und zieh sie heran. Die Hüfte bleibt oben und gerade; kommst du nicht zurück, schieb einbeinig raus und zieh mit beiden heran. Wiederholungen zählen pro Bein.',
   'band-leg-curl':
     'Befestige das Band unten, leg dich auf den Bauch und leg es um beide Knöchel, sodass es schon spannt. Zieh die Fersen zum Po und führ sie langsam zurück. Die Hüfte bleibt am Boden; prüf vorher, ob die Befestigung hält.',
   'dumbbell-leg-curl':

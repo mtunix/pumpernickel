@@ -20,7 +20,7 @@ hand:
 
 - 12 muscle groups: Chest, Shoulders, Triceps, Back & lats, Biceps, Quads, Glutes, Hamstrings, Calves, Core,
   Fingers & forearms, Rotator cuff.
-- A library of 184 exercises, written for the app (from no dataset): at least 8 with each muscle group as a main one,
+- A library of 185 exercises, written for the app (from no dataset): at least 8 with each muscle group as a main one,
   and for each movement pattern one that needs nothing, one for a pull-up bar and bands, one for dumbbells (and a bench)
   and one for a gym, where there can be one (`starter.test.ts` lists what is missing). Each has a permanent id
   (`back-squat`; never renamed, never used again: an exercise added from it keeps the id, `exercises.library_id`), other

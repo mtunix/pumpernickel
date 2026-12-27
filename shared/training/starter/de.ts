@@ -68,6 +68,7 @@ export const de: StarterTranslation = {
     'Nordic curl': 'Nordic Curl',
     'Negative Nordic curl': 'Negativer Nordic Curl',
     'Sliding leg curl': 'Beinbeugen mit Handtuch',
+    'Single-leg sliding leg curl': 'Beinbeugen mit Handtuch einbeinig',
     'Band leg curl': 'Beinbeugen mit Band',
     'Dumbbell leg curl': 'Beinbeugen mit Kurzhantel',
     'Seated calf raise': 'Wadenheben sitzend',
@@ -263,6 +264,7 @@ export const de: StarterTranslation = {
     // Legs: hamstrings and calves
     'nordic-curl': ['Nordic Hamstring Curl'],
     'negative-nordic-curl': ['Negative Nordic Curls', 'Nordic Curl exzentrisch'],
+    'single-leg-sliding-leg-curl': ['Einbeiniges Beinbeugen mit Handtuch'],
     'seated-calf-raise': ['Sitzendes Wadenheben'],
     'leg-press-calf-raise': ['Wadendrücken an der Beinpresse'],
     'dumbbell-calf-raise': ['Wadenheben mit Kurzhantel'],
@@ -393,6 +395,7 @@ export const de: StarterTranslation = {
     'Negative chin-ups': 'Negative Klimmzüge im Untergriff',
     'Box pistols': 'Box-Pistols',
     'Negative Nordic curls': 'Negative Nordic Curls',
+    'Sliding leg curls': 'Beinbeugen mit Handtuch',
     'Pike push-ups': 'Pike-Push-ups',
     'Pull-ups': 'Klimmzüge',
     'Hanging knee raises': 'Knieheben im Hang',

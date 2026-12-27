@@ -312,6 +312,47 @@ const onBlades = (rise: number) => {
   return { pel: sub([-0.49, mix(0.118, 0.125, smooth((rise - 3) / 20)), 0], up), p, bend, from }
 }
 
+/** On the back, the arms beside the body with the palms on the floor. */
+const armsBeside = {
+  head: -91,
+  nod: 0,
+  grip: 'flat',
+  palm: () => down,
+  point: () => X,
+  hand: (s: Side): V => [0.045, wristUp, s * 0.27],
+  elbow: (s: Side): V => [0, -0.35, s],
+} satisfies Partial<Pose>
+
+/**
+ * The hips held up in the line from the shoulders to the knees while the heels slide away on a towel (sliding leg curls,
+ * on both legs or one): the trunk, the foot of a leg at z, and the towel (its middle, half its width).
+ */
+function heelsSlide(t: number) {
+  const tip = mix(8, 58, t) // the toes come up as the shins go down
+  const heel = 0.012 + 0.014 + 0.061 * cos(tip) + 0.052 * sin(tip)
+  const legsFor = (rise: number) => {
+    const { pel } = onBlades(rise)
+    const far = 2 * size.thigh * cos(mix(97, 13, smooth(t)) / 2) // the knees end almost straight
+    const ankle: V = [pel[0] + Math.sqrt(far ** 2 - (pel[1] - heel) ** 2), heel, 0]
+    return { pel, ankle, knee: reach(pel, ankle, Y, size.thigh, size.shin).middle }
+  }
+  const shoulder: V = [-0.49, 0.118, 0]
+  const rise = solveFor(
+    (rise) => {
+      const { pel, knee } = legsFor(rise)
+      return pel[1] - 0.015 * t - mix(shoulder[1], knee[1], (pel[0] - shoulder[0]) / (knee[0] - shoulder[0]))
+    },
+    0,
+    40,
+  )
+  const { ankle } = legsFor(rise)
+  return {
+    lifted: onBlades(rise),
+    foot: (z: number): Foot => ({ ankle: add(ankle, [0, 0, z]), ...shoeOf([cos(tip), sin(tip), 0], [sin(tip), -cos(tip), 0]) }),
+    towel: (z: number, half: number) => box('towel', [ankle[0] - 0.02 + 0.03 * t, 0.006, z], [0.12, 0.006, half], 'color', level, { r: 0.005 }),
+  }
+}
+
 /** Kneeling with the heels held: hips and trunk one line from the knees, `down` degrees from upright. */
 const kneelPad = 0.05
 const kneeUp = kneelPad + 0.062
@@ -453,38 +494,28 @@ export const legs: Record<string, Move> = {
     help: ['glutes'],
     touch: { 'heel L': 'towel', 'heel R': 'towel', 'upper back': 'floor', head: 'floor', 'hand L': 'floor', 'hand R': 'floor' },
     pose(t) {
-      const tip = mix(8, 58, t) // the toes come up as the shins go down
-      const heel = 0.012 + 0.014 + 0.061 * cos(tip) + 0.052 * sin(tip)
-      const legsFor = (rise: number) => {
-        const { pel } = onBlades(rise)
-        const far = 2 * size.thigh * cos(mix(97, 13, smooth(t)) / 2) // the knees end almost straight
-        const ankle: V = [pel[0] + Math.sqrt(far ** 2 - (pel[1] - heel) ** 2), heel, 0]
-        return { pel, ankle, knee: reach(pel, ankle, Y, size.thigh, size.shin).middle }
-      }
-      // the hips stay up in the line from the shoulders to the knees while the heels slide away
-      const shoulder: V = [-0.49, 0.118, 0]
-      const rise = solveFor(
-        (rise) => {
-          const { pel, knee } = legsFor(rise)
-          return pel[1] - 0.015 * t - mix(shoulder[1], knee[1], (pel[0] - shoulder[0]) / (knee[0] - shoulder[0]))
-        },
-        0,
-        40,
-      )
-      const lifted = onBlades(rise)
-      const { ankle } = legsFor(rise)
+      const { lifted, foot, towel } = heelsSlide(t)
+      return { ...lifted, ...armsBeside, foot: (s) => foot(s * 0.1), knee: (s) => [0.3, 1, s * 0.05], gear: () => [towel(0, 0.2)] }
+    },
+  },
+  'single-leg-sliding-leg-curl': {
+    kind: 'rep',
+    yaw: 14,
+    one: 1,
+    main: ['hams'],
+    help: ['glutes'],
+    touch: { 'heel R': 'towel', 'upper back': 'floor', head: 'floor', 'hand L': 'floor', 'hand R': 'floor' },
+    pose(t) {
+      const { lifted, foot, towel } = heelsSlide(t)
+      // the free leg keeps its direction in the room, its knee bent above the hips
+      const thigh = lean(18)
+      const shin = lean(100)
       return {
         ...lifted,
-        head: -91,
-        nod: 0,
-        grip: 'flat',
-        palm: () => down,
-        point: () => X,
-        hand: (s) => [0.045, wristUp, s * 0.27],
-        elbow: (s) => [0, -0.35, s],
-        foot: (s): Foot => ({ ankle: add(ankle, [0, 0, s * 0.1]), ...shoeOf([cos(tip), sin(tip), 0], [sin(tip), -cos(tip), 0]) }),
-        knee: (s) => [0.3, 1, s * 0.05],
-        gear: () => [box('towel', [ankle[0] - 0.02 + 0.03 * t, 0.006, 0], [0.12, 0.006, 0.2], 'color', level, { r: 0.005 })],
+        ...armsBeside,
+        foot: (s) => (s > 0 ? foot(0.09) : { ankle: sum(lifted.pel, [0, 0, -0.088], mul(thigh, size.thigh), mul(shin, size.shin)), point: 8 }),
+        knee: (s) => (s > 0 ? [0.3, 1, 0.05] : [0.3, 1, 0]),
+        gear: () => [towel(0.09, 0.11)],
       }
     },
   },

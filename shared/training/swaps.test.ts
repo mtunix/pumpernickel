@@ -115,10 +115,10 @@ describe('the best first', () => {
   })
 
   test('the first choice is the easiest of its family’s equals; further down the names decide', () => {
-    const families = [['sliding-leg-curl', 'negative-nordic-curl', 'nordic-curl']]
+    const families = [['sliding-leg-curl', 'single-leg-sliding-leg-curl', 'negative-nordic-curl', 'nordic-curl']]
     const found = (have: Equipment[]) => swaps(singleLeg, [], { have, families }).map(({ libraryId }) => libraryId)
-    expect(found([])).toEqual(['sliding-leg-curl', 'negative-nordic-curl'])
-    expect(found(holiday)).toEqual(['band-romanian-deadlift', 'band-leg-curl', 'negative-nordic-curl', 'sliding-leg-curl'])
+    expect(found([])).toEqual(['sliding-leg-curl', 'negative-nordic-curl', 'single-leg-sliding-leg-curl'])
+    expect(found(holiday)).toEqual(['band-romanian-deadlift', 'band-leg-curl', 'negative-nordic-curl', 'single-leg-sliding-leg-curl', 'sliding-leg-curl'])
   })
 
   test('among equals yours before the library’s, the library’s common ones first, then by name', () => {

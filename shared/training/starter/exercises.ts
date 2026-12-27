@@ -527,6 +527,18 @@ const exercises = library([
     ...bodyweight,
   },
   {
+    id: 'single-leg-sliding-leg-curl',
+    name: 'Single-leg sliding leg curl',
+    aliases: ['Single-leg slider curl', 'Single-leg towel leg curl', 'One-leg sliding leg curl'],
+    primary: ['Hamstrings'],
+    secondary: ['Glutes'],
+    needs: [],
+    pattern: 'knee-flexion',
+    ...bodyweight,
+    perSide: true,
+    easier: 'Sliding leg curls',
+  },
+  {
     id: 'band-leg-curl',
     name: 'Band leg curl',
     aliases: ['Banded leg curl', 'Band hamstring curl'],

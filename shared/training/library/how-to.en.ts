@@ -94,6 +94,8 @@ export const howTo: HowTo = {
     'Kneel on something soft with your heels held down firmly. Lower your body in one line from knees to head as slowly as you can, catch yourself with your hands, and push back up with them. Bending at the hips makes it easier than it should be; start with 2 or 3 sets of 3 to 5.',
   'sliding-leg-curl':
     "Lie on your back on a smooth floor, heels on a towel, hips up as in a bridge. Slide your heels away until your legs are almost straight, then pull them back in. Don't let your hips sink on the way; if they do, slide out only and set them down.",
+  'single-leg-sliding-leg-curl':
+    "Lie on your back on a smooth floor, one heel on a towel, the other knee bent above your hips, and lift your hips as in a bridge. Slide the heel away until the leg is almost straight, then pull it back in. Keep your hips up and level; if you can't get back, slide out on one leg and pull in with both. Reps count per leg.",
   'band-leg-curl':
     'Fix the band low, lie face down and loop it around both ankles so that it is already tight. Pull your heels towards your hips, then let them back slowly. Keep your hips on the floor, and check that the anchor holds.',
   'dumbbell-leg-curl':

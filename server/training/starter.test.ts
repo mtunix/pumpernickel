@@ -107,6 +107,7 @@ const releasedIds = [
   'nordic-curl',
   'negative-nordic-curl',
   'sliding-leg-curl',
+  'single-leg-sliding-leg-curl',
   'band-leg-curl',
   'dumbbell-leg-curl',
   'seated-calf-raise',

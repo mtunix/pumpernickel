@@ -36,7 +36,7 @@ works offline). For you alone, or for a household where everyone signs in to the
     <td><img src="docs/screenshots/figure-bodyweight.png" alt="Dip: the figure between dip bars, the chest lit, and how it is done"></td>
   </tr>
   <tr>
-    <td align="center" colspan="3"><b>Exercise library</b>: 184 exercises, each with an animated figure you can turn; tap a muscle for its name</td>
+    <td align="center" colspan="3"><b>Exercise library</b>: 185 exercises, each with an animated figure you can turn; tap a muscle for its name</td>
   </tr>
 </table>
 
@@ -45,7 +45,7 @@ works offline). For you alone, or for a household where everyone signs in to the
 - **Training**: a weekly plan (starter plans included), sets logged as you go with last time's numbers and the next
   step up, a rest timer after each set, sets per muscle group each week, records and each exercise's progress, with a
   hint when it stalls. Resistance bands, holidays with a plan of their own, and boulders counted by your gym's colours.
-- **Exercise library**: 184 exercises with how they are done, the muscles they train and an animated anatomical figure,
+- **Exercise library**: 185 exercises with how they are done, the muscles they train and an animated anatomical figure,
   drawn on your device. When equipment is missing, swap an exercise for one that trains the same.
 - **Nutrition**: a food diary with your own foods, recipes, combos, quick add and barcode scanning, on a local food
   database (Open Food Facts for your country, plus BLS or USDA generic foods). Daily kcal and macro targets from your

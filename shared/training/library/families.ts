@@ -15,7 +15,7 @@ export const families: StarterExerciseId[][] = [
   ['box-pistol', 'pistol-squat'],
   ['forward-lunge', 'dumbbell-lunge'],
   ['glute-bridge', 'single-leg-glute-bridge'],
-  ['sliding-leg-curl', 'negative-nordic-curl', 'nordic-curl'],
+  ['sliding-leg-curl', 'single-leg-sliding-leg-curl', 'negative-nordic-curl', 'nordic-curl'],
   ['bodyweight-calf-raise', 'single-leg-calf-raise'],
   // Push
   ['knee-push-up', 'push-up', 'decline-push-up', 'archer-push-up', 'one-arm-push-up'],
