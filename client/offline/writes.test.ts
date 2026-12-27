@@ -174,6 +174,19 @@ describe('energy', () => {
     ])
   })
 
+  test('training minutes set by hand for several activities list them by code, as the server does, not as they were set', () => {
+    const minutes = (code: string): PendingWrite => ({ method: 'PUT', url: `/api/days/2026-11-10/training-minutes/${code}`, body: { minutes: 30 } })
+    const codes = { 15537: { description: 'rock climbing', met: 5.8 }, '02050': { description: 'resistance training', met: 6 } }
+    const before = energy()
+    const result = applyPending(
+      energyUrl,
+      { ...before, training: { ...before.training, codes } },
+      [minutes('15537'), minutes('02050')],
+      context(),
+    ) as ReadyEnergy
+    expect(result.activities.filter((a) => a.source === 'training').map((a) => a.code)).toEqual(['02050', '15537'])
+  })
+
   test('eaten is rounded once, as on the server: 100.4 + 0.4 kcal is 101, not 100 + 0.4', () => {
     const raw = day([entry(1, 'breakfast', 100.4)])
     const served = { ...energy(), eaten: { ...none, kcal: 100, protein: 10 } }

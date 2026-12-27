@@ -6,6 +6,7 @@
 // diary-overlay.ts, which works out the diary's and the energy's sums.
 import { weekOf } from '../../shared/dates.ts'
 import { activityKcal } from '../../shared/energy.ts'
+import { compareText } from '../../shared/text.ts'
 import { detailsWithin, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
 import type { Asked } from '../../shared/training/instead.ts'
 import { weekTotals, type WeekSources } from '../../shared/training/week.ts'
@@ -304,7 +305,7 @@ const kinds = {
         const { code } = write.params
         const overrides = energy.training.overrides.filter((o) => o.code !== code)
         if (write.method === 'PUT') overrides.push({ code, minutes: Number(write.body.minutes) })
-        energy.training.overrides = overrides
+        energy.training.overrides = overrides.sort((a, b) => compareText(a.code, b.code)) // (the server lists them by code)
       },
     },
   },
