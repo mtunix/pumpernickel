@@ -7,13 +7,27 @@ import { requestEm } from '../platform/request-em.ts'
 import { unitsOf } from '../settings/index.ts'
 import { weightUnit } from '../../shared/units.ts'
 import { isDate } from '../../shared/dates.ts'
+import { isSetsDone, setLimits } from '../../shared/training/rules.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { settingOn } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { DayEffort, DayNote, Exercise, SetLog, SkippedExercise } from './entities.ts'
-import { assertBindable, rowId, storedAlike } from '../platform/orm-types.ts'
+import { assertBindable, rowId } from '../platform/orm-types.ts'
 import { allClimbs, climbsOfExercise, noteClimbs } from './climbs.ts'
-import { bodyKgOn, effortOf, noteSet, setDetails, setSetsDone, setsCsv, trainingDay, trainingHistory, trainingWeek } from './log.ts'
+import {
+  addExtra,
+  bodyKgOn,
+  effortOf,
+  noteSet,
+  setDetails,
+  setSetsDone,
+  setsCsv,
+  takeOffExtra,
+  takeOut,
+  trainingDay,
+  trainingHistory,
+  trainingWeek,
+} from './log.ts'
 
 /** Most weeks GET /api/history/:date sends (ten years; the app asks for 8). */
 export const maxHistoryWeeks = 520
@@ -33,9 +47,9 @@ export function registerLogRoutes(app: Express) {
 
   app.put('/api/days/:date/exercises/:exerciseId', async (req, res) => {
     if (refuseNoDate(req.params.date, res)) return
-    // As SQLite would store it: Postgres would round 1.5 sets to 2.
-    if (!storedAlike(req.body.setsDone)) return res.status(400).json({ error: 'setsDone is a whole number.' })
-    await setSetsDone(requestEm(), req.params.date, Number(req.params.exerciseId), req.body.setsDone)
+    const setsDone: unknown = req.body?.setsDone
+    if (!isSetsDone(setsDone)) return res.status(400).json({ error: `setsDone is a whole number from 0 to ${setLimits.maxSets}.` })
+    await setSetsDone(requestEm(), req.params.date, Number(req.params.exerciseId), setsDone)
     res.status(204).end()
   })
 
@@ -105,10 +119,19 @@ export function registerLogRoutes(app: Express) {
     res.status(204).end()
   })
 
-  // Takes the exercise out of the date's log (an extra disappears); its details and boulders go with it (ON DELETE CASCADE).
   app.delete('/api/days/:date/exercises/:exerciseId', async (req, res) => {
     const exerciseId = rowId(req.params.exerciseId)
-    if (exerciseId !== undefined) await requestEm().nativeDelete(SetLog, { date: req.params.date, exerciseId })
+    if (exerciseId !== undefined) await takeOut(requestEm(), req.params.date, exerciseId)
+    res.status(204).end()
+  })
+
+  // Puts an exercise on the date without a set (Add an extra, a swap); one on it already stays, with its sets. (Up to 0.5.0 the
+  // app sent setsDone 0 for it, PUT …/exercises/:exerciseId, which took back sets logged on another device meanwhile.)
+  app.put('/api/days/:date/extras/:exerciseId', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
+    const exerciseId = rowId(req.params.exerciseId)
+    if (exerciseId === undefined) return res.status(400).json({ error: t().training.noSuchExercise })
+    await addExtra(requestEm(), req.params.date, exerciseId)
     res.status(204).end()
   })
 
@@ -116,11 +139,8 @@ export function registerLogRoutes(app: Express) {
   // logged on another device meanwhile, so it is decided here. (400, as 409 makes the phone's queue try again.)
   app.delete('/api/days/:date/extras/:exerciseId', async (req, res) => {
     const exerciseId = rowId(req.params.exerciseId)
-    if (exerciseId === undefined) return res.status(204).end()
-    const em = requestEm()
-    const extra = { date: req.params.date, exerciseId }
-    await em.nativeDelete(SetLog, { ...extra, setsDone: 0 })
-    if (await em.count(SetLog, extra)) return res.status(400).json({ error: t().training.extraHasSets })
+    if (exerciseId !== undefined && (await takeOffExtra(requestEm(), req.params.date, exerciseId)) === 'has sets')
+      return res.status(400).json({ error: t().training.extraHasSets })
     res.status(204).end()
   })
 

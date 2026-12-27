@@ -251,6 +251,21 @@ test('sets logged on another device meanwhile are never taken: Undo swap and Rem
   expect(await (await row('Military press')).findByRole('button', { name: 'Undo skip' })).toBeInTheDocument()
 })
 
+test('sets logged on another device meanwhile stay when the same exercise is swapped in here', async () => {
+  const { api, day } = await seed()
+  render(<TrainingPage today={today} />)
+  const sheet = await openSwap()
+  await api.put(`/api/days/${today}/exercises/3`).send({ setsDone: 3 }).expect(204)
+  await userEvent.click(sheet.getByRole('button', { name: /^Pike push-ups/ }))
+  await waitFor(async () =>
+    expect(await day()).toEqual([
+      ['Military press', 'skipped', 0],
+      ['Squats', 0],
+      ['Pike push-ups', 'extra', 3],
+    ]),
+  )
+})
+
 test('× on an extra shown without sets leaves the ones logged on another device meanwhile', async () => {
   const { api, day } = await seed()
   await api.put(`/api/days/${today}/exercises/4`).send({ setsDone: 0 }).expect(204)
@@ -412,7 +427,7 @@ test('offline one of yours is swapped at once, and both changes are sent with th
 })
 
 test.each([
-  ['the extra', '/exercises/3'],
+  ['the extra', '/extras/3'],
   ['the skip', '/exercises/1/skip'],
 ])('both or neither: with %s refused the day is as it was', async (_what, ending) => {
   const { day } = await seed()

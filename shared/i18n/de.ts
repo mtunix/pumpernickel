@@ -184,6 +184,7 @@ export const de: ServerMessages = {
 
   training: {
     noSuchExercise: 'Diese Übung gibt es nicht.',
+    archivedExercise: 'Diese Übung ist archiviert. Stelle sie zuerst wieder her.',
     exerciseUsed: 'Diese Übung wurde inzwischen benutzt und ist deshalb nicht gelöscht. Du kannst sie archivieren.',
     extraHasSets: 'Für diese Übung sind an diesem Tag Sätze erfasst: entferne sie zusammen mit ihnen, oder behalte sie.',
     noSuchGroup: 'Diese Muskelgruppe gibt es nicht.',

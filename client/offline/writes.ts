@@ -79,6 +79,24 @@ function setSession(entry: DayEntry, { setsDone, climbs }: ClimbSession) {
   else delete entry.climbs
 }
 
+/** An extra that isn't on the day as it was read, with the name its change carries (one queued by an older app: a sets PUT of 0). */
+const extraOf = (write: Write, exerciseId: number, setsDone: number): DayEntry => ({
+  exerciseId,
+  name: (write.optimistic as { name?: string } | undefined)?.name ?? getT().offline.writes.extra,
+  sets: '',
+  reps: '',
+  notes: '',
+  optional: false,
+  setsDone,
+  extra: true,
+  skipped: false,
+  details: [],
+  previous: null,
+})
+
+/** An exercise's own effort goes with it when it is taken out of the day, as on the server; 0, the rest's, is no exercise's. */
+const dropEffort = (day: Day, exerciseId: number) => (day.efforts = (day.efforts ?? []).filter((e) => e.exerciseId === 0 || e.exerciseId !== exerciseId))
+
 const kinds = {
   logFood: {
     label: 'logFood',
@@ -234,27 +252,14 @@ const kinds = {
           if (entry) {
             entry.details = detailsWithin(entry.details, setsDone)
             setSession(entry, { setsDone, climbs: climbsWithin(entry.climbs ?? [], setsDone) })
-          } else {
-            const name = (write.optimistic as { name?: string } | undefined)?.name ?? getT().offline.writes.extra
-            const extra: DayEntry = {
-              exerciseId,
-              name,
-              sets: '',
-              reps: '',
-              notes: '',
-              optional: false,
-              setsDone,
-              extra: true,
-              skipped: false,
-              details: [],
-              previous: null,
-            }
-            day.entries.push(extra)
+          } else day.entries.push(extraOf(write, exerciseId, setsDone))
+        } else {
+          dropEffort(day, exerciseId)
+          if (entry?.extra) day.entries = day.entries.filter((e) => e !== entry)
+          else if (entry) {
+            entry.details = []
+            setSession(entry, { setsDone: 0, climbs: [] })
           }
-        } else if (entry?.extra) day.entries = day.entries.filter((e) => e !== entry)
-        else if (entry) {
-          entry.details = []
-          setSession(entry, { setsDone: 0, climbs: [] })
         }
       },
       week(sources, write, { from, to }) {
@@ -272,16 +277,26 @@ const kinds = {
       },
     },
   },
-  /** An extra taken off its day while it has no set; the server refuses it when it has one by then. */
+  /**
+   * An extra put on a day without a set (PUT: one on it already stays as it is), or taken off it while it has none
+   * (DELETE: the server refuses it when it has one by then).
+   */
   extra: {
     label: 'sets',
-    methods: ['DELETE'],
+    methods: ['PUT', 'DELETE'],
     path: 'days/:date/extras/:exerciseId',
     effects: {
       training(day, write, date) {
         if (write.params.date !== date) return
         const exerciseId = Number(write.params.exerciseId)
-        day.entries = day.entries.filter((e) => e.exerciseId !== exerciseId || !e.extra || e.setsDone > 0)
+        const entry = day.entries.find((e) => e.exerciseId === exerciseId)
+        if (write.method === 'PUT') {
+          if (!entry) day.entries.push(extraOf(write, exerciseId, 0))
+          return
+        }
+        if (entry && entry.setsDone > 0) return
+        day.entries = day.entries.filter((e) => e.exerciseId !== exerciseId || !e.extra)
+        dropEffort(day, exerciseId)
       },
     },
   },
@@ -434,9 +449,9 @@ export const writes = {
   deleteActivity: (at: { id: number }) => make<void>(kinds.deleteActivity, 'DELETE', at),
   trainingMinutes: (at: { date: string; code: string }, minutes: number | null) =>
     minutes === null ? make(kinds.trainingMinutes, 'DELETE', at) : make(kinds.trainingMinutes, 'PUT', at, { minutes }),
-  /** name: an extra exercise's, shown while it waits. */
-  sets: (at: AtExercise, setsDone: number | null, name?: string) =>
-    setsDone === null ? make(kinds.sets, 'DELETE', at) : make(kinds.sets, 'PUT', at, { setsDone }, name === undefined ? undefined : { name }),
+  sets: (at: AtExercise, setsDone: number | null) => (setsDone === null ? make(kinds.sets, 'DELETE', at) : make(kinds.sets, 'PUT', at, { setsDone })),
+  /** Puts an exercise on the day without a set; sets logged on another device meanwhile stay. name: shown while it waits. */
+  addExtra: (at: AtExercise, name: string | undefined) => make(kinds.extra, 'PUT', at, {}, { name }),
   /** Takes an extra without sets off the day (sets null: whatever it has). */
   removeExtra: (at: AtExercise) => make(kinds.extra, 'DELETE', at),
   setDetail: (at: AtExercise & { setNumber: number }, values: SetValues) => make(kinds.setDetail, 'PUT', at, values),

@@ -18,14 +18,15 @@ import type { Api } from './api.ts'
 import { adds, changes, date, equipmentList, exerciseId, id, overwrites, reads, Refusal, tool } from './tool.ts'
 
 /** An exercise of the person's, as GET /api/exercises answers it (what the tools here read of it). */
-type Exercise = SwapExercise & { measure: 'reps' | 'seconds' }
+type Exercise = SwapExercise & { measure: 'reps' | 'seconds'; ownEffort: boolean }
 /** The settings of GET /api/settings that are about training (the others are how the app looks). */
 type TrainingSettings = { equipment: Equipment[] | null; restTimer: string; secondarySets: string }
 
 const exercisesOf = async (api: Api) => (await api.get('/api/exercises')) as Exercise[]
 const trainingSettings = ({ equipment, restTimer, secondarySets }: TrainingSettings) => ({ equipment, restTimer, secondarySets })
 
-async function exerciseOf(api: Api, exerciseId: number) {
+/** One of the person's exercises, with all of them; a Refusal for none. */
+export async function exerciseOf(api: Api, exerciseId: number) {
   const exercises = await exercisesOf(api)
   const exercise = exercises.find(({ id }) => id === exerciseId)
   if (!exercise) throw new Refusal(`There is no exercise ${exerciseId}: list_exercises lists them, with their ids.`)
@@ -69,12 +70,12 @@ const libraryLanguage =
 
 const timer = z
   .strictObject({
-    work: z.number().nullable().describe('Seconds of a hold; null: the planned reps are the seconds.'),
+    work: z.number().nullable().describe('Seconds of a hold; null: counts up until it is stopped (max holds).'),
     reps: z.number().describe('Holds a set.'),
     restRep: z.number().describe('Seconds between holds.'),
     restSet: z.number().describe('Seconds after a set.'),
   })
-  .describe('Its hang or hold timer.')
+  .describe('Its hang or hold timer; null: it goes by the planned reps ("10 s, 3 min rest").')
 const setting = z
   .strictObject({
     name: z.string().describe('What is set, e.g. "Box height".'),

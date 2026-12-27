@@ -11,6 +11,7 @@
 // again after changing it. Joins and sums are worked out in TypeScript from the rows (no bigint sums as strings, no
 // NULL ordering); text is ordered by the database or by compareText, as SQL did.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
+import type { SqlEntityManager } from '@mikro-orm/sql'
 import { csvField } from '../platform/csv.ts'
 import { addDays, weekdayOf, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../body/index.ts'
@@ -29,7 +30,7 @@ import { type SecondarySets, weekTotals, type WeekDay, type WeekSources } from '
 import { bandIdsOf, fitsBands, isBandIds } from '../../shared/training/bands.ts'
 import { bandsIn, bandsOf, bandsText } from './bands.ts'
 import { climbedBefore, climbsOfDay, dropClimbs } from './climbs.ts'
-import { assertBindable, compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
+import { compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { userOf } from '../platform/owner.ts'
 
 export type Effort = { exerciseId: number; rpe: number }
@@ -203,7 +204,6 @@ export async function trainingDay(em: EntityManager, date: string) {
 
 /** Sets done of an exercise on a date (an extra when it isn't planned then); details of sets taken back go, and a session's boulders with it. */
 export async function setSetsDone(em: EntityManager, date: string, exerciseId: number, setsDone: number) {
-  assertBindable(setsDone)
   await em.upsert(SetLog, { date, exerciseId, setsDone })
   const before = await setDetails(em, date, exerciseId)
   await storeDetails(em, date, exerciseId, before, detailsWithin(before, setsDone))
@@ -211,9 +211,50 @@ export async function setSetsDone(em: EntityManager, date: string, exerciseId: n
 }
 
 /**
+ * Puts an exercise on a date as an extra, without a set. On it already it stays as it is, with the sets logged on
+ * another device meanwhile: a phone may send this long after it was tapped.
+ */
+export async function addExtra(em: EntityManager, date: string, exerciseId: number) {
+  // INSERT … ON CONFLICT DO NOTHING (the query builder: em.insert has none).
+  const qb = (em as SqlEntityManager).createQueryBuilder(SetLog).insert({ date, exerciseId, setsDone: 0 }).onConflict().ignore()
+  await qb.applyFilters()
+  await qb.execute('run')
+}
+
+/**
+ * Takes an exercise out of a date's log (an extra disappears): its details and boulders go with it (ON DELETE CASCADE),
+ * and its own effort. One transaction.
+ */
+export async function takeOut(em: EntityManager, date: string, exerciseId: number) {
+  await em.transactional(async (em) => {
+    await em.nativeDelete(SetLog, { date, exerciseId })
+    await dropEffort(em, date, exerciseId)
+  })
+}
+
+/**
+ * Takes an extra off a date, and its own effort, while nothing is logged of it: with sets it stays ('has sets', nothing
+ * written). Gone already is as wanted. One transaction.
+ */
+export async function takeOffExtra(em: EntityManager, date: string, exerciseId: number): Promise<'taken off' | 'has sets'> {
+  return em.transactional(async (em) => {
+    await em.nativeDelete(SetLog, { date, exerciseId, setsDone: 0 })
+    if (await em.count(SetLog, { date, exerciseId })) return 'has sets'
+    await dropEffort(em, date, exerciseId)
+    return 'taken off'
+  })
+}
+
+/** An exercise's own effort of a date goes with it; 0, the one of the rest, is no exercise's. */
+const dropEffort = async (em: EntityManager, date: string, exerciseId: number) => {
+  if (exerciseId !== 0) await em.nativeDelete(DayEffort, { date, exerciseId })
+}
+
+/**
  * Notes reps/kg (and easier reps, reps in the time, the bands used) of one set (all null removes them). Answers what is
  * wrong instead, writing nothing: 'values' a set can't hold, 'bands' that are not up to 3 of the person's bands, each
- * at most as often as they have it (archived ones are taken: a set noted offline before is kept).
+ * at most as often as they have it (archived ones are taken: a set noted offline before is kept). The bands the set
+ * holds already may stay, also when fewer of them are owned now: a correction of its reps sends them again.
  */
 export async function noteSet(
   em: EntityManager,
@@ -225,8 +266,9 @@ export async function noteSet(
   if (!isReps(reps) || !isKg(weightKg) || !isReps(easierReps) || !isReps(timedReps)) return 'values'
   if (!isBandIds(bands)) return 'bands'
   const ids = bandIdsOf(bands)
-  if (ids && !fitsBands(ids, await bandsOf(em))) return 'bands'
   const before = await setDetails(em, date, exerciseId)
+  const held = before.find((detail) => detail.setNumber === setNumber)?.bands
+  if (ids && bandsText(ids) !== bandsText(held) && !fitsBands(ids, await bandsOf(em))) return 'bands'
   const detail = { setNumber, reps, weightKg, easierReps, timedReps, bands: ids }
   await storeDetails(em, date, exerciseId, before, withSetDetail(before, await setsDoneOn(em, date, exerciseId), detail))
   return null
@@ -306,11 +348,15 @@ export async function trainingHistory(em: EntityManager, date: string, weekCount
   }
   // Sets done per date, oldest first; days with none left out.
   const range = { date: { $gte: weeks[0].start, $lte: weeks[weeks.length - 1].end } }
-  const logs = await plainRows(em, SetLog, range, { fields: ['date', 'setsDone'], orderBy: { date: 'asc' } })
+  const logs = await plainRows(em, SetLog, range, { fields: ['date', 'exerciseId', 'setsDone'], orderBy: { date: 'asc' } })
   const totals = new Map<string, number>()
   for (const log of logs) totals.set(log.date, (totals.get(log.date) ?? 0) + log.setsDone)
   const days = [...totals].filter(([, setsDone]) => setsDone > 0)
-  const efforts = await em.find(DayEffort, { date: { $in: days.map(([day]) => day) } }, { orderBy: { exerciseId: 'asc' } })
+  // An exercise's own effort only with its sets: it stays noted when they are taken back.
+  const done = new Set(logs.filter((log) => log.setsDone > 0).map((log) => `${log.date} ${log.exerciseId}`))
+  const efforts = (await em.find(DayEffort, { date: { $in: days.map(([day]) => day) } }, { orderBy: { exerciseId: 'asc' } })).filter(
+    ({ date, exerciseId }) => exerciseId === 0 || done.has(`${date} ${exerciseId}`),
+  )
   const trainingDays = days.map(([day, setsDone]) => ({
     date: day,
     setsDone,

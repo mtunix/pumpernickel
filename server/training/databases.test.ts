@@ -139,6 +139,8 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/days/2026-12-08/exercises/2', { setsDone: 1 })
   await call('put', '/api/days/2026-12-07/exercises/3/skip')
   await call('put', '/api/days/2026-12-07/exercises/3/skip') // again: ON CONFLICT
+  await call('put', '/api/days/2026-12-08/extras/2') // on the day with a set: ON CONFLICT, it stays
+  await call('put', '/api/days/2026-12-08/extras/3')
   await call('put', '/api/days/2026-12-07/efforts/0', { rpe: 7 })
   await call('put', '/api/days/2026-12-07/efforts/5', { rpe: 9 })
   await call('put', '/api/days/2026-11-30/efforts/0', { rpe: 8 })

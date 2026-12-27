@@ -525,6 +525,7 @@ const tokenRoutes = [
   'DELETE /api/days/:date/efforts/:exerciseId',
   'PUT /api/days/:date/note',
   'DELETE /api/days/:date/exercises/:exerciseId',
+  'PUT /api/days/:date/extras/:exerciseId',
   'GET /api/exercises',
   'POST /api/exercises',
   'POST /api/exercises/:id/copy',

@@ -325,6 +325,25 @@ test('an exercise changed without its groups as a list is refused (400), nothing
   expect((await request(app).get('/api/exercises').expect(200)).body).toEqual([dips])
 })
 
+test('a plan entry of an archived exercise is refused (400, it says to restore it), nothing written: added or changed to it', async () => {
+  const app = await withTwoPlans()
+  const [narrow] = (await request(app).get('/api/plan')).body
+  await request(app)
+    .put('/api/exercises/1')
+    .send({ name: 'Push-ups', groupIds: [1], measure: 'reps', archived: true })
+    .expect(200)
+  const archived = { error: 'This exercise is archived. Restore it first.' }
+  await request(app)
+    .post('/api/plan')
+    .send({ ...entry, weekday: 1, exerciseId: 1 })
+    .expect(400, archived)
+  await request(app)
+    .put(`/api/plan/${narrow.id}`)
+    .send({ ...entry, weekday: 1, exerciseId: 1 })
+    .expect(400, archived)
+  expect((await request(app).get('/api/plan')).body.map((e: { exerciseId: number }) => e.exerciseId)).toEqual([2, 3])
+})
+
 test('changing a plan entry that is none (no entry’s id, a deleted one) is 404, nothing written; deleting one is 204, as the other deletes', async () => {
   const app = (await testApp()).app
   await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] }).expect(201)

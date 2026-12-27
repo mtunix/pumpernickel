@@ -172,8 +172,11 @@ describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
     // A weekday out of range: the route's check (training/plan.routes.test.ts), before the database's.
     expect(await answer('post', '/api/plan', { weekday: 8, exerciseId: 1, sets: '1', reps: '1', notes: '', optional: false })).toEqual(weekdayError)
 
-    for (const setsDone of [1.5, '2.5', 2147483648])
-      expect(await answer('put', '/api/days/2026-12-01/exercises/2', { setsDone }), String(setsDone)).toEqual([400, '{"error":"setsDone is a whole number."}'])
+    for (const setsDone of [1.5, '2.5', 2147483648, 10_000, -2, '3', null, true, undefined])
+      expect(await answer('put', '/api/days/2026-12-01/exercises/2', { setsDone }), String(setsDone)).toEqual([
+        400,
+        '{"error":"setsDone is a whole number from 0 to 9999."}',
+      ])
     // Set 1.5 is no set: nothing is noted (Postgres would have changed set 2).
     expect(await answer('put', '/api/days/2026-12-01/exercises/2/sets/1.5', { reps: 9 })).toEqual([204, ''])
     expect(await day()).toEqual([[2, 3, false, [[2, 5]]]])

@@ -148,7 +148,7 @@ them (units, language & format, adding a theme, the tests).
   of another weekday, each with whether its plan keeps its exercise apart, `deleteEntry`), a day's order
   (`orderDay`), and an archived
   exercise taken out of the plan of a date, the later ones and the holidays not ended (`takeOutOfPlansFrom`, in the
-  exercise's update); `hasPlan`, which the routes ask first where an unknown plan answers before what was sent. What
+  exercise's update; `dropArchived`, when a change of the plans' dates may bring one back); `hasPlan`, which the routes ask first where an unknown plan answers before what was sent. What
   a change refuses it answers as an outcome (`Refused`), nothing written, which the routes turn into a status;
   `exercises.ts` does the same (`addExercise`, `copyExercise`, `changeExercise` with its level-ups and the plans an
   archived one leaves, `deleteExercise`, each in one transaction), and so does `starter.ts` (`addStarter`).
@@ -361,7 +361,7 @@ them (units, language & format, adding a theme, the tests).
   given, `PUT …/sets/:setNumber`, whole: a field left out is none; then the day read back, answering the exercise's
   entry), `log_climbs` (the boulders of a session, each colour given whole, `PUT …/climbs/:colourId`: a count left out is 0;
   answers the same entry), `skip_exercise`, `unskip_exercise`, `set_effort` (`rpe` null: `DELETE`; without `exerciseId` the day's
-  effort of the rest, `0`), `set_day_note`, `remove_extra` (`DELETE /api/days/:date/exercises/:exerciseId`),
+  effort of the rest, `0`; an exercise without `ownEffort` is refused, nothing sent), `set_day_note`, `remove_extra` (`DELETE /api/days/:date/exercises/:exerciseId`),
   `add_plan_entry`, `update_plan_entry` and `delete_plan_entry` (each names its plan, `planId`, needed: the usual one
   and a holiday's are told apart; the change and the delete read the plan first and refuse an entry not in it, nothing
   sent; the change sends the whole entry with only the fields given changed), `order_plan_day`, `create_holiday`,

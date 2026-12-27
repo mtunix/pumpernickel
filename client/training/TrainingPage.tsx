@@ -237,7 +237,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     const known = exerciseOf(exercise.id)
     if (!known) setExercises((list) => [...list, exercise]) // just added from the library
     if (!known || known.archived) exercisesRead.reload() // (or restored)
-    send(api.send(writes.sets({ date, exerciseId: exercise.id }, 0, exercise.name)), { reload: true })
+    send(api.send(writes.addExtra({ date, exerciseId: exercise.id }, exercise.name)), { reload: true })
     open(exercise.id)
   }
 
@@ -276,7 +276,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     const planned = { date, exerciseId }
     rememberSwap({ date, exerciseId, instead: instead.id })
     sendBoth(
-      { change: writes.sets(added, 0, instead.name), back: writes.removeExtra(added) },
+      { change: writes.addExtra(added, instead.name), back: writes.removeExtra(added) },
       { change: writes.skip(planned, true), back: writes.skip(planned, false) },
       () => void forgetSwap(date, exerciseId),
     )
@@ -289,7 +289,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     const planned = { date, exerciseId }
     const added = { date, exerciseId: insteadId }
     sendBoth(
-      { change: writes.removeExtra(added), back: writes.sets(added, 0, exerciseOf(insteadId)?.name) },
+      { change: writes.removeExtra(added), back: writes.addExtra(added, exerciseOf(insteadId)?.name) },
       { change: writes.skip(planned, false), back: writes.skip(planned, true) },
       swapForgotten(exerciseId),
     )

@@ -96,7 +96,8 @@ export type PlanSummary = { id: number; startsOn: string; endsOn: string | null;
 /**
  * Why a change to the plans was refused; nothing was written. The routes turn each into a status. 'out of order':
  * a start date not after the plan before it and before the plan after it. Holidays: 'dates', an end before the start;
- * 'overlaps', a day of another holiday (the holiday); 'ended', deleting one that has ended.
+ * 'overlaps', a day of another holiday (the holiday); 'ended', deleting one that has ended. 'archived exercise': an
+ * entry of one (an entry that has it already may keep it: an ended plan's).
  */
 export type Refused =
   | { refused: 'no such plan' }
@@ -110,6 +111,7 @@ export type Refused =
   | { refused: 'overlaps'; holiday: Holiday }
   | { refused: 'ended' }
   | { refused: 'no such exercise' }
+  | { refused: 'archived exercise' }
 export type Refusal<Why extends Refused['refused']> = Extract<Refused, { refused: Why }>
 
 /** The plans oldest first, each with the day it ends (the day before the next one starts; null: still going). */
@@ -172,11 +174,15 @@ export async function addPlan(em: EntityManager, plan: { startsOn: string; note:
   return (await plansOf(em)).find((plan) => plan.id === id)!
 }
 
-/** A plan's start date, after the plan before it and before the plan after it, and its note; each left out stays. */
+/**
+ * A plan's start date, after the plan before it and before the plan after it, and its note; each left out stays. The
+ * plan before may go on again for it (dropArchived).
+ */
 export async function changePlan(
   em: EntityManager,
   id: number,
   change: { startsOn?: string; note?: string },
+  today = localDate(),
 ): Promise<PlanSummary | Refusal<'no such plan' | 'out of order'>> {
   return em.transactional(async (em) => {
     const plans = await plansOf(em)
@@ -188,6 +194,7 @@ export async function changePlan(
     const after = plans[index + 1]
     if ((before && startsOn <= before.startsOn) || (after && startsOn >= after.startsOn)) return { refused: 'out of order' } as const
     await em.nativeUpdate(Plan, { id: plan.id }, { startsOn, note: change.note ?? plan.note })
+    await dropArchived(em, today)
     return (await plansOf(em))[index]
   })
 }
@@ -199,6 +206,16 @@ export async function changePlan(
  */
 export async function takeOutOfPlansFrom(em: EntityManager, exerciseId: number, date: string) {
   await em.nativeDelete(PlanEntry, { exerciseId, planId: { $in: await plansFrom(em, date) } })
+}
+
+/**
+ * Takes the archived exercises out of the plan of today, the later ones and the holidays not ended: a change of the
+ * plans' dates may have brought one back that had ended, or copied one, which keeps the exercises archived since. In
+ * the change's transaction.
+ */
+async function dropArchived(em: EntityManager, today: string) {
+  const archived = (await plainRows(em, Exercise, { archived: 1 }, { fields: ['id'] })).map(({ id }) => id)
+  if (archived.length) await em.nativeDelete(PlanEntry, { exerciseId: { $in: archived }, planId: { $in: await plansFrom(em, today) } })
 }
 
 /** The exercises (ids) in a usual plan or a holiday that has ended by date: those that plan's days were planned with. */
@@ -224,8 +241,15 @@ async function planIdOf(em: EntityManager, plan: PlanChoice) {
   return (await hasPlan(em, plan.planId)) ? plan.planId : undefined
 }
 
-/** Deletes the last plan and its entries, never the only one: the plan before it then goes on again. */
-export async function deletePlan(em: EntityManager, id: number): Promise<'deleted' | Refusal<'no such plan' | 'not the last' | 'the only one'>> {
+/**
+ * Deletes the last plan and its entries, never the only one: the plan before it then goes on again, without the
+ * exercises archived since (dropArchived).
+ */
+export async function deletePlan(
+  em: EntityManager,
+  id: number,
+  today = localDate(),
+): Promise<'deleted' | Refusal<'no such plan' | 'not the last' | 'the only one'>> {
   return em.transactional(async (em) => {
     const plans = await plansByStart(em)
     const last = plans[plans.length - 1]
@@ -234,6 +258,7 @@ export async function deletePlan(em: EntityManager, id: number): Promise<'delete
     if (last.id !== id) return { refused: 'not the last' } as const
     await em.nativeDelete(PlanEntry, { planId: last.id })
     await em.nativeDelete(Plan, { id: last.id })
+    await dropArchived(em, today)
     return 'deleted' as const
   })
 }
@@ -251,10 +276,10 @@ function datesProblem(holidays: Holiday[], holiday: HolidayDates, id?: number): 
 
 /**
  * A new holiday, as a copy of the entries of the usual plan in force on its first day (in id order, each with its
- * day, place, minutes and optional), so only what differs needs editing; it keeps no exercise apart yet. One
- * transaction.
+ * day, place, minutes and optional), so only what differs needs editing; it keeps no exercise apart yet. Noted late
+ * and still on, it leaves out what was archived since (dropArchived). One transaction.
  */
-export async function addHoliday(em: EntityManager, holiday: HolidayDates): Promise<Holiday | Refusal<'dates' | 'overlaps'>> {
+export async function addHoliday(em: EntityManager, holiday: HolidayDates, today = localDate()): Promise<Holiday | Refusal<'dates' | 'overlaps'>> {
   return em.transactional(async (em) => {
     const problem = datesProblem(await holidaysOf(em), holiday)
     if (problem) return problem
@@ -275,15 +300,20 @@ export async function addHoliday(em: EntityManager, holiday: HolidayDates): Prom
         minutes: minutes ?? null,
       })),
     )
+    await dropArchived(em, today)
     return (await holidaysOf(em)).find((h) => h.id === id)!
   })
 }
 
-/** A holiday's dates (any days, past ones too: its days, logged or not, follow it), note and equipment. One transaction. */
+/**
+ * A holiday's dates (any days, past ones too: its days, logged or not, follow it), note and equipment. An ended one may
+ * go on again for it (dropArchived). One transaction.
+ */
 export async function changeHoliday(
   em: EntityManager,
   id: number,
   holiday: HolidayDates,
+  today = localDate(),
 ): Promise<Holiday | Refusal<'no such holiday' | 'dates' | 'overlaps'>> {
   return em.transactional(async (em) => {
     const holidays = await holidaysOf(em)
@@ -291,6 +321,7 @@ export async function changeHoliday(
     const problem = datesProblem(holidays, holiday, id)
     if (problem) return problem
     await em.nativeUpdate(Plan, { id }, holidayColumns(holiday))
+    await dropArchived(em, today)
     return (await holidaysOf(em)).find((h) => h.id === id)!
   })
 }
@@ -367,14 +398,21 @@ export async function entriesOf(em: EntityManager, plan: PlanChoice): Promise<Pl
   return entries.map((entry) => ({ ...entry, apart: apart.has(entry.exerciseId) }))
 }
 
+/** Whether an exercise is archived (none of this id: no; the insert refuses it). */
+async function isArchived(em: EntityManager, exerciseId: number) {
+  const id = rowId(exerciseId)
+  return id !== undefined && (await em.count(Exercise, { id, archived: 1 })) > 0
+}
+
 /** A new entry of a plan, at the end of its day; and whether the plan keeps its exercise apart. */
 export async function addEntry(
   em: EntityManager,
   plan: PlanChoice,
   entry: EntryFields & { minutes: number | null },
-): Promise<{ id: number; apart: boolean } | Refusal<'no such plan'>> {
+): Promise<{ id: number; apart: boolean } | Refusal<'no such plan' | 'archived exercise'>> {
   const planId = await planIdOf(em, plan)
   if (planId === undefined) return { refused: 'no such plan' }
+  if (await isArchived(em, entry.exerciseId)) return { refused: 'archived exercise' }
   const position = await endOfDay(em, planId, entry.weekday)
   const id = Number(await em.insert(PlanEntry, { planId, position, ...entry, optional: entry.optional ? 1 : 0 }))
   return { id, apart: (await apartIn(em, planId)).has(entry.exerciseId) }
@@ -385,10 +423,15 @@ export async function addEntry(
  * no row can have changes nothing, as SQLite found nothing). Moved to another weekday, it goes to the end of that day.
  * minutes left out stay as they are.
  */
-export async function changeEntry(em: EntityManager, id: number, entry: EntryFields & { minutes?: number | null }): Promise<PlanEntryApart | undefined> {
+export async function changeEntry(
+  em: EntityManager,
+  id: number,
+  entry: EntryFields & { minutes?: number | null },
+): Promise<PlanEntryApart | undefined | Refusal<'archived exercise'>> {
   const row = rowId(id)
   if (row === undefined) return undefined
   const before = await em.findOne(PlanEntry, { id: row })
+  if (before && before.exerciseId !== entry.exerciseId && (await isArchived(em, entry.exerciseId))) return { refused: 'archived exercise' }
   const moved = before && Number(before.weekday) !== entry.weekday
   const position = moved ? await endOfDay(em, before.planId, entry.weekday) : null
   const { minutes, optional, ...fields } = entry

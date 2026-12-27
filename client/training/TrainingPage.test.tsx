@@ -304,6 +304,18 @@ test('adds an extra exercise to just this day, without changing the plan', async
   expect(nextMonday.body.entries.map((entry: { name: string }) => entry.name)).not.toContain('Dips')
 })
 
+test('an extra added here keeps the sets logged of it on another device meanwhile', async () => {
+  const api = await seedMondayPlan()
+  render(<TrainingPage today="2026-11-02" />)
+  await screen.findByRole('listitem', { name: 'Push-ups' })
+  const sheet = await openExtras()
+  await api.put('/api/days/2026-11-02/exercises/3').send({ setsDone: 2 }).expect(204)
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Dips' }))
+  expect(await screen.findByRole('listitem', { name: 'Dips' })).toHaveTextContent('2 sets')
+  const { entries } = (await api.get('/api/days/2026-11-02')).body as { entries: { name: string; setsDone: number }[] }
+  expect(entries.find((entry) => entry.name === 'Dips')).toMatchObject({ setsDone: 2 })
+})
+
 test('removes an extra exercise from the day', async () => {
   const api = await seedMondayPlan()
   await api.put('/api/days/2026-11-02/exercises/3').send({ setsDone: 0 })

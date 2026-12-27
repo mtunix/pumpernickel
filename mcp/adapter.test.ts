@@ -120,7 +120,6 @@ const requests: [string, Record<string, unknown>, string, string, unknown][] = [
   ['skip_exercise', { date: '2026-12-23', exerciseId: 4 }, 'PUT', '/api/days/2026-12-23/exercises/4/skip', undefined],
   ['unskip_exercise', { date: '2026-12-23', exerciseId: 4 }, 'DELETE', '/api/days/2026-12-23/exercises/4/skip', undefined],
   ['set_effort', { date: '2026-12-23', rpe: 7 }, 'PUT', '/api/days/2026-12-23/efforts/0', { rpe: 7 }],
-  ['set_effort', { date: '2026-12-23', exerciseId: 9, rpe: 8 }, 'PUT', '/api/days/2026-12-23/efforts/9', { rpe: 8 }],
   ['set_effort', { date: '2026-12-23', rpe: null }, 'DELETE', '/api/days/2026-12-23/efforts/0', undefined],
   ['set_effort', { date: '2026-12-23', exerciseId: 9, rpe: null }, 'DELETE', '/api/days/2026-12-23/efforts/9', undefined],
   [
@@ -326,6 +325,16 @@ async function against(answers: Record<string, unknown>) {
   }
   return { ask, changes: () => sentAs(sent).filter(({ method }) => method !== 'GET') }
 }
+
+test('set_effort notes an exercise’s own effort only where it has one: for any other it would be shown nowhere, so it is refused, nothing sent', async () => {
+  const { ask, changes } = await against({ '/api/exercises': [dips, { ...dips, id: 9, name: 'Bouldering', ownEffort: true }] })
+  const effort = (exerciseId: number) => ask('set_effort', { date: '2026-12-23', exerciseId, rpe: 8 })
+  expect(await effort(4)).toMatchObject({ isError: true, text: 'Dips has no effort of its own: leave exerciseId out for the day’s, which it shares.' })
+  expect(await effort(5)).toMatchObject({ isError: true, text: 'There is no exercise 5: list_exercises lists them, with their ids.' })
+  expect(changes()).toEqual([])
+  expect((await effort(9)).json()).toEqual({ rpe: 8 })
+  expect(changes()).toEqual([{ method: 'PUT', path: '/api/days/2026-12-23/efforts/9', body: { rpe: 8 } }])
+})
 
 test('update_exercise sends what the route needs every time and only the fields given; helping groups that can’t be, or an unknown exercise, are refused, nothing sent', async () => {
   const { ask, changes } = await against({ '/api/exercises': [dips] })

@@ -99,7 +99,8 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
   `GET /api/combos/suggestions`, `GET` + `PUT` + `DELETE /api/combos/:id`, `GET` + `PUT /api/meals`, `GET` + `POST
   /api/days/:date/diary`, `POST /api/days/:date/diary/copy` + `/combo`, `GET /api/diary/suggestions`, `PUT` + `DELETE
   /api/diary/:id`, `GET /api/days/:date/status`; and of training (How it counts) `GET /api/days/:date`, `PUT` +
-  `DELETE /api/days/:date/exercises/:exerciseId`, `PUT /api/days/:date/exercises/:exerciseId/sets/:setNumber`, `PUT
+  `DELETE /api/days/:date/exercises/:exerciseId`, `PUT /api/days/:date/extras/:exerciseId`, `PUT
+  /api/days/:date/exercises/:exerciseId/sets/:setNumber`, `PUT
   /api/days/:date/exercises/:exerciseId/climbs/:colourId`, `PUT` + `DELETE /api/days/:date/exercises/:exerciseId/skip`, `PUT` + `DELETE /api/days/:date/efforts/:exerciseId`, `PUT
   /api/days/:date/note`, `GET` + `POST /api/exercises`, `PUT /api/exercises/:id`, `PUT /api/exercises/:id/library`,
   `POST /api/exercises/:id/copy`, `POST /api/setup/starter`, `GET /api/exercises/:id/sessions`, `GET
@@ -116,7 +117,7 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     as for the app), so each was weighed by what it can take away. Each request of the day's writes changes one
     exercise on one date: at worst its sets that day (sets done 0, or taken out of the day). A token sends as many
     requests as it likes, though: date by date it can take back every set logged, as it can every diary entry, and a
-    `read` token can read every day. Against that the defences are revoking the token and the backups (Database),
+    `read` token can read every day. (Adding an extra takes nothing back: one on the day already stays as it is.) Against that the defences are revoking the token and the backups (Database),
     not the routes. The plans' entries and a day's order change a plan's week, never a set logged, and can be
     written back. The server takes entry writes to an ended plan too (the app shows it read-only), so a token can
     change what earlier days were planned with (their planned sets, and the minutes in all that their activity kcal
@@ -150,7 +151,8 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     /api/groups/:id`: deleting one takes it off every exercise and out of the weekly sets); the plans over time (`POST
     /api/plans`, `PUT` + `DELETE /api/plans/:id`: a moved start re-plans the days between, deleting the last plan
     deletes its week; rare); a day's setting (`PUT /api/days/:date/exercises/:exerciseId/setting`: from a date on,
-    with its level-ups; rare); milestones (`GET` + `POST /api/milestones`, `PUT` + `DELETE /api/milestones/:id`:
+    with its level-ups; rare); taking an extra without a set off its day (`DELETE /api/days/:date/extras/:exerciseId`:
+    `DELETE …/exercises/:exerciseId` does it); milestones (`GET` + `POST /api/milestones`, `PUT` + `DELETE /api/milestones/:id`:
     entered by hand, rarely; the records include them); the band writes (`POST /api/bands`, `PUT /api/bands/:id`:
     rare; a band's range ranks every set with it anew); the history (`GET /api/history/:date`) and the boulders of
     every session (`GET /api/climbs`): reads no tool needs yet, so closed by default; and `GET /api/export.csv` (every set at once, closed as the export is: a leaked `read`

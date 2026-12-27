@@ -95,10 +95,13 @@
   number again clears it). Exercises with "Own effort" (More → Exercises; bouldering is marked when the column is
   added) get a row of their own, all others share one (`day_efforts`, `exercise_id` 0 = the rest; PUT/DELETE
   `/api/days/:date/efforts/:exerciseId`, queued offline). "Last time" shows the effort that applied to the exercise,
-  the History's training days show the day's highest effort in their square, an exercise's sessions list theirs.
+  the History's training days show the day's highest effort in their square, an exercise's sessions list theirs. An
+  exercise's own effort goes with it when it is taken out of the day (× on an extra); with its sets only taken back it
+  stays noted, but doesn't count in the History until one is done again.
 - **Next step** (`client/training/progression.ts`, double progression): for tracked exercises the planned reps' range ("4–8",
   "10 s") is held against last time's sets. Every set at the top → "go up to 40.5 kg" (+2.5 kg, +1 kg under 10 kg;
-  "Use 40.5 kg" fills the next set), with bands → the next bands up ("go up to Red + Blue (18–39 kg)", "Use Red +
+  "Use 40.5 kg" fills the next set), with a setting → its next step (feet to hands 60 → 55 cm; without a step, or where
+  it would go below 0, "feet to hands below 3 cm"), with bands → the next bands up ("go up to Red + Blue (18–39 kg)", "Use Red +
   Blue" picks them for the next set; see Bands), or down when they help (see Assisted), or a harder variation without kg
   (with a nudge when 4+ above the plan). For an exercise linked to the library whose family has a harder one, that one is
   named, by your name for it if you have it: "add weight or a harder variation, such as Archer push-up" (see
@@ -322,6 +325,7 @@
     first when the extra has sets logged ("Remove Pike push-up?", "Its 2 logged sets go with it."), or a session its
     boulders; a bouldering session without any goes at once. Undo swap, and × on an extra shown without sets, never take
     what was logged on another device meanwhile: the server refuses them then (`DELETE /api/days/:date/extras/:exerciseId`).
+    Nor does the swap itself, sent late or for one already on the day: `PUT` of the same path (see Extras).
     The sheet closed, the focus is back on
     the arrows; after a swap it is on the new one's Log button (on a holiday on the next Swap), and what takes its own
     button away (Undo skip, Undo swap, ×, Undo set, Skip) hands it to the exercise's line or Log button. One of the library is added to
@@ -373,7 +377,8 @@
     is none; a detail with only bands is kept, like one with only kg. The server refuses (400 "A set's bands are up to 3
     of your bands, each at most as often as you have it.", nothing written) anything but 0–3 whole ids above 0, an id
     that is not one of your bands, and a band used more often than you have it; archived bands are taken (a set noted
-    offline before one was archived is not lost). Today asks an exercise with kg for no bands and one with bands for no
+    offline before one was archived is not lost). The bands a set holds already may stay, also when you have fewer of
+    them by now: a correction of its reps sends them again. Today asks an exercise with kg for no bands and one with bands for no
     kg, unless it logs both (see Kg and bands); what a set already holds stays (the API takes both in one set). The day,
     "last time", the record (`best`), the
     sessions and `/api/records` carry `bands` like `weightKg` (milestones: null, they have no bands). Changing `track`
@@ -511,7 +516,8 @@
   Minutes in all under Body & energy): `POST` without it is none, `PUT` without it keeps them, 400 for anything but
   null or a number above 0 up to 1,440. `POST` and `PUT /api/plan/:id` take the whole entry (`weekday` 1–7,
   `exerciseId`, `sets`, `reps` and `notes` as text, `optional` true or false or left out): a field missing or of
-  another kind is 400, nothing written. `PUT /api/plan/:id` of no entry of yours (another person's, a deleted one,
+  another kind is 400, nothing written; so is an archived exercise ("This exercise is archived. Restore it first."),
+  but for an entry that has it already. `PUT /api/plan/:id` of no entry of yours (another person's, a deleted one,
   no entry's id) is 404 "There is no such plan entry.", nothing written; `DELETE /api/plan/:id` answers 204 either
   way, as the other deletes of the training do (asked again, it is gone all the same). On first start the existing
   plan became plan 1, starting on the first logged day.
@@ -599,7 +605,9 @@
   holidays not ended yet (earlier plans and ended holidays keep it), and the pickers, its logged sets
   stay (and count). The plan of today holds its earlier days too: they lose the entry as well (its planned sets, and
   its minutes in all, so their done sets count with the exercise's minutes per set again); start a new plan first to
-  keep those days as they were. It can be restored; only archived exercises can be deleted for good. More → Exercises lists
+  keep those days as they were. An ended plan or holiday that goes on again (the plan after it deleted or started later,
+  the holiday's end moved) loses the exercises archived since, and a holiday noted late that is still on starts without
+  them. An archived exercise can be restored; only archived exercises can be deleted for good. More → Exercises lists
   both A–Z (case-insensitive), like the extras picker.
 - More → Data: `/api/export.json` (your data, every table of it: training and nutrition, waist, supplements and their days, reminder
   settings and sent reminders, your settings as `app_settings`, `imported_items`; without `user_id`; not the `idempotency_keys`
@@ -621,7 +629,11 @@
   1 × 36 kg" (`best` in `GET /api/days/:date` = the record before that date; hidden when it was set last time) and the
   day's set that beats it gets a trophy and a "New best" badge. Milestone writes need a connection (not queued offline).
 - An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
+  Planned sets written downwards ("4–2") are no range: the first number counts, for the dots and the rest timer too.
+  Sets done are a whole number 0–9,999 (400 for anything else, nothing written).
 - Extras: on the Training screen any exercise can be added to just that date ("Add extra"). It is stored only as that
-  day's log entry, never in the plan, and its sets count like any other. The picker lists the exercises A–Z.
+  day's log entry, never in the plan, and its sets count like any other. `PUT /api/days/:date/extras/:exerciseId` adds it
+  without a set (queued offline, 204 again too); on the day already, it stays as it is, with the sets logged on another
+  device meanwhile. The picker lists the exercises A–Z.
 - The plan repeats every week. Changing it does not change what was logged: sets logged on a day
   still show on that day after the exercise was moved or removed from the plan.

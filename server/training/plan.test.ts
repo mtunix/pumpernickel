@@ -227,6 +227,15 @@ describe("a plan's entries", () => {
     expect(await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, minutes: null })).toMatchObject({ minutes: null })
   })
 
+  test('an archived exercise gets no entry, new or changed to it; one that has it already (an ended plan’s) still changes', async () => {
+    const em = await twoPlans()
+    await em.nativeUpdate(Exercise, { id: 3 }, { archived: 1 }) // the dips, still in both plans
+    expect(await addEntry(em, { planId: 2 }, { ...fields, weekday: 1, exerciseId: 3, minutes: null })).toEqual({ refused: 'archived exercise' })
+    expect(await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 3 })).toEqual({ refused: 'archived exercise' })
+    expect((await storedEntries(em, 2)).map((e) => e.exerciseId)).toEqual([2, 3])
+    expect(await changeEntry(em, 2, { ...fields, weekday: 3, exerciseId: 3, sets: '5' })).toMatchObject({ exerciseId: 3, sets: '5' })
+  })
+
   test('an id no entry has changes and deletes nothing', async () => {
     const em = await twoPlans()
     for (const id of [9, 1.5, NaN]) {
@@ -297,5 +306,27 @@ describe('archiving an exercise', () => {
     const em = await threePlans()
     await takeOutOfPlansFrom(em, 3, '2026-10-26')
     expect(await exercisesOfPlans(em)).toEqual([[1], [2], [2]])
+  })
+
+  /** Archives the dips (3) on 9 December, in plan 2: plan 1 has ended and keeps them. */
+  const archiveDips = async (em: EntityManager) => {
+    await em.nativeUpdate(Exercise, { id: 3 }, { archived: 1 })
+    await takeOutOfPlansFrom(em, 3, '2026-12-09')
+  }
+
+  test('an ended plan that goes on again, its follower deleted, no longer has it', async () => {
+    const em = await twoPlans()
+    await archiveDips(em)
+    expect(await deletePlan(em, 2, '2026-12-09')).toBe('deleted')
+    expect(await exercisesOfPlans(em)).toEqual([[1], [], []])
+  })
+
+  test('nor does one that goes on again as its follower starts later; moved within the past it stays ended and keeps it', async () => {
+    const em = await twoPlans()
+    await archiveDips(em)
+    await changePlan(em, 2, { startsOn: '2026-12-08' }, '2026-12-09')
+    expect(await exercisesOfPlans(em)).toEqual([[1, 3], [2], []])
+    await changePlan(em, 2, { startsOn: '2026-12-10' }, '2026-12-09')
+    expect(await exercisesOfPlans(em)).toEqual([[1], [2], []])
   })
 })

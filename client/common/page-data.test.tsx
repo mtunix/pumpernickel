@@ -147,7 +147,7 @@ test('offline: a change to an extra added offline shows on it once, also over th
   await waitFor(() => expect(result.current.data?.entries).toEqual([]))
   vi.stubGlobal('fetch', noNetwork)
   const at = { date: '2026-11-02', exerciseId: 1 }
-  await act(() => result.current.save(writes.sets(at, 0, 'Push-ups'), { reload: false }))
+  await act(() => result.current.save(writes.addExtra(at, 'Push-ups'), { reload: false }))
   await act(() => result.current.save(writes.sets(at, 2), { reload: false }))
   const shown = () => result.current.data?.entries.map((entry) => [entry.name, entry.setsDone])
   expect(shown()).toEqual([['Push-ups', 2]])

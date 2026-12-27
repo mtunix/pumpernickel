@@ -217,6 +217,32 @@ describe('bands per set', () => {
     expect(await detailsOn(app, '2026-12-07')).toEqual([{ setNumber: 1, reps: 12, weightKg: null, easierReps: null, timedReps: null, bands: [3] }])
   })
 
+  test('the bands a set holds may stay when fewer of them are owned now, its reps corrected; no other set takes them', async () => {
+    const app = await appWithBandRows()
+    const sets = '/api/days/2026-12-07/exercises/1/sets'
+    await request(app)
+      .put(`${sets}/1`)
+      .send({ reps: 8, bands: [1, 2, 1] })
+      .expect(204)
+    await request(app)
+      .put('/api/bands/1')
+      .send({ ...red, owned: 1, archived: false })
+      .expect(200)
+    await request(app)
+      .put(`${sets}/1`)
+      .send({ reps: 9, bands: [2, 1, 1] }) // in any order
+      .expect(204)
+    await request(app)
+      .put(`${sets}/1`)
+      .send({ reps: 10, bands: [1, 1] })
+      .expect(400)
+    await request(app)
+      .put(`${sets}/2`)
+      .send({ reps: 10, bands: [1, 1, 2] })
+      .expect(400)
+    expect(await detailsOn(app, '2026-12-07')).toEqual([{ setNumber: 1, reps: 9, weightKg: null, easierReps: null, timedReps: null, bands: [1, 1, 2] }])
+  })
+
   test('records rank band sets by strength (the middles), then the upper ends, then reps; from the bands as they are now', async () => {
     const app = await appWithBandRows()
     await request(app)

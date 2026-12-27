@@ -188,6 +188,7 @@ test("a setting's next harder value is one step less or more (to 0.01, without f
   const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' as const, step: 5 }
   const band = { name: 'Band', unit: 'kg', harder: 'more' as const, step: 0.1 }
   expect([nextHarder(60, feet), nextHarder(4.1, band), nextHarder(60, { ...feet, step: null })]).toEqual([55, 4.2, null]) // 4.1 + 0.1 = 4.199999999999999
+  expect([nextHarder(5, feet), nextHarder(3, feet), nextHarder(0, feet), nextHarder(-5, feet)]).toEqual([0, null, null, -10]) // not below 0
 })
 
 test('a setting value in short: with its unit, else after its name', () => {

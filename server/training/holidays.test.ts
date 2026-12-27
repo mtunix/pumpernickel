@@ -206,6 +206,24 @@ describe('holidays', () => {
     expect([await exercisesOf(3), await exercisesOf(4), await exercisesOf(5)]).toEqual([[1, 2, 2], [1], [1]])
   })
 
+  test('an archived exercise is not in a holiday added late that is still on, nor in an ended one that goes on again', async () => {
+    const em = await usualPlans()
+    await em.nativeUpdate(Exercise, { id: 2 }, { archived: 1 })
+    await takeOutOfPlansFrom(em, 2, '2026-12-23') // the dips: plan 1, ended, keeps them
+    const exercisesOf = async (planId: number) => (await storedEntries(em, planId)).map((row) => row.exerciseId)
+    // Both start in plan 1 and copy it.
+    const week = { startsOn: '2026-12-01', endsOn: '2026-12-06', note: '' }
+    await addHoliday(em, week, '2026-12-23') // 3, over by then
+    expect(await exercisesOf(3)).toEqual([1, 2, 2])
+    await addHoliday(em, { startsOn: '2026-12-10', endsOn: '2026-12-23', note: '' }, '2026-12-23') // 4, its last day
+    expect(await exercisesOf(4)).toEqual([1])
+    await deleteHoliday(em, 4, '2026-12-23')
+    await changeHoliday(em, 3, { ...week, endsOn: '2026-12-22' }, '2026-12-23')
+    expect(await exercisesOf(3)).toEqual([1, 2, 2])
+    await changeHoliday(em, 3, { ...week, endsOn: '2026-12-23' }, '2026-12-23')
+    expect(await exercisesOf(3)).toEqual([1])
+  })
+
   test("a starter template fills the usual plan of today, not the holiday's", async () => {
     const em = await firstUserEm((await testDatabase()).orm) // plan 1 from today, empty
     await addHoliday(em, lanzarote) // 2, empty as well

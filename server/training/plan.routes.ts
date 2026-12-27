@@ -105,6 +105,8 @@ function refuse(res: Response, refusal: Refused) {
       return res.status(409).json({ error: t().training.holidayEnded })
     case 'no such exercise':
       return res.status(404).json({ error: t().training.noSuchExercise })
+    case 'archived exercise':
+      return res.status(400).json({ error: t().training.archivedExercise })
   }
 }
 
@@ -259,6 +261,7 @@ export function registerPlanRoutes(app: Express) {
     const fields = { weekday: Number(weekday), exerciseId: exerciseIdOf(exerciseId), sets, reps, notes, optional: !!optional, minutes }
     const after = await changeEntry(requestEm(), id, fields)
     if (!after) return res.status(404).json({ error: t().training.noSuchEntry })
+    if ('refused' in after) return refuse(res, after)
     res.json({ id, weekday, exerciseId, sets, reps, notes, optional, minutes: after.minutes ?? null, apart: after.apart })
   })
 

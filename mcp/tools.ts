@@ -23,7 +23,7 @@ import { bandLimits } from '../shared/training/bands.ts'
 import { maxClimbs } from '../shared/training/climbs.ts'
 import { maxExerciseName, setLimits } from '../shared/training/rules.ts'
 import { ApiError, type Api } from './api.ts'
-import { setupTools } from './setup-tools.ts'
+import { exerciseOf, setupTools } from './setup-tools.ts'
 import { adds, changes, date, equipmentList, exerciseId, id, overwrites, reads, Refusal, removes, type Tool, tool } from './tool.ts'
 
 /**
@@ -208,7 +208,7 @@ const trainingTools: Tool[] = [
       .strictObject({
         date,
         exerciseId,
-        setsDone: z.number().int().min(0).describe('How many sets are done now, in all.'),
+        setsDone: z.number().int().min(0).max(setLimits.maxSets).describe('How many sets are done now, in all.'),
         sets: z
           .array(oneSet)
           .optional()
@@ -336,6 +336,11 @@ const trainingTools: Tool[] = [
     annotations: overwrites,
     run: async ({ date, exerciseId = 0, rpe }, api) => {
       const path = `${day(date)}/efforts/${exerciseId}`
+      // The route takes any exercise's; one without its own is shown nowhere. (Clearing it stays open.)
+      if (rpe !== null && exerciseId !== 0) {
+        const { name, ownEffort } = (await exerciseOf(api, exerciseId)).exercise
+        if (!ownEffort) throw new Refusal(`${name} has no effort of its own: leave exerciseId out for the day’s, which it shares.`)
+      }
       if (rpe === null) await api.delete(path)
       else await api.put(path, { rpe })
       return { rpe }

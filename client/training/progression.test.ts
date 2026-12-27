@@ -204,6 +204,11 @@ describe('an exercise with a setting (pike push-ups: feet to hands, less is hard
       text: 'Every set reached 4–8 reps last time: make it harder, try 55 cm.',
     })
     expect(progressionHint(withSetting(2, 2, [8, 8]), 'reps', 'amount', { name: 'Box', unit: '', harder: 'more', step: 0.5 })).toMatchObject({ value: 2.5 })
+    // A step that would go below 0 is none
+    expect(progressionHint(withSetting(3, 3, [8, 8]), 'reps', 'amount', { ...feet, step: 5 })).toEqual({
+      kind: 'harder',
+      text: 'Every set reached 4–8 reps last time: make it harder: feet to hands below 3 cm.',
+    })
     // None noted last time: one step from today's; none at all: which way is harder
     expect(progressionHint(withSetting(null, 60, [8, 8]), 'reps', 'amount', { ...feet, step: 5 })).toMatchObject({ kind: 'setting', value: 55 })
     expect(progressionHint(withSetting(null, null, [8, 8]), 'reps', 'amount', { ...feet, step: 5 })).toEqual({

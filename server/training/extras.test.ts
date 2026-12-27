@@ -171,6 +171,48 @@ describe('the day effort (RPE)', () => {
     })
   })
 
+  test('an exercise’s own goes when it is taken out of the day, with its sets or as an extra without any; the rest of the day stays', async () => {
+    const app = await withExercises()
+    const day = '/api/days/2026-11-20'
+    const efforts = async () => (await request(app).get(day)).body.efforts
+    const used = async () => (await request(app).get('/api/exercises')).body.find((e: { id: number }) => e.id === 2).used
+    const rest = { exerciseId: 0, rpe: 6 }
+    await request(app).put(`${day}/efforts/0`).send({ rpe: 6 }).expect(204)
+    for (const [setsDone, path] of [
+      [1, 'exercises/2'],
+      [0, 'extras/2'],
+    ] as const) {
+      await request(app).put(`${day}/exercises/2`).send({ setsDone }).expect(204)
+      await request(app).put(`${day}/efforts/2`).send({ rpe: 9 }).expect(204)
+      await request(app).delete(`${day}/${path}`).set('X-Pumpernickel', '1').expect(204)
+      expect(await efforts(), path).toEqual([rest])
+      expect(await used(), path).toBe(false)
+    }
+    // The extra stays while it has sets, and so does its effort. The rest's effort is no exercise's.
+    await request(app).put(`${day}/exercises/2`).send({ setsDone: 1 }).expect(204)
+    await request(app).put(`${day}/efforts/2`).send({ rpe: 9 }).expect(204)
+    await request(app).delete(`${day}/extras/2`).set('X-Pumpernickel', '1').expect(400)
+    for (const path of ['exercises/0', 'extras/0']) await request(app).delete(`${day}/${path}`).set('X-Pumpernickel', '1').expect(204)
+    expect(await efforts()).toEqual([rest, { exerciseId: 2, rpe: 9 }])
+  })
+
+  test('an exercise’s own is not in the history while none of its sets is done', async () => {
+    const app = await withExercises()
+    const day = '/api/days/2026-11-20'
+    await request(app).put(`${day}/exercises/3`).send({ setsDone: 2 }).expect(204)
+    await request(app).put(`${day}/exercises/2`).send({ setsDone: 1 }).expect(204)
+    await request(app).put(`${day}/efforts/0`).send({ rpe: 6 }).expect(204)
+    await request(app).put(`${day}/efforts/2`).send({ rpe: 9 }).expect(204)
+    const efforts = async () => (await request(app).get('/api/history/2026-11-20?weeks=1')).body.trainingDays[0].efforts
+    await request(app).put(`${day}/exercises/2`).send({ setsDone: 0 }).expect(204) // "Take back the session"
+    expect(await efforts()).toEqual([{ exerciseId: 0, rpe: 6 }])
+    await request(app).put(`${day}/exercises/2`).send({ setsDone: 1 }).expect(204)
+    expect(await efforts()).toEqual([
+      { exerciseId: 0, rpe: 6 },
+      { exerciseId: 2, rpe: 9 },
+    ])
+  })
+
   test('goes with an exercise deleted for good; the rest of the day stays', async () => {
     const app = await withExercises()
     await request(app).put('/api/days/2026-11-20/efforts/2').send({ rpe: 8 })
@@ -221,6 +263,30 @@ describe('database', () => {
     ])
     rmSync(path)
   })
+})
+
+test('an extra is put on its day without a set; on it already, twice or with sets logged meanwhile, it stays as it is', async () => {
+  const app = await withExercises()
+  const extra = '/api/days/2026-11-20/extras/3'
+  const day = async () =>
+    (await request(app).get('/api/days/2026-11-20').expect(200)).body.entries.map(
+      ({ exerciseId, extra, setsDone, details }: { exerciseId: number; extra: boolean; setsDone: number; details: { reps: number }[] }) => ({
+        exerciseId,
+        extra,
+        setsDone,
+        reps: details.map(({ reps }) => reps),
+      }),
+    )
+  for (const time of ['first', 'again']) {
+    await request(app).put(extra).send({}).expect(204)
+    expect(await day(), time).toEqual([{ exerciseId: 3, extra: true, setsDone: 0, reps: [] }])
+  }
+  await request(app).put('/api/days/2026-11-20/exercises/3').send({ setsDone: 2 }).expect(204)
+  await request(app).put('/api/days/2026-11-20/exercises/3/sets/2').send({ reps: 8 }).expect(204)
+  await request(app).put(extra).send({}).expect(204)
+  expect(await day()).toEqual([{ exerciseId: 3, extra: true, setsDone: 2, reps: [8] }])
+  for (const id of ['99', 'abc', '1.5']) await request(app).put(`/api/days/2026-11-20/extras/${id}`).send({}).expect(400)
+  await request(app).put('/api/days/20.11.2026/extras/3').send({}).expect(400)
 })
 
 test('an extra is taken off its day only while nothing is logged of it: a set or a session logged meanwhile stays', async () => {

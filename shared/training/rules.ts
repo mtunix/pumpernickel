@@ -21,11 +21,12 @@ export type SetValues = Omit<SetDetail, 'setNumber'>
 
 /**
  * Planned sets are free text like "4" or "5–6". An exercise is done at min sets; max is how many set dots to show.
- * Without a number (logged, but no longer planned) one set counts as done.
+ * Without a number (logged, but no longer planned) one set counts as done. Written downwards ("4–2") it is no range:
+ * the first number counts.
  */
 export function setRange(sets: string) {
   const [min = 1, max = min] = (sets.match(/\d+/g) ?? []).map(Number)
-  return { min, max }
+  return { min, max: Math.max(min, max) }
 }
 
 /** What Today asks per set (exercises.track): nothing, reps, reps and kg, reps and bands, both; or a session's boulders. */
@@ -57,8 +58,11 @@ export const hintRange = (plannedReps: string, track: string, last: readonly Pic
 /** Done: at least the lower end of the planned sets. */
 export const isDone = (setsDone: number, sets: string) => setsDone >= setRange(sets).min
 
-/** What a set may hold: reps a whole number 0–9,999, kg −500 (assisted) to 1,000. */
-export const setLimits = { maxReps: 9999, minKg: -500, maxKg: 1000 }
+/** What a set may hold: reps a whole number 0–9,999, kg −500 (assisted) to 1,000; and how many sets a day may have done. */
+export const setLimits = { maxReps: 9999, minKg: -500, maxKg: 1000, maxSets: 9999 }
+
+/** The sets done of an exercise on a day: a whole number 0–9,999. */
+export const isSetsDone = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= setLimits.maxSets
 
 export const isReps = (value: unknown): value is number | null =>
   value === null || (Number.isInteger(value) && Number(value) >= 0 && Number(value) <= setLimits.maxReps)
@@ -117,10 +121,14 @@ function hardness(value: number | null | undefined, harder: Setting['harder']) {
   return harder === 'less' ? -value : value
 }
 
-/** The next harder value after `value`: one step less or more; null without a step. */
+/**
+ * The next harder value after `value`: one step less or more; null without a step, or when it would step below 0 (there
+ * is no box 5 cm under the floor; a setting already below 0 goes on).
+ */
 export function nextHarder(value: number, setting: Setting) {
   if (!setting.step) return null
-  return Math.round((setting.harder === 'less' ? value - setting.step : value + setting.step) * 100) / 100
+  const next = Math.round((setting.harder === 'less' ? value - setting.step : value + setting.step) * 100) / 100
+  return value >= 0 && next < 0 ? null : next
 }
 
 /** A setting value in short: "55 cm" with a unit, else "Level 3" (its name and the value). */

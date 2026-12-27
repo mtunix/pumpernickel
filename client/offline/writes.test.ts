@@ -290,7 +290,7 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
     { method: 'PUT', url: `${base}/exercises/1/sets/1`, body: { reps: 12, weightKg: 5 } },
     { method: 'PUT', url: `${base}/exercises/2/skip`, body: {} },
     { method: 'DELETE', url: `${base}/exercises/3` },
-    { method: 'PUT', url: `${base}/exercises/4`, body: { setsDone: 0 }, optimistic: { name: 'Plank' } },
+    { method: 'PUT', url: `${base}/exercises/4`, body: { setsDone: 0 }, optimistic: { name: 'Plank' } }, // as an app from before addExtra queued it
     { method: 'PUT', url: `${base}/note`, body: { note: 'Tired' } },
     { method: 'PUT', url: `${base}/efforts/0`, body: { rpe: 6 } },
     { method: 'PUT', url: `${base}/efforts/0`, body: { rpe: 7 } },
@@ -307,6 +307,54 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
   expect(result.entries[2].extra).toBe(true)
   expect(result.note).toBe('Tired')
   expect(result.efforts).toEqual([{ exerciseId: 0, rpe: 7 }])
+})
+
+test('training: an extra added while waiting is on the day once, and takes the sets logged after it; one on it already keeps its sets', () => {
+  const extra = { sets: '', reps: '', notes: '', optional: false, extra: true, skipped: false, previous: null }
+  const details = [{ setNumber: 1, reps: 8, weightKg: null, easierReps: null, timedReps: null }]
+  const day: Day = {
+    date: '2026-11-10',
+    note: '',
+    efforts: [],
+    bodyKg: null,
+    entries: [{ ...extra, exerciseId: 3, name: 'Dips', setsDone: 2, details }],
+  }
+  const at = (exerciseId: number, date = '2026-11-10') => ({ date, exerciseId })
+  const waiting = [
+    build.addExtra(at(3), 'Dips'), // logged on another device meanwhile
+    build.addExtra(at(4), 'Plank'),
+    build.sets(at(4), 1),
+    build.addExtra(at(4), 'Plank'),
+    build.addExtra(at(5, '2026-11-11'), 'Rows'), // another day
+  ]
+  const { entries } = applyPending('/api/days/2026-11-10', day, waiting, context()) as Day
+  expect(entries).toEqual([
+    { ...extra, exerciseId: 3, name: 'Dips', setsDone: 2, details },
+    { ...extra, exerciseId: 4, name: 'Plank', setsDone: 1, details: [] },
+  ])
+})
+
+test('training: the own effort of an exercise goes with it, with its sets or as an extra without any; one with sets by then keeps it', () => {
+  const base = '/api/days/2026-11-10'
+  const extra = { sets: '', reps: '', notes: '', optional: false, extra: true, skipped: false, details: [], previous: null }
+  const day: Day = {
+    date: '2026-11-10',
+    note: '',
+    efforts: [0, 1, 2, 3].map((exerciseId) => ({ exerciseId, rpe: 7 })),
+    bodyKg: null,
+    entries: [
+      { ...extra, exerciseId: 1, name: 'Bouldering', setsDone: 1 },
+      { ...extra, exerciseId: 2, name: 'Board', setsDone: 0 },
+      { ...extra, exerciseId: 3, name: 'Yoga', setsDone: 1 },
+    ],
+  }
+  const at = (exerciseId: number) => ({ date: '2026-11-10', exerciseId })
+  const result = applyPending(base, day, [build.sets(at(1), null), build.removeExtra(at(2)), build.removeExtra(at(3))], context()) as Day
+  expect(result.entries.map((e) => e.name)).toEqual(['Yoga'])
+  expect(result.efforts).toEqual([
+    { exerciseId: 0, rpe: 7 },
+    { exerciseId: 3, rpe: 7 },
+  ])
 })
 
 test('the Training week: sets and skips waiting count as the server will count them, in the week they are of only', () => {
@@ -348,7 +396,7 @@ test('the Training week: sets and skips waiting count as the server will count t
     [2, 5],
     [2, 3],
   ])
-  expect(count(build.sets(at(tuesday, 3), 4, 'Pull-ups'))).toEqual([
+  expect(count(build.addExtra(at(tuesday, 3), 'Pull-ups'), build.sets(at(tuesday, 3), 4))).toEqual([
     [2, 5],
     [6, 3], // an extra that day: Thursday's stay planned
   ])
@@ -589,8 +637,8 @@ test("each builder's write is recognised as its kind: its url, its body and its 
     ],
     [build.sets(exercise, 2), { method: 'PUT', url: '/api/days/2026-11-10/exercises/4', body: { setsDone: 2 } }, 'Sets · 2026-11-10'],
     [
-      build.sets(exercise, 0, 'Plank'),
-      { method: 'PUT', url: '/api/days/2026-11-10/exercises/4', body: { setsDone: 0 }, optimistic: { name: 'Plank' } },
+      build.addExtra(exercise, 'Plank'),
+      { method: 'PUT', url: '/api/days/2026-11-10/extras/4', body: {}, optimistic: { name: 'Plank' } },
       'Sets · “Plank” · 2026-11-10',
     ],
     [build.sets(exercise, null), { method: 'DELETE', url: '/api/days/2026-11-10/exercises/4' }, 'Sets · 2026-11-10'],
