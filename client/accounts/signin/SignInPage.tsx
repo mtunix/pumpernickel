@@ -7,6 +7,7 @@ import { useBusy } from '../../common/use-busy.ts'
 import { ErrorLine, Field, Note, SignInFrame } from './Frame.tsx'
 import { useOidcMessage, useOidcResult } from './oidc-result.ts'
 import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './Passkey.tsx'
+import { useProviderBack } from '../provider-back.ts'
 
 /**
  * Shown at any address while nobody is signed in on this device (app/Root.tsx); after signing in, the page of that
@@ -38,6 +39,7 @@ export function SignInPage({
 }) {
   const t = useT().account
   const [config, setConfig] = useState<AuthConfig | null>() // null: no connection; undefined: asking
+  useProviderBack(config, setConfig)
   const [username, setUsername] = useState(previous?.username ?? '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')

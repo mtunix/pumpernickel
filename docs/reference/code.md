@@ -56,7 +56,9 @@ them (units, language & format, adding a theme, the tests).
 - `server/platform/` — what every feature builds on. It imports none of them but the list of tables
   (`server/entities.ts`, which the ORM needs; `scripts/architecture.test.ts` checks it): `orm.ts` the ORM (options,
   migrations, conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
-  `orm-sqlite.ts` its SQLite driver, `refusals.ts` what a broken constraint says (see Database), `users.ts` the
+  `orm-sqlite.ts` its SQLite driver, `refusals.ts` what a broken constraint says (see Database), `errors.ts` the answer
+  and the log line of any other error (see Accounts and sign-in, Errors no route answers), `json-body.ts` reading a
+  request's JSON, `users.ts` the
   people (and what a username may be), `owner.ts` whose rows (see Database), `request-em.ts` each request's
   EntityManager, `idempotency.ts` the Idempotency-Key middleware (see Offline), `rate-limit.ts` the rate limits'
   numbers, their 429, `RATE_LIMIT` and `TRUST_PROXY` (the limiters are installed first thing in `app.ts`, see Rate

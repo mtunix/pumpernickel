@@ -186,8 +186,8 @@ lock). The link works once, for 15 minutes; a newer one for the person replaces 
 page there sends `POST /api/auth/link` (a POST: a preview of the address doesn't use it up). It works with password
 login off too. Signed in by it, the person may set a new password without the current one for 15 minutes (not once
 the switcher switched into that session: Re-authentication). The
-server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`), 2
-(usage). The command line's other command, `backup`, is under Database.
+server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`, no
+SQLite file at `DB_PATH`: none is made), 2 (usage). The command line's other command, `backup`, is under Database.
 
 **API tokens from the command line** (`server/cli.ts`, the same environment; `AUTH=accounts` only, else refused
 without opening the database): `node server/cli.ts api-token <username> <read|write> <name> [--expires <time>]` makes
@@ -308,8 +308,10 @@ and `jose`).
   in afresh (a new session, method `oidc`) and the page they were on opens.
 - **Discovery** runs at start and is kept. While the provider can't be reached the server starts anyway: the log says
   so, `GET /api/auth/config` says `oidc.available: false` (the button is off, `start` answers 503), and discovery is
-  tried again when asked, after 30 seconds, then twice as long each time, up to 15 minutes. Logins linked at another
-  issuer (after `OIDC_ISSUER` changed) are kept but don't sign in.
+  tried again when asked, after 30 seconds, then twice as long each time, up to 15 minutes. One try takes 10 seconds at
+  most; `GET /api/auth/config` waits for it 2 seconds, then says `available: false` too, and the try goes on. While the
+  button is off, the pages ask the config again every 10 seconds (`client/accounts/provider-back.ts`). Logins linked
+  at another issuer (after `OIDC_ISSUER` changed) are kept but don't sign in.
 
 **Re-authentication** (`server/auth/ways-in.ts`, `mayBeginAdding` and at a flow's finish `mayFinishAdding`; the
 routes answer with `refuseAdding`, `server/auth/guards.ts`): what makes a lasting way into an account, or lets someone
@@ -480,6 +482,17 @@ no other site) and `Content-Security-Policy: frame-ancestors 'none'` (no other p
 `X-Powered-By`. Not a whole Content-Security-Policy. (Express's own 404 page of a path nothing answers keeps its
 stricter `default-src 'none'`.) Tests: `server/platform/headers.test.ts`.
 
+**Errors no route answers** (`server/platform/errors.ts`, last in `createApp` and in `serveClient`): under `/api` every
+one is JSON, `{ error }` in the language the request asks for: 413 a body too large (over 100 KB), 415 or 400 one that
+can't be read (another charset or encoding, not JSON) or a `%` in the path that stands for nothing, 404 a route there
+isn't, 500 a fault of the server's. A NUL character in a text or in the address is a 400 as well
+(`server/platform/json-body.ts`): neither database can take it. Elsewhere it is a line of text. Never the error's own words, the stack or a path of
+the server, whatever `NODE_ENV` says. The log has a line for each: the method and the path without its query (a link's
+token stands there), then for a fault the stack, for a refusal only its kind (`POST /api/auth/login: 400
+entity.parse.failed`). Never the body, a header or a cookie: a message that can quote what was sent (JSON's, some of the
+database's) is left out. Once an answer has begun, the connection is broken off. Tests:
+`server/platform/errors.test.ts`.
+
 **Rate limits** (see Rate limits): failed sign-ins count per address and per username, failed passkey sign-ins per
 address; a signed-in person's wrong passwords (Re-authentication) per address and per person.
 
@@ -544,7 +557,7 @@ you }`, `you`: the admin asking; times ISO; a member gets 403, `AUTH=none` 404):
 | `POST /api/admin/users/:id/delete` | | 200 `Person` with `deleteAfter` 30 days on (a second time keeps it); 404; 409 oneself, or the last admin |
 | `POST /api/admin/users/:id/restore` | | 200 `Person`, enabled; 404; 409 not deleted |
 | `POST /api/admin/users/:id/reset-link` | `{ password? }` | 200 `{ link, expiresAt }` (`link`: `PUBLIC_URL/reset?token=…`, or `/reset?token=…` without it: the page adds its own address); 401 `reason: "person"` from a page not the admin's; 403 neither password sign-in nor passkeys on; 403 `reason: "reauth"` / wrong password (Re-authentication); 404; 409 disabled, or `AUTH=header`; 429 (wrong passwords, per person) |
-| `GET /api/admin/invites` | | 200 `[{ id, role, note, createdAt, expiresAt, createdBy }]`, the open ones (not used, withdrawn or expired), newest first; `id` is the token's SHA-256 (never the link), `createdBy` a username |
+| `GET /api/admin/invites` | | 200 `[{ id, role, note, createdAt, expiresAt, createdBy }]`, the ones that work (not used, withdrawn or expired, and made by someone who is still an admin), newest first; `id` is the token's SHA-256 (never the link), `createdBy` a username |
 | `POST /api/admin/invites` | `{ role, note?, password? }` | 201 `{ link, invite }` (the link only in this answer); 400 role, or a note over 100 characters; 401 `reason: "person"` from a page not the admin's; 403 no way to accept it (password sign-in off, no OIDC, no passkeys); 403 `reason: "reauth"` / wrong password (Re-authentication); 409 `AUTH=header`; 429 (wrong passwords, per person) |
 | `DELETE /api/admin/invites/:id` | | 204; 404 no such open invite |
 

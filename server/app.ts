@@ -17,7 +17,9 @@ import { registerFoodRoutes, type FoodOptions } from './food-data/foods.routes.t
 import { registerOntImportRoutes } from './import-ont/import.routes.ts'
 import { registerNutritionHistoryRoutes } from './energy/nutrition-history.routes.ts'
 import type { Orm } from './platform/orm.ts'
+import { answerErrors } from './platform/errors.ts'
 import { refusalText } from './platform/refusals.ts'
+import { jsonBody } from './platform/json-body.ts'
 import { idempotency } from './platform/idempotency.ts'
 import { withSecurityHeaders } from './platform/headers.ts'
 import { registerReminderRoutes } from './reminders/reminders.routes.ts'
@@ -157,7 +159,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   // A change (not GET, HEAD, OPTIONS) is JSON or says X-Pumpernickel: 1, and comes from this server's pages, not
   // another site's (auth/csrf.ts); with or without a login.
   app.use(csrfGuard(auth, signIn.log))
-  app.use(express.json())
+  app.use('/api', jsonBody()) // (platform/json-body.ts)
   // Each request its own EntityManager, the person's it is for (request-em.ts); after express.json, whose callback
   // would leave its context.
   app.use(ormContext(orm, userOf))
@@ -219,6 +221,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
     if (message === undefined) return next(error)
     res.status(400).json({ error: message })
   })
+  app.use(answerErrors({ log: options.log })) // every other error (platform/errors.ts)
 
   return app
 }

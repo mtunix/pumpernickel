@@ -99,7 +99,8 @@ export async function resolveRequest(em: EntityManager, req: Request, settings: 
   const person = session && (await em.findOne(User, { id: session.personId }, { fields: ['disabledAt'] }))
   if (!session || !person || person.disabledAt || sessionEnded(session, settings, now)) {
     if (session) await em.nativeDelete(Session, { id: session.id })
-    await em.nativeUpdate(Device, { id: device.id }, { activePersonId: null })
+    // (The device as read: someone who signed in or was switched to since then stays the active person.)
+    await em.nativeUpdate(Device, { id: device.id, tokenHash: device.tokenHash, activePersonId: device.activePersonId }, { activePersonId: null })
     return { deviceId: device.id }
   }
   if (now.getTime() - Date.parse(session.lastUsedAt) >= touchEveryMs) {

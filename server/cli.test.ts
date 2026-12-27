@@ -1,6 +1,6 @@
 // node server/cli.ts backup <file> (cli.ts, backup.ts): a copy of training.db while the server may be running;
 // migrate-dry-run <file> (dry-run.ts): a version's migrations on a copy of one; row-counts [file] (row-counts.ts).
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -52,6 +52,26 @@ test('backup refuses a file that is there (and leaves it as it was), and a datab
   const fresh = join(dir, 'fresh.db')
   expect(await runCli(['backup', fresh], { DB_PATH: missing })).toEqual({ out: `There is no database at ${missing}.`, code: 1 })
   expect([existsSync(missing), existsSync(fresh)]).toEqual([false, false])
+})
+
+test('a backup whose database cannot be opened leaves no file behind', async () => {
+  const unreadable = join(dir, 'training.db')
+  mkdirSync(unreadable) // (a folder: as impossible to open as a file of another user)
+  const target = join(dir, 'backup.db')
+  await expect(runCli(['backup', target], { DB_PATH: unreadable })).rejects.toThrow('unable to open database file')
+  expect(existsSync(target)).toBe(false)
+})
+
+test('a command about a person makes no database where there is none', async () => {
+  const missing = join(dir, 'nothing-here.db')
+  for (const args of [
+    ['login-link', 'ann'],
+    ['api-token', 'ann', 'read', 'Laptop'],
+    ['api-tokens', 'ann'],
+    ['revoke-token', 'ann', 'an-id'],
+  ])
+    expect(await runCli(args, { DB_PATH: missing }), args[0]).toEqual({ out: `There is no database at ${missing}.`, code: 1 })
+  expect(readdirSync(dir)).toEqual([])
 })
 
 test('backup with PostgreSQL: pg_dump is the way', async () => {

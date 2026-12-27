@@ -136,16 +136,17 @@ test("the same key from two people: each their own answer, neither waits for the
   expect((await as(other)(request(app).get('/api/weight/2026-11-10'))).body.weighIn).toBe(60)
 })
 
-// On SQLite in memory whatever TEST_DATABASE_URL says: the trigger's error is SQLite's (a 400 with its message).
+// On SQLite in memory whatever TEST_DATABASE_URL says: the trigger is SQLite's.
 test('a write whose answer cannot be stored answers with that error; the write stays', async () => {
   const { orm } = await testDatabases[0].open()
   const app = appWithoutLogin(orm)
   ;(await sqliteConnection(orm)).exec("CREATE TRIGGER refuse BEFORE INSERT ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'no room'); END")
-  await request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'f1').send({ kg: 80 }).expect(400, { error: 'no room' })
+  const fault = { error: 'Something went wrong on the server. Its log says more.' }
+  await request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'f1').send({ kg: 80 }).expect(500, fault)
   expect((await request(app).get('/api/weight/2026-11-10')).body.weighIn).toBe(80)
-  await request(app).post('/api/days/2026-11-10/diary').set('Idempotency-Key', 'f2').send(quick).expect(400, { error: 'no room' })
+  await request(app).post('/api/days/2026-11-10/diary').set('Idempotency-Key', 'f2').send(quick).expect(500, fault)
   const [entry] = (await request(app).get('/api/days/2026-11-10/diary')).body.meals[0].entries
-  await request(app).delete(`/api/diary/${entry.id}`).set('X-Pumpernickel', '1').set('Idempotency-Key', 'f3').expect(400, { error: 'no room' })
+  await request(app).delete(`/api/diary/${entry.id}`).set('X-Pumpernickel', '1').set('Idempotency-Key', 'f3').expect(500, fault)
   expect((await request(app).get('/api/days/2026-11-10/diary')).body.meals[0].entries).toEqual([])
 })
 

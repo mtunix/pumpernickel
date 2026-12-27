@@ -164,10 +164,10 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
   const off = offIn(settings)
 
   // What the sign-in page offers: nothing secret. methods: the ways in that work now (the OIDC provider only while it
-  // can be reached: oidc.ts); oidc: its name, and whether it can be reached (else its button is hidden); passkeys:
-  // where they work.
+  // can be reached: oidc.ts); oidc: its name, and whether it can be reached (else its button is off); passkeys: where
+  // they work. A provider slow to answer holds the page up 2 seconds, then counts as not reached: the page asks again.
   app.get('/api/auth/config', async (_req, res) => {
-    const available = !!options.oidc && !!(await options.oidc.configuration())
+    const available = !!options.oidc && !!(await options.oidc.configuration(2000))
     res.json({
       auth: settings.mode,
       methods: signInMethods(settings).filter((method) => method !== 'oidc' || available),
@@ -349,7 +349,8 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
       return res.status(403).json({ error: t().auth.wrongCurrent })
     }
     try {
-      await changeAccounts(em, settings, async (tx) => markDeleted(tx, await tx.findOneOrFail(User, { id: user.id }), new Date()))
+      // (Read again: other changes ran before this one's turn, and tx knows the person as loaded above.)
+      await changeAccounts(em, settings, async (tx) => markDeleted(tx, await tx.findOneOrFail(User, { id: user.id }, { refresh: true }), new Date()))
     } catch (error) {
       if (error instanceof LastAdmin) return res.status(409).json({ error: t().people.lastAdmin })
       throw error

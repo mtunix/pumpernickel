@@ -4,7 +4,7 @@
 // person gets; once used, who it made), until when, and when it was used. Each works once, until it expires; a new
 // one of a kind for a person replaces the ones before it that weren't used. Using one: redeem.ts.
 import type { EntityManager } from '@mikro-orm/core'
-import { User, type Role } from '../platform/users.ts'
+import { User, type Role, type UserRow } from '../platform/users.ts'
 import { Invite, type InviteKind } from './entities.ts'
 import { hashToken, isToken, newToken } from './tokens.ts'
 
@@ -71,6 +71,26 @@ export async function createInvite(em: EntityManager, invite: { role: Role; note
 export type LinkCheck = { ok: true; personId: string } | { ok: false; problem: LinkProblem }
 export type InviteCheck = { ok: true; role: Role } | { ok: false; problem: LinkProblem }
 
+/**
+ * Whether a link made by maker works, as far as they go: an admin's invite or reset link does only while they are an
+ * admin who can sign in, so disabling, deleting or demoting them ends their open links too.
+ */
+const mayStillInvite = (maker: Pick<UserRow, 'role' | 'disabledAt'> | null | undefined) => maker?.role === 'admin' && !maker.disabledAt
+
+/** The invites that work now (not used, withdrawn or expired; mayStillInvite), newest first, each with its maker. */
+export async function openInvites(em: EntityManager, now = new Date()) {
+  const unused = await em.find(
+    Invite,
+    { kind: 'invite', usedAt: null, expiresAt: { $gt: now.toISOString() } },
+    { orderBy: [{ createdAt: 'desc' }, { tokenHash: 'asc' }] },
+  )
+  const ids = unused.map((invite) => invite.createdBy).filter((id): id is string => !!id)
+  const makers = new Map((await em.find(User, { id: { $in: [...new Set(ids)] } })).map((user) => [user.id, user]))
+  return unused
+    .map((invite) => ({ invite, maker: makers.get(invite.createdBy ?? '') }))
+    .filter(({ invite, maker }) => !invite.createdBy || mayStillInvite(maker))
+}
+
 /** The link row of kind token names, if it still works; else why not. */
 async function findLink(em: EntityManager, kind: InviteKind, token: unknown, now: Date) {
   if (!isToken(token)) return { ok: false, problem: 'unknown' } as const
@@ -78,11 +98,10 @@ async function findLink(em: EntityManager, kind: InviteKind, token: unknown, now
   if (!link) return { ok: false, problem: 'unknown' } as const
   if (link.usedAt) return { ok: false, problem: 'used' } as const
   if (Date.parse(link.expiresAt) <= now.getTime()) return { ok: false, problem: 'expired' } as const
-  // An admin's invite or reset link works only while its maker is an admin who can sign in: disabling, deleting or
-  // demoting them ends their open links too. (The setup and CLI links have no maker.)
+  // (The setup and CLI links have no maker.)
   if (link.createdBy) {
     const maker = await em.findOne(User, { id: link.createdBy }, { fields: ['role', 'disabledAt'] })
-    if (!maker || maker.role !== 'admin' || maker.disabledAt) return { ok: false, problem: 'unknown' } as const
+    if (!mayStillInvite(maker)) return { ok: false, problem: 'unknown' } as const
   }
   return { ok: true, link } as const
 }

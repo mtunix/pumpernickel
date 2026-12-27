@@ -34,8 +34,21 @@ test("a page's own address gets the app, so a reload shows that page", async () 
 test('missing files and unknown API paths stay 404', async () => {
   const app = appWithClient()
   expect((await request(app).get('/assets/index-old.js')).status).toBe(404)
-  expect((await request(app).get('/api/nothing')).status).toBe(404)
+  for (const url of ['/api/nothing', '/API/nothing', '/api']) {
+    const answer = await request(app).get(url)
+    expect([answer.status, answer.body], url).toEqual([404, { error: 'The server has no such address.' }])
+  }
   expect((await request(app).post('/more/profile').set('X-Pumpernickel', '1')).status).toBe(404)
+})
+
+test("without the built app's index.html a page is a 404 in one line, without the server's paths", async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => void vi.restoreAllMocks())
+  const app = express()
+  serveClient(app, mkdtempSync(path.join(tmpdir(), 'client-')))
+  const answer = await request(app).get('/training')
+  expect([answer.status, answer.type, answer.text]).toEqual([404, 'text/plain', 'Not Found'])
+  expect(vi.mocked(console.error).mock.calls).toEqual([['GET /training: 404 ENOENT']])
 })
 
 test('the hashed /assets files are cached for good, everything else is asked again each time', async () => {

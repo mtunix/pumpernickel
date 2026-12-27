@@ -8,6 +8,7 @@ import { navigate } from '../../app/router.ts'
 import { useBusy } from '../../common/use-busy.ts'
 import { ErrorLine, Field, NewPasswordFields, Note, SignInFrame } from './Frame.tsx'
 import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './Passkey.tsx'
+import { useProviderBack } from '../provider-back.ts'
 
 type Admin = { username: string; displayName: string }
 
@@ -30,6 +31,7 @@ export function SetupPage() {
   const [password, setPassword] = useState({ next: '', again: '' })
   const [error, setError] = useState('')
   const [config, setConfig] = useState<AuthConfig>()
+  useProviderBack(config, setConfig)
   const [busy, run] = useBusy()
   const [outcome, attempt, setOutcome] = usePasskeyOutcome()
 

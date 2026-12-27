@@ -12,6 +12,7 @@ import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from '../common/use-busy.ts'
 import { ErrorLine } from './DeleteCard.tsx'
 import { formatMoment } from './DevicesCard.tsx'
+import { useProviderBack } from './provider-back.ts'
 
 /** A linked login of the OIDC provider, as GET /api/auth/identities answers (server/auth/oidc.ts). */
 type Identity = { id: string; provider: string; email: string | null; createdAt: string; removable: boolean }
@@ -24,6 +25,7 @@ export function IdentitiesCard() {
   const all = useT().account
   const t = all.identities
   const [config, setConfig] = useState<AuthConfig>()
+  useProviderBack(config, setConfig)
   const proof = useProof()
   const { data: identities, error, readError, clearError, save } = usePageData<Identity[]>('/api/auth/identities')
   const [linkError, setLinkError] = useState('')

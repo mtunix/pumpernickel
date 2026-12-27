@@ -10,7 +10,7 @@ import request from 'supertest'
 import { Profile } from '../body/entities.ts'
 import { openDatabase } from '../db.ts'
 import { Combo, ComboItem, DiaryEntry, Food, RecipeIngredient } from '../diary/entities.ts'
-import { databaseConfig, migrate, sqliteConnection, sqliteOptions, sqliteOrm, type Orm } from './orm.ts'
+import { databaseConfig, makeDefaultFolder, migrate, openSqlite, sqliteConnection, sqliteOptions, sqliteOrm, type Orm } from './orm.ts'
 import { requestEm } from './request-em.ts'
 import {
   appWithoutLogin,
@@ -28,6 +28,7 @@ import { Weight } from '../body/entities.ts'
 
 test('DATABASE_URL picks the database; without it DB_PATH, as before', () => {
   expect(databaseConfig({})).toEqual({ kind: 'sqlite', path: 'data/training.db' })
+  expect(databaseConfig({ DB_PATH: '' })).toEqual({ kind: 'sqlite', path: 'data/training.db' })
   expect(databaseConfig({ DB_PATH: '/data/training.db' })).toEqual({ kind: 'sqlite', path: '/data/training.db' })
   expect(databaseConfig({ DATABASE_URL: 'sqlite:///data/my%20training.db', DB_PATH: '/x.db' })).toEqual({
     kind: 'sqlite',
@@ -47,6 +48,18 @@ async function opened(database: TestDatabase) {
 }
 
 const dates = async (em: EntityManager) => (await em.fork().find(Weight, {}, { orderBy: { date: 'asc' } })).map((w) => w.date)
+
+test('the folder of the SQLite file: made for the default path, as a fresh clone has none; another must be there, and the refusal names it', async () => {
+  const [dir, before] = [mkdtempSync(join(tmpdir(), 'pumpernickel-folder-')), process.cwd()]
+  onTestFinished(() => (process.chdir(before), rmSync(dir, { recursive: true, force: true })))
+  process.chdir(dir)
+  makeDefaultFolder('data/training.db')
+  expect(existsSync(join(dir, 'data'))).toBe(true)
+  const typo = join(dir, 'dta', 'training.db')
+  makeDefaultFolder(typo)
+  expect(existsSync(join(dir, 'dta'))).toBe(false)
+  await expect(openSqlite(typo)).rejects.toThrow(`${typo} can't be opened or made: is its folder there, and may this user write in it?`)
+})
 
 describeDatabases(testDatabases)('$name', (database) => {
   /** The SQL orm sends for transactions from now on: begin, savepoint, release, rollback, commit. */

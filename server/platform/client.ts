@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express } from 'express'
+import { answerErrors, noSuchApiRoute } from './errors.ts'
 
 /** Vite's /assets/* have the content's hash in their name: a new build gets new names, so they never change. */
 const forGood = 'public, max-age=31536000, immutable'
@@ -12,11 +13,14 @@ const askAgain = 'no-cache'
 
 /**
  * The built React app (npm run build) from `dir`. A page's own address (/training, /more/profile, see
- * client/app/router.ts) gets index.html too, so a reload shows that page. Not for /api, and not for a missing file such
- * as an old /assets/*.js: those stay 404 instead of getting the page as their content. Added after createApp(), so its
- * general rate limit (rate-limit.ts), installed before everything else there, counts these requests too.
+ * client/app/router.ts) gets index.html too, so a reload shows that page. Not for a missing file such as an old
+ * /assets/*.js: that stays a 404 instead of getting the page as its content. Added after createApp(), so its general
+ * rate limit (rate-limit.ts), installed before everything else there, counts these requests too. Last of the whole
+ * app, so what nothing answered ends here: an /api route there isn't (first, so that none gets the page), and the
+ * errors of these files (errors.ts).
  */
 export function serveClient(app: Express, dir: string) {
+  app.use('/api', noSuchApiRoute)
   const assets = path.resolve(dir, 'assets') + path.sep
   app.use(
     express.static(dir, {
@@ -24,9 +28,10 @@ export function serveClient(app: Express, dir: string) {
     }),
   )
   app.use((req, res, next) => {
-    if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/') || path.extname(req.path)) return next()
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || path.extname(req.path)) return next()
     res.sendFile('index.html', { root: dir, headers: { 'Cache-Control': askAgain } })
   })
+  app.use(answerErrors())
 }
 
 /**

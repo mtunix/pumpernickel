@@ -65,7 +65,8 @@
 //   itself; the app's EntityManager (owner.ts) makes it apply them for someone's data before it runs anyway, but not
 //   to its SQL taken as text (getQuery, getKnexQuery, …). Never `filters: false` or the owner filter switched off.
 //   raw-sql.test.ts fails on all of these outside its allow-list of files, each with its reason.
-import { join } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platform } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
 import { SqlitePlatform, type AbstractSqlDriver } from '@mikro-orm/sql'
@@ -73,6 +74,20 @@ import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
 import { NodeSqliteDialect, NodeSqliteDriver, writeAhead, type SqliteOpen } from './orm-sqlite.ts'
 import { OwnedEntityManager, OwnerCheck, ownerFilter } from './owner.ts'
 import { entities, ownedEntities } from '../entities.ts'
+
+/** Where the SQLite file is without DB_PATH: from the working folder. */
+const defaultSqlitePath = 'data/training.db'
+
+/** DB_PATH, the SQLite file; unset or empty: the default. (With Postgres too: foods.db is kept next to it, main.ts.) */
+export const sqlitePathOf = (env: Record<string, string | undefined>) => env.DB_PATH || defaultSqlitePath
+
+/**
+ * Makes the folder of the SQLite file when path is the default (data/, which a fresh clone lacks). Another path's must
+ * be there: a typo in DB_PATH should stop the start, not begin an empty database.
+ */
+export function makeDefaultFolder(path: string) {
+  if (path === defaultSqlitePath) mkdirSync(dirname(path), { recursive: true })
+}
 
 export type DatabaseConfig = { kind: 'sqlite'; path: string } | { kind: 'postgres'; url: string }
 
@@ -82,7 +97,7 @@ export type DatabaseConfig = { kind: 'sqlite'; path: string } | { kind: 'postgre
  */
 export function databaseConfig(env: Record<string, string | undefined> = process.env): DatabaseConfig {
   const url = env.DATABASE_URL
-  if (!url) return { kind: 'sqlite', path: env.DB_PATH ?? 'data/training.db' }
+  if (!url) return { kind: 'sqlite', path: sqlitePathOf(env) }
   if (/^postgres(ql)?:\/\//.test(url)) return { kind: 'postgres', url }
   // sqlite:///data/training.db: three slashes, the path is absolute. sqlite://data/... would make "data" a host.
   if (url.startsWith('sqlite:///')) return { kind: 'sqlite', path: decodeURIComponent(new URL(url).pathname) }
@@ -187,6 +202,8 @@ export async function openSqlite(path: string, log: (message: string) => void = 
     writeAhead(await sqliteConnection(orm))
   } catch (error) {
     await orm.close()
+    if ((error as Error).message.includes('unable to open database file'))
+      throw new Error(`${resolve(path)} can't be opened or made: is its folder there, and may this user write in it?`, { cause: error })
     throw error
   }
   return orm

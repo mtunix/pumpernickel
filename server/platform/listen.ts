@@ -15,6 +15,14 @@ export function listenAddress(value: string | undefined): string | undefined {
   return text
 }
 
+/** PORT → the port the server listens on: unset or empty → 3000; else 1 to 65535. */
+export function listenPort(value: string | undefined) {
+  const text = value?.trim() || '3000'
+  const port = /^\d+$/.test(text) ? Number(text) : 0
+  if (port < 1 || port > 65535) throw new Error(`PORT must be a number from 1 to 65535, not "${value}".`)
+  return port
+}
+
 /**
  * Starts app listening on port of address (none: every interface); the server, once it listens. Refused, saying where,
  * when it can't: the port in use, or an address not this machine's (Express hands the error to the callback).

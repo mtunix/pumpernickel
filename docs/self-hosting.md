@@ -129,7 +129,7 @@ Environment variables of the `pumpernickel` service:
 
 | Variable | Default | |
 |---|---|---|
-| `DB_PATH` | `/data/training.db` in the image, `data/training.db` with `npm start` | Your data (SQLite), unless `DATABASE_URL` is set. |
+| `DB_PATH` | `/data/training.db` in the image, `data/training.db` with `npm start` | Your data (SQLite), unless `DATABASE_URL` is set. Its folder must be there (the default's, `data/`, is made). |
 | `DATABASE_URL` | none | Where your data is instead: `postgres://user:password@host:5432/database` for PostgreSQL, or `sqlite:///absolute/path.db`. See Database. |
 | `FOODS_DB_PATH` | `foods.db` next to `DB_PATH` | Food reference data, rebuilt by the app. |
 | `FOOD_COUNTRY` | `DE` | Food country until one is picked in the app (More → Data). ISO 3166-1 alpha-2 code. |
@@ -139,7 +139,7 @@ Environment variables of the `pumpernickel` service:
 | `NTFY_SERVERS` | none | Other ntfy servers people may choose for their reminders (e.g. your own on the LAN, `http://192.168.1.5:8080`), comma-separated. `NTFY_URL`'s is always allowed; any other is refused. |
 | `NTFY_TOKEN` | none | Token, if the ntfy topic needs one. Sent to `NTFY_URL`'s server only, never to a server someone enters in the app. |
 | `APP_URL` | none | Address opened when a reminder is tapped. |
-| `PORT` | `3000` | Port inside the container. |
+| `PORT` | `3000` | Port inside the container, 1 to 65535. Anything else stops the start. |
 | `LISTEN_ADDRESS` | every interface | The IP address the server listens on, e.g. `127.0.0.1` for this machine only (with `npm start`; in the container leave it, and choose in the compose file's `ports` who reaches it). Not a name: anything but an IP address stops the start, as does an address that isn't this machine's (or a `PORT` in use). |
 | `CLIENT_DIR` | `dist` | The folder with the built app (`npm run build`), from the working folder if relative. Set, it must have the build's `index.html`, else the start stops. Everything in it is served, to anyone: never point it at the data folder. |
 | `TRUST_PROXY` | not trusted | The reverse proxy in front, so the rate limits count each client on its own: `1` for one proxy (the number of proxies), or their addresses or subnets. Without it, everyone behind the proxy counts as one client. Set it behind a proxy, also for the sign-in cookie's `Secure` (see [Security](#security)). |

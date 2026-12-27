@@ -1,16 +1,16 @@
 // The admin's management of people (people.ts): admins only, nothing of anyone's data, the last-admin rule, invites,
 // reset links, disabling, deleting and undoing it; sessions ended at once.
 import type { Express } from 'express'
-import request from 'supertest'
+import request, { type Response } from 'supertest'
 import { createApp } from '../app.ts'
 import type { Orm } from '../platform/orm.ts'
 import { signedInCookie, testDatabase } from '../testing/test-databases.ts'
-import { createUser, firstUserId, User } from '../platform/users.ts'
+import { createUser, firstUserId, User, type UserRow } from '../platform/users.ts'
 import { makeApiToken } from './api-tokens.ts'
 import { checkInvite, checkLink } from './links.ts'
 import { hashPassword } from './passwords.ts'
 import { keepDeletedMs } from './people.ts'
-import { changeAccounts, LastAdmin } from './setup.ts'
+import { changeAccounts, LastAdmin, oneAtATime } from './setup.ts'
 import { authSettings } from './settings.ts'
 import { ApiToken, Device, Invite, Session } from './entities.ts'
 
@@ -173,6 +173,27 @@ test('invites: made with a role and a note, listed while open (never the link), 
 
   expect(logged).toEqual(['People: "ann" made an invite (member).', 'People: "ann" made an invite (admin).', 'People: "ann" withdrew an invite.'])
   for (const line of logged) expect(line).not.toContain(token)
+})
+
+test('the list of invites has only those that work: none of an admin who no longer is one', async () => {
+  const { orm, app, bea, cookies } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { role: 'admin' })
+  await as(app, cookies.ann).post('/api/admin/invites', { role: 'member', note: 'for dee' }).expect(201)
+  const { link } = (await as(app, cookies.bea).post('/api/admin/invites', { role: 'member', note: 'for eli' }).expect(201)).body
+  const listed = async () =>
+    (await as(app, cookies.ann).get('/api/admin/invites').expect(200)).body.map((invite: { note: string; createdBy: string }) => [
+      invite.note,
+      invite.createdBy,
+    ])
+  expect((await listed()).sort()).toEqual([
+    ['for dee', 'ann'],
+    ['for eli', 'bea'],
+  ])
+  await as(app, cookies.ann).put(`/api/admin/users/${bea}/role`, { role: 'member' }).expect(200)
+  await request(app)
+    .get(`/api/auth/invite?token=${link.split('token=')[1]}`)
+    .expect(404)
+  expect(await listed()).toEqual([['for dee', 'ann']])
 })
 
 test('a reset link: for a person, a day, once; not for a disabled one, nor without password sign-in or passkeys', async () => {
@@ -347,6 +368,35 @@ test('deleting: disabled now, removed after 30 days, signed out everywhere, API 
     'People: "ann" undid the delete of "bea".',
     'People: "ann" deleted "bea" (removed in 30 days).',
   ])
+})
+
+test('a change that waited for another one acts on the person as they are then', async () => {
+  const { orm, app, bea, cookies } = await setUp()
+  /** Sends change while another holds the turn; once it had time to load bea, meanwhile happens, and it goes on. */
+  async function after(meanwhile: Partial<UserRow>, change: () => PromiseLike<Response>) {
+    let go = () => {}
+    const turn = oneAtATime(() => new Promise<void>((resolve) => (go = resolve)))
+    const answer = Promise.resolve(change())
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await orm.em.fork().nativeUpdate(User, { id: bea }, meanwhile)
+    go()
+    await turn
+    return answer
+  }
+  const [hourAgo, inAMonth] = [new Date(Date.now() - 3_600_000).toISOString(), new Date(Date.now() + keepDeletedMs).toISOString()]
+
+  // An admin deletes the disabled bea, another enables her: not enabled with a day of removal, but refused.
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { disabledAt: hourAgo })
+  const enabled = await after({ deleteAfter: inAMonth }, () => as(app, cookies.ann).post(`/api/admin/users/${bea}/enable`))
+  expect(enabled.status).toBe(409)
+  expect((await user(orm, bea)).disabledAt).toBe(hourAgo)
+
+  // An admin disables bea as she deletes her account: undoing the delete leaves her disabled.
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { disabledAt: null, deleteAfter: null, passwordHash: await hashPassword('right password 123') })
+  const deleted = await after({ disabledAt: hourAgo }, () => as(app, cookies.bea).post('/api/me/delete', { password: 'right password 123' }))
+  expect(deleted.status).toBe(200)
+  await as(app, cookies.ann).post(`/api/admin/users/${bea}/restore`).expect(200)
+  expect(await user(orm, bea)).toMatchObject({ disabledAt: hourAgo, deleteAfter: null })
 })
 
 test('account changes run one at a time: two that each leave the other admin, at once, can’t both be done', async () => {

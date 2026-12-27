@@ -11,8 +11,8 @@ import { createFoodImportRunner } from './food-data/import-runner.ts'
 import { foodImportMode, startFoodImportSchedule } from './food-data/import-schedule.ts'
 import { startPruningIdempotencyKeys } from './platform/idempotency.ts'
 import { defaultFoodsDbPath } from './food-data/store.ts'
-import { listen, listenAddress } from './platform/listen.ts'
-import { databaseConfig, type Orm } from './platform/orm.ts'
+import { listen, listenAddress, listenPort } from './platform/listen.ts'
+import { databaseConfig, makeDefaultFolder, sqlitePathOf, type Orm } from './platform/orm.ts'
 import { rateLimitScale, trustProxySetting } from './platform/rate-limit.ts'
 import { ntfyServers } from './reminders/ntfy.ts'
 import { notifyAdmins, startReminders } from './reminders/reminders.ts'
@@ -34,6 +34,7 @@ let trustProxy: ReturnType<typeof trustProxySetting>
 let database: ReturnType<typeof databaseConfig>
 let auth: ReturnType<typeof authSettings>
 let host: string | undefined
+let port: number
 let client: string
 try {
   database = databaseConfig(process.env) // DATABASE_URL, else DB_PATH (orm.ts)
@@ -44,6 +45,7 @@ try {
   ntfyServers(process.env) // (a typo in NTFY_SERVERS stops the start)
   auth = authSettings(process.env)
   host = listenAddress(process.env.LISTEN_ADDRESS)
+  port = listenPort(process.env.PORT)
   client = clientDir(process.env.CLIENT_DIR)
 } catch (error) {
   console.error((error as Error).message)
@@ -57,10 +59,12 @@ if (trustProxy === true)
 if (limitScale === 0)
   console.warn(auth.mode === 'accounts' ? 'RATE_LIMIT=off: no rate limits, also none on failed sign-ins.' : 'RATE_LIMIT=off: no rate limits.')
 
-const port = Number(process.env.PORT ?? 3000)
+// foods.db lives next to the SQLite file; with Postgres, in DB_PATH's folder (data/ by default).
+const sqlitePath = database.kind === 'sqlite' ? database.path : sqlitePathOf(process.env)
 // training.db: its tables brought up to date (an old SQLite file adopted first) and what every start checks (db.ts).
 let orm: Orm
 try {
+  makeDefaultFolder(sqlitePath)
   orm = await openDatabase(database, console.log)
 } catch (error) {
   console.error(`The database could not be opened: ${(error as Error).message}`)
@@ -87,8 +91,6 @@ if (auth.mode === 'none')
       'Only on a private network (see README, "Security").',
   )
 
-// foods.db lives next to the SQLite file; with Postgres, in DB_PATH's folder (data/ by default).
-const sqlitePath = database.kind === 'sqlite' ? database.path : (process.env.DB_PATH ?? 'data/training.db')
 const foodsDbPath = defaultFoodsDbPath(sqlitePath)
 // The food import runs in a child process (import-child.ts), one for the instance. A failed automatic one is sent to
 // every admin, with their reminders and in their language (notifyAdmins). Its status texts (shown in the app) are in

@@ -23,6 +23,13 @@ export const de: ServerMessages = {
     missing: (field) => (field ? `„${field}“ fehlt.` : 'Ein Wert fehlt.'),
     notAllowed: (field) => (field ? `Der Wert von „${field}“ ist nicht erlaubt.` : 'Ein Wert ist nicht erlaubt.'),
   },
+  errors: {
+    unreadable: 'Diese Anfrage konnte nicht gelesen werden.',
+    tooLarge: 'Das ist zu groß zum Speichern.',
+    nul: 'Ein Text hier hat ein Zeichen, das nicht gespeichert werden kann (NUL, U+0000).',
+    noSuchRoute: 'Diese Adresse gibt es auf dem Server nicht.',
+    fault: 'Auf dem Server ist etwas schiefgegangen. Mehr steht in seinem Log.',
+  },
   stillSaving: 'Diese Änderung wird noch gespeichert.',
   adminOnly: 'Das kann nur ein Admin ändern, weil es hier für alle gleich ist.',
   tooManyRequests: (minutes: number) =>

@@ -508,6 +508,17 @@ test('a provider down at the start: the server starts, the button is hidden; aft
   expect(logged.at(-1)).toMatch(/^OIDC: Example ID .* is ready for signing in\.$/)
 })
 
+test('a provider slow to answer does not hold up the sign-in page: the button is off, and on once it answered', async () => {
+  let answer = () => {}
+  provider.behave.slow = new Promise((resolve) => (answer = resolve))
+  onTestFinished(() => (answer(), void delete provider.behave.slow))
+  const { app } = await setUp()
+  const oidc = async () => (await request(app).get('/api/auth/config').expect(200)).body.oidc
+  expect(await oidc()).toEqual({ name: 'Example ID', available: false })
+  answer() // (within the 10 s a discovery has: the same one goes on, without the wait for another)
+  expect(await oidc()).toEqual({ name: 'Example ID', available: true })
+}, 20_000)
+
 test('without OIDC settings the routes are not there; the e-mail address may come from userinfo', async () => {
   const { orm } = await testDatabase()
   const plain = createApp(orm, {}, { rateLimit: { scale: 0 } })

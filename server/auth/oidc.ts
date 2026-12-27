@@ -23,6 +23,7 @@
 // The provider's discovery document is fetched at start and kept; while the provider can't be reached, the button is
 // hidden (GET /api/auth/config: oidc.available false) and discovery is tried again at the next config request after
 // 30 seconds, then after twice as long each time, up to 15 minutes. The server starts either way.
+import { setTimeout as wait } from 'node:timers/promises'
 import type { Express, Request, Response } from 'express'
 import * as client from 'openid-client'
 import { t } from '../../shared/i18n/index.ts'
@@ -88,8 +89,11 @@ type Flow = {
 /** The provider: its configuration (from discovery), fetched at start and again after a failure (see the top). */
 export type OidcProvider = {
   settings: OidcSettings
-  /** The configuration, if discovery worked (now or before); tries again when due. Never throws. */
-  configuration(): Promise<client.Configuration | undefined>
+  /**
+   * The configuration, if discovery worked (now or before); tries again when due. Never throws. atMostMs: how long to
+   * wait for a discovery under way (default: until it ends, 10 s at most); it goes on after that.
+   */
+  configuration(atMostMs?: number): Promise<client.Configuration | undefined>
 }
 
 const firstRetryMs = 30_000
@@ -138,8 +142,9 @@ export function oidcProvider(settings: OidcSettings, log: (message: string) => v
 
   return {
     settings,
-    async configuration() {
-      await due()
+    async configuration(atMostMs) {
+      const discovery = due()
+      await (discovery && atMostMs !== undefined ? Promise.race([discovery, wait(atMostMs, undefined, { ref: false })]) : discovery)
       return configuration
     },
   }

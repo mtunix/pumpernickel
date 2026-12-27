@@ -24,6 +24,7 @@ import { type Messages, useT } from '../i18n/index.ts'
 import { ErrorLine, Field, Note } from './signin/Frame.tsx'
 import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from '../common/use-busy.ts'
+import { useProviderBack } from './provider-back.ts'
 
 // More → Users, an admin's (server/auth/people.ts): invite someone, the open invites, the people with their role and
 // state, and what an admin does with an account: make admin or member, a reset link, disable, delete (30 days to
@@ -57,6 +58,7 @@ const wholeLink = (link: string) => new URL(link, window.location.origin).href
 
 export function UsersPage() {
   const [config, setConfig] = useState<AuthConfig>()
+  useProviderBack(config, setConfig)
   // AUTH=header: the proxy lets people in and AUTH_ADMINS says who is an admin: no invites, roles or reset links here.
   const proxy = useMe()?.auth === 'header'
   const people = usePageData<Person[]>('/api/admin/users')

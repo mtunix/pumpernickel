@@ -23,6 +23,15 @@ export const en = {
     missing: (field?: string) => (field ? `"${field}" is missing.` : 'A value is missing.'),
     notAllowed: (field?: string) => (field ? `The value of "${field}" is not allowed.` : 'A value is not allowed.'),
   },
+  /** platform/errors.ts: a request no route answered, or that failed. */
+  errors: {
+    unreadable: 'This request could not be read.',
+    tooLarge: 'This is too large to be saved.',
+    /** json-body.ts */
+    nul: "A text here has a character that can't be saved (NUL, U+0000).",
+    noSuchRoute: 'The server has no such address.',
+    fault: 'Something went wrong on the server. Its log says more.',
+  },
   /** idempotency.ts: the same change sent again while the first is still running. */
   stillSaving: 'This change is still being saved.',
   /** auth/guards.ts requireAdmin: a change of the whole instance (the food country, the food import) by a member. */

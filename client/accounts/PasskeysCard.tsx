@@ -25,6 +25,7 @@ import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './signin/P
 import { useBusy } from '../common/use-busy.ts'
 import { ErrorLine } from './DeleteCard.tsx'
 import { formatMoment } from './DevicesCard.tsx'
+import { useProviderBack } from './provider-back.ts'
 
 /**
  * The person's passkeys (for this address: GET /api/auth/passkeys): when added and last used, "synced" when a password
@@ -36,6 +37,7 @@ export function PasskeysCard() {
   const all = useT().account
   const t = all.passkeys.card
   const [config, setConfig] = useState<AuthConfig>()
+  useProviderBack(config, setConfig)
   const { data: rows, error, readError, clearError, save, reload } = usePageData<PasskeyRow[]>('/api/auth/passkeys')
   const [signInError, setSignInError] = useState('') // signing in again with the provider
   const proof = useProof()

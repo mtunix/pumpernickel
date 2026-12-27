@@ -23,7 +23,7 @@ import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { adminOnly, askerOf, refuseAdding } from './guards.ts'
 import { User, type Role, type UserRow } from '../platform/users.ts'
-import { createInvite, createLink, linkLifetimeMs } from './links.ts'
+import { createInvite, createLink, linkLifetimeMs, openInvites } from './links.ts'
 import { mayBeginAdding } from './ways-in.ts'
 import type { SignInOptions } from './auth.routes.ts'
 import { authOf } from './sessions.ts'
@@ -126,7 +126,8 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
       try {
         const refused = await changeAccounts(em, settings, async (tx) => {
           const now = new Date()
-          const current = await tx.findOneOrFail(User, { id: user.id })
+          // (Read again: other changes ran before this one's turn, and tx knows the person as loaded above.)
+          const current = await tx.findOneOrFail(User, { id: user.id }, { refresh: true })
           return change(tx, current, admin, now)
         })
         if (refused) return res.status(409).json({ error: refused })
@@ -229,30 +230,19 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   })
 
   /** An open invite as the list shows it: id (its token's hash: never the link), role, note, by whom, until when. */
-  const inviteInfo = (
-    invite: { tokenHash: string; role?: string | null; note?: string | null; createdAt: string; expiresAt: string },
-    by: Map<string, string>,
-    createdBy?: string | null,
-  ) => ({
+  const inviteInfo = (invite: { tokenHash: string; role?: string | null; note?: string | null; createdAt: string; expiresAt: string }, createdBy?: string) => ({
     id: invite.tokenHash,
     role: invite.role as Role,
     note: invite.note ?? null,
     createdAt: invite.createdAt,
     expiresAt: invite.expiresAt,
-    createdBy: (createdBy && by.get(createdBy)) ?? null,
+    createdBy: createdBy ?? null,
   })
 
-  // The invites not used, withdrawn or expired yet, newest first.
+  // The invites whose link works, newest first.
   app.get('/api/admin/invites', async (_req, res) => {
     const em = requestEm()
-    const open = await em.find(
-      Invite,
-      { kind: 'invite', usedAt: null, expiresAt: { $gt: new Date().toISOString() } },
-      { orderBy: [{ createdAt: 'desc' }, { tokenHash: 'asc' }] },
-    )
-    const makers = [...new Set(open.map((invite) => invite.createdBy).filter((id): id is string => !!id))]
-    const by = new Map((await em.find(User, { id: { $in: makers } })).map((user) => [user.id, user.username]))
-    res.json(open.map((invite) => inviteInfo(invite, by, invite.createdBy)))
+    res.json((await openInvites(em)).map(({ invite, maker }) => inviteInfo(invite, maker?.username)))
   })
 
   // { role, note? }: a new invite; its link is in this answer only.
@@ -271,7 +261,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     const name = await adminName(em)
     log(`People: "${name}" made an invite (${role}).`)
     const invite = await em.fork().findOneOrFail(Invite, { tokenHash: made.id })
-    res.status(201).json({ link: linkTo(options, '/invite', made.token), invite: inviteInfo(invite, new Map([[admin, name]]), admin) })
+    res.status(201).json({ link: linkTo(options, '/invite', made.token), invite: inviteInfo(invite, name) })
   })
 
   // Withdraws an open invite: its link no longer works.

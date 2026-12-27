@@ -129,7 +129,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - **What a constraint refuses** and no route checked before is a 400 with a message in the request's language, the same
   on both databases and never the database's words (`server/platform/refusals.ts`): a name taken (UNIQUE), a row that
   isn't there (a foreign key), `"goal" is missing.` (NOT NULL), `The value of "sex" is not allowed.` (CHECK), the field
-  as the API names it.
+  as the API names it. Any other error of a database (a full disk, a lock held for over 5 s, a mistake in a query) is a
+  fault of the server's on both: 500, and its stack in the log (accounts.md, "Errors no route answers").
 - **Settings** are a person's (`user_settings`: language, theme, units, uses, setup) or the instance's
   (`instance_settings`: the food country, `setup_checked`, `instance_setup_done`, the keys of the flow cookies
   `oidc_state_key` and `passkey_flow_key` (never exported), `device_data_owner`: set once at

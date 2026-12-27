@@ -28,15 +28,16 @@ export async function backupSqlite(source: string, target: string) {
       throw new BackupRefused(`${target} is there already: a backup never overwrites a file. Choose a new name.`)
     throw error
   }
-  // Not read-only: a read-only connection can't remove the -wal and -shm files it makes when the server isn't running.
-  // It writes nothing; the timeout waits for the server's lock if the file is still in rollback mode.
-  const db = new DatabaseSync(source, { timeout: 5000 })
+  let db: DatabaseSync | undefined
   try {
+    // Not read-only: a read-only connection can't remove the -wal and -shm files it makes when the server isn't
+    // running. It writes nothing; the timeout waits for the server's lock if the file is still in rollback mode.
+    db = new DatabaseSync(source, { timeout: 5000 })
     return await backup(db, target, { rate: allPages })
   } catch (error) {
     rmSync(target, { force: true })
     throw error
   } finally {
-    db.close()
+    db?.close()
   }
 }

@@ -11,6 +11,7 @@ import { useT } from '../i18n/index.ts'
 import { Field, NewPasswordFields } from './signin/Frame.tsx'
 import { useBusy } from '../common/use-busy.ts'
 import { ErrorLine } from './DeleteCard.tsx'
+import { useProviderBack } from './provider-back.ts'
 
 /**
  * Current, new, new again (POST /api/auth/password). The current one may stay empty: with no password yet, or within 15
@@ -21,6 +22,7 @@ export function PasswordCard() {
   const t = useT().account
   const me = useMe()
   const [config, setConfig] = useState<AuthConfig>()
+  useProviderBack(config, setConfig)
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState({ next: '', again: '' })
   const [error, setError] = useState('')

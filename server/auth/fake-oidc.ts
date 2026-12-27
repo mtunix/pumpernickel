@@ -35,6 +35,8 @@ type Behave = {
    */
   signedInAt?: number
   ignoresPrompt?: boolean
+  /** Discovery is answered only once this is over. */
+  slow?: Promise<void>
   /** The ID token without auth_time. */
   noAuthTime?: boolean
 }
@@ -68,8 +70,9 @@ export async function startFakeProvider(clientId: string, clientSecret: string) 
 
   const app = express()
   app.use(express.urlencoded({ extended: false }))
-  app.get('/.well-known/openid-configuration', (_req, res) => {
+  app.get('/.well-known/openid-configuration', async (_req, res) => {
     if (behave.down) return void res.status(503).end()
+    await behave.slow
     res.json({
       issuer,
       authorization_endpoint: `${issuer}/authorize`,

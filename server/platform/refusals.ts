@@ -25,17 +25,14 @@ const noSuch: Record<string, () => string> = {
   MuscleGroup: () => t().training.noSuchGroup,
 }
 
-/**
- * The message for a constraint a write broke; undefined for a server fault. (Any other error of SQLite's is still
- * answered with its text, as it always was, where Postgres's is a fault: a full disk, a trigger's refusal.)
- */
+/** The message for a constraint a write broke; undefined for any other error, a fault of the server's (errors.ts). */
 export function refusalText(error: unknown, tables: MetadataStorage): string | undefined {
   if (error instanceof UniqueConstraintViolationException) return t().nameTaken
   if (error instanceof NoSuchRow && noSuch[error.entity]) return noSuch[error.entity]()
   if (error instanceof ForeignKeyConstraintViolationException) return t().refused.reference
   if (error instanceof NotNullConstraintViolationException) return t().refused.missing(missingField(error, tables))
   if (error instanceof CheckConstraintViolationException) return t().refused.notAllowed(checkedField(error, tables))
-  return (error as { code?: string }).code === 'ERR_SQLITE_ERROR' ? (error as Error).message : undefined
+  return undefined
 }
 
 /** What Postgres adds to an error; SQLite has it in the message only ("NOT NULL constraint failed: profile.goal"). */

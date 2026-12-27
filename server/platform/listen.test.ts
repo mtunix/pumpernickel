@@ -1,6 +1,6 @@
 import express from 'express'
 import { createServer, type AddressInfo } from 'node:net'
-import { listen, listenAddress } from './listen.ts'
+import { listen, listenAddress, listenPort } from './listen.ts'
 
 test('unset or empty: every interface, as without it', () => {
   expect(listenAddress(undefined)).toBeUndefined()
@@ -16,6 +16,13 @@ test('an IP address: that one', () => {
 test('anything else (a typo, a name, a port) stops the start', () => {
   for (const address of ['127.0.0.l', 'localhost', 'pumpernickel', '127.0.0.1:3000', 'http://127.0.0.1'])
     expect(() => listenAddress(address), address).toThrow(`LISTEN_ADDRESS must be an IP address to listen on (127.0.0.1: this machine only), not "${address}".`)
+})
+
+test('PORT: 3000 when unset or empty, else 1 to 65535; anything else stops the start', () => {
+  for (const unset of [undefined, '', ' ']) expect(listenPort(unset)).toBe(3000)
+  expect([listenPort('1'), listenPort(' 8080 '), listenPort('65535')]).toEqual([1, 8080, 65535])
+  for (const port of ['abc', '0', '65536', '-1', '80.5', '1e3'])
+    expect(() => listenPort(port), port).toThrow(`PORT must be a number from 1 to 65535, not "${port}".`)
 })
 
 describe('listening', () => {

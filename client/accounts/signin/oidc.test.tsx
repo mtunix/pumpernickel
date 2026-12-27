@@ -115,6 +115,23 @@ test('PASSWORD_LOGIN=false: only the provider’s button; a provider that can’
   expect(screen.queryByText('Signing in with a password is switched off on this server.')).not.toBeInTheDocument()
 })
 
+test('a provider that can be reached again: the button works without a reload', async () => {
+  provider.behave.down = true
+  await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc() })
+  const every = vi.spyOn(window, 'setInterval')
+  await open('/')
+  const button = await screen.findByRole('button', { name: 'Sign in with Example ID' })
+  expect(button).toBeDisabled()
+  // The page asks again every 10 s; the server tries the provider again after 30.
+  await vi.waitFor(() => expect(every.mock.calls.map(([, ms]) => ms)).toContain(10_000))
+  const askAgain = every.mock.calls.find(([, ms]) => ms === 10_000)![0] as () => void
+  provider.behave.down = false
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 30_001 })
+  act(askAgain)
+  await vi.waitFor(() => expect(button).toBeEnabled())
+  expect(screen.queryByText(/can't be reached/)).not.toBeInTheDocument()
+})
+
 test('an invite completed with the provider: the account made from the login, signed in; with PASSWORD_LOGIN=false the only way', async () => {
   const server = await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc({ PASSWORD_LOGIN: 'false' }) })
   const token = await server.invite()

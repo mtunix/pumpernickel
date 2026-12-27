@@ -1,7 +1,12 @@
-// Pruning what has ended (sessions.ts pruneSignIns), on every database.
-import { describeDatabases, testDatabases } from '../testing/test-databases.ts'
-import { firstUserId } from '../platform/users.ts'
-import { pruneSignIns } from './sessions.ts'
+// Pruning what has ended (sessions.ts pruneSignIns), on every database; an ended session found while someone signs in.
+import type { EntityManager } from '@mikro-orm/core'
+import type { Request } from 'express'
+import request from 'supertest'
+import { createApp } from '../app.ts'
+import { describeDatabases, signedInCookie, testDatabase, testDatabases } from '../testing/test-databases.ts'
+import { firstUserId, User } from '../platform/users.ts'
+import { hashPassword } from './passwords.ts'
+import { pruneSignIns, resolveRequest } from './sessions.ts'
 import { authSettings } from './settings.ts'
 import { ApiToken, Device, Invite, KnownDevice, Session } from './entities.ts'
 
@@ -85,4 +90,30 @@ describeDatabases(testDatabases)('on $name', (database) => {
     expect(await pruneSignIns(orm, authSettings({}), now)).toBe(2)
     expect((await orm.em.fork().find(ApiToken, {}, { orderBy: { name: 'asc' } })).map((row) => row.name)).toEqual(['token 3', 'token 4'])
   })
+})
+
+test('a request that finds the session ended leaves the device to someone who signed in on it meanwhile', async () => {
+  const { orm } = await testDatabase()
+  const ann = await firstUserId(orm.em.fork())
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { username: 'ann', passwordHash: await hashPassword('right password 123') })
+  const settings = authSettings({})
+  const app = createApp(orm, {}, { auth: settings, log: () => {} })
+  const cookie = await signedInCookie(orm, ann)
+  await orm.em.fork().nativeDelete(Session, { personId: ann }) // (ended in the list of devices)
+
+  // The request looks for the session; before it goes on, ann signs in on the device.
+  let fresh = ''
+  const em = orm.em.fork() as EntityManager
+  const findOne = em.findOne.bind(em) as (...args: unknown[]) => Promise<unknown>
+  const signingInMeanwhile = async (...args: unknown[]) => {
+    const row = await findOne(...args)
+    if (args[0] !== Session) return row
+    const answer = await request(app).post('/api/auth/login').set('Cookie', cookie).send({ username: 'ann', password: 'right password 123' }).expect(200)
+    fresh = answer.headers['set-cookie'][0].split(';')[0]
+    return row
+  }
+  Object.assign(em, { findOne: signingInMeanwhile })
+  await resolveRequest(em, { get: () => cookie } as unknown as Request, settings)
+  expect(fresh).toMatch(/^pn_device=./)
+  await request(app).get('/api/me').set('Cookie', fresh).expect(200)
 })

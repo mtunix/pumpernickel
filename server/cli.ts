@@ -21,6 +21,7 @@
 //   node server/cli.ts row-counts [file]
 // prints the rows of each table of the SQLite file (by default the server's database) as JSON, without writing to it
 // (row-counts.ts): a deploy compares them before and after (scripts/deploy.ts; docs/reference/develop.md, "Develop").
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { EntityManager } from '@mikro-orm/core'
@@ -31,7 +32,7 @@ import { authSettings } from './auth/settings.ts'
 import { backupSqlite, BackupRefused } from './platform/backup.ts'
 import { describeDryRun, migrateDryRun } from './platform/dry-run.ts'
 import { openDatabase } from './db.ts'
-import { databaseConfig } from './platform/orm.ts'
+import { databaseConfig, type DatabaseConfig } from './platform/orm.ts'
 import { countRows, DatabaseFileRefused } from './platform/row-counts.ts'
 import { normalUsername, User, type UserRow } from './platform/users.ts'
 
@@ -117,12 +118,21 @@ async function rowCounts(file: string | undefined, env: Env): Promise<Result> {
   }
 }
 
+/** The refusal when the SQLite file config names isn't there (opening it would make an empty database), or undefined. */
+function noDatabase(config: DatabaseConfig): Result | undefined {
+  if (config.kind === 'postgres' || existsSync(config.path)) return undefined
+  return { out: `There is no database at ${config.path}.`, code: 1 }
+}
+
 /** login-link <username>: a sign-in link for that person. */
 async function loginLink(username: string, env: Env): Promise<Result> {
   const auth = authSettings(env)
   if (auth.mode === 'none') return { out: 'AUTH=none: nobody signs in, so there are no sign-in links.', code: 1 }
   if (auth.mode === 'header') return { out: 'AUTH=header: the proxy in front signs people in, so there are no sign-in links.', code: 1 }
-  const orm = await openDatabase(databaseConfig(env))
+  const config = databaseConfig(env)
+  const missing = noDatabase(config)
+  if (missing) return missing
+  const orm = await openDatabase(config)
   try {
     const em = orm.em.fork()
     const name = normalUsername(username)
@@ -156,7 +166,10 @@ function tokensOff(env: Env): Result | undefined {
 async function withPerson(username: string, env: Env, work: (em: EntityManager, person: UserRow) => Promise<Result>) {
   const off = tokensOff(env)
   if (off) return off
-  const orm = await openDatabase(databaseConfig(env))
+  const config = databaseConfig(env)
+  const missing = noDatabase(config)
+  if (missing) return missing
+  const orm = await openDatabase(config)
   try {
     const em = orm.em.fork()
     const name = normalUsername(username)

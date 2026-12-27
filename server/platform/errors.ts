@@ -1,0 +1,69 @@
+// What a request gets when it failed and no route answered it, and what the server's log says about it: the last
+// middleware of the API (app.ts) and of the built app (client.ts). Without it Express answers an HTML page, with the
+// stack and the server's paths unless NODE_ENV is production, and logs the error with all its properties: of a body
+// that isn't JSON that is the whole body, a password in it too.
+import { STATUS_CODES } from 'node:http'
+import { DriverException, ValidationError } from '@mikro-orm/core'
+import type { NextFunction, Request, Response } from 'express'
+import { serverMessages } from '../../shared/i18n/index.ts'
+import { acceptedLanguages, languageOf, localeFromLanguages } from '../../shared/locale.ts'
+
+/** What Express and its packages (http-errors: status, expose) add to an error. */
+type RequestError = Error & { status?: number; expose?: boolean; type?: string; code?: string }
+
+/**
+ * The 4xx of an error about the request itself: a body that can't be read (express.json), a % in the path that stands
+ * for nothing (the router's URIError), a file that isn't there (sendFile). Undefined for a fault of the server's. Only
+ * those: another error's status may be what some other server answered us.
+ */
+function refusedWith(error: RequestError) {
+  const { status } = error
+  if (typeof error.expose !== 'boolean' && !(error instanceof URIError)) return undefined
+  return status !== undefined && status >= 400 && status < 500 ? status : undefined
+}
+
+/**
+ * Whether error's message can quote what was sent: JSON.parse's (a piece of the text), the ORM's about a value of the
+ * wrong type or a row not found, Postgres's data exceptions ('invalid input syntax for type integer: "…"') and
+ * SQLite's 'unrecognized token: "…"' (the ORM writes the values into the SQL).
+ */
+const quotesValues = (error: Error) =>
+  error instanceof SyntaxError ||
+  error instanceof ValidationError ||
+  (error instanceof DriverException && (error.code?.startsWith('22') || error.message.startsWith('unrecognized token')))
+
+/** error's stack, which begins with its message; only where it happened if the message can quote what was sent. */
+function traceOf(error: Error) {
+  const stack = error.stack ?? String(error)
+  if (!quotesValues(error)) return stack
+  const frames = stack.split('\n').filter((line) => /^ +at .*:\d+:\d+\)?$/.test(line))
+  return [`${error.name} (its message is left out: it can quote what was sent)`, ...frames].join('\n')
+}
+
+/**
+ * Answers an error, whatever NODE_ENV says: under /api with JSON, elsewhere with a line of text, never with the error's
+ * own words. log hears the method, the path (without the query, where a link's token stands) and, for a fault, the
+ * stack; for a refusal only its kind. Never the body, a header or the error's other properties.
+ */
+export function answerErrors({ log = console.error }: { log?: (message: string) => void } = {}) {
+  return (error: RequestError, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) return next(error) // too late for an answer: Express breaks the connection off
+    const refused = refusedWith(error)
+    log(`${req.method} ${req.path}: ${refused ? `${refused} ${error.type ?? error.code ?? error.name}` : traceOf(error)}`)
+    res.status(refused ?? 500)
+    if (!isApi(req)) return void res.type('text').send(STATUS_CODES[refused ?? 500])
+    const { errors } = messagesFor(req)
+    res.json({ error: refused === 413 ? errors.tooLarge : refused ? errors.unreadable : errors.fault })
+  }
+}
+
+/** Middleware (the last under /api, client.ts): a route there isn't, in JSON like the API's other answers. */
+export const noSuchApiRoute = (req: Request, res: Response) => void res.status(404).json({ error: messagesFor(req).errors.noSuchRoute })
+
+const isApi = (req: Request) => /^\/api(\/|$)/i.test(req.path)
+
+/**
+ * The messages in the language the request asks for, which the app sends as it shows it. Not t(): a body is read before
+ * the request has its locale (settings/request-locale.ts), and with the database failing it would never get one.
+ */
+export const messagesFor = (req: Request) => serverMessages[languageOf(localeFromLanguages(acceptedLanguages(req.get('Accept-Language'))))]
