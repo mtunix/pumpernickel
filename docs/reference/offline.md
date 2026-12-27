@@ -21,7 +21,6 @@ The app keeps working without a connection to the server (no network, VPN down, 
   phone is read again too, 30 s later and once the connection is back. That covers the days read since the app started
   and the changes' own days. The others wait until their page is opened: other days and lists over a time saved before,
   the week's kcal of other days after an entry or activity of one was changed or deleted (such a change names no day),
-  an extra without a set in the Training week, where it counts nothing,
   other pages than the one a plan entry, a food or the profile was changed on, and changes made on another device.
   Searches, exports and `/api/foods/*` are not saved.
   With no room left on the phone an answer isn't either, and the page still gets it.
@@ -41,7 +40,9 @@ The app keeps working without a connection to the server (no network, VPN down, 
   recognised: a page names the change, `writes.sets(…)`, and sends it with `api.send`; `api.put`, `post` and `delete`
   refuse a queueable url), its label in the status bar and what it changes in each answer (entries,
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, the Training week's sets per muscle
-  group, From training). Where the server has
+  group, From training). What a set, extra, skip, swap or boulder does to the exercises of its day is told once, for the Training
+  day, the week and the energy (`client/offline/training-overlay.ts`): so all three have one swapped in for two after another
+  stand in for the last, as the server does. Where the server has
   the rule it is imported, not copied: activity kcal and the rounding (`shared/energy.ts`), which set details are kept
   (`shared/training/rules.ts`; a set's bands sorted, `shared/training/bands.ts`), what boulders do to a session (`shared/training/climbs.ts`), the Training week
   (`shared/training/week.ts`; `/api/weeks/:date` sends what it is counted from as `sources`: each exercise's muscle

@@ -2,12 +2,12 @@
 // by which a queued one is recognised), what the status bar calls it, and what it changes in the answers the pages
 // read until the server has it. queue.ts keeps and sends them (isQueueable, labelOf); common/api.ts lays the waiting
 // ones over every answer it reads (applyPending). Where the server has the rule (activity kcal, rounding, which set
-// details are kept, From training, the diary's changes and totals), its own function is used here and in
-// diary-overlay.ts, which works out the diary's and the energy's sums.
+// details are kept, From training, the diary's changes and totals), its own function is used here, in diary-overlay.ts,
+// which works out the diary's and the energy's sums, and in training-overlay.ts, what a day's exercises become.
 import { weekOf } from '../../shared/dates.ts'
 import { activityKcal } from '../../shared/energy.ts'
 import { compareText } from '../../shared/text.ts'
-import { detailsWithin, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
+import { withSetDetail, type SetValues } from '../../shared/training/rules.ts'
 import type { Asked } from '../../shared/training/instead.ts'
 import { weekTotals, type WeekSources } from '../../shared/training/week.ts'
 import { bandIdsOf, isBandIds } from '../../shared/training/bands.ts'
@@ -17,8 +17,9 @@ import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import { getT, type Messages } from '../i18n/index.ts'
 import type { DayActivity, Energy, Weights } from '../energy/nutrition-types.ts'
 import type { SupplementDay } from '../supplements/supplement-types.ts'
-import type { Day, DayEntry, Week } from '../training/types.ts'
+import type { Day, Week } from '../training/types.ts'
 import { addEntry, changedEntry, replaceEntry, withDiaryChanges, withEnergyChanges } from './diary-overlay.ts'
+import { nothingAsked, type OnDay, onEnergyDay, onTrainingDay, onWeekDay } from './training-overlay.ts'
 
 export type Method = 'POST' | 'PUT' | 'DELETE'
 
@@ -83,68 +84,11 @@ const at = (pattern: string) =>
       .replace(':code', '(?<code>[^/]+)'),
   )
 
-/** The day's entry of the exercise a write is about; undefined on another date, or when the exercise isn't on the day. */
-const entryOf = (day: Day, write: Write, date: string) =>
-  write.params.date === date ? day.entries.find((entry) => entry.exerciseId === Number(write.params.exerciseId)) : undefined
-
-/** The same in what the energy counts the day's training from. */
-const trainingOf = (energy: Energy, write: Write, date: string) =>
-  write.params.date === date ? energy.training?.sources.find((source) => source.exerciseId === Number(write.params.exerciseId)) : undefined
-
-/** The same in what the Training week is counted from, on the write's own date. */
-const weekEntryOf = (sources: WeekSources, write: Write) =>
-  sources.days.find((day) => day.date === write.params.date && day.exerciseId === Number(write.params.exerciseId))
-
-const nothingAsked: Asked = { sets: '', reps: '', optional: false }
-
-/** An exercise planned twice that day is skipped, and to do again, in both its entries. */
-function setSkipped(entries: DayEntry[], exerciseId: number, skipped: boolean) {
-  for (const entry of entries) if (entry.exerciseId === exerciseId) entry.skipped = skipped
-}
-
-/** The swapped-in one of a skipped exercise asks for nothing any more, once that is to do again or another is swapped in. */
-function endSwap(entries: DayEntry[], exerciseId: number) {
-  for (const entry of entries) if (entry.insteadOf === exerciseId) Object.assign(entry, nothingAsked, { insteadOf: undefined })
-}
-
-/** The same in what the week is counted from, on the write's own date. */
-function endSwapInWeek(sources: WeekSources, { params }: Write) {
-  for (const day of sources.days) if (day.date === params.date && day.insteadOf === Number(params.exerciseId)) delete day.insteadOf
-}
-
-/** The same in what the energy counts the day's training from; instead: only of the exercise swapped in, taken off the day. */
-function endPlannedSwap(energy: Energy, { exerciseId, instead }: { exerciseId?: number; instead?: number }) {
-  for (const source of energy.training?.sources ?? [])
-    if (source.plan?.insteadOf !== undefined && (source.plan.insteadOf === exerciseId || source.exerciseId === instead)) source.plan = null
-}
-
 const neckOf = (write: Write) => (typeof write.body.neckCm === 'number' ? write.body.neckCm : null)
 
 /** A session with a waiting row of boulders in it; as it was when the server would refuse the row. */
 const climbed = (write: Write, session: ClimbSession) =>
   isClimbCounts(write.body) ? withClimbs(session, { ...write.body, colourId: Number(write.params.colourId) }) : session
-
-/** Puts a session into its entry of the day, without climbs when it has none, as the server sends it. */
-function setSession(entry: DayEntry, { setsDone, climbs }: ClimbSession) {
-  entry.setsDone = setsDone
-  if (climbs.length) entry.climbs = climbs
-  else delete entry.climbs
-}
-
-/** An extra that isn't on the day as it was read, with the name its change carries (one queued by an older app: a sets PUT of 0). */
-const extraOf = (write: Write, exerciseId: number, setsDone: number): DayEntry => ({
-  exerciseId,
-  name: (write.optimistic as { name?: string } | undefined)?.name ?? getT().offline.writes.extra,
-  sets: '',
-  reps: '',
-  notes: '',
-  optional: false,
-  setsDone,
-  extra: true,
-  skipped: false,
-  details: [],
-  previous: null,
-})
 
 /** What an exercise swapped in takes over, as its change carries it; nothing on one that carries nothing. */
 const askedOf = (write: Write): Asked => {
@@ -152,8 +96,18 @@ const askedOf = (write: Write): Asked => {
   return { sets, reps, optional }
 }
 
-/** An exercise's own effort goes with it when it is taken out of the day, as on the server; 0, the rest's, is no exercise's. */
-const dropEffort = (day: Day, exerciseId: number) => (day.efforts = (day.efforts ?? []).filter((e) => e.exerciseId === 0 || e.exerciseId !== exerciseId))
+/**
+ * The effects of a change of the exercises on its day (training-overlay.ts), told once, on each answer that has them: the
+ * day, its week and the energy.
+ */
+const onExercises = (change: (day: OnDay, write: Write) => void): Effects => ({
+  training: (day, write, date) => write.params.date === date && change(onTrainingDay(day, nameOf(write)), write),
+  week: (sources, write, { from, to }) => write.params.date >= from && write.params.date <= to && change(onWeekDay(sources, write.params.date), write),
+  energy: ({ training }, write, date) => write.params.date === date && training && change(onEnergyDay(training), write),
+})
+
+/** What an extra added while waiting is called: by the name its change carries (one queued by an older app: a sets PUT of 0). */
+const nameOf = (write: Write) => (write.optimistic as { name?: string } | undefined)?.name ?? getT().offline.writes.extra
 
 const kinds = {
   logFood: {
@@ -314,42 +268,13 @@ const kinds = {
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/exercises/:exerciseId',
     onServer: { week: ['energy/:date'], laterDays: ['days/:date'] }, // the week's target; last time, the record, a stall
-    effects: {
-      training(day, write, date) {
-        if (write.params.date !== date) return
-        const exerciseId = Number(write.params.exerciseId)
-        const entry = entryOf(day, write, date)
-        if (write.method === 'PUT') {
-          const setsDone = Number(write.body.setsDone)
-          if (entry) {
-            entry.details = detailsWithin(entry.details, setsDone)
-            setSession(entry, { setsDone, climbs: climbsWithin(entry.climbs ?? [], setsDone) })
-          } else day.entries.push(extraOf(write, exerciseId, setsDone))
-        } else {
-          dropEffort(day, exerciseId)
-          if (entry?.extra) day.entries = day.entries.filter((e) => e !== entry)
-          else if (entry) {
-            entry.details = []
-            setSession(entry, { setsDone: 0, climbs: [] })
-          }
-        }
-      },
-      week(sources, write, { from, to }) {
-        const { date } = write.params
-        if (date < from || date > to) return
-        const exerciseId = Number(write.params.exerciseId)
-        const setsDone = write.method === 'PUT' ? Number(write.body.setsDone) : 0
-        const day = weekEntryOf(sources, write)
-        if (day) day.setsDone = setsDone
-        else sources.days.push({ date, exerciseId, planned: [], setsDone, skipped: false }) // an extra
-        if (day && write.method === 'DELETE') delete day.insteadOf
-      },
-      energy(energy, write, date) {
-        const source = trainingOf(energy, write, date)
-        if (source) source.setsDone = write.method === 'PUT' ? Number(write.body.setsDone) : 0
-        if (source && write.method === 'DELETE') endPlannedSwap(energy, { instead: source.exerciseId })
-      },
-    },
+    effects: onExercises((day, { method, params, body }) => {
+      const exerciseId = Number(params.exerciseId)
+      const setsDone = Number(body.setsDone)
+      if (method === 'DELETE') return day.takeOut(exerciseId)
+      day.put(exerciseId) // (also without a set: an extra an older app queued)
+      day.log(exerciseId, ({ climbs }) => ({ setsDone, climbs: climbsWithin(climbs, setsDone) }))
+    }),
   },
   /**
    * An extra put on a day without a set (PUT: one on it already stays as it is), or taken off it while it has none
@@ -359,54 +284,23 @@ const kinds = {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/extras/:exerciseId',
-    onServer: { week: ['energy/:date'] }, // the week's target, when one swapped in goes (the Training week lists an extra, but without a set it counts nothing)
-    effects: {
-      training(day, write, date) {
-        if (write.params.date !== date) return
-        const exerciseId = Number(write.params.exerciseId)
-        const entry = day.entries.find((e) => e.exerciseId === exerciseId)
-        if (write.method === 'PUT') {
-          if (!entry) day.entries.push(extraOf(write, exerciseId, 0))
-          return
-        }
-        if (entry && entry.setsDone > 0) return
-        day.entries = day.entries.filter((e) => e.exerciseId !== exerciseId || !e.extra)
-        dropEffort(day, exerciseId)
-      },
-      // One swapped in takes with it what it was asked for.
-      week(sources, write) {
-        const day = weekEntryOf(sources, write)
-        if (day && write.method === 'DELETE' && !day.setsDone) delete day.insteadOf
-      },
-      energy(energy, write, date) {
-        const source = trainingOf(energy, write, date)
-        if (source && write.method === 'DELETE' && !source.setsDone) endPlannedSwap(energy, { instead: source.exerciseId })
-      },
-    },
+    onServer: { week: ['energy/:date'] }, // the week's target, when one swapped in goes
+    effects: onExercises((day, { method, params }) => {
+      const exerciseId = Number(params.exerciseId)
+      if (method === 'PUT') day.put(exerciseId)
+      else if (!day.setsDone(exerciseId)) day.takeOut(exerciseId)
+    }),
   },
   skip: {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/exercises/:exerciseId/skip',
     onServer: { week: ['energy/:date'], laterDays: ['days/:date'] }, // the week's target; a stall
-    effects: {
-      training(day, write, date) {
-        if (write.params.date !== date) return
-        const exerciseId = Number(write.params.exerciseId)
-        setSkipped(day.entries, exerciseId, write.method === 'PUT')
-        if (write.method === 'DELETE') endSwap(day.entries, exerciseId)
-      },
-      week(sources, write) {
-        const day = weekEntryOf(sources, write)
-        if (day) day.skipped = write.method === 'PUT'
-        if (write.method === 'DELETE') endSwapInWeek(sources, write)
-      },
-      energy(energy, write, date) {
-        const source = trainingOf(energy, write, date)
-        if (source) source.skipped = write.method === 'PUT'
-        if (write.method === 'DELETE' && write.params.date === date) endPlannedSwap(energy, { exerciseId: Number(write.params.exerciseId) })
-      },
-    },
+    effects: onExercises((day, { method, params }) => {
+      const exerciseId = Number(params.exerciseId)
+      day.setSkipped(exerciseId, method === 'PUT')
+      if (method === 'DELETE') day.endSwap(exerciseId)
+    }),
   },
   /**
    * Another exercise done instead of a planned one (PUT: that one skipped, the other on the day with what it takes over,
@@ -417,58 +311,14 @@ const kinds = {
     methods: ['PUT', 'DELETE'],
     path: 'days/:date/exercises/:exerciseId/instead/:insteadId',
     onServer: { week: ['energy/:date'], laterDays: ['days/:date'] }, // the week's target; a stall
-    effects: {
-      training(day, write, date) {
-        if (write.params.date !== date) return
-        const [exerciseId, insteadId] = [Number(write.params.exerciseId), Number(write.params.insteadId)]
-        const planned = day.entries.find((e) => e.exerciseId === exerciseId)
-        const instead = day.entries.find((e) => e.exerciseId === insteadId)
-        if (write.method === 'DELETE') {
-          if (instead?.insteadOf !== exerciseId || instead.setsDone > 0) return
-          day.entries = day.entries.filter((e) => e !== instead)
-          dropEffort(day, insteadId)
-          setSkipped(day.entries, exerciseId, false)
-          return
-        }
-        setSkipped(day.entries, exerciseId, true)
-        endSwap(day.entries, exerciseId)
-        if (instead && !instead.extra) return // (in the plan that day itself)
-        const entry: DayEntry = { ...(instead ?? extraOf(write, insteadId, 0)), ...askedOf(write), insteadOf: planned && exerciseId }
-        const others = day.entries.filter((e) => e !== instead)
-        day.entries = planned ? others.flatMap((e) => (e === planned ? [e, entry] : [e])) : [...others, entry]
-      },
-      week(sources, write) {
-        const { date } = write.params
-        const [exerciseId, insteadId] = [Number(write.params.exerciseId), Number(write.params.insteadId)]
-        const planned = weekEntryOf(sources, write)
-        const instead = sources.days.find((day) => day.date === date && day.exerciseId === insteadId)
-        if (write.method === 'DELETE') {
-          if (instead && instead.setsDone > 0) return
-          if (instead?.insteadOf === exerciseId) delete instead.insteadOf // (without it: a bouldering session, which takes over nothing)
-          if (planned) planned.skipped = false
-          return
-        }
-        if (!planned) return // nothing of it done or planned to come
-        planned.skipped = true
-        endSwapInWeek(sources, write)
-        const asked = askedOf(write)
-        if (!asked.sets || asked.optional || instead?.planned.length) return
-        if (instead) instead.insteadOf = exerciseId
-        else sources.days.push({ date, exerciseId: insteadId, planned: [], setsDone: 0, skipped: false, insteadOf: exerciseId })
-      },
-      energy(energy, write, date) {
-        if (write.params.date !== date) return
-        const [exerciseId, insteadId] = [Number(write.params.exerciseId), Number(write.params.insteadId)]
-        const planned = trainingOf(energy, write, date)
-        const instead = energy.training?.sources.find((source) => source.exerciseId === insteadId)
-        if (write.method === 'DELETE' && instead && instead.setsDone > 0) return
-        if (planned) planned.skipped = write.method === 'PUT'
-        endPlannedSwap(energy, { exerciseId })
-        const asked = askedOf(write)
-        if (write.method === 'PUT' && instead && !instead.plan && asked.sets)
-          instead.plan = { sets: asked.sets, minutes: null, optional: asked.optional, insteadOf: exerciseId }
-      },
-    },
+    effects: onExercises((day, write) => {
+      const [exerciseId, insteadId] = [Number(write.params.exerciseId), Number(write.params.insteadId)]
+      const isUndone = write.method === 'DELETE'
+      if (isUndone && (day.setsDone(insteadId) || !day.isSwappedIn(exerciseId, insteadId))) return
+      if (isUndone) day.takeOut(insteadId)
+      else day.swapIn(exerciseId, insteadId, askedOf(write))
+      day.setSkipped(exerciseId, !isUndone)
+    }),
   },
   setDetail: {
     label: 'sets',
@@ -477,15 +327,15 @@ const kinds = {
     onServer: { laterDays: ['days/:date'] },
     effects: {
       training(day, write, date) {
-        const entry = entryOf(day, write, date)
-        if (!entry || write.method !== 'PUT') return
+        if (write.params.date !== date || write.method !== 'PUT') return
         const reps = (write.body.reps as number | null | undefined) ?? null
         const weightKg = (write.body.weightKg as number | null | undefined) ?? null
         const easierReps = (write.body.easierReps as number | null | undefined) ?? null
         const timedReps = (write.body.timedReps as number | null | undefined) ?? null
         const bands = isBandIds(write.body.bands) ? bandIdsOf(write.body.bands) : null // sorted, as the server keeps them
         const detail = { setNumber: Number(write.params.setNumber), reps, weightKg, easierReps, timedReps, bands }
-        entry.details = withSetDetail(entry.details, entry.setsDone, detail)
+        for (const entry of day.entries)
+          if (entry.exerciseId === Number(write.params.exerciseId)) entry.details = withSetDetail(entry.details, entry.setsDone, detail)
       },
     },
   },
@@ -495,25 +345,7 @@ const kinds = {
     methods: ['PUT'],
     path: 'days/:date/exercises/:exerciseId/climbs/:colourId',
     onServer: { week: ['energy/:date'], laterDays: ['days/:date'] },
-    effects: {
-      training(day, write, date) {
-        const entry = entryOf(day, write, date)
-        if (entry) setSession(entry, climbed(write, { setsDone: entry.setsDone, climbs: entry.climbs ?? [] }))
-      },
-      week(sources, write, { from, to }) {
-        const { date } = write.params
-        if (date < from || date > to) return
-        const exerciseId = Number(write.params.exerciseId)
-        const day = weekEntryOf(sources, write)
-        const { setsDone } = climbed(write, { setsDone: day?.setsDone ?? 0, climbs: [] })
-        if (day) day.setsDone = setsDone
-        else sources.days.push({ date, exerciseId, planned: [], setsDone, skipped: false }) // an extra
-      },
-      energy(energy, write, date) {
-        const source = trainingOf(energy, write, date)
-        if (source) source.setsDone = climbed(write, { setsDone: source.setsDone, climbs: [] }).setsDone
-      },
-    },
+    effects: onExercises((day, write) => day.log(Number(write.params.exerciseId), (session) => climbed(write, session))),
   },
   setting: {
     label: 'setting',

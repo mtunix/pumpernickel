@@ -310,7 +310,8 @@ them (units, language & format, adding a theme, the tests).
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes: a builder each, `writes.sets(…)`, with its url's pattern, its label and what it shows over
   loaded data until sent; the answers they show in, one table), `diary-overlay.ts` (the sums that follow from them in
-  the day's diary and its energy), `optimistic.ts` (an entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with
+  the day's diary and its energy), `training-overlay.ts` (what one of the training does to the exercises of its day, once for the
+  Training day, the week and the energy), `optimistic.ts` (an entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with
   the server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB, a database per person), `person-data.ts`
   (switching between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/common/api.ts` puts them together.

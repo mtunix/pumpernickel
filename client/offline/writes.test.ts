@@ -433,6 +433,41 @@ describe('a swap waiting', () => {
     expect(onDay(build.swap({ ...at, insteadId: 2 }, { name: 'Squats', ...asked })).entries).toEqual([skipped, squats])
   })
 
+  describe('swapped in for one and then for another, it stands in for the last', () => {
+    const forSquats = build.swap({ ...at, exerciseId: 2 }, { name: 'Push-ups', sets: '3', reps: '5', optional: false })
+
+    test('on the day and in what today is counted from', () => {
+      expect(onDay(swap, forSquats).entries).toEqual([skipped, ['(Squats)', '3', '5', undefined], ['Push-ups', '3', '5', 2]])
+      const source = { setsDone: 0, skipped: false, code: '02054', minutesPerSet: 3 }
+      const plan = { sets: '3', minutes: null, optional: false }
+      const sources = [
+        { ...source, exerciseId: 1, name: 'Bench press', plan },
+        { ...source, exerciseId: 2, name: 'Squats', plan },
+        { ...source, exerciseId: 3, name: 'Push-ups', plan: null },
+      ]
+      const energy = { ready: false, activities: [], planned: [], training: { sources, overrides: [], codes: {}, planned: true } } as unknown as Energy
+      const today = applyPending('/api/energy/2026-11-10', energy, [swap, forSquats], context()) as Energy
+      expect(today.training!.sources.map((s) => [s.skipped, s.plan?.insteadOf])).toEqual([
+        [true, undefined],
+        [true, undefined],
+        [false, 2],
+      ])
+    })
+
+    test('in the week, also when nothing is planned of the last, which is optional', () => {
+      const week: Week = {
+        start: '2026-11-09',
+        end: '2026-11-15',
+        groups: [{ id: 1, name: 'Chest', setsDone: 0, setsPlanned: 0 }],
+        sources: { exercises: [{ id: 3, groupIds: [1] }], days: [{ date: at.date, exerciseId: 1, planned: [4], setsDone: 0, skipped: false }] },
+      }
+      const ifYouLike = build.swap({ ...at, exerciseId: 2 }, { name: 'Push-ups', sets: '3', reps: '5', optional: true })
+      const planned = (...writes: PendingWrite[]) =>
+        (applyPending('/api/weeks/2026-11-09', structuredClone(week), writes, context()) as Week).groups[0]!.setsPlanned
+      expect([planned(swap), planned(swap, ifYouLike)]).toEqual([4, 0])
+    })
+  })
+
   test('on the day: planned twice, both are skipped, and to do again once it is undone', () => {
     const { entries } = day()
     const twice = { ...day(), entries: [...entries, { ...entries[0]!, sets: '2' }] }
@@ -576,6 +611,21 @@ test('the Training week: sets and skips waiting count as the server will count t
 
   const { sources: _, ...before } = week // saved on the phone before it came with them: stays as it was
   expect(applyPending('/api/weeks/2026-11-09', structuredClone(before), [build.sets(at(tuesday, 1), 1)], context())).toEqual(before)
+})
+
+test('training: of an exercise planned twice that day, both entries have the sets logged while waiting, as the server sends them', () => {
+  const entry = { name: 'Push-ups', sets: '3', reps: '10', notes: '', optional: false, setsDone: 1, extra: false, skipped: false, details: [], previous: null }
+  const day: Day = { date: '2026-11-10', note: '', efforts: [], bodyKg: null, entries: [1, 2, 1].map((exerciseId) => ({ ...entry, exerciseId })) }
+  const at = { date: '2026-11-10', exerciseId: 1 }
+  const detail = { reps: 9, weightKg: null, easierReps: null, timedReps: null, bands: null }
+  const waiting = [build.sets(at, 2), build.setDetail({ ...at, setNumber: 2 }, detail)]
+  const { entries } = applyPending('/api/days/2026-11-10', day, waiting, context()) as Day
+  const logged = { setsDone: 2, details: [{ setNumber: 2, ...detail }] }
+  expect(entries).toEqual([
+    { ...entry, exerciseId: 1, ...logged },
+    { ...entry, exerciseId: 2 },
+    { ...entry, exerciseId: 1, ...logged },
+  ])
 })
 
 test("training: a set's bands, sorted; bands alone keep a set, an empty list (or what no bands are) is none", () => {
@@ -864,6 +914,15 @@ describe('boulders of a session', () => {
     expect(dayWith({ setsDone: 1, climbs: [row(3, 1)] }, [build.climbs(at, row(3, 0))])).toEqual({ exerciseId: 7, ...bouldering, setsDone: 1 })
     expect(dayWith({}, [build.climbs(at, row(3, 0))])).toEqual({ exerciseId: 7, ...bouldering, setsDone: 0 })
     expect(dayWith({}, [build.climbs(at, row(3, 100))])).toEqual({ exerciseId: 7, ...bouldering, setsDone: 0 })
+  })
+
+  test('on a day without the session (taken off on another device), a row of 0 puts none on it, one with a boulder does', () => {
+    const entriesWith = (write: PendingWrite) => {
+      const day: Day = { date: at.date, note: '', efforts: [], bodyKg: null, entries: [] }
+      return (applyPending('/api/days/2026-11-10', day, [write], context()) as Day).entries.map((entry) => [entry.exerciseId, entry.setsDone])
+    }
+    expect(entriesWith(build.climbs(at, row(3, 0)))).toEqual([])
+    expect(entriesWith(build.climbs(at, row(3, 1)))).toEqual([[7, 1]])
   })
 
   test('the week counts the session as one set, however many boulders', () => {
