@@ -60,6 +60,53 @@ test('saves changed fields of an entry', async () => {
   })
 })
 
+test('removed with a change of it still waiting for the one before: that one is not sent, and nothing is said to be missing', async () => {
+  await seed()
+  render(<PlanPage />)
+  const pushUps = within(await screen.findByRole('group', { name: 'Push-ups' }))
+  const answer = holdRequest('PUT', '/api/plan/1')
+  await userEvent.type(pushUps.getByRole('textbox', { name: 'Sets' }), '–5')
+  await userEvent.type(pushUps.getByRole('textbox', { name: 'Notes' }), '!')
+  await userEvent.click(pushUps.getByRole('button', { name: 'Remove' }))
+  answer()
+  await vi.waitFor(() => expect(screen.queryByRole('group', { name: 'Push-ups' })).not.toBeInTheDocument())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('the focus goes on to the next entry when one is removed, and to New plan or New holiday when one is deleted', async () => {
+  const api = await seed()
+  await api.post('/api/plans').send({ startsOn: '2030-01-07', note: 'Later' }).expect(201)
+  await api.post('/api/holidays').send({ startsOn: '2030-02-01', endsOn: '2030-02-10', note: 'Ski' }).expect(201)
+  render(<PlanPage />)
+  const entry = async (name: string) => within(await screen.findByRole('group', { name }))
+  await userEvent.click((await entry('Push-ups')).getByRole('button', { name: 'Remove' }))
+  await vi.waitFor(async () => expect((await entry('Dips')).getByRole('button', { name: 'Remove' })).toHaveFocus())
+
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Plan to show' }), '2')
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete plan' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'New plan' })).toHaveFocus())
+
+  await userEvent.click(screen.getByRole('button', { name: /Ski/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete holiday' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'New holiday' })).toHaveFocus())
+})
+
+test('an entry added after the last one was removed is saved, though SQLite gives it the same id', async () => {
+  const api = await seed()
+  render(<PlanPage />)
+  const wednesday = within(await screen.findByRole('region', { name: 'Wednesday' }))
+  await userEvent.click(within(await wednesday.findByRole('group', { name: 'Dips' })).getByRole('button', { name: 'Remove' }))
+  await vi.waitFor(() => expect(wednesday.queryByRole('group', { name: 'Dips' })).not.toBeInTheDocument())
+  await userEvent.selectOptions(wednesday.getByRole('combobox', { name: 'Exercise to add' }), 'Dips')
+  await userEvent.click(wednesday.getByRole('button', { name: 'Add' }))
+  await userEvent.type(within(await wednesday.findByRole('group', { name: 'Dips' })).getByRole('textbox', { name: 'Sets' }), '7')
+  await userEvent.tab()
+  await vi.waitFor(async () => expect((await api.get('/api/plan')).body[1]).toMatchObject({ id: 2, sets: '7' }))
+})
+
 test('adds an exercise to a weekday', async () => {
   const api = await seed()
   render(<PlanPage />)

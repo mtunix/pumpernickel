@@ -47,11 +47,14 @@ export function SwapSheet(
 ) {
   const last = useRef(props.exercise) // still shown while the sheet closes
   if (props.exercise) last.current = props.exercise
-  const open = useRef(props.exercise)
-  open.current = props.exercise
   const shown = last.current
   const picked = useRef(false)
   if (props.exercise) picked.current = false
+  // Which opening this is: what is still being added for one before is no pick for it, though it is for the same exercise.
+  const opening = useRef({ number: 0, open: false })
+  if (props.exercise && !opening.current.open) opening.current.number++
+  opening.current.open = !!props.exercise
+  const { number } = opening.current
   return (
     <Sheet open={!!props.exercise} onOpenChange={(open) => !open && props.onClose()}>
       <SheetContent
@@ -67,10 +70,10 @@ export function SwapSheet(
         {shown && (
           <SwapList
             {...props}
-            key={shown.id}
+            key={number}
             exercise={shown}
             onPick={(exercise) => {
-              if (open.current?.id !== shown.id) return
+              if (!opening.current.open || opening.current.number !== number) return
               picked.current = true
               props.onPick(exercise)
               props.onClose()

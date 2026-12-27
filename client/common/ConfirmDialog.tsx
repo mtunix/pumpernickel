@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,7 +12,10 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useT } from '../i18n/index.ts'
 
-/** Asks before a button (the child) does what can't be taken back, or what takes something along: title, text and two answers. */
+/**
+ * Asks before a button (the child) does what can't be taken back, or what takes something along: title, text and two
+ * answers. A yes counts once each time it is opened: it can be tapped again while it fades out.
+ */
 export function ConfirmDialog(props: {
   title: string
   text: string
@@ -22,8 +26,16 @@ export function ConfirmDialog(props: {
   children: React.ReactElement
 }) {
   const t = useT()
+  const confirmed = useRef(false)
+
+  function confirm() {
+    if (confirmed.current) return
+    confirmed.current = true
+    props.onConfirm()
+  }
+
   return (
-    <AlertDialog>
+    <AlertDialog onOpenChange={(open) => open && (confirmed.current = false)}>
       <AlertDialogTrigger asChild>{props.children}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -32,7 +44,7 @@ export function ConfirmDialog(props: {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{props.cancel ?? t.common.cancel}</AlertDialogCancel>
-          <AlertDialogAction variant={props.destructive ? 'destructive' : 'default'} onClick={props.onConfirm}>
+          <AlertDialogAction variant={props.destructive ? 'destructive' : 'default'} onClick={confirm}>
             {props.confirm}
           </AlertDialogAction>
         </AlertDialogFooter>

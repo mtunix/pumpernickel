@@ -98,6 +98,33 @@ test('a value sent stays while an older answer is read on its way', async () => 
   expect(field('Sets')).toHaveValue('4')
 })
 
+test('what the page itself changes while the value it shows as saved is on its way shows, and is not sent over', async () => {
+  const { sent, field, savedIs, answer } = setup()
+  type(field('Sets'), '4')
+  leave(field('Sets'))
+  savedIs({ sets: '4', notes: '' }) // the page shows it at once,
+  savedIs({ sets: '', notes: '' }) // and empties it, as another exercise in a plan entry's place does
+  await answer(true)
+  expect(field('Sets')).toHaveValue('')
+  type(field('Notes'), 'Slow')
+  leave(field('Notes'))
+  expect(sent[1]).toEqual({ sets: '', notes: 'Slow' })
+})
+
+test('changed back at once: the first change, read before the second is answered, does not show again', async () => {
+  const { field, savedIs, answer } = setup()
+  type(field('Sets'), '4')
+  leave(field('Sets'))
+  await answer(true)
+  type(field('Sets'), '3')
+  leave(field('Sets'))
+  savedIs({ sets: '4', notes: '' })
+  expect(field('Sets')).toHaveValue('3')
+  await answer(true)
+  savedIs({ sets: '3', notes: '' })
+  expect(field('Sets')).toHaveValue('3')
+})
+
 test('a refused value goes back to what is saved', async () => {
   const { field, answer } = setup()
   type(field('Sets'), '99')

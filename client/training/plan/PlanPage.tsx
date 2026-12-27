@@ -1,13 +1,15 @@
 // More → Plan: the plans (PlansCard.tsx), the holidays (HolidayCards.tsx: each a week of its own, shown in the same
 // editor), an empty plan's starter plans (StarterCard.tsx), the volume card (VolumeCard.tsx) and a card per weekday with
 // its entries (PlanEntryFields.tsx).
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import type { AppSettings } from '../../app/app-settings.ts'
 import { api } from '../../common/api.ts'
+import { useFocusWhenLost, useFocusWhenRowGoes } from '../../common/focus.ts'
+import { useChangesInTurn } from '../../common/in-turn.ts'
 import { usePageData } from '../../common/page-data.ts'
 import type { Exercise, Group, Holiday, Plan, PlanEntry } from '../types.ts'
 import type { TrainingActivity } from '../../energy/nutrition-types.ts'
@@ -66,6 +68,16 @@ export function PlanPage() {
   // What the holiday shown keeps apart, as shown on its entries and in its list alike.
   const { apart: apartShown, keepApart } = useKeepApart(holidaysRead, shownHoliday, entries.save)
 
+  // One after another, so a swap or a move doesn't overtake what was typed just before it.
+  const { change: changeInTurn, remove } = useChangesInTurn()
+  /** Sends the whole of what a url names. */
+  const put = (url: string, body: unknown) => changeInTurn(url, () => api.put(url, body))
+
+  const page = useRef<HTMLDivElement>(null)
+  const whenFocusLost = useFocusWhenLost()
+  const newOne = (of: 'plan' | 'holiday') => page.current?.querySelector<HTMLElement>(`[data-new="${of}"]`)
+  const entryGoes = useFocusWhenRowGoes(page, () => newOne('plan'))
+
   // A plan that has ended is kept as it was: it is what those days were planned with.
   const ended = (plan: Plan) => !!plan.endsOn && plan.endsOn < today
   const readOnly = !!shown && ended(shown)
@@ -96,14 +108,15 @@ export function PlanPage() {
     if (await changePlans(api.post<Plan>(url, plan).then((answer) => (added = answer)))) setPlanId(added!.id)
   }
 
-  /** Deletes a plan or holiday; the one of today shows then, unless another was picked meanwhile. */
-  async function deletePlan(url: string, id: number) {
-    if (await changePlans(api.delete(url))) setPlanId((shown) => (shown === id ? null : shown))
+  /** Deletes a plan or holiday; the one of today shows then, unless another was picked meanwhile. The focus goes on to "New plan" or "New holiday". */
+  async function deletePlan(kind: 'plan' | 'holiday', id: number) {
+    whenFocusLost(() => newOne(kind))
+    if (await changePlans(remove(`/api/${kind}s/${id}`))) setPlanId((shown) => (shown === id ? null : shown))
   }
 
   function saveHoliday(id: number, changed: HolidayDates) {
     setPlanId((shown) => shown ?? id) // (shown as the one of today: its new dates may leave today)
-    return changePlans(api.put(`/api/holidays/${id}`, changed))
+    return changePlans(put(`/api/holidays/${id}`, changed))
   }
 
   /**
@@ -123,7 +136,7 @@ export function PlanPage() {
     if (!plan) return false
     return save(
       plan.map((e) => (e.id === fields.id ? { ...fields, apart: e.apart } : e)),
-      () => api.put(`/api/plan/${fields.id}`, fields),
+      () => put(`/api/plan/${fields.id}`, fields),
       { ...fields, apart },
     )
   }
@@ -161,11 +174,12 @@ export function PlanPage() {
         order,
         plan.filter((e) => e.weekday > entry.weekday),
       )
-    void save(moved, () => api.put(`/api/plans/${shown.id}/days/${entry.weekday}/order`, { entryIds: order.map((e) => e.id) }))
+    void save(moved, () => put(`/api/plans/${shown.id}/days/${entry.weekday}/order`, { entryIds: order.map((e) => e.id) }))
   }
 
   function removeEntry(entry: PlanEntry) {
-    void entries.save(api.delete(`/api/plan/${entry.id}`))
+    entryGoes(entry.id)
+    void entries.save(remove(`/api/plan/${entry.id}`))
   }
 
   const hasExercises = exercises.some((exercise) => !exercise.archived)
@@ -173,7 +187,7 @@ export function PlanPage() {
 
   if (failed) return <NotLoaded what={t.plan.notLoaded} onRetry={reload} />
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={page} className="flex flex-col gap-4">
       {entries.error && (
         <Alert variant="destructive" className="sticky top-16 z-10">
           <CircleAlert />
@@ -189,9 +203,9 @@ export function PlanPage() {
           readOnly={ended(timeline)}
           folded={!!shownHoliday}
           onShow={setPlanId}
-          onSave={(changed) => changePlans(api.put(`/api/plans/${timeline.id}`, changed))}
+          onSave={(changed) => changePlans(put(`/api/plans/${timeline.id}`, changed))}
           onStart={(startsOn, note) => addPlan('/api/plans', { startsOn, note })}
-          onDelete={() => deletePlan(`/api/plans/${timeline.id}`, timeline.id)}
+          onDelete={() => deletePlan('plan', timeline.id)}
         />
       )}
       {shown && holidaysRead.data && (
@@ -208,7 +222,7 @@ export function PlanPage() {
           ended={readOnly}
           onSave={(changed) => saveHoliday(shownHoliday.id, changed)}
           onKeepApart={(exerciseId, apart) => void keepApart(exerciseId, apart)}
-          onDelete={() => deletePlan(`/api/holidays/${shownHoliday.id}`, shownHoliday.id)}
+          onDelete={() => deletePlan('holiday', shownHoliday.id)}
         >
           {planShown && !readOnly
             ? (there, onThere) => (

@@ -406,7 +406,10 @@ test('one of the library is added to yours first; without a connection it says w
   expect((await api.get('/api/exercises')).body.at(-1)).toMatchObject({ name: 'Pike push-up', libraryId: 'pike-push-up', equipment: [] })
 })
 
-test('the sheet closed while one of the library is still being added: it is yours, but nothing is swapped', async () => {
+test.each([
+  ['closed', false],
+  ['closed and opened again', true],
+])('the sheet %s while one of the library is still being added: it is yours, but nothing is swapped', async (_, again) => {
   const { api, day } = await seed()
   await api.delete('/api/exercises/3').set('X-Pumpernickel', '1').expect(204)
   render(<TrainingPage today={today} />)
@@ -419,9 +422,11 @@ test('the sheet closed while one of the library is still being added: it is your
   })
   await userEvent.click(sheet.getByRole('button', { name: /^Pike push-up/ }))
   await userEvent.keyboard('{Escape}')
+  if (again) await openSwap()
   answer()
   await waitFor(async () => expect((await api.get('/api/exercises')).body.at(-1)).toMatchObject({ name: 'Pike push-up' }))
   await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect(screen.queryAllByRole('dialog')).toHaveLength(again ? 1 : 0)
   expect(await day()).toEqual(planned)
 })
 

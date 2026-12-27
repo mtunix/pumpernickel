@@ -122,7 +122,7 @@ function NewHolidayButton(props: { today: string; onAdd: (holiday: HolidayDates)
       }}
     >
       <AlertDialogTrigger asChild>
-        <Button variant="outline">
+        <Button variant="outline" data-new="holiday">
           <Plus /> {t.plan.holidays.newHoliday}
         </Button>
       </AlertDialogTrigger>

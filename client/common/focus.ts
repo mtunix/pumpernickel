@@ -1,7 +1,9 @@
 // Where the focus goes when a change takes away what has it. Left alone it falls to the page, and a keyboard or a screen
 // reader starts from the top again.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
+import { useOpened } from './opened.ts'
+import { useBusyEach } from './use-busy.ts'
 
 type Found = HTMLElement | null | undefined
 
@@ -53,19 +55,23 @@ export function useFocusWhenRowGoes(list: React.RefObject<HTMLElement | null>, o
  * The form of a list's row, open in its place, or under the list for a new one ('new'). Closed, the focus goes back to
  * what opened it: put `list` around the rows, `data-edit={id}` on their Edit buttons and `addButton` on the one for a new
  * row. The form takes the focus itself.
+ *
+ * A form may be left while its save is on its way, and another opened: `run` its save, and `busy` is only of the form
+ * open now. The `close` it calls once saved closes only its own form, and takes the focus only where that went with it.
  */
 export function useRowForm<Row extends { id: number }>() {
-  const [editing, open] = useState<Row | 'new'>()
+  const [editing, open, closeOpened] = useOpened<Row | 'new'>()
+  const [busy, runEach] = useBusyEach()
   const list = useRef<HTMLUListElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
 
   function close() {
-    const id = editing !== 'new' && editing?.id
-    focusAfter(
-      () => open(undefined),
-      () => (id ? list.current?.querySelector<HTMLElement>(`[data-edit="${id}"]`) : addButton.current),
-    )
+    focusAfter(closeOpened, () => {
+      if (document.activeElement !== document.body) return // (in another form by now)
+      return editing === 'new' ? addButton.current : list.current?.querySelector<HTMLElement>(`[data-edit="${editing?.id}"]`)
+    })
   }
 
-  return { editing, open, close, list, addButton }
+  const form = editing === 'new' ? 'new' : String(editing?.id)
+  return { editing, open, close, busy: busy(form), run: (save: () => unknown) => runEach(form, save), list, addButton }
 }

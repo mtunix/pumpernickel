@@ -190,7 +190,7 @@
     always needs (name, groups, measure, archived), so an older list on the phone takes back nothing beyond those four;
     a change on More → Exercises does the same (what to log per set goes as one: `track`, `measure`, `countsReps`;
     so do the muscle groups and which of them help).
-  - **It does not start** on another date than today (or, in a workout past midnight, the day the page was opened on), for a set the hang timer logged (it has its own rest; starting the
+  - **It does not start** on another date than today (or, in a workout past midnight, the day the app stays on), for a set the hang timer logged (it has its own rest; starting the
     hang timer ends the rest), after a session (one with boulders, `track` `climbs`, however many sets
     are planned: each is a whole session; an exercise planned as `1` set; an extra with nothing to note per set, `track`
     `sets`), or once nothing is left to do that day: no exercise still to do, optional

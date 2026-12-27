@@ -27,7 +27,7 @@ export function HangTimer(props: {
   name: string
   timer: Timer
   countsSeconds: boolean // the exercise: else its reps are not the seconds held
-  onSaveTimer: (timer: Timer) => void
+  onSaveTimer: (timer: Timer) => Promise<void>
   setsDone: number
   setsPlanned: number | null // stops after this many; null = until closed
   load: string // shown under the hang: "with 25 kg"
@@ -198,7 +198,7 @@ const timerOf = (texts: TimerTexts): Timer => ({
 const numberOf = (text: string) => (text.trim() === '' ? null : Number(text))
 
 /** The timer's numbers, each saved when its field is left; one the timer can't have goes back. Hang empty = count up. */
-function TimerSettings(props: { timer: Timer; onSave: (timer: Timer) => void }) {
+function TimerSettings(props: { timer: Timer; onSave: (timer: Timer) => Promise<void> }) {
   const labels = useT().training.hang.fields
   const { field } = useDraft(textsOf(props.timer), (texts) => props.onSave(timerOf(texts)), {
     tidy: (typed, saved) => {

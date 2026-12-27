@@ -42,14 +42,16 @@ const noGroups: Group[] = []
 /** Entries that count for the day's progress: not skipped, and optional ones only once done. */
 const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone(entry))
 
-/** The Training tab. The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at today. */
-export function TrainingPage({ today, ...props }: { today: string; date?: string; onDateChange?: (date: string) => void }) {
+/**
+ * The Training tab. The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at
+ * today. opened: the day the app last went to by itself (app/today.ts).
+ */
+export function TrainingPage({ today, opened = today, ...props }: { today: string; opened?: string; date?: string; onDateChange?: (date: string) => void }) {
   const [ownDate, setOwnDate] = useState(today)
   const date = props.date ?? ownDate
   const setDate = props.onDateChange ?? setOwnDate
-  // The day rests are for: today, and for a workout past midnight the day before, which the page stays on (app/today.ts).
-  const [openedOn] = useState(today)
-  const workoutDay = date === openedOn ? openedOn : today
+  // The day rests are for: today, and for a workout past midnight the day before, which the app stays on.
+  const workoutDay = date === opened ? opened : today
   const [error, setError] = useState('')
   const [focusId, setFocusId] = useState<number | null>(null) // picked, or being logged; null: the first still to do
   const [expanded, setExpanded] = useState<number[]>([]) // done exercises opened in their row

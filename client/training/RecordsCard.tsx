@@ -9,7 +9,6 @@ import { api } from '../common/api.ts'
 import { ConfirmDialog } from '../common/ConfirmDialog.tsx'
 import { useFocusWhenRowGoes, useRowForm } from '../common/focus.ts'
 import { usePageData } from '../common/page-data.ts'
-import { useBusy } from '../common/use-busy.ts'
 import { percentOfBody } from './progression.ts'
 import { fieldText, loadText, parseAmount, parseKg, recordGain, setLabel, settingText } from './sets.ts'
 import { formatShortDayOrDate } from '../common/dates.ts'
@@ -40,11 +39,10 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
   const boulders = gyms.map((gym) => ({ gym, records: climbRecords(climbs, gym) })).filter(({ records }) => records.send)
   const records = recordsRead.data
   const milestones = milestonesRead.data
-  const { editing, open, close, list, addButton } = useRowForm<Milestone>()
+  const { editing, open, close, busy, run, list, addButton } = useRowForm<Milestone>()
   const milestoneGoes = useFocusWhenRowGoes(list, () => addButton.current)
   const [showAll, setShowAll] = useState(false)
   const [error, setError] = useState('')
-  const [busy, run] = useBusy()
   const units = useUnits()
   const t = useT()
 

@@ -103,7 +103,7 @@ export function App() {
               onOpenTraining={() => open('training')}
             />
           )}
-          {tab === 'training' && <TrainingPage key={opened} today={today} date={route.date ?? today} onDateChange={changeDate} />}
+          {tab === 'training' && <TrainingPage key={opened} today={today} opened={opened} date={route.date ?? today} onDateChange={changeDate} />}
           {tab === 'history' && <HistoryPage today={today} />}
           {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
           {tab === 'more' && morePage === 'plan' && <PlanPage />}

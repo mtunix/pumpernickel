@@ -50,12 +50,12 @@ export function useYourExercises(onError: (message: string) => void) {
     if (now?.exerciseId === exerciseId) changeRest(now, { ...now, usual: restSeconds })
   }
 
-  /** The hang timer's settings of an exercise (kept on this screen also when refused). */
-  function saveTimer(exerciseId: number, timer: Timer) {
+  /** The hang timer's settings of an exercise (kept on this screen also when refused). Done once answered: its fields wait for that with the next. */
+  async function saveTimer(exerciseId: number, timer: Timer) {
     setExercises((list) => list.map((exercise) => (exercise.id === exerciseId ? { ...exercise, timer } : exercise)))
     const exercise = exerciseOf(exerciseId)
     if (exercise)
-      void read.save(
+      await read.save(
         changeExercise(exercise, { timer }).catch((e: Error) => onError(e.message)),
         { reload: false },
       )

@@ -289,6 +289,21 @@ describe('the app stays open over midnight', () => {
     expect(address()).toBe('/?date=2026-11-02')
     await screen.findByRole('heading', { name: 'Set up your profile' })
   })
+
+  test('a workout goes on past midnight with its rest timer, also after a look at another page', async () => {
+    const api = await openInTheEvening()
+    await api.post('/api/exercises').send({ name: 'Push-ups', groupIds: [] }).expect(201)
+    await api.post('/api/plan').send({ weekday: 3, exerciseId: 1, sets: '4', reps: '8', notes: '', optional: false }).expect(201)
+    await userEvent.click(nav().getByRole('button', { name: 'Training' }))
+    await screen.findByRole('button', { name: /^Log set 1/ })
+    away(new Date(2026, 10, 4, 23, 50), new Date(2026, 10, 5, 0, 10))
+    await userEvent.click(nav().getByRole('button', { name: 'Today' }))
+    await userEvent.click(nav().getByRole('button', { name: 'Training' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Previous day' }))
+    expect(address()).toBe('/training?date=2026-11-04')
+    await userEvent.click(await screen.findByRole('button', { name: /^Log set 1/ }))
+    expect(await screen.findByRole('group', { name: 'Rest timer' })).toBeInTheDocument()
+  })
 })
 
 describe('first run', () => {

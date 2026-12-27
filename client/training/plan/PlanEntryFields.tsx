@@ -92,7 +92,7 @@ export function PlanEntryFields(props: {
                 </Button>
               </>
             )}
-            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={t.remove} onClick={props.onRemove}>
+            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={t.remove} data-goes={props.entry.id} onClick={props.onRemove}>
               <Trash2 />
             </Button>
           </div>

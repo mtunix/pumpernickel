@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { useOpened } from '../../common/opened.ts'
 import { useBusy } from '../../common/use-busy.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 import { useT } from '../../i18n/index.ts'
@@ -107,55 +108,57 @@ function copyNameOf(name: string, copyOf: (name: string) => string) {
 
 /** Copies an exercise under a new name (asked for first): same groups and settings, no plan entries or logged sets. */
 function CopyButton(props: { name: string; onCopy: (name: string) => Promise<boolean> }) {
-  const all = useT()
-  const t = all.exercises.copy
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [busy, run] = useBusy()
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    void run(async () => {
-      if (await props.onCopy(name.trim())) setOpen(false)
-    })
-  }
-
+  const t = useT().exercises.copy
+  const [open, openForm, closeForm] = useOpened<true>()
   return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(open) => {
-        setOpen(open)
-        if (open) setName(copyNameOf(props.name, t.name))
-      }}
-    >
+    <AlertDialog open={!!open} onOpenChange={(open) => (open ? openForm(true) : closeForm())}>
       <AlertDialogTrigger asChild>
         <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={t.button(props.name)}>
           <Copy />
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
-        <form onSubmit={submit} className="contents">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t.title(props.name)}</AlertDialogTitle>
-            <AlertDialogDescription>{t.text}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <Input
-            aria-label={t.nameLabel}
-            value={name}
-            maxLength={maxExerciseName}
-            autoFocus
-            onFocus={(e) => e.target.select()}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-          <AlertDialogFooter>
-            <AlertDialogCancel type="button">{all.common.cancel}</AlertDialogCancel>
-            <Button type="submit" disabled={busy || !!exerciseNameProblem(name)}>
-              <Copy /> {t.copy}
-            </Button>
-          </AlertDialogFooter>
-        </form>
+        <CopyForm name={props.name} onCopy={props.onCopy} onCopied={closeForm} />
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+/** The copy's name, offered anew each time the dialog is opened. */
+function CopyForm(props: { name: string; onCopy: (name: string) => Promise<boolean>; onCopied: () => void }) {
+  const all = useT()
+  const t = all.exercises.copy
+  const [name, setName] = useState(() => copyNameOf(props.name, t.name))
+  const [busy, run] = useBusy()
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    void run(async () => {
+      if (await props.onCopy(name.trim())) props.onCopied()
+    })
+  }
+
+  return (
+    <form onSubmit={submit} className="contents">
+      <AlertDialogHeader>
+        <AlertDialogTitle>{t.title(props.name)}</AlertDialogTitle>
+        <AlertDialogDescription>{t.text}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <Input
+        aria-label={t.nameLabel}
+        value={name}
+        maxLength={maxExerciseName}
+        autoFocus
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setName(e.target.value)}
+        required
+      />
+      <AlertDialogFooter>
+        <AlertDialogCancel type="button">{all.common.cancel}</AlertDialogCancel>
+        <Button type="submit" disabled={busy || !!exerciseNameProblem(name)}>
+          <Copy /> {t.copy}
+        </Button>
+      </AlertDialogFooter>
+    </form>
   )
 }

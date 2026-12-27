@@ -214,7 +214,8 @@ them (units, language & format, adding a theme, the tests).
   `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time, or one
   per thing), `opened.ts` (the sheet or form that is open, closed only by the answer to its own save),
   `use-debounced.ts` (a value once typing pauses), `unsaved.ts` (what is typed over a saved row, once a part of it is
-  saved), `in-turn.ts` (requests sent one after another, for changes that build on each other), `on-closing.ts` (the
+  saved), `in-turn.ts` (requests sent one after another, for changes that build on each other; and a page's
+  changes of its rows, none of one deleted meanwhile), `on-closing.ts` (the
   page closed or put in the background: the last moment to send what is typed), `use-draft.ts` (the fields of a row
   that are typed first and saved when left: what is typed stays over what is read, a field nobody typed in shows what is
   saved, and only a changed text is sent, also when the page is left or closed), `focus.ts` (where the focus goes when a

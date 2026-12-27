@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../../common/api.ts'
+import type { useChangesInTurn } from '../../common/in-turn.ts'
 import { usePageData } from '../../common/page-data.ts'
 import { useDraft } from '../../common/use-draft.ts'
 import { useT } from '../../i18n/index.ts'
@@ -10,8 +11,11 @@ import { formatNumber, inputNumber, parseNumber } from '../../common/units.ts'
 
 const noOptions: CompendiumActivity[] = []
 
-/** Each exercise's activity type and minutes per set, as used for "From training" on the Today page. Load them again with reload(). */
-export function useTrainingActivities(onError: (message: string) => void) {
+/**
+ * Each exercise's activity type and minutes per set, as used for "From training" on the Today page. Load them again with
+ * reload(). changeInTurn: the page's, by the exercise's url.
+ */
+export function useTrainingActivities(onError: (message: string) => void, changeInTurn: ReturnType<typeof useChangesInTurn>['change']) {
   const read = usePageData<TrainingActivity[]>('/api/training-activities')
   const [settings, setSettings] = useState<TrainingActivity[]>([])
   useEffect(() => {
@@ -25,7 +29,8 @@ export function useTrainingActivities(onError: (message: string) => void) {
     setSettings((list) => list.map((s) => (s.exerciseId === changed.exerciseId ? changed : s)))
     // Through the hook's save: no read answered before it then replaces it (a refusal is read again).
     let refusal = ''
-    const request = api.put(`/api/training-activities/${changed.exerciseId}`, changed).catch((e: Error) => {
+    const send = () => api.put(`/api/training-activities/${changed.exerciseId}`, changed)
+    const request = changeInTurn(`/api/exercises/${changed.exerciseId}`, send).catch((e: Error) => {
       refusal = e.message
       throw e
     })

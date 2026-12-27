@@ -54,7 +54,7 @@ export type EntryActions = {
   remove: () => void // an extra
   saveSetting: (value: number | null, before?: number) => Promise<boolean> // from this day on
   startTimer: () => void // the hang timer, which has a rest of its own
-  saveTimer: (timer: Timer) => void
+  saveTimer: (timer: Timer) => Promise<void>
   addSetting: (setting: Setting | null) => Promise<boolean>
   reloadExercises: () => void // a variation was added from the exercise's info
 }

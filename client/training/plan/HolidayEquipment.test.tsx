@@ -1,5 +1,5 @@
 // What there is on a holiday and the swaps in its week, on the Plan page.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { PlanPage } from './PlanPage.tsx'
 import { startTestApi } from '../../testing/test-api.ts'
@@ -193,6 +193,27 @@ test('one of the library is added to yours and takes the entry’s place at once
   await userEvent.click(sheet.getByRole('button', { name: /^Band overhead press/ }))
   expect(await within(await screen.findByRole('region', { name: 'Friday' })).findByRole('group', { name: 'Band overhead press' })).toBeInTheDocument()
   await waitFor(async () => expect((await api.get('/api/exercises')).body.at(-1)).toMatchObject({ name: 'Band overhead press', equipment: ['bands'] }))
+})
+
+test('swapped right after its reps are typed: the swap does not overtake them, though they are slower on their way', async () => {
+  const { api } = await seed(['bands'])
+  render(<PlanPage />)
+  const list = await waitFor(() => missing('2 exercises don’t work there'))
+  const toApi = globalThis.fetch
+  let arrive: (() => void) | undefined
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT' && !arrive) await new Promise<void>((resolve) => (arrive = resolve))
+    return toApi(url, init)
+  })
+  const press = within(within(screen.getByRole('region', { name: 'Monday' })).getByRole('group', { name: 'Military press' }))
+  await userEvent.clear(press.getByRole('textbox', { name: 'Reps' }))
+  await userEvent.type(press.getByRole('textbox', { name: 'Reps' }), '10')
+  await userEvent.click(list.getByRole('button', { name: 'Swap Military press on Monday' }))
+  await userEvent.click(await screen.findByRole('button', { name: /^Pike push-ups/ }))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  arrive!()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect((await api.get('/api/plan?plan=2')).body[0]).toMatchObject({ exerciseId: 4, reps: '10' })
 })
 
 test('a refused swap says why and the entry is as it was', async () => {

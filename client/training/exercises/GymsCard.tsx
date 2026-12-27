@@ -9,7 +9,6 @@ import { cn } from '@/lib/utils'
 import { api } from '../../common/api.ts'
 import { useFocusWhenRowGoes, useRowForm } from '../../common/focus.ts'
 import { usePageData } from '../../common/page-data.ts'
-import { useBusy } from '../../common/use-busy.ts'
 import { useT } from '../../i18n/index.ts'
 import { type Gym, type GymColour, type GymInput, gymLimits, isGym, nameTwice, swatches, type Swatch as SwatchName } from '../../../shared/training/climbs.ts'
 import { Swatch } from '../Swatch.tsx'
@@ -25,8 +24,7 @@ export function GymsCard({ add = false }: { add?: boolean }) {
   const gymsRead = usePageData<Gym[]>('/api/gyms')
   const gyms = gymsRead.data
   const [error, setError] = useState('')
-  const [busy, run] = useBusy()
-  const { editing, open, close, list, addButton } = useRowForm<Gym>()
+  const { editing, open, close, busy, run, list, addButton } = useRowForm<Gym>()
   const archive = useRef<HTMLUListElement>(null)
   const goesToArchive = useFocusWhenRowGoes(list, () => addButton.current)
   const goesFromArchive = useFocusWhenRowGoes(archive, () => addButton.current)

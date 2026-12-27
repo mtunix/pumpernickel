@@ -7,7 +7,7 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader 
 import { Input } from '@/components/ui/input'
 import { api } from '../../common/api.ts'
 import { useFocusWhenRowGoes } from '../../common/focus.ts'
-import { useInTurn } from '../../common/in-turn.ts'
+import { useChangesInTurn } from '../../common/in-turn.ts'
 import { usePageData, type PageData } from '../../common/page-data.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 import { useBusy } from '../../common/use-busy.ts'
@@ -24,6 +24,9 @@ import { ExerciseCard } from './ExerciseCard.tsx'
 import { UnsaidEquipment } from './ExerciseEquipment.tsx'
 import { Suggestions } from './LibraryLinks.tsx'
 import { changeExercise } from './yours.ts'
+
+const exerciseUrl = (id: number) => `/api/exercises/${id}`
+const groupUrl = (id: number) => `/api/groups/${id}`
 
 /** The exercises, the muscle groups and the archived exercises. */
 export function ExercisesTab() {
@@ -43,18 +46,21 @@ export function ExercisesTab() {
   const groupGoes = useFocusWhenRowGoes(groupList, () => addStandardGroups.current)
   const archivedGoes = useFocusWhenRowGoes(archive, () => addFromLibrary.current)
   const [adding, runAdding] = useBusy() // the standard muscle groups
-  const inTurn = useInTurn()
-  const training = useTrainingActivities(setError)
+  const { change: changeInTurn, remove } = useChangesInTurn()
+  const training = useTrainingActivities(setError, changeInTurn)
 
   const groupsRead = usePageData<Group[]>('/api/groups')
   const exercisesRead = usePageData<Exercise[]>('/api/exercises')
   const loaded = groupsRead.data !== undefined && exercisesRead.data !== undefined // their empty states may show
+  const taken = useRef<Exercise[]>([]) // the exercises as the server has them, without the changes still on their way
   // Changed here at once, before the server has it (so a quick second tick builds on the first).
   useEffect(() => {
     if (groupsRead.data) setGroups(groupsRead.data)
   }, [groupsRead.data])
   useEffect(() => {
-    if (exercisesRead.data) setExercises(exercisesRead.data)
+    if (!exercisesRead.data) return
+    setExercises(exercisesRead.data)
+    taken.current = exercisesRead.data
   }, [exercisesRead.data])
 
   function reload() {
@@ -65,9 +71,11 @@ export function ExercisesTab() {
 
   /**
    * Sends a change that is already shown, through the list's save (no read answered before it then replaces it). If
-   * the server refuses it, says why, takes it back (refused) and shows what the server has.
+   * the server refuses it, says why, takes it back (refused) and shows what the server has. Why stays until the person
+   * changes something next, not only until another change goes through.
    */
   async function save(request: Promise<unknown>, list: PageData<unknown> = exercisesRead, refused = () => {}) {
+    setError('')
     let refusal = ''
     const saved = await list.save(
       request.catch((e: Error) => {
@@ -76,8 +84,8 @@ export function ExercisesTab() {
       }),
       { reload: false },
     )
-    setError(refusal)
     if (saved) return true
+    setError(refusal)
     refused()
     reload()
     return false
@@ -90,13 +98,20 @@ export function ExercisesTab() {
     return saved
   }
 
-  /** Shows a change of an exercise at once, so a quick second tap builds on the first, and sends it after the one before. */
+  /** Sends a change of an exercise after the ones before it, with the exercise as those left it: a refused name isn't sent again. */
+  const sendExercise = (exercise: Exercise, send: (exercise: Exercise) => Promise<Exercise>) =>
+    changeInTurn(exerciseUrl(exercise.id), async () => {
+      const saved = await send(taken.current.find(({ id }) => id === exercise.id) ?? exercise)
+      taken.current = taken.current.map((other) => (other.id === saved.id ? saved : other))
+    })
+
+  /** Shows a change of an exercise at once, so a quick second tap builds on the first, and sends it. */
   function saveExercise(exercise: Exercise, change: Partial<Exercise>) {
     const shown = { ...exercise, ...change }
     setExercises((list) => list.map((other) => (other.id === exercise.id ? shown : other)))
     const refused = () => setExercises((list) => list.map((other) => (other === shown ? exercise : other)))
     return save(
-      inTurn(() => changeExercise(exercise, change)),
+      sendExercise(exercise, (now) => changeExercise(now, change)),
       exercisesRead,
       refused,
     )
@@ -106,7 +121,12 @@ export function ExercisesTab() {
     const before = groups.find((group) => group.id === changed.id)
     setGroups((list) => list.map((group) => (group.id === changed.id ? changed : group)))
     const refused = () => setGroups((list) => list.map((group) => (group === changed && before ? before : group)))
-    return save(api.put(`/api/groups/${changed.id}`, changed), groupsRead, refused)
+    const url = groupUrl(changed.id)
+    return save(
+      changeInTurn(url, () => api.put(url, changed)),
+      groupsRead,
+      refused,
+    )
   }
 
   const byName = [...exercises].sort((a, b) => a.name.localeCompare(b.name, getLocale(), { sensitivity: 'base' })) // A–Z
@@ -117,7 +137,7 @@ export function ExercisesTab() {
   function link(exercise: Exercise, libraryId: string | null) {
     const linked = { libraryId, equipment: neededOnceLinked(exercise, libraryId) } // (as the server does)
     setExercises((list) => list.map((other) => (other.id === exercise.id ? { ...other, ...linked } : other)))
-    return save(inTurn(() => api.put(`/api/exercises/${exercise.id}/library`, { libraryId })))
+    return save(sendExercise(exercise, ({ id }) => api.put(`${exerciseUrl(id)}/library`, { libraryId })))
   }
 
   return (
@@ -162,7 +182,7 @@ export function ExercisesTab() {
               }}
               onDelete={() => {
                 exerciseGoes(exercise.id)
-                void saveAndReload(api.delete(`/api/exercises/${exercise.id}?unused=1`))
+                void saveAndReload(remove(exerciseUrl(exercise.id), '?unused=1'))
               }}
               onUnlink={() => link(exercise, null)}
               onAdded={reload}
@@ -212,7 +232,7 @@ export function ExercisesTab() {
                   goes={group.id}
                   onConfirm={() => {
                     groupGoes(group.id)
-                    void saveAndReload(api.delete(`/api/groups/${group.id}`))
+                    void saveAndReload(remove(groupUrl(group.id)))
                   }}
                 />
               </li>
@@ -258,7 +278,7 @@ export function ExercisesTab() {
                     destructive
                     onConfirm={() => {
                       archivedGoes(exercise.id)
-                      void saveAndReload(api.delete(`/api/exercises/${exercise.id}`))
+                      void saveAndReload(remove(exerciseUrl(exercise.id)))
                     }}
                   />
                 </li>
@@ -271,7 +291,7 @@ export function ExercisesTab() {
   )
 }
 
-/** A field plus button that adds something by name; the field is emptied once it was added. */
+/** A field plus button that adds something by name; the field is emptied once it was added, unless the next one is typed there already. */
 function AddForm(props: { label: string; buttonLabel: string; maxLength?: number; onAdd: (name: string) => Promise<boolean> }) {
   const [name, setName] = useState('')
   const [busy, run] = useBusy()
@@ -279,7 +299,7 @@ function AddForm(props: { label: string; buttonLabel: string; maxLength?: number
   function submit(event: React.FormEvent) {
     event.preventDefault()
     void run(async () => {
-      if (await props.onAdd(name)) setName('')
+      if (await props.onAdd(name)) setName((now) => (now === name ? '' : now))
     })
   }
 

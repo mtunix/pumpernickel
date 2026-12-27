@@ -1313,9 +1313,9 @@ describe('rest timer', () => {
 
   test('a set of a workout past midnight starts one too, on the day the page stays on', async () => {
     await seedMondayPlan()
-    const { rerender } = render(<TrainingPage today="2026-11-02" date="2026-11-02" />)
+    const { rerender } = render(<TrainingPage today="2026-11-02" opened="2026-11-02" date="2026-11-02" />)
     const card = await pushUps()
-    rerender(<TrainingPage today="2026-11-03" date="2026-11-02" />) // (the phone was locked for a moment)
+    rerender(<TrainingPage today="2026-11-03" opened="2026-11-02" date="2026-11-02" />) // (the phone was locked for a moment)
     await userEvent.click(card.getByRole('button', { name: 'Log set 1' }))
     expect(bar()).toBeInTheDocument()
   })
@@ -1614,6 +1614,36 @@ describe('hang timer', () => {
     await userEvent.tab()
     await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[2].timer).toEqual({ work: 10, reps: 1, restRep: 0, restSet: 90 }))
     expect(screen.queryByRole('alert', { hidden: true })).not.toBeInTheDocument()
+  })
+
+  test('two of its settings left quickly are both saved, though the first is slower on its way', async () => {
+    const api = await seedMondayPlan()
+    await api.put('/api/exercises/3').send({ name: 'Dips', groupIds: [1], measure: 'seconds', track: 'amount', archived: false })
+    await api.post('/api/plan').send({ weekday: 1, exerciseId: 3, sets: '5', reps: '10 s, 3 min rest', notes: '', optional: false })
+    render(<TrainingPage today="2026-11-02" />)
+    await userEvent.click((await bringUp('Dips')).getByRole('button', { name: 'Timer' }))
+    const sheet = within(await screen.findByRole('dialog'))
+    await userEvent.click(sheet.getByRole('button', { name: 'Settings' }))
+    const toApi = globalThis.fetch
+    let first = true
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT' && first) {
+        first = false
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      return toApi(url, init)
+    })
+    for (const [name, text] of [
+      ['Hangs per set', '3'],
+      ['Rest between sets (s)', '90'],
+    ]) {
+      const field = sheet.getByRole('textbox', { name })
+      await userEvent.clear(field)
+      await userEvent.type(field, text)
+      await userEvent.tab()
+    }
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)))
+    expect((await api.get('/api/exercises')).body[2].timer).toMatchObject({ reps: 3, restSet: 90 })
   })
 })
 

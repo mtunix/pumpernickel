@@ -144,7 +144,7 @@ function NewPlanButton(props: { last: Plan; today: string; onStart: (startsOn: s
       }}
     >
       <AlertDialogTrigger asChild>
-        <Button variant="outline">
+        <Button variant="outline" data-new="plan">
           <Plus /> {t.plan.newPlan.button}
         </Button>
       </AlertDialogTrigger>

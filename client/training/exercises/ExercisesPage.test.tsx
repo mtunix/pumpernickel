@@ -521,6 +521,29 @@ test('Copy and Add exercise tapped twice add one, and say nothing is wrong', asy
   expect((await api.get('/api/exercises')).body).toHaveLength(before + 2)
 })
 
+test('Copy closed while the copy is made and opened again: another can be made, and what is typed for it stays', async () => {
+  await seed()
+  render(<ExercisesPage />)
+  const toApi = globalThis.fetch
+  let answer = () => {}
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') await new Promise<void>((resolve) => (answer = resolve))
+    return toApi(url, init)
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Copy Dips' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Copy' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Copy Dips' }))
+  const name = screen.getByRole('textbox', { name: 'Name of the copy' })
+  await userEvent.clear(name)
+  await userEvent.type(name, 'Heavy dips')
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeEnabled()
+  answer()
+  expect(await screen.findByRole('group', { name: 'Dips (copy)', hidden: true })).toBeInTheDocument()
+  expect(name).toHaveValue('Heavy dips')
+  expect(name).toBeInTheDocument()
+})
+
 test('the copy of an exercise with a long name is offered a name that fits the 80 characters', async () => {
   const api = await seed()
   await api.post('/api/exercises').send({ name: 'N'.repeat(80), groupIds: [] })
@@ -681,4 +704,74 @@ test('a change sends only itself, so one from an older list takes nothing else b
   await userEvent.selectOptions(card.getByRole('combobox', { name: 'Per set, log' }), 'weighted seconds')
   await waitFor(async () => expect((await saved()).track).toBe('weighted'))
   expect(await saved()).toMatchObject({ measure: 'seconds', countsReps: false, restSeconds: 210, setting })
+})
+
+/** Changes wait for their answer until letGo(); later ones don't. `sent` are all of them. */
+function holdChanges() {
+  const toApi = globalThis.fetch
+  const waiting: (() => void)[] = []
+  const sent: string[] = []
+  let holding = true
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method && init.method !== 'GET') {
+      sent.push(`${init.method} ${url}`)
+      if (holding) await new Promise<void>((resolve) => waiting.push(resolve))
+    }
+    return toApi(url, init)
+  })
+  return {
+    sent,
+    letGo() {
+      holding = false
+      waiting.forEach((answer) => answer())
+    },
+  }
+}
+
+test('a refused name does not take the change after it along, and is still said', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const { letGo } = holdChanges()
+  const name = dips.getByRole('textbox', { name: 'Exercise name' })
+  await userEvent.clear(name)
+  await userEvent.type(name, 'Push-ups')
+  await userEvent.click(dips.getByRole('switch', { name: 'Own effort (RPE)' }))
+  letGo()
+  await waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ name: 'Dips', ownEffort: true }))
+  await waitFor(() => expect(name).toHaveValue('Dips'))
+  expect(screen.getByRole('alert')).toHaveTextContent('This name is already taken.')
+})
+
+test('deleted with a change of it still waiting for the one before: that one is not sent, and nothing is said to be missing', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const { sent, letGo } = holdChanges()
+  const name = dips.getByRole('textbox', { name: 'Exercise name' })
+  await userEvent.type(name, ' 2')
+  await userEvent.tab()
+  await userEvent.type(name, '3')
+  await userEvent.click(dips.getByRole('button', { name: /^Delete/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  letGo()
+  await waitFor(() => expect(screen.queryByRole('group', { name: /^Dips/ })).not.toBeInTheDocument())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect(sent).toEqual(['PUT /api/exercises/2', 'DELETE /api/exercises/2?unused=1'])
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect((await api.get('/api/exercises')).body).toHaveLength(1)
+})
+
+test('the next name typed while the one before is still being added stays', async () => {
+  await seed()
+  render(<ExercisesPage />)
+  const field = await screen.findByRole('textbox', { name: 'New exercise' })
+  const { letGo } = holdChanges()
+  await userEvent.type(field, 'Rows')
+  await userEvent.click(screen.getByRole('button', { name: 'Add exercise' }))
+  await userEvent.clear(field)
+  await userEvent.type(field, 'Curls')
+  letGo()
+  await screen.findByRole('group', { name: 'Rows' })
+  expect(field).toHaveValue('Curls')
 })

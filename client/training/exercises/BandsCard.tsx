@@ -8,7 +8,6 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../../common/api.ts'
 import { useFocusWhenRowGoes, useRowForm } from '../../common/focus.ts'
 import { usePageData } from '../../common/page-data.ts'
-import { useBusy } from '../../common/use-busy.ts'
 import { useT } from '../../i18n/index.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 import { bandColours, bandLimits, type Band, type BandColour, type BandInput, isBand, isBandRange } from '../../../shared/training/bands.ts'
@@ -25,12 +24,11 @@ export function BandsCard() {
   const t = useT().exercises.bands
   const bandsRead = usePageData<Band[]>('/api/bands')
   const bands = bandsRead.data
-  const { editing, open, close, list, addButton } = useRowForm<Band>()
+  const { editing, open, close, busy, run, list, addButton } = useRowForm<Band>()
   const archive = useRef<HTMLUListElement>(null)
   const goesToArchive = useFocusWhenRowGoes(list, () => addButton.current)
   const goesFromArchive = useFocusWhenRowGoes(archive, () => addButton.current)
   const [error, setError] = useState('')
-  const [busy, run] = useBusy()
 
   /** Sends a change, then shows the bands as the server has them; false (and why) when it was refused. */
   async function send(change: Promise<unknown>) {

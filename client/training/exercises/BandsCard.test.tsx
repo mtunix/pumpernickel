@@ -165,6 +165,29 @@ test('Save tapped twice adds one band, and says nothing is wrong', async () => {
   expect((await api.get('/api/bands')).body).toHaveLength(1)
 })
 
+test('a form left while its band is saved, and another opened: that one can be saved, and stays open with what is typed', async () => {
+  await withBands(red, blue)
+  render(<BandsCard />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Red' }))
+  const toApi = globalThis.fetch
+  let answer = () => {}
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') await new Promise<void>((resolve) => (answer = resolve))
+    return toApi(url, init)
+  })
+  const name = () => screen.getByRole('textbox', { name: 'Band name' })
+  await userEvent.type(name(), ' 1')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Blue' }))
+  await userEvent.type(name(), ' long')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  answer()
+  await screen.findByRole('listitem', { name: 'Red 1' })
+  expect(name()).toHaveValue('Blue long')
+  expect(name()).toHaveFocus()
+})
+
 test('a refused band says why and keeps the form', async () => {
   await withBands(red)
   render(<BandsCard />)
