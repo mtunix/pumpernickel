@@ -10,7 +10,7 @@ import { api } from '../common/api.ts'
 import { useT } from '../i18n/index.ts'
 import { Field, NewPasswordFields } from './signin/Frame.tsx'
 import { useBusy } from '../common/use-busy.ts'
-import { ErrorLine } from './DeleteCard.tsx'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { useProviderBack } from './provider-back.ts'
 
 /**

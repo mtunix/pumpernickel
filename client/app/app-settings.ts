@@ -1,6 +1,7 @@
 // The app-wide settings of More → Settings (GET/PUT /api/settings): the units (common/units.ts), the language & format
-// (i18n/), the colour theme (common/theme.ts) and the rest timer (training/rest-state.ts). All are kept in localStorage for the first render; the server is
-// asked once per start (App), as they may have been changed on another phone. Offline: as kept.
+// (i18n/), the colour theme (common/theme.ts) and the rest timer (training/rest-state.ts). All are kept in localStorage
+// for the first render; the server is asked once per start (App), as they may have been changed on another phone.
+// Offline: as kept.
 import { isThemeId } from '../../shared/theme.ts'
 import type { Equipment } from '../../shared/training/starter/equipment.ts'
 import type { SecondarySets } from '../../shared/training/week.ts'

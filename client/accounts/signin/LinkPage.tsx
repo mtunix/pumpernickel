@@ -4,12 +4,11 @@ import { Button } from '@/components/ui/button'
 import { addPasskey, ask, authConfig, passkeysHere, signedIn, type AuthConfig, type Me } from '../account.ts'
 import { useT } from '../../i18n/index.ts'
 import { HttpError, json, send } from '../../offline/http.ts'
-import { navigate } from '../../app/router.ts'
 import { useBusy } from '../../common/use-busy.ts'
-import { ErrorLine, NewPasswordFields, Note, SignInFrame } from './Frame.tsx'
+import { ErrorLine } from '../../common/ErrorLine.tsx'
+import { NewPasswordFields, Note, SignInFrame } from './Frame.tsx'
+import { LinkProblem, openApp } from './link-page.tsx'
 import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './Passkey.tsx'
-
-const openApp = () => navigate({ tab: 'today' }, { replace: true })
 
 /**
  * /login/link?token=…: a sign-in link from the command line (server/cli.ts login-link), for someone without a password
@@ -22,7 +21,7 @@ export function LinkPage() {
   const t = useT().account
   const token = new URLSearchParams(window.location.search).get('token') ?? ''
   const [me, setMe] = useState<Me>()
-  const [problem, setProblem] = useState<{ error: string; offline: boolean }>()
+  const [problem, setProblem] = useState<{ error: string; reason?: string }>()
   const [password, setPassword] = useState({ next: '', again: '' })
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
@@ -44,7 +43,7 @@ export function LinkPage() {
     } catch (e) {
       const offline = !(e instanceof HttpError)
       if (offline) sent.current = false // not sent: may be tried again
-      setProblem({ error: (e as Error).message, offline })
+      setProblem({ error: (e as Error).message, reason: offline ? 'offline' : undefined })
     }
   }
 
@@ -77,16 +76,9 @@ export function LinkPage() {
 
   if (problem)
     return (
-      <SignInFrame title={t.link.title}>
-        <ErrorLine error={problem.error} />
-        {problem.offline ? (
-          <Button type="button" variant="outline" className="h-11" onClick={() => void use()}>
-            {t.signIn.retry}
-          </Button>
-        ) : (
-          <Note>{t.link.newLink}</Note>
-        )}
-      </SignInFrame>
+      <LinkProblem title={t.link.title} problem={problem} onRetry={use}>
+        <Note>{t.link.newLink}</Note>
+      </LinkProblem>
     )
 
   if (!me)

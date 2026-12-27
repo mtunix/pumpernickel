@@ -218,6 +218,52 @@ test('kcal left count what a part of the queue has already logged, with the rest
   expect(energy.eaten.kcal).toBe(150)
 })
 
+test('with a change waiting, the energy and the diary it counts from are asked for at once: a saved copy may take 6 s each', async () => {
+  const { goOffline, goOnline } = await seed()
+  const date = '2026-11-10'
+  await api.get(`/api/days/${date}/diary`)
+  goOffline()
+  const body = { meal: 'snacks' as const, quick: { name: 'Riegel', nutrients: { kcal: 250 } } }
+  await api.send(writes.logFood({ date }, body, optimisticQuick(date, body)))
+  goOnline()
+  const online = globalThis.fetch
+  const asked: string[] = []
+  let answer = () => {}
+  const slow = new Promise<void>((resolve) => (answer = resolve))
+  vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) => {
+    asked.push(url)
+    await slow
+    return online(url, init)
+  }) as typeof fetch)
+  const reading = api.get<Extract<Energy, { ready: true }>>(`/api/energy/${date}`)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  const together = [...asked]
+  answer()
+  expect((await reading).eaten.kcal).toBe(250)
+  expect(together.sort()).toEqual([`/api/days/${date}/diary`, `/api/energy/${date}`])
+  expect(asked).toHaveLength(2)
+})
+
+test('kcal left count from the saved copy of the diary too when it is newer than the one last shown', async () => {
+  // The service worker answers from its copy after 6 s and still saves the server's answer when it comes; another tab
+  // reads the diary as well. So the copy can hold food that was waiting when this session last read the day.
+  const { server, goOffline, goOnline } = await seed()
+  const date = '2026-11-10'
+  await api.get(`/api/days/${date}/diary`) // empty
+  await server.post(`/api/days/${date}/diary`).send({ meal: 'snacks', quick: { name: 'A', nutrients: { kcal: 100 } } })
+  goOffline()
+  const body = { meal: 'snacks' as const, quick: { name: 'B', nutrients: { kcal: 50 } } }
+  await api.send(writes.logFood({ date }, body, optimisticQuick(date, body)))
+  goOnline()
+  const online = globalThis.fetch
+  vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) => {
+    const response = await online(url, init)
+    return new Response(await response.text(), { status: response.status, headers: { 'Content-Type': 'application/json', 'X-Served-From': 'cache' } })
+  }) as typeof fetch)
+  const energy = await api.get<Extract<Energy, { ready: true }>>(`/api/energy/${date}`)
+  expect(energy.eaten.kcal).toBe(150)
+})
+
 test('offline sets, training minutes and a quick add show the same Today numbers the server gives once synced', async () => {
   const { server, goOffline, goOnline } = await seed()
   await server.post('/api/exercises').send({ name: 'Bench press', groupIds: [] }) // resistance training, 3 min per set

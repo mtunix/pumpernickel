@@ -4,7 +4,7 @@
 // Entries created offline get temporary (negative) ids; the server's answer maps them to the real ones, and later
 // changes to them are sent with the real id.
 // The queue is a person's (their database, idb.ts): it is sent as theirs (X-Pumpernickel-Person), so the server refuses
-// it (401) rather than take it as someone else's; after a 401 it waits (pauseSync) until that person signs in again.
+// it (401) rather than take it as someone else's; after a 401 it waits (paused) until that person signs in again.
 import { activePerson } from '../common/person.ts'
 import * as idb from './idb.ts'
 import { HttpError, isNetworkError, json, RateLimited, send } from './http.ts'
@@ -102,7 +102,7 @@ export const realId = (id: number) => ids.get(id) ?? id
 const tempIdPattern = /\/(-\d+)(?=\/|$|\?)/g
 
 /** The url with the temporary ids that are known by now replaced with the real ones. */
-export function resolveUrl(url: string) {
+function resolveUrl(url: string) {
   return url.replace(tempIdPattern, (part, id: string) => (ids.has(Number(id)) ? `/${ids.get(Number(id))}` : part))
 }
 
@@ -336,11 +336,6 @@ export function startSync() {
 async function catchUp() {
   const sent = await flush()
   if (!sent && getStatus().stale && navigator.onLine !== false && document.visibilityState !== 'hidden') notifySynced()
-}
-
-/** Sends nothing until resumeSync (after a 401: until the person is signed in again). */
-export function pauseSync() {
-  paused = true
 }
 
 /** Sends again what is waiting (the person is signed in again, or another person's queue was loaded). */

@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
-import { Check, CircleAlert } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Check } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { api } from '../common/api.ts'
 import { type AppSettings, applySettings } from '../app/app-settings.ts'
 import { formatShortDay, formatTime, localToday } from '../common/dates.ts'
@@ -84,16 +84,6 @@ function Choice(props: { label: string; hint?: string; preview?: React.ReactNode
         {props.checked && <Check className="size-3.5" />}
       </span>
     </button>
-  )
-}
-
-function ErrorLine({ error }: { error: string }) {
-  if (!error) return null
-  return (
-    <Alert variant="destructive">
-      <CircleAlert />
-      <AlertDescription>{error}</AlertDescription>
-    </Alert>
   )
 }
 

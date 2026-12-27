@@ -47,7 +47,7 @@ export const foods = {
     unknown: 'unknown',
     portions: 'Portions',
     portionName: (i: number) => `Portion ${i} name`,
-    portionExample: 'e.g. 1 Scheibe',
+    portionExample: 'e.g. 1 slice',
     portionAmount: (i: number, unit: string) => `Portion ${i} amount (${unit})`,
     removePortion: (i: number) => `Remove portion ${i}`,
     addPortion: 'Add portion',

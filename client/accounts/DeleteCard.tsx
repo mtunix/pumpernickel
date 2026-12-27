@@ -1,6 +1,5 @@
-// More → Account's last card, deleting the account (AccountPage.tsx). Also ErrorLine, the error line every card shows.
+// More → Account's last card, deleting the account (AccountPage.tsx).
 import { useState } from 'react'
-import { CircleAlert } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,10 +10,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { deleteAccount, useMe } from './account.ts'
 import { useT } from '../i18n/index.ts'
 import { Field } from './signin/Frame.tsx'
@@ -95,15 +94,5 @@ export function DeleteCard() {
         </AlertDialogContent>
       </AlertDialog>
     </Card>
-  )
-}
-
-export function ErrorLine({ error }: { error: string }) {
-  if (!error) return null
-  return (
-    <Alert variant="destructive">
-      <CircleAlert />
-      <AlertDescription>{error}</AlertDescription>
-    </Alert>
   )
 }

@@ -80,8 +80,7 @@ export class ServerUnreachable extends Error {
 }
 
 /** A gateway error of the proxy rather than an answer of the app (which always sends JSON). */
-export const isGatewayError = (response: Response) =>
-  [502, 503, 504].includes(response.status) && !response.headers.get('Content-Type')?.includes('application/json')
+const isGatewayError = (response: Response) => [502, 503, 504].includes(response.status) && !response.headers.get('Content-Type')?.includes('application/json')
 
 /** No answer at all: no network, the server unreachable, or no answer in time. fetch() rejects with a TypeError then. */
 export function isNetworkError(error: unknown) {

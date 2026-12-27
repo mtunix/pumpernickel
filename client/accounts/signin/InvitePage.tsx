@@ -1,17 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { ask, authConfig, passkeysHere, signedIn, signUpWithPasskey, startOidc, type AuthConfig, type Me } from '../account.ts'
+import { ask, signedIn, signUpWithPasskey, startOidc, type Me } from '../account.ts'
+import { ErrorLine } from '../../common/ErrorLine.tsx'
 import { useT } from '../../i18n/index.ts'
-import { HttpError } from '../../offline/http.ts'
-import { navigate } from '../../app/router.ts'
-import { useBusy } from '../../common/use-busy.ts'
-import { ErrorLine, Field, NewPasswordFields, Note, SignInFrame } from './Frame.tsx'
-import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './Passkey.tsx'
-import { useProviderBack } from '../provider-back.ts'
-
-/** Into the app, which opens the new person's first-run setup (app/App.tsx). */
-const openApp = () => navigate({ tab: 'today' }, { replace: true })
+import { NameFields, NewPasswordFields, Note, SignInFrame } from './Frame.tsx'
+import { LinkProblem, openApp, OtherWay, useLinkPage } from './link-page.tsx'
+import { PasskeyOutcome, PasskeysElsewhere } from './Passkey.tsx'
 
 /**
  * /invite?token=…: an admin's invite (More → Users; server/auth/people.ts). Asks whether it works (GET
@@ -24,91 +18,34 @@ const openApp = () => navigate({ tab: 'today' }, { replace: true })
  */
 export function InvitePage() {
   const t = useT().account
-  const token = new URLSearchParams(window.location.search).get('token') ?? ''
-  const [role, setRole] = useState<'admin' | 'member'>()
-  const [problem, setProblem] = useState<{ error: string; reason?: string }>()
-  const [fields, setFields] = useState({ username: '', displayName: '' })
+  const link = useLinkPage((token) => ask<{ role: 'admin' | 'member' }>('GET', `/api/auth/invite?token=${encodeURIComponent(token)}`))
+  const [names, setNames] = useState({ username: '', displayName: '' })
   const [password, setPassword] = useState({ next: '', again: '' })
-  const [error, setError] = useState('')
-  const [config, setConfig] = useState<AuthConfig>()
-  useProviderBack(config, setConfig)
-  const [busy, run] = useBusy()
-  const [outcome, attempt, setOutcome] = usePasskeyOutcome()
+  const { token, busy, passwords, passkeys } = link
+  const role = link.loaded?.role
+  const oidc = link.config?.oidc
 
-  async function load() {
-    try {
-      setProblem(undefined)
-      setRole((await ask<{ role: 'admin' | 'member' }>('GET', `/api/auth/invite?token=${encodeURIComponent(token)}`)).role)
-      setConfig(await authConfig())
-    } catch (e) {
-      setProblem({ error: (e as Error).message, reason: e instanceof HttpError ? e.reason : 'offline' })
-    }
-  }
-
-  useEffect(() => {
-    void load()
-  }, [])
-
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault()
-    if (password.next !== password.again) return setError(t.passwordsDiffer)
-    void run(async () => {
-      try {
-        setError('')
-        await signedIn(await ask<Me>('POST', '/api/auth/invite', { token, ...fields, password: password.next }))
-        openApp()
-      } catch (e) {
-        if (e instanceof HttpError && e.status === 404) setProblem({ error: e.message, reason: e.reason })
-        else setError((e as Error).message)
-      }
+  const withPassword = () => {
+    if (password.next !== password.again) return link.setError(t.passwordsDiffer)
+    link.send(async () => {
+      await signedIn(await ask<Me>('POST', '/api/auth/invite', { token, ...names, password: password.next }))
+      openApp()
     })
   }
 
-  const provider = () =>
-    void run(async () => {
-      try {
-        setError('')
-        await startOidc('invite', token)
-      } catch (e) {
-        if (e instanceof HttpError && e.status === 404) setProblem({ error: e.message, reason: e.reason })
-        else setError((e as Error).message)
-      }
+  const withPasskey = () => {
+    if (!names.username.trim() || !names.displayName.trim()) return link.setOutcome({ error: t.passkeys.namesNeeded })
+    link.sendPasskey(async () => {
+      await signUpWithPasskey(token, names)
+      openApp()
     })
-
-  /** A link that doesn't work (404) is the page's to show; anything else, the line's. */
-  const linkProblem = (e: unknown) => {
-    if (!(e instanceof HttpError && e.status === 404)) return false
-    setProblem({ error: e.message, reason: e.reason })
-    return true
   }
 
-  const passkey = () => {
-    if (!fields.username.trim() || !fields.displayName.trim()) return setOutcome({ error: t.passkeys.namesNeeded })
-    void run(() =>
-      attempt(async () => {
-        setError('')
-        await signUpWithPasskey(token, fields)
-        openApp()
-      }, linkProblem),
-    )
-  }
-
-  const passwords = config?.methods.includes('password') ?? true
-  const oidc = config?.oidc
-  const passkeys = passkeysHere(config) === 'here'
-
-  if (problem)
+  if (link.problem)
     return (
-      <SignInFrame title={t.invite.title}>
-        <ErrorLine error={problem.error} />
-        {problem.reason === 'offline' ? (
-          <Button type="button" variant="outline" className="h-11" onClick={() => void load()}>
-            {t.signIn.retry}
-          </Button>
-        ) : (
-          <Note>{t.invite.newLink}</Note>
-        )}
-      </SignInFrame>
+      <LinkProblem title={t.invite.title} problem={link.problem} onRetry={link.retry}>
+        <Note>{t.invite.newLink}</Note>
+      </LinkProblem>
     )
 
   return (
@@ -118,37 +55,16 @@ export function InvitePage() {
           className="flex flex-col gap-3"
           aria-label={t.invite.title}
           onSubmit={(event) => {
-            if (passwords) return submit(event)
             event.preventDefault()
-            passkey()
+            if (passwords) withPassword()
+            else withPasskey()
           }}
         >
-          <Field label={t.signIn.username} hint={t.setup.usernameHint}>
-            <Input
-              className="h-11"
-              name="username"
-              autoComplete="username"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              value={fields.username}
-              onChange={(e) => setFields({ ...fields, username: e.target.value })}
-              required
-            />
-          </Field>
-          <Field label={t.setup.displayName} hint={t.setup.displayNameHint}>
-            <Input
-              className="h-11"
-              autoComplete="name"
-              value={fields.displayName}
-              onChange={(e) => setFields({ ...fields, displayName: e.target.value })}
-              required
-            />
-          </Field>
+          <NameFields value={names} onChange={setNames} />
           {passwords && (
             <>
               <NewPasswordFields value={password} onChange={setPassword} />
-              <ErrorLine error={error} />
+              <ErrorLine error={link.error} />
               <Button type="submit" className="h-11" disabled={busy}>
                 {t.invite.submit}
               </Button>
@@ -157,27 +73,23 @@ export function InvitePage() {
         </form>
       )}
       {role && passkeys && (
-        <div className="flex flex-col gap-3">
-          {passwords && <p className="text-center text-sm text-muted-foreground">{t.oidc.or}</p>}
-          <p className="text-sm text-muted-foreground">{t.passkeys.hint}</p>
-          <Button type="button" variant={passwords ? 'outline' : 'default'} className="h-11" disabled={busy} onClick={passkey}>
-            {t.passkeys.signUp}
-          </Button>
-          <PasskeyOutcome outcome={outcome} />
-        </div>
+        <OtherWay only={!passwords} hint={t.passkeys.hint} label={t.passkeys.signUp} disabled={busy} onClick={withPasskey}>
+          <PasskeyOutcome outcome={link.outcome} />
+        </OtherWay>
       )}
       {role && oidc && (
-        <div className="flex flex-col gap-3">
-          {passwords && <p className="text-center text-sm text-muted-foreground">{t.oidc.or}</p>}
-          <p className="text-sm text-muted-foreground">{t.oidc.useLogin(oidc.name)}</p>
-          <Button type="button" variant={passwords ? 'outline' : 'default'} className="h-11" disabled={busy || !oidc.available} onClick={provider}>
-            {t.oidc.signUp(oidc.name)}
-          </Button>
+        <OtherWay
+          only={!passwords}
+          hint={t.oidc.useLogin(oidc.name)}
+          label={t.oidc.signUp(oidc.name)}
+          disabled={busy || !oidc.available}
+          onClick={() => link.send(() => startOidc('invite', token))}
+        >
           {!oidc.available && <p className="text-sm text-muted-foreground">{t.oidc.unavailable(oidc.name)}</p>}
-          {!passwords && <ErrorLine error={error} />}
-        </div>
+          {!passwords && <ErrorLine error={link.error} />}
+        </OtherWay>
       )}
-      {role && <PasskeysElsewhere config={config} />}
+      {role && <PasskeysElsewhere config={link.config} />}
     </SignInFrame>
   )
 }

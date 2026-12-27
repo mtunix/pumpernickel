@@ -6,12 +6,12 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { authConfig, startOidc, type AuthConfig } from './account.ts'
 import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
+import { formatMoment } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
 import { useT } from '../i18n/index.ts'
 import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from '../common/use-busy.ts'
-import { ErrorLine } from './DeleteCard.tsx'
-import { formatMoment } from './DevicesCard.tsx'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { useProviderBack } from './provider-back.ts'
 
 /** A linked login of the OIDC provider, as GET /api/auth/identities answers (server/auth/oidc.ts). */

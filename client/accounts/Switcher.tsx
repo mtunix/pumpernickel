@@ -26,7 +26,8 @@ import { SignOutButton } from './SignOutButton.tsx'
 import { useT } from '../i18n/index.ts'
 import { HttpError } from '../offline/http.ts'
 import { SignInPage } from '../app/pages.ts'
-import { ErrorLine, Field, Note, SignInFrame } from './signin/Frame.tsx'
+import { ErrorLine } from '../common/ErrorLine.tsx'
+import { Field, Note, SignInFrame } from './signin/Frame.tsx'
 import { useBusy } from '../common/use-busy.ts'
 
 /** "Ann Lee" → "AL", "bea" → "B": the header button's letters. */

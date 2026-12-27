@@ -38,7 +38,8 @@ them (units, language & format, adding a theme, the tests).
   The composition files put the features together, and only they may import every feature: `main.ts` starts the
   server (the environment's settings, the database, the app, the jobs that run outside requests, the stop on a
   signal); `app.ts` puts the routes together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker
-  healthcheck and More → About); `cli.ts` the command line (`login-link`, `api-token`, `api-tokens`, `revoke-token`, `backup`); `db.ts` opens the database
+  healthcheck and More → About); `cli.ts` the command line (`login-link`, `api-token`, `api-tokens`, `revoke-token`, `backup`,
+  `migrate-dry-run`, `row-counts`); `db.ts` opens the database
   (`openDatabase`: SQLite or PostgreSQL, migrations, then the start-up fix-ups); `entities.ts` lists every feature's
   tables for the ORM.
   The features build on each other in this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`,
@@ -210,7 +211,7 @@ them (units, language & format, adding a theme, the tests).
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
   `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time),
   `focus.ts` (where the focus goes when a change takes away what has it), `NotLoaded` (a page or card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More →
-  Foods), `LineChart`.
+  Foods), `ErrorLine` (what went wrong, under a form), `LineChart`.
 - `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
   `test-foods.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
 - `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).
@@ -277,12 +278,13 @@ them (units, language & format, adding a theme, the tests).
   `AccountPage.tsx` (More → Account; its cards next to it), `SignOutButton.tsx` (More's and the switcher's),
   `UsersPage.tsx` (More → Users).
   - `signin/`: `SignInPage`, `SetupPage`, `LinkPage`, `InvitePage`, `ResetPage`, `Frame` with their shared pieces,
+    `link-page.tsx` (what the pages opened by a link share: asking what it is for, sending, a link that doesn't work),
     `Passkey.tsx` (a passkey's outcome, the note where they work), `webauthn.ts` (the browser's passkeys, a seam the
     tests replace), `SignInAgain.tsx`, `oidc-result.ts`.
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes: a builder each, `writes.sets(…)`, with its url's pattern, its label and what it shows over
-  loaded data until sent; the answers they show in, one table), `optimistic.ts` (an
-  entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with
+  loaded data until sent; the answers they show in, one table), `diary-overlay.ts` (the sums that follow from them in
+  the day's diary and its energy), `optimistic.ts` (an entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with
   the server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB, a database per person), `person-data.ts`
   (switching between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/common/api.ts` puts them together.

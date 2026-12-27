@@ -4,7 +4,8 @@
 import { useState } from 'react'
 import { passkeysHere, type AuthConfig } from '../account.ts'
 import { useT } from '../../i18n/index.ts'
-import { ErrorLine, Note } from './Frame.tsx'
+import { ErrorLine } from '../../common/ErrorLine.tsx'
+import { Note } from './Frame.tsx'
 import { ceremonyEnd } from './webauthn.ts'
 
 /** What a ceremony came to: nothing yet (or it worked), cancelled, or an error's words. */

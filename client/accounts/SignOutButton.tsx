@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { changesNotSent, signOut } from './account.ts'
 import { useT } from '../i18n/index.ts'
-import { ErrorLine } from './signin/Frame.tsx'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { useBusy } from '../common/use-busy.ts'
 
 /**

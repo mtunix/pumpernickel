@@ -9,7 +9,7 @@ import { api } from '../common/api.ts'
 import { useT } from '../i18n/index.ts'
 import { Field } from './signin/Frame.tsx'
 import { useBusy } from '../common/use-busy.ts'
-import { ErrorLine } from './DeleteCard.tsx'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 
 /**
  * The PIN for switching to the person on a shared device (the account switcher: Switcher.tsx; server/auth/switch.ts):

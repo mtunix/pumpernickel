@@ -1,6 +1,6 @@
 // The pieces of the pages outside the app (signing in, the admin's setup link, a sign-in link): a frame with the app's
-// name and one card, a labelled field, a new password twice, the error and note lines.
-import { CircleAlert, Info } from 'lucide-react'
+// name and one card, a labelled field, the two names, a new password twice, the note line.
+import { Info } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -40,17 +40,6 @@ export function Field(props: { label: string; hint?: string; children: React.Rea
   )
 }
 
-/** What went wrong (the server's words, or no connection); nothing when empty. */
-export function ErrorLine({ error }: { error: string }) {
-  if (!error) return null
-  return (
-    <Alert variant="destructive">
-      <CircleAlert />
-      <AlertDescription>{error}</AlertDescription>
-    </Alert>
-  )
-}
-
 /** Something to know before going on (e.g. the server isn't set up yet). */
 export function Note({ children }: { children: React.ReactNode }) {
   return (
@@ -83,6 +72,40 @@ export function NewPasswordFields(props: { value: { next: string; again: string 
           autoComplete="new-password"
           value={props.value.again}
           onChange={(e) => props.onChange({ ...props.value, again: e.target.value })}
+          required
+        />
+      </Field>
+    </>
+  )
+}
+
+/** What a person signs in with, and what the app calls them. */
+export type Names = { username: string; displayName: string }
+
+/** The two names of a new account. */
+export function NameFields(props: { value: Names; onChange: (value: Names) => void }) {
+  const t = useT().account
+  return (
+    <>
+      <Field label={t.signIn.username} hint={t.setup.usernameHint}>
+        <Input
+          className="h-11"
+          name="username"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          value={props.value.username}
+          onChange={(e) => props.onChange({ ...props.value, username: e.target.value })}
+          required
+        />
+      </Field>
+      <Field label={t.setup.displayName} hint={t.setup.displayNameHint}>
+        <Input
+          className="h-11"
+          autoComplete="name"
+          value={props.value.displayName}
+          onChange={(e) => props.onChange({ ...props.value, displayName: e.target.value })}
           required
         />
       </Field>

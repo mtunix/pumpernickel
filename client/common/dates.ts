@@ -1,7 +1,10 @@
 // Dates are "YYYY-MM-DD" strings, like in the API. They are handled as UTC so no time zone can shift a day.
 // The one place that writes dates and times for people: in the locale of the language & format setting (i18n/),
 // e.g. "Wed 16 Dec" (en-GB), "Wed, Dec 16" (en-US), "Mi., 16. Dez." (de-DE). The week starts on Monday everywhere.
+import { addDays, localDate } from '../../shared/dates.ts'
 import { getLocale } from '../i18n/index.ts'
+
+export { addDays }
 
 const formats = new Map<string, Intl.DateTimeFormat>()
 
@@ -21,12 +24,6 @@ const utc = (date: string) => new Date(`${date}T00:00:00Z`)
 
 /** "Wednesday 16 December", "Wednesday, December 16", "Mittwoch, 16. Dezember" */
 export const formatDay = (date: string) => format(utc(date), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-
-export function addDays(date: string, days: number) {
-  const result = new Date(`${date}T00:00:00Z`)
-  result.setUTCDate(result.getUTCDate() + days)
-  return result.toISOString().slice(0, 10)
-}
 
 /** "16 Dec", "Dec 16", "16. Dez." */
 export const formatShortDay = (date: string) => format(utc(date), { day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -66,9 +63,11 @@ export function formatTime(time: string) {
   return format(new Date(Date.UTC(2024, 0, 1, hours, minutes)), { hour, minute: '2-digit', timeZone: 'UTC' })
 }
 
-/** Today's date on this device, as "YYYY-MM-DD". */
-export function localToday() {
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+/** A moment as "16 Dec 2026, 20:01" (local time). */
+export function formatMoment(iso: string) {
+  const date = new Date(iso)
+  return `${formatMomentDate(iso, 'short')}, ${formatTime(`${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`)}`
 }
+
+/** Today's date on this device, as "YYYY-MM-DD". */
+export const localToday = () => localDate()

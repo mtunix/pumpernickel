@@ -15,7 +15,6 @@ export const common = {
   retry: 'Try again',
   undo: 'Undo',
   archive: 'Archive',
-  unarchive: 'Unarchive',
   active: 'Active',
   archived: 'Archived',
   show: 'Show',

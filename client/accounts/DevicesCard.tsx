@@ -1,22 +1,16 @@
-// More → Account's devices signed in (AccountPage.tsx). Also formatMoment, as the cards show a moment.
+// More → Account's devices signed in (AccountPage.tsx).
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { api } from '../common/api.ts'
-import { formatMomentDate, formatTime } from '../common/dates.ts'
+import { formatMoment } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
 import { useT } from '../i18n/index.ts'
 import { deviceOf } from '../common/user-agent.ts'
-import { ErrorLine } from './DeleteCard.tsx'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 
 /** A session of the person, as GET /api/auth/sessions answers (server/auth/auth.routes.ts). */
 type Session = { id: string; current: boolean; userAgent: string | null; method: string; signedInAt: string; lastUsedAt: string; endsAt: string }
-
-/** A moment as "16 Dec 2026, 20:01" (local time). */
-export function formatMoment(iso: string) {
-  const date = new Date(iso)
-  return `${formatMomentDate(iso, 'short')}, ${formatTime(`${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`)}`
-}
 
 /** The person's sessions on every device (GET /api/auth/sessions), last used first; another one can be signed out. */
 export function DevicesCard() {

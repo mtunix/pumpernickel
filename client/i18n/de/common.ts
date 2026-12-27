@@ -15,7 +15,6 @@ export const common: Messages['common'] = {
   retry: 'Nochmal versuchen',
   undo: 'Rückgängig',
   archive: 'Archivieren',
-  unarchive: 'Wiederherstellen',
   active: 'Aktiv',
   archived: 'Archiviert',
   show: 'Anzeigen',

@@ -6,7 +6,7 @@ import { setStatus } from '../offline/status.ts'
 import { applyPending, isQueueable, needsBefore, type Method, type OverlayContext, type PendingWrite } from '../offline/writes.ts'
 import { keptOfPerson } from './person.ts'
 
-// The raw answers of this session: the energy overlay reads the day's diary from here (get reads it again first), and
+// The raw answers of this session: the energy overlay reads the day's diary from here (get reads it again with it), and
 // they are the last resort when there is no network and the service worker has no saved copy either.
 const seen = new Map<string, unknown>()
 
@@ -28,6 +28,12 @@ const overlay: OverlayContext = { realId, seen: (url) => seen.get(url) }
 async function get<T>(url: string): Promise<T> {
   let data: unknown
   let fromCache = false
+  // The energy overlay works out "eaten" from the day's diary and what waits to be added to it. The diary seen before
+  // may be from before a part of the queue was sent, which then counted in neither: so it is read again each time.
+  // Also when this url's answer is a saved copy: the diary's can be newer than the one seen, as the service worker saves
+  // what the server answers too late, or another tab. Both are asked for at once, as each may take its 6 s (sw.js).
+  const readNeeded = () => Promise.all(needsBefore(url).map((needed) => get(needed).catch(() => {})))
+  const reading = pendingWrites().length ? readNeeded() : undefined
   try {
     const answer = await answerTo('GET', url)
     data = answer.data
@@ -45,9 +51,7 @@ async function get<T>(url: string): Promise<T> {
   }
   await queueLoaded() // just after a reload the saved queue may not be read yet
   if (!pendingWrites().length) return marked(data as T)
-  // The energy overlay works out "eaten" from the day's diary and what waits to be added to it. The diary seen before
-  // may be from before a part of the queue was sent, which then counted in neither: so it is read again each time.
-  for (const needed of needsBefore(url)) await get(needed).catch(() => {})
+  await (reading ?? readNeeded()) // (not asked for yet: the change came, or the queue was read, meanwhile)
   return marked(applyPending(url, structuredClone(data), pendingWrites(), overlay) as T) // (those waiting now, after the reads)
 
   function marked(answer: T) {
