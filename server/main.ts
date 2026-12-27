@@ -64,7 +64,7 @@ const sqlitePath = database.kind === 'sqlite' ? database.path : sqlitePathOf(pro
 // training.db: its tables brought up to date (an old SQLite file adopted first) and what every start checks (db.ts).
 let orm: Orm
 try {
-  makeDefaultFolder(sqlitePath)
+  makeDefaultFolder(database)
   orm = await openDatabase(database, console.log)
 } catch (error) {
   console.error(`The database could not be opened: ${(error as Error).message}`)

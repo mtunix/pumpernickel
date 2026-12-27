@@ -606,8 +606,8 @@
   stay (and count). The plan of today holds its earlier days too: they lose the entry as well (its planned sets, and
   its minutes in all, so their done sets count with the exercise's minutes per set again); start a new plan first to
   keep those days as they were. An ended plan or holiday that goes on again (the plan after it deleted or started later,
-  the holiday's end moved) loses the exercises archived since, and a holiday noted late that is still on starts without
-  them. An archived exercise can be restored; only archived exercises can be deleted for good. More → Exercises lists
+  the holiday's end moved) loses the exercises archived since, for good (moving the date back doesn't bring them back),
+  and a holiday noted late that is still on starts without them. An archived exercise can be restored; only archived exercises can be deleted for good. More → Exercises lists
   both A–Z (case-insensitive), like the extras picker.
 - More → Data: `/api/export.json` (your data, every table of it: training and nutrition, waist, supplements and their days, reminder
   settings and sent reminders, your settings as `app_settings`, `imported_items`; without `user_id`; not the `idempotency_keys`

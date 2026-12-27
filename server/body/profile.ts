@@ -115,8 +115,8 @@ export async function saveProfile(em: EntityManager, settings: Record<string, un
   const goalKg = profile.goalWeightKg
   if (goalKg !== null && (typeof goalKg !== 'number' || !(goalKg >= weightRange.min && goalKg <= weightRange.max)))
     return { error: t().body.goalWeight(weightLimits(weightRange.min, weightRange.max, await unitsOf(em))) }
-  // What no database takes as a value (a missing setting, true, an object) is a mistake of the caller: a 500. Anything
-  // else goes to the table, whose CHECKs and NOT NULLs refuse what is wrong (a 400, app.ts).
+  // What no database takes as a value (a missing setting, true, an object) is refused here; anything else goes to the
+  // table, whose CHECKs and NOT NULLs refuse what is wrong (a 400 as well, platform/errors.ts).
   assertBindable(...fields.map((field) => profile[field]))
   // The version starting that day is deleted and the new one added (in SQLite it goes to the end of the table, where
   // /api/export.json lists it).

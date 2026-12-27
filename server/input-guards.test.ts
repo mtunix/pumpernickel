@@ -160,6 +160,25 @@ describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
     ])
   })
 
+  test('a value that is neither text nor a number is refused where one is stored, in the same words', async () => {
+    const { answer, read } = await setup(database)
+    const profile = { validFrom: '2026-12-01', sex: 'male', birthDate: '1990-05-17', heightCm: 181 }
+    for (const [method, path, body] of [
+      ['post', '/api/groups', { name: {} }],
+      ['put', '/api/groups/1', { name: ['Back'] }],
+      ['put', '/api/exercises/1', { name: 'Row', groupIds: [1], measure: [], archived: false }],
+      ['put', '/api/days/2026-12-01/note', { note: {} }],
+      ['put', '/api/profile', { ...profile, sex: { a: 1 } }],
+      ['put', '/api/profile', { ...profile, macroMode: true }],
+    ] as const)
+      expect(await answer(method, path, body), `${path} ${JSON.stringify(body)}`).toEqual([400, '{"error":"A value is not allowed."}'])
+    expect(await read('/api/groups')).toEqual([
+      { id: 1, name: 'Back' },
+      { id: 2, name: 'Legs' },
+    ])
+    expect(await read('/api/profile/versions')).toEqual([])
+  })
+
   test('a weekday, sets done or a set number that is no whole number is refused, or no set', async () => {
     const { answer, day, plan } = await setup(database)
     const weekdayError = [400, '{"error":"weekday is a whole number from 1 (Monday) to 7."}']
@@ -214,6 +233,9 @@ describe('on SQLite', () => {
       expect(await answer('put', `/api/days/${date}/exercises/1`, { setsDone: 1 }), date).toEqual(isNot)
       expect(await answer('put', `/api/days/${date}/exercises/1/sets/1`, { reps: 5 }), date).toEqual(isNot)
       expect(await answer('put', `/api/days/${date}/exercises/1/skip`, {}), date).toEqual(isNot)
+      // (Taking back: 204 on SQLite before, a 500 on Postgres for a day no calendar has.)
+      for (const path of ['exercises/1', 'exercises/1/skip', 'extras/1', 'efforts/1'])
+        expect(await answer('delete', `/api/days/${date}/${path}`, {}), `${date} ${path}`).toEqual(isNot)
     }
     // History: 1 to 520 weeks (120000 weeks back went before the year 0).
     expect(maxHistoryWeeks).toBe(520)

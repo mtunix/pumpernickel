@@ -196,8 +196,6 @@ describeDatabases(testDatabases)('$name', (database) => {
       expect((await put({ goal: null }).expect(400)).body).toEqual({ error: '"goal" is missing.' })
       expect((await put({ proteinPerKg: -1 }).expect(400)).body).toEqual({ error: "Protein and fat per kg can't be less than 0." })
       expect((await put({ fatPerKg: -0.5 }).expect(400)).body).toEqual({ error: "Protein and fat per kg can't be less than 0." })
-      // What node:sqlite could not bind stays a server error.
-      await put({ macroMode: true }).expect(500)
       const versions = (await request(app).get('/api/profile/versions')).body
       expect(versions).toHaveLength(1)
       expect(versions[0]).toMatchObject({ sex: 'male', pal: 1.4, goal: 'cut', macroMode: 'perKg' })

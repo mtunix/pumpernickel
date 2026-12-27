@@ -13,7 +13,7 @@ import { Weight } from '../body/entities.ts'
 import { fixtureFiles, ontFixtureZip, zipFiles } from './fixture-zip.ts'
 import { matchActivity } from './import.ts'
 import { ImportedItem } from './entities.ts'
-import { ontDay, parseCsv } from './ont.ts'
+import { ontDay, parseCsv, parseOntExport } from './ont.ts'
 import { send } from '../testing/requests.ts'
 import { captureQueries, testApp } from '../testing/test-databases.ts'
 import { userEm } from '../platform/owner.ts'
@@ -46,6 +46,17 @@ test('reads ONT CSV with quotes, doubled quotes and line breaks', () => {
     { id: '1', name: 'Brot, "dunkel"\nfrisch' },
     { id: '2', name: 'x' },
   ])
+})
+
+test("a NUL in an export's texts, which no database takes, is left out of them", () => {
+  const files = fixtureFiles('json')
+  const intakes = JSON.parse(files['user_intake.json']) as { meal: { name: string } }[]
+  intakes[0].meal.name = 'Oat\0s'
+  const parsed = parseOntExport(new Map(Object.entries({ ...files, 'user_intake.json': JSON.stringify(intakes) })))
+  expect(parsed.intakes[0].name).toBe('Oats')
+  const csv = fixtureFiles('csv')
+  const withNul = Object.fromEntries(Object.entries(csv).map(([name, text]) => [name, text.replaceAll('a', 'a\0')]))
+  expect(parseOntExport(new Map(Object.entries(withNul)))).toEqual(parseOntExport(new Map(Object.entries(csv))))
 })
 
 test('maps ONT activities to the 2024 Compendium', () => {

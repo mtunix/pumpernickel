@@ -49,14 +49,17 @@ async function opened(database: TestDatabase) {
 
 const dates = async (em: EntityManager) => (await em.fork().find(Weight, {}, { orderBy: { date: 'asc' } })).map((w) => w.date)
 
-test('the folder of the SQLite file: made for the default path, as a fresh clone has none; another must be there, and the refusal names it', async () => {
+test('the folder of the SQLite file: made for the default path, as a fresh clone has none; another must be there, and the refusal names it; none for Postgres', async () => {
   const [dir, before] = [mkdtempSync(join(tmpdir(), 'pumpernickel-folder-')), process.cwd()]
   onTestFinished(() => (process.chdir(before), rmSync(dir, { recursive: true, force: true })))
   process.chdir(dir)
-  makeDefaultFolder('data/training.db')
+  // (With Postgres the working folder may be one the server can't write in: a start must not need it.)
+  makeDefaultFolder(databaseConfig({ DATABASE_URL: 'postgres://user@localhost/db' }))
+  expect(existsSync(join(dir, 'data'))).toBe(false)
+  makeDefaultFolder(databaseConfig({}))
   expect(existsSync(join(dir, 'data'))).toBe(true)
   const typo = join(dir, 'dta', 'training.db')
-  makeDefaultFolder(typo)
+  makeDefaultFolder(databaseConfig({ DB_PATH: typo }))
   expect(existsSync(join(dir, 'dta'))).toBe(false)
   await expect(openSqlite(typo)).rejects.toThrow(`${typo} can't be opened or made: is its folder there, and may this user write in it?`)
 })

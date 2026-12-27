@@ -255,7 +255,7 @@ if (import.meta.main) {
   })
   let country: FoodCountry
   try {
-    const trainingDbPath = process.env.DB_PATH ?? 'data/training.db' // as server/main.ts
+    const trainingDbPath = process.env.DB_PATH || 'data/training.db' // as server/main.ts
     const chosen = importFoodCountry({ flag: values.country, trainingDbPath, env: process.env.FOOD_COUNTRY })
     country = chosen.country
     const from = { flag: '--country', stored: 'the app setting', env: 'FOOD_COUNTRY', default: 'the default' }[chosen.from]

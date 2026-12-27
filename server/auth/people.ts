@@ -67,7 +67,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
    * (else 401 reason person, as adding a passkey), and from an admin who signed in less than 15 minutes ago, or gives
    * their password where it is a way in (ways-in.ts): not from someone using an admin's session left open. Else
    * answered 403 (reason reauth: sign in again; a wrong password, the one answer of these routes that counts as a
-   * failed sign-in: app.ts) and false.
+   * failed sign-in: limits.ts) and false.
    */
   async function recentEnough(req: Request, res: Response, em: EntityManager) {
     if (!authOf(req).session) return true // (AUTH=none has no admin routes; AUTH=header no links)

@@ -159,7 +159,8 @@ async function copyEntries(em: EntityManager, from: number, to: number) {
 }
 
 /**
- * A new plan, starting after the last one, as a copy of its entries, so only what changes needs editing. The plan before it then ends the day before. One transaction.
+ * A new plan, starting after the last one, as a copy of its entries, so only what changes needs editing. The plan
+ * before it then ends the day before. One transaction.
  */
 export async function addPlan(em: EntityManager, plan: { startsOn: string; note: string }): Promise<PlanSummary | Refusal<'not after the last'>> {
   const id = await em.transactional(async (em) => {
@@ -276,8 +277,8 @@ function datesProblem(holidays: Holiday[], holiday: HolidayDates, id?: number): 
 
 /**
  * A new holiday, as a copy of the entries of the usual plan in force on its first day, so only what differs needs
- * editing; it keeps no exercise apart yet. Noted late
- * and still on, it leaves out what was archived since (dropArchived). One transaction.
+ * editing; it keeps no exercise apart yet. Noted late and still on, it leaves out what was archived since
+ * (dropArchived). One transaction.
  */
 export async function addHoliday(em: EntityManager, holiday: HolidayDates, today = localDate()): Promise<Holiday | Refusal<'dates' | 'overlaps'>> {
   return em.transactional(async (em) => {

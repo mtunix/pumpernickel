@@ -69,7 +69,7 @@
   weight slope (filling up is no surplus, stopping no deficit: 1 kg over 3 weeks would otherwise move the TDEE ~300 kcal),
   and the dashed line on the History weight chart (`withoutWater` in `/api/weights`). The goal forecast's dates start from
   the weight once the water has settled (`goalWeight.waterToComeKg`: still to come while taking it — taken in the last
-  3 days —, to go after stopping); "kg to go" and "reached" stay on the scale. Today's weight card shows
+  3 days —, to go after stopping), but from the weight on the scale where that alone would settle past the goal; "kg to go" and "reached" stay on the scale. Today's weight card shows
   "Incl. ≈ 0.9 kg creatine water · without it 79.3 kg, −0.4 kg per week", the check-in the week's change without water.
 - It is an estimate: people hold 0.5–2 kg. If the scale jumped when you started, set that jump as `water_kg`.
 - API: `GET/POST /api/supplements` (`?archived=1`, `?date=` for `days28`/`full28` among the `due28` days due, null as

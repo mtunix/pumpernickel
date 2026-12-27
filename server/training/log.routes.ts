@@ -69,6 +69,7 @@ export function registerLogRoutes(app: Express) {
   })
 
   app.delete('/api/days/:date/exercises/:exerciseId/skip', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
     const exerciseId = rowId(req.params.exerciseId)
     if (exerciseId !== undefined) await unskip(requestEm(), req.params.date, exerciseId)
     res.status(204).end()
@@ -86,6 +87,7 @@ export function registerLogRoutes(app: Express) {
   })
 
   app.delete('/api/days/:date/efforts/:exerciseId', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
     const exerciseId = rowId(req.params.exerciseId)
     if (exerciseId !== undefined) await clearEffort(requestEm(), req.params.date, exerciseId)
     res.status(204).end()
@@ -99,6 +101,7 @@ export function registerLogRoutes(app: Express) {
   })
 
   app.delete('/api/days/:date/exercises/:exerciseId', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
     const exerciseId = rowId(req.params.exerciseId)
     if (exerciseId !== undefined) await takeOut(requestEm(), req.params.date, exerciseId)
     res.status(204).end()
@@ -117,6 +120,7 @@ export function registerLogRoutes(app: Express) {
   // Takes an extra off the date while nothing is logged of it (Undo swap, ×): the page that asks may not have seen what was
   // logged on another device meanwhile, so it is decided here. (400, as 409 makes the phone's queue try again.)
   app.delete('/api/days/:date/extras/:exerciseId', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
     const exerciseId = rowId(req.params.exerciseId)
     if (exerciseId !== undefined && (await takeOffExtra(requestEm(), req.params.date, exerciseId)) === 'has sets')
       return res.status(400).json({ error: t().training.extraHasSets })

@@ -222,7 +222,7 @@ export function parseCsv(content: string): Record<string, string>[] {
   let row: string[] = []
   let cell = ''
   let quoted = false
-  const text = content.replace(/^\uFEFF/, '')
+  const text = withoutNul(content.replace(/^\uFEFF/, ''))
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (quoted) {
@@ -313,9 +313,12 @@ function trackedDayFromCsv(row: Record<string, string>) {
   }
 }
 
+/** Text without NULs: neither database stores one, and an odd character in a food's name shouldn't refuse the export. */
+const withoutNul = (text: string) => text.replaceAll('\0', '')
+
 function parseJson(name: string, content: string) {
   try {
-    return JSON.parse(content)
+    return JSON.parse(content, (_key, value) => (typeof value === 'string' ? withoutNul(value) : value))
   } catch {
     throw new OntFormatError(t().ont.notJson(name))
   }

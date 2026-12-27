@@ -105,7 +105,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
       return withLocale(await localeOf(userId ? asUser(em, userId) : em, req), text)
     },
     // After signing in each person counts on their own; failed sign-ins per address and per username tried (the
-    // routes of a signed-in person count per person: reauthLimits below).
+    // routes of a signed-in person count per person: reauthLimits, auth/limits.ts).
     {
       person: (req) => personIdOf(req),
       signInName: (req) => {

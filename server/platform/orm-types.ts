@@ -108,14 +108,14 @@ export function storedAlike(value: unknown) {
 export const isBindable = (value: unknown) => value === null || ['number', 'bigint', 'string'].includes(typeof value) || ArrayBuffer.isView(value)
 
 /**
- * Throws a TypeError (a 500, as node:sqlite's before the ORM) when a value from a request can't be stored (undefined,
- * true, an object), before anything is written: the ORM would leave an undefined out, so the column's default or its
- * NOT NULL would answer instead. In any order; only for values no check before it has refused. An infinite number (JSON's
- * 1e999) is refused as a CHECK would (400): written into the SQL text, it was no value at all.
+ * Refuses as a CHECK would (a 400, errors.ts) when a value from a request can't be stored, before anything is written:
+ * undefined, true or an object (the ORM would leave an undefined out, so the column's default or its NOT NULL would
+ * answer instead), and an infinite number (JSON's 1e999: written into the SQL text, it was no value at all). Only for
+ * values no check before it has refused.
  */
 export function assertBindable(...values: unknown[]) {
-  if (!values.every(isBindable)) throw new TypeError("A value sent can't be stored: it is neither text nor a number.")
-  if (values.some((value) => value === Infinity || value === -Infinity)) throw new CheckConstraintViolationException(new Error('An infinite number'))
+  if (!values.every((value) => isBindable(value) && value !== Infinity && value !== -Infinity))
+    throw new CheckConstraintViolationException(new Error("A value that can't be stored"))
 }
 
 // Text in the order both databases sort it: shared/, for the client too; here as the server's code has it.

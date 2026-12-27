@@ -81,15 +81,15 @@ const defaultSqlitePath = 'data/training.db'
 /** DB_PATH, the SQLite file; unset or empty: the default. (With Postgres too: foods.db is kept next to it, main.ts.) */
 export const sqlitePathOf = (env: Record<string, string | undefined>) => env.DB_PATH || defaultSqlitePath
 
-/**
- * Makes the folder of the SQLite file when path is the default (data/, which a fresh clone lacks). Another path's must
- * be there: a typo in DB_PATH should stop the start, not begin an empty database.
- */
-export function makeDefaultFolder(path: string) {
-  if (path === defaultSqlitePath) mkdirSync(dirname(path), { recursive: true })
-}
-
 export type DatabaseConfig = { kind: 'sqlite'; path: string } | { kind: 'postgres'; url: string }
+
+/**
+ * Makes the folder of the SQLite file when it is the default one (data/, which a fresh clone lacks). Another must be
+ * there: a typo in DB_PATH should stop the start, not begin an empty database. Postgres needs none.
+ */
+export function makeDefaultFolder(database: DatabaseConfig) {
+  if (database.kind === 'sqlite' && database.path === defaultSqlitePath) mkdirSync(dirname(database.path), { recursive: true })
+}
 
 /**
  * DATABASE_URL: sqlite:///absolute/path.db or postgres://user:password@host:port/database. Without it, the SQLite
