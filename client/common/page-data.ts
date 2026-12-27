@@ -1,7 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, withWrite } from './api.ts'
-import { useOnSynced } from '../offline/status.ts'
+import { api, isSavedCopy, withWrite } from './api.ts'
+import { pendingWrites } from '../offline/queue.ts'
+import { HttpError } from '../offline/http.ts'
+import { onSynced, useOnSynced } from '../offline/status.ts'
 import type { PendingWrite } from '../offline/writes.ts'
+import { keptOfPerson, sameActivePerson } from './person.ts'
+
+/** How long after the last change that isn't read again the phone's saved copy is caught up. */
+const settledMs = 2000
+
+/** Urls whose page was left with changes still waiting for a connection: read once they are sent. */
+const leftBehind = new Set<string>()
+keptOfPerson(() => leftBehind.clear())
+onSynced(() => {
+  const urls = [...leftBehind]
+  leftBehind.clear()
+  urls.forEach(readForCopy)
+})
+
+/** Reads url only for the copy the phone keeps of the answer (sw.js): what a page shows stays as it is. */
+async function readForCopy(url: string) {
+  const stillTheirs = sameActivePerson()
+  const kept =
+    !pendingWrites().length &&
+    (await api.get(url).then(
+      (answer) => !isSavedCopy(answer),
+      (error) => error instanceof HttpError, // refused, e.g. deleted since: nothing to keep
+    ))
+  if (!kept && stillTheirs()) leftBehind.add(url)
+}
 
 /** What a page shows from one url, and how it changes it. */
 export type PageData<T> = {
@@ -27,7 +54,8 @@ export type PageData<T> = {
    * Sends a change, then loads again (on a refusal always; else unless reload is false). A queueable change (a
    * PendingWrite, offline/writes.ts) is shown at once as the overlay shows it and sent through the queue; a promise is
    * a change sent some other way. Resolves to whether it went through; a refused one sets error. answer: the change's
-   * answer is what the url answers now, so it is shown as it is, and not read again.
+   * answer is what the url answers now, so it is shown as it is, and not read again. Without reading again, the url is
+   * read in the background once the changes have settled, for the phone's saved copy only (useSavedCopy).
    */
   save: (change: PendingWrite | Promise<unknown>, options?: { reload?: boolean; answer?: boolean }) => Promise<boolean>
   /** Shows a queueable change on the loaded data before the server has it, sent some other way (Today's save). */
@@ -65,6 +93,7 @@ export function usePageData<T>(
   Object.assign(current.current, { url, loaded, options })
   const sending = useRef(new Set<Promise<unknown>>()) // this hook's saves on their way
   const reading = useRef(false) // the latest read is on its way
+  const copy = useSavedCopy(url, sending)
   const poll = useRef<{ on: boolean; timer?: ReturnType<typeof setTimeout> }>({ on: false }) // on: the page is there
 
   /** An answer of url to show. */
@@ -93,6 +122,7 @@ export function usePageData<T>(
         (data) => {
           if (request !== current.current.request) return
           reading.current = false
+          if (!isSavedCopy(data)) copy.current()
           answered(url, data)
         },
         (error: Error) => {
@@ -121,6 +151,8 @@ export function usePageData<T>(
 
   async function save(change: PendingWrite | Promise<unknown>, { answer = false, reload: reloadAfter = !answer }: { reload?: boolean; answer?: boolean } = {}) {
     const { url } = current.current
+    let saved = false
+    copy.wait()
     // A read on its way may have been answered before this change: dropped, and read again once the change is sent.
     if (reading.current) {
       current.current.request++
@@ -137,6 +169,7 @@ export function usePageData<T>(
     try {
       const data = await request
       setError('')
+      saved = true
       if (answer && url !== null && url === current.current.url) answered(url, data as T)
       return true
     } catch (e) {
@@ -146,6 +179,7 @@ export function usePageData<T>(
     } finally {
       sending.current.delete(sent)
       if (reloadAfter) reload()
+      else if (saved && url !== null) copy.behind(url)
     }
   }
 
@@ -154,4 +188,54 @@ export function usePageData<T>(
   const loading = url !== null && loaded?.url !== url && failedUrl !== url
   const readError = failure && failedUrl === url ? failure.message : ''
   return { data, loading, failed: data === undefined && failedUrl === url, readError, error, clearError: () => setError(''), save, show, reload }
+}
+
+/**
+ * Keeps the phone's saved copy of url's answer up with changes the page shows without reading again. Left as it was,
+ * the copy would show the day without them when the app is opened next without a connection, and a tap there would send
+ * the older count. So the url is read once no other change has followed for a moment, or at once when the page is left
+ * or the app goes to the background. Changes waiting for a connection: after they are sent.
+ */
+function useSavedCopy(url: string | null, sending: React.RefObject<Set<Promise<unknown>>>) {
+  // url: the page's, null once left. stillTheirs: there while the copy is behind (whose it is).
+  const copy = useRef<{ url: string | null; stillTheirs?: () => boolean; timer?: ReturnType<typeof setTimeout> }>({ url: null })
+
+  /** Another change is on its way: it says itself when it is taken. */
+  const wait = () => clearTimeout(copy.current.timer)
+
+  /** The page's url was read. */
+  function current() {
+    wait()
+    copy.current.stillTheirs = undefined
+  }
+
+  /** A change was taken that the copy of `of`, the page's url when it was made, lacks. */
+  function behind(of: string) {
+    const left = of !== copy.current.url
+    if (!left) copy.current.stillTheirs = sameActivePerson()
+    if (sending.current.size) return // the last one on its way comes here too
+    if (left) void readForCopy(of)
+    else if (document.visibilityState === 'hidden') catchUp()
+    else copy.current.timer = setTimeout(catchUp, settledMs)
+  }
+
+  function catchUp({ leaving = false } = {}) {
+    const { url, stillTheirs } = copy.current
+    if (!url || !stillTheirs || sending.current.size) return
+    if (pendingWrites().length && !leaving) return // once they are sent, the page reads again itself
+    current()
+    if (stillTheirs()) void readForCopy(url)
+  }
+
+  useEffect(() => {
+    copy.current.url = url
+    const onHidden = () => document.visibilityState === 'hidden' && catchUp()
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden)
+      catchUp({ leaving: true })
+      copy.current.url = null
+    }
+  }, [url])
+  return { wait, current, behind }
 }

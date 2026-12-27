@@ -17,6 +17,7 @@ const files = {
   'assets/zxing-detector-def.js': 'zxing()',
   'assets/zxing_reader-123.wasm': 'wasm',
   'icons/icon.svg': '<svg/>',
+  'third-party-licenses.txt': 'licences',
 }
 
 type Listener = (event: Record<string, unknown>) => void
@@ -65,7 +66,7 @@ const offline = async () => {
 
 test('the build fills in a version that changes with any file, and splits the lazy files off', () => {
   const code = build(files)
-  expect(code).toContain('const PRECACHE = ["/assets/index-abc.js","/icons/icon.svg","/index.html"]')
+  expect(code).toContain('const PRECACHE = ["/assets/index-abc.js","/icons/icon.svg","/index.html","/third-party-licenses.txt"]')
   expect(code).toContain('const LAZY = ["/assets/zxing-detector-def.js","/assets/zxing_reader-123.wasm"]')
   const version = code.match(/const VERSION = "(\w+)"/)![1]
   expect(build({ ...files, 'index.html': '<html>v2</html>' })).not.toContain(version)
@@ -77,7 +78,12 @@ test('install caches the app shell; the page is served from it, offline too', as
   const worker = runWorker(build(files), caches, offline)
   await worker.waitUntil('install')
   const shell = [...caches.stores.keys()].find((name) => name.startsWith('shell-'))!
-  expect([...caches.stores.get(shell)!.keys()]).toEqual([`${origin}/assets/index-abc.js`, `${origin}/icons/icon.svg`, `${origin}/index.html`])
+  expect([...caches.stores.get(shell)!.keys()]).toEqual([
+    `${origin}/assets/index-abc.js`,
+    `${origin}/icons/icon.svg`,
+    `${origin}/index.html`,
+    `${origin}/third-party-licenses.txt`,
+  ])
   expect(await (await worker.request('/', { mode: 'navigate' }))!.text()).toBe('cached /index.html')
   for (const page of ['/training?date=2026-12-14', '/more/profile', '/more/foods/recipes'])
     expect(await (await worker.request(page, { mode: 'navigate' }))!.text(), page).toBe('cached /index.html')
@@ -142,6 +148,38 @@ test('a 502 of the proxy (the server restarting) answers the saved copy; a JSON 
   expect(await saved!.text()).toBe('network /api/energy/2026-11-10')
   network = async () => Response.json({ error: 'ntfy down' }, { status: 502 })
   expect((await worker.request('/api/energy/2026-11-10', ann))!.status).toBe(502)
+})
+
+test('no room left on the phone to keep an answer: the page still gets it', async () => {
+  const caches = fakeCaches()
+  const open = caches.open
+  caches.open = async (name) => ({
+    ...(await open(name)),
+    put: async () => {
+      throw new DOMException('Quota exceeded.', 'QuotaExceededError')
+    },
+  })
+  const worker = runWorker(build(files), caches, online)
+  expect(await (await worker.request('/api/energy/2026-11-10', ann))!.text()).toBe('network /api/energy/2026-11-10')
+  expect(await (await worker.request('/assets/zxing_reader-123.wasm'))!.text()).toBe('network /assets/zxing_reader-123.wasm')
+})
+
+test('an answer that arrives once the person has signed out (their cache is gone) is not kept', async () => {
+  const caches = fakeCaches()
+  let network = online
+  const worker = runWorker(build(files), caches, (request) => network(request))
+  await worker.request('/api/energy/2026-11-10', ann)
+  let arrive: (() => void) | undefined
+  network = async (request) => {
+    await new Promise<void>((resolve) => (arrive = resolve))
+    return online(request)
+  }
+  const answer = worker.request('/api/energy/2026-11-11', ann)
+  await vi.waitFor(() => expect(arrive).toBeDefined())
+  await caches.delete('api-ann-id') // offline/person-data.ts, deleteDataOf
+  arrive!()
+  expect(await (await answer)!.text()).toBe('network /api/energy/2026-11-11')
+  expect([...caches.stores.keys()]).toEqual([])
 })
 
 test("a 429 of the server's rate limit answers the saved copy; without one the 429 is passed on", async () => {

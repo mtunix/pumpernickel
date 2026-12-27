@@ -1,6 +1,6 @@
 // The one place that calls fetch() for the API: JSON in and out, errors of the server as HttpError.
 import { getLocale, getT } from '../i18n/index.ts'
-import { activePerson } from '../common/person.ts'
+import { activePerson, sameActivePerson } from '../common/person.ts'
 
 /**
  * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
@@ -134,4 +134,17 @@ const refusedAsAnotherSite = (status: number, error: unknown) =>
 
 export async function json<T>(response: Response): Promise<T> {
   return response.status === 204 ? (undefined as T) : response.json()
+}
+
+/**
+ * The answer to a request for the active person's data. Refused when someone else uses the app by the time it is there
+ * (the account switcher): it is the person's before, and must neither show nor be kept among the new person's.
+ * savedCopy: the service worker's of an earlier answer (sw.js), without a connection.
+ */
+export async function answerTo<T>(method: string, url: string, body?: unknown): Promise<{ data: T; savedCopy: boolean }> {
+  const stillTheirs = sameActivePerson()
+  const response = await send(method, url, body)
+  const data = await json<T>(response)
+  if (!stillTheirs()) throw new Error(getT().offline.errors.otherPerson)
+  return { data, savedCopy: response.headers.get('X-Served-From') === 'cache' }
 }

@@ -5,7 +5,7 @@ import { isThemeId } from '../../shared/theme.ts'
 import type { Equipment } from '../../shared/training/starter/equipment.ts'
 import type { SecondarySets } from '../../shared/training/week.ts'
 import { isLanguageSetting, type LanguageSetting, setLanguage, storedLanguage } from '../i18n/index.ts'
-import { send } from '../offline/http.ts'
+import { answerTo } from '../offline/http.ts'
 import { setThemeId, storedThemeId } from '../common/theme.ts'
 import { setRestTimer, storedRestTimer } from '../training/rest-state.ts'
 import { isRestTimer, type RestTimer } from '../../shared/training/rest.ts'
@@ -46,7 +46,7 @@ export function showStoredPreferences() {
 /** Asks the server (once per start, App). No answer: the last known stay. */
 export async function loadSettings() {
   try {
-    applySettings((await (await send('GET', '/api/settings')).json()) as AppSettings)
+    applySettings((await answerTo<AppSettings>('GET', '/api/settings')).data)
   } catch {
     // no answer: keep the last known
   }

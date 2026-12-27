@@ -4,13 +4,19 @@ The app keeps working without a connection to the server (no network, VPN down, 
 
 - **Service worker** (`client/sw.js`, hand-written, ~100 lines; the build fills in a version and the file lists via
   `sw-plugin.ts`, so no workbox). On install it caches the app shell: `index.html`, the JS/CSS bundles (every page's
-  chunk, the German texts, the library's how-to texts and the exercise figure's worker too, so a page never opened before opens offline as well), fonts, icons and the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
+  chunk, the German texts, the library's how-to texts and the exercise figure's worker too, so a page never opened before opens offline as well), fonts, icons, the manifest and
+  the third-party licences (82 kB). The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
   new build still uses the same file.
 - **Each person's own**: with sign-in, everything below is kept per person on the device (the saved answers, the
   queue, the saved foods): see Accounts and sign-in, "The app".
 - **Reading**: `GET /api/*` goes to the network first and the answer is saved; without a network (or no answer within
   6 s, or a 502/503/504 of the proxy while the app restarts, or a 429 of the rate limit, see Rate limits) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
-  then shows "Offline — showing saved data". Searches, exports and `/api/foods/*` are not saved. The page gives up on any
+  then shows "Offline — showing saved data". A page that shows its own changes without reading again (the sets on
+  Training) reads its url once in the background when they have settled (2 s after the last, or at once when the page is
+  left or the app goes to the background), so the saved answer has them too (`client/common/page-data.ts`).
+  Searches, exports and `/api/foods/*` are not saved.
+  With no room left on the phone an answer isn't either, and the page still gets it.
+  The page gives up on any
   read after 10 s (e.g. the food search with the server down) and uses what it has. A page or day never loaded on this
   phone says so (`NotLoaded`, with Try again: Today, Training, the nutrition and training history, the plan) instead of
   staying empty. The Training week is asked for by its Monday (`/api/weeks/<Monday>`), so moving between days of one
@@ -39,7 +45,12 @@ The app keeps working without a connection to the server (no network, VPN down, 
   what it stored, so an entry changed offline can be a rounding step off until it is synced. The target's base and the
   7-day weight stay as last loaded. "N changes waiting to sync" shows under the header. The
   queue is sent in order when the connection is back (the browser's `online` event, opening the app again, every
-  30 s); the pages then reload. Other changes (foods, recipes, plan, profile, …) need the connection and say so.
+  30 s); the pages then reload.
+  With nothing waiting they do too when what they show is saved data, so the banner goes and the day is the server's
+  again (a form keeps what is typed, as after a sync).
+  Two tabs of the app share a person's saved queue: each adds its changes under numbers
+  of its own (from the time), and a change both have read is stored once (see Idempotency).
+  Other changes (foods, recipes, plan, profile, …) need the connection and say so.
 - **Refused changes**: when the server refuses a queued change (e.g. an activity for a day without a weight; a 429 of
   the rate limit is not a refusal), the
   queue stops there and shows "Not saved: …" with the server's message, **Retry** and **Discard change** (discarding

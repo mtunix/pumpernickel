@@ -31,3 +31,10 @@ test('a move into a database with changes waiting keeps them all, the moved ones
   expect(await getAll('data')).toEqual([{ key: 'foods', value: 'ann' }])
   await deleteDatabase()
 })
+
+test('a database deleted elsewhere (signing out in another tab) is not made again by a late change', async () => {
+  await fill('ann', 'data', [{ key: 'foods', value: 'ann' }])
+  await new Promise((resolve) => (indexedDB.deleteDatabase(databaseName('ann')).onsuccess = resolve)) // the other tab
+  await expect(put('data', { key: 'foods', value: 'late' })).rejects.toThrow()
+  expect((await indexedDB.databases()).map((db) => db.name)).not.toContain(databaseName('ann'))
+})

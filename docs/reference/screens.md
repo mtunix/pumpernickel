@@ -76,3 +76,9 @@ The open page is in the URL, so a reload, a bookmark or the phone's back button 
 new history entry; another day or another tab of Foods or Exercises replaces it (back leaves the page instead of stepping through days). "Back"
 in the header steps back to More when you came from there. The server (`server/platform/client.ts`) and the service worker answer
 every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.
+
+**Today after midnight** (`client/app/today.ts`): which day is today is worked out when the app starts and whenever it comes back to
+the front, as a phone keeps it open for days. Back on another day than it was left, Today and Training without a date in
+the address show the new day; after less than an hour away, or with something typed and not saved yet (a weigh-in, a food in the add
+sheet), they stay on the day they showed, now with its date in the address, so it is named as any other day and the Today link leads to the new one. A page on
+a date stays there. While the app is in front nothing changes at midnight: what is logged goes on to the day being logged.

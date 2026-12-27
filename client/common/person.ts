@@ -106,6 +106,12 @@ let active = storedActive()
 /** The person the app is for now (also after a start without a connection), or null. */
 export const activePerson = () => active
 
+/** Remembers who the app is for now: the function answers whether it still is (for what is answered later). */
+export function sameActivePerson() {
+  const id = active?.id
+  return () => active?.id === id
+}
+
 /** Whom the app is for from now on (kept for the next start); null: nobody. person-data.ts's showDataOf calls it. */
 export function setActivePerson(me: Me | null) {
   active = me

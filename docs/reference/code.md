@@ -191,9 +191,10 @@ them (units, language & format, adding a theme, the tests).
   code only from `shared/` (its tests aside), and no module imports itself back through a chain of imports
   (`scripts/architecture.test.ts` checks both).
 - `client/app/` — the frame: `Root.tsx` (the app or a page outside it; see Accounts and sign-in, "The app"), `App`
-  (the bottom bar), `router.ts` (the open page in the URL, see Screens), `pages.ts` (the lazy pages), `MorePage`,
-  `SyncStatus` (the bar under the header), `keyboard.ts` (the phone's on-screen keyboard), `app-settings.ts` (loads
-  the units, the language, the theme and the rest timer's setting once per start).
+  (the bottom bar), `router.ts` (the open page in the URL, see Screens), `today.ts` (which day is today, see Screens),
+  `pages.ts` (the lazy pages), `MorePage`, `SyncStatus` (the bar under the header), `keyboard.ts` (the phone's
+  on-screen keyboard), `app-settings.ts` (loads the units, the language, the theme and the rest timer's setting once
+  per start).
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
   `page-data.ts` (`usePageData`) loads what a page or card shows from one url (Today's numbers, meals and waist, the
   Training day and week, History, most of More with the account cards and Users, a food import's progress, asked again

@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useMe } from '../accounts/account.ts'
 import { loadSettings } from './app-settings.ts'
-import { localToday } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { MorePage } from './MorePage.tsx'
 import {
@@ -27,6 +26,7 @@ import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute
 import { SwitcherButton } from '../accounts/Switcher.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from '../today/TodayOverview.tsx'
+import { useToday } from './today.ts'
 
 const tabs = [
   { name: 'today', icon: House },
@@ -45,7 +45,7 @@ export function App() {
   // shows More.
   const accounts = me?.auth === 'accounts' || me?.auth === 'header'
   const morePage = (routePage === 'account' && !accounts) || (routePage === 'users' && !(accounts && me?.role === 'admin')) ? undefined : routePage
-  const today = localToday()
+  const { today, opened } = useToday(route)
 
   // Once per start: a new install opens the setup. Offline or without an answer the app opens as usual. The units and
   // the language are asked for again too (changed on another phone); until then, and offline, the last known apply.
@@ -103,7 +103,7 @@ export function App() {
               onOpenTraining={() => open('training')}
             />
           )}
-          {tab === 'training' && <TrainingPage today={today} date={route.date ?? today} onDateChange={changeDate} />}
+          {tab === 'training' && <TrainingPage key={opened} today={today} date={route.date ?? today} onDateChange={changeDate} />}
           {tab === 'history' && <HistoryPage today={today} />}
           {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
           {tab === 'more' && morePage === 'plan' && <PlanPage />}

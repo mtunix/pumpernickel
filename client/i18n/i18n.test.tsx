@@ -32,6 +32,17 @@ test('auto follows the browser: German as de-DE, en-US as en-US, else en-GB', ()
   expect(document.documentElement.lang).toBe('en-GB')
 })
 
+test('one of a thing is in the singular on History', async () => {
+  for (const [language, days, sets, cell] of [
+    ['en-GB', '1 training day in 8 weeks', '1 set, RPE 8', 'Chest, week of 2 Nov: 1 set'],
+    ['de-DE', '1 Trainingstag in 8 Wochen', '1 Satz, RPE 8', 'Chest, Woche ab 2 Nov: 1 Satz'],
+  ] as const) {
+    setLanguage(language)
+    const { trainingDays, groupWeeks } = getT().history
+    expect([trainingDays.count(1, 8), trainingDays.sets(1, 8), groupWeeks.cell('Chest', '2 Nov', '1')]).toEqual([days, sets, cell])
+  }
+})
+
 test('dates and times per locale; the week starts on Monday', () => {
   setLanguage('en-GB')
   expect(formatWeekdayShort('2026-12-16')).toBe('Wed 16 Dec')

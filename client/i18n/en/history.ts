@@ -14,7 +14,7 @@ export const history = {
     table: 'Sets per muscle group and week',
     group: 'Muscle group',
     /** A cell: "Chest, week of 2 Nov: 9 sets", "6.5 sets" (+ the zone for screen readers). */
-    cell: (group: string, week: string, sets: string) => `${group}, week of ${week}: ${sets} sets`,
+    cell: (group: string, week: string, sets: string) => `${group}, week of ${week}: ${sets === '1' ? '1 set' : `${sets} sets`}`,
     inZone: ', in zone',
     above: (max: number) => `, above ${max}`,
     /** The legend: "8–12 zone". */
@@ -22,7 +22,7 @@ export const history = {
   },
   trainingDays: {
     title: 'Training days',
-    count: (days: number, weeks: number) => `${days} training days in ${weeks} weeks`,
+    count: (days: number, weeks: number) => `${days === 1 ? '1 training day' : `${days} training days`} in ${weeks} weeks`,
     /** Goes right after count. */
     effortNote: ". The number is the day's highest effort (RPE).",
     table: 'Training days',
@@ -30,7 +30,7 @@ export const history = {
     upcoming: 'upcoming',
     rest: 'rest',
     /** A training day's square: "5 sets, RPE 8". */
-    sets: (sets: number, rpe: number | null) => `${sets} sets${rpe ? `, RPE ${rpe}` : ''}`,
+    sets: (sets: number, rpe: number | null) => `${sets === 1 ? '1 set' : `${sets} sets`}${rpe ? `, RPE ${rpe}` : ''}`,
   },
   progress: {
     title: 'Exercise progress',

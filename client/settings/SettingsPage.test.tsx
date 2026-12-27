@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { SettingsPage } from './SettingsPage.tsx'
 import { personalKey } from '../common/person.ts'
@@ -14,6 +14,29 @@ test('the rest timer: silent until chosen otherwise, saved for every phone and k
   await waitFor(() => expect(choices.getByRole('radio', { name: /^With sound/ })).toBeChecked())
   expect((await api.get('/api/settings')).body.restTimer).toBe('sound')
   expect(localStorage.getItem(personalKey(me.id, 'rest-timer'))).toBe('sound')
+})
+
+test('two choices one after the other, the first answered late: the last one stands, here and on the server', async () => {
+  const api = startTestApi()
+  await showTestPerson(api)
+  render(<SettingsPage />)
+  const toApi = globalThis.fetch
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let changes = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT' && ++changes === 1) await released
+    return toApi(url, init)
+  })
+  const language = (name: RegExp) => screen.getByRole('radio', { name })
+  await userEvent.click(language(/^English \(US\)/))
+  await userEvent.click(language(/^English \(UK\)/))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  release()
+  await waitFor(async () => expect((await api.get('/api/settings')).body.language).toBe('en-GB'))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect(language(/^English \(UK\)/)).toBeChecked()
+  expect((await api.get('/api/settings')).body.language).toBe('en-GB')
 })
 
 test('the meal names and the reminders are here too', async () => {

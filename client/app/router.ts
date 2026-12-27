@@ -15,6 +15,7 @@
 // Opening a page adds a history entry; another day or another tab of Foods or Exercises replaces it (back leaves the page, not the day).
 // The server and the service worker answer every such path with index.html (server/platform/client.ts, client/sw.js).
 import { useSyncExternalStore } from 'react'
+import { isDate } from '../../shared/dates.ts'
 
 export const tabNames = ['today', 'training', 'history', 'more'] as const
 export type Tab = (typeof tabNames)[number]
@@ -43,7 +44,6 @@ export type Route = {
   addGym?: boolean
 }
 
-const isDate = (value: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value)
 const oneOf = <T extends string>(names: readonly T[], value: string | undefined) => names.find((name) => name === value)
 
 /** The route of a URL; an unknown path is Today. */

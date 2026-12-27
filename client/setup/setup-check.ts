@@ -1,5 +1,5 @@
 // Whether the app opens the first-run setup (App, once per start).
-import { send } from '../offline/http.ts'
+import { answerTo } from '../offline/http.ts'
 
 /**
  * True only when the server itself says the setup is still needed. Offline, an answer the service worker saved
@@ -7,9 +7,8 @@ import { send } from '../offline/http.ts'
  */
 export async function setupNeeded(): Promise<boolean> {
   try {
-    const response = await send('GET', '/api/setup')
-    if (response.headers.get('X-Served-From') === 'cache') return false
-    return (await response.json()).needed === true
+    const { data, savedCopy } = await answerTo<{ needed: boolean }>('GET', '/api/setup')
+    return !savedCopy && data.needed === true
   } catch {
     return false
   }

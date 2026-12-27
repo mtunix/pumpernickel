@@ -41,7 +41,11 @@ function openNamed(name: string, { create = true } = {}) {
       db.createObjectStore('data', { keyPath: 'key' })
     }
     request.onsuccess = () => {
-      request.result.onversionchange = () => request.result.close() // deleted elsewhere (signing out in another tab)
+      const db = request.result
+      db.onversionchange = () => {
+        deleted.add(db) // elsewhere (signing out in another tab)
+        db.close()
+      }
       resolve(request.result)
     }
     request.onerror = () => (!create && request.error?.name === 'AbortError' ? resolve(null) : reject(request.error))
@@ -63,29 +67,43 @@ function done<T>(request: IDBRequest<T>) {
   })
 }
 
-async function store(storeName: StoreName, mode: IDBTransactionMode) {
-  return (await open()).transaction(storeName, mode).objectStore(storeName)
+/**
+ * Does one thing in a store of the person's database. A connection the browser itself has closed (iOS does with an app
+ * in the background) is opened again, once; not one whose database was deleted: that would make it anew.
+ */
+async function inStore<T>(name: StoreName, mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>) {
+  const [mine, connection] = [person, open()]
+  const db = await connection
+  try {
+    return await done(work(db.transaction(name, mode).objectStore(name)))
+  } catch (error) {
+    if (!isClosed(error) || deleted.has(db) || person !== mine) throw error
+    if (opening === connection) opening = undefined
+    return await done(work((await open()).transaction(name, mode).objectStore(name)))
+  }
 }
 
-export async function getAll<T>(storeName: StoreName): Promise<T[]> {
-  return done((await store(storeName, 'readonly')).getAll()) as Promise<T[]>
+/** The connections closed because their database was deleted. */
+const deleted = new WeakSet<IDBDatabase>()
+
+/** What a closed connection answers: InvalidStateError, or UnknownError for what was under way. */
+const isClosed = (error: unknown) => ['InvalidStateError', 'UnknownError'].includes((error as DOMException | null)?.name ?? '')
+
+export const getAll = <T>(name: StoreName) => inStore(name, 'readonly', (store) => store.getAll()) as Promise<T[]>
+
+export const get = <T>(name: StoreName, key: IDBValidKey) => inStore(name, 'readonly', (store) => store.get(key)) as Promise<T | undefined>
+
+/** Stores a record. */
+export async function put(name: StoreName, value: unknown) {
+  await inStore(name, 'readwrite', (store) => store.put(value))
 }
 
-export async function get<T>(storeName: StoreName, key: IDBValidKey): Promise<T | undefined> {
-  return done((await store(storeName, 'readonly')).get(key)) as Promise<T | undefined>
+export async function remove(name: StoreName, key: IDBValidKey) {
+  await inStore(name, 'readwrite', (store) => store.delete(key))
 }
 
-/** Stores a record; answers its key (the new seq for the queue). */
-export async function put(storeName: StoreName, value: unknown): Promise<IDBValidKey> {
-  return done((await store(storeName, 'readwrite')).put(value))
-}
-
-export async function remove(storeName: StoreName, key: IDBValidKey) {
-  await done((await store(storeName, 'readwrite')).delete(key))
-}
-
-export async function clear(storeName: StoreName) {
-  await done((await store(storeName, 'readwrite')).clear())
+export async function clear(name: StoreName) {
+  await inStore(name, 'readwrite', (store) => store.clear())
 }
 
 /**

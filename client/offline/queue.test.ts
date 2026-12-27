@@ -4,7 +4,7 @@ import type { DiaryDay } from '../diary/diary-types.ts'
 import { startTestApi } from '../testing/test-api.ts'
 import { optimisticQuick } from './optimistic.ts'
 import { deleteDatabase } from './idb.ts'
-import { discard, flush, pendingWrites, resetQueue, retry } from './queue.ts'
+import { discard, flush, pendingWrites, queueLoaded, resetQueue, retry } from './queue.ts'
 import { getStatus, setStatus } from './status.ts'
 
 const date = '2026-11-10'
@@ -140,6 +140,63 @@ test('the queue is kept on the phone: after a reload it is still there and is se
   expect(getStatus().pending).toBe(0)
 })
 
+describe('two tabs of the app, one database', () => {
+  /** The app's modules anew, as another tab has them, with the saved queue read. */
+  async function tab() {
+    vi.resetModules()
+    const queue = await import('./queue.ts')
+    const { setDatabasePerson } = await import('./idb.ts')
+    setDatabasePerson('tests')
+    await queue.queueLoaded()
+    return queue
+  }
+
+  test('both offline, a change in each: neither takes the place of the other on the phone', async () => {
+    const { goOffline } = setup()
+    goOffline()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const [a, b] = [await tab(), await tab()]
+    const weighIn = writes.weighIn({ date }, 80)
+    const note = writes.dayNote({ date }, 'from the other tab')
+    await a.write(weighIn.method, weighIn.url, weighIn.body)
+    vi.setSystemTime(Date.now() + 1)
+    await b.write(note.method, note.url, note.body)
+    const next = await tab() // both closed, the app opened again
+    expect(next.pendingWrites().map((write) => write.url)).toEqual([weighIn.url, note.url]) // in the order they were made
+  })
+
+  test('changes the phone kept from a time its clock was ahead still go first, and two tabs still get numbers of their own', async () => {
+    const { goOffline } = setup()
+    goOffline()
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01') })
+    onTestFinished(() => void vi.useRealTimers())
+    const urls = [1, 2, 3].map((day) => writes.weighIn({ date: `2026-11-0${day}` }, 80))
+    const first = await tab()
+    await first.write(urls[0].method, urls[0].url, urls[0].body)
+    vi.setSystemTime(new Date('2026-11-10')) // set right
+    const [a, b] = [await tab(), await tab()]
+    await a.write(urls[1].method, urls[1].url, urls[1].body)
+    await b.write(urls[2].method, urls[2].url, urls[2].body)
+    const saved = (await tab()).pendingWrites().map((write) => write.url)
+    expect(saved).toHaveLength(3)
+    expect(saved[0]).toBe(urls[0].url)
+  })
+
+  test('both have read the same saved queue and send it: the server stores each change once', async () => {
+    const { server, goOffline, goOnline } = setup()
+    goOffline()
+    await api.send(writes.logFood({ date }, quick('Riegel', 200), optimisticQuick(date, quick('Riegel', 200))))
+    const [a, b] = [await tab(), await tab()]
+    goOnline()
+    await Promise.all([a.flush(), b.flush()])
+    await b.flush() // (the one that met the other's try still running, 409, goes again: every 30 s)
+    await a.flush()
+    expect(await entriesOn(server)).toHaveLength(1)
+    expect([a.pendingWrites(), b.pendingWrites(), (await tab()).pendingWrites()]).toEqual([[], [], []])
+  })
+})
+
 test('writes that need the server fail offline with a clear message; reads show what was loaded before', async () => {
   const { goOffline } = setup()
   await api.post('/api/your-foods', { name: 'Skyr', unit: 'g', nutrients: { kcal: 60 } })
@@ -195,6 +252,25 @@ test('without a working IndexedDB (it never answers) writes still go straight to
     vi.unstubAllGlobals()
     await deleteDatabase()
   }
+})
+
+test('the browser has closed the database (iOS does, in the background): a change made after is still kept on the phone', async () => {
+  const { goOffline } = setup()
+  goOffline()
+  await api.send(writes.weighIn({ date }, 80)) // the database is open
+  // From now on the connection open so far answers as one the browser has closed.
+  const transaction = IDBDatabase.prototype.transaction
+  const closed = new Set<IDBDatabase>()
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    if (!closed.size) closed.add(this)
+    if (closed.has(this)) throw new DOMException('The database connection is closing.', 'InvalidStateError')
+    return transaction.apply(this, args)
+  })
+  onTestFinished(() => void vi.restoreAllMocks())
+  await api.send(writes.dayNote({ date }, 'after the phone was locked'))
+  await resetQueue({ keepSaved: true }) // the page is reloaded
+  await queueLoaded()
+  expect(pendingWrites().map((write) => write.url)).toEqual([`/api/weights/${date}`, `/api/days/${date}/note`])
 })
 
 test('right after a reload the first reads already show the saved waiting changes', async () => {

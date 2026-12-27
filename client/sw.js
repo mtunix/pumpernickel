@@ -82,8 +82,17 @@ async function cacheFirst(request) {
   const cached = await cache.match(request)
   if (cached) return cached
   const response = await fetch(request)
-  if (response.ok) await cache.put(request, response.clone())
+  if (response.ok) await keep(cache, request, response)
   return response
+}
+
+/** Saves an answer; without room for it on the phone it isn't kept, and still goes to the page. */
+async function keep(cache, request, response) {
+  try {
+    await cache.put(request, response.clone())
+  } catch (error) {
+    console.warn('service worker: could not save', request.url, error)
+  }
 }
 
 /** The saved answer (in the person's cache), marked so the page can say it shows saved data. */
@@ -102,11 +111,13 @@ const unreachable = (response) => [502, 503, 504].includes(response.status) && !
 const temporary = (response) => unreachable(response) || response.status === 429
 
 async function networkFirst(request, cacheName) {
+  const before = caches.has(cacheName)
   const network = fetch(request).then(async (response) => {
     if (temporary(response)) return (await saved(request, cacheName)) ?? response
-    if (response.ok) {
+    const signedOut = (await before) && !(await caches.has(cacheName)) // meanwhile: their cache was deleted, and stays so
+    if (response.ok && !signedOut) {
       const cache = await caches.open(cacheName)
-      await cache.put(request, response.clone())
+      await keep(cache, request, response)
       const keys = await cache.keys()
       for (const old of keys.slice(0, Math.max(0, keys.length - apiEntries))) await cache.delete(old)
     }

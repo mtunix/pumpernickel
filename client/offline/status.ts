@@ -45,7 +45,7 @@ export function useStatus() {
   return useSyncExternalStore(subscribe, getStatus)
 }
 
-/** Tells the pages that queued writes reached the server (so they load the real data). */
+/** Tells the pages that queued writes reached the server, or the connection is back (so they load the real data). */
 export function notifySynced() {
   for (const listener of syncedListeners) listener()
 }
@@ -55,7 +55,7 @@ export function onSynced(listener: () => void) {
   syncedListeners.add(listener)
 }
 
-/** Runs reload whenever queued writes have reached the server. */
+/** Runs reload whenever queued writes have reached the server or the connection is back (notifySynced). */
 export function useOnSynced(reload: () => void) {
   const latest = useRef(reload)
   latest.current = reload

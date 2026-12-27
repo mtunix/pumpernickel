@@ -52,6 +52,8 @@ test('offline, api.get answers searches, combos and suggestions from the saved d
   expect((await api.get<FoodSearch>('/api/foods/search?q=sky')).yours.map((f) => f.name)).toEqual(['Skyr natur'])
   expect((await api.get<Combo[]>('/api/combos?q=skyr')).map((c) => c.name)).toEqual(['Frühstück'])
   expect((await api.get<Combo[]>('/api/combos?q=fruhstuck')).map((c) => c.name)).toEqual(['Frühstück'])
+  // More → Foods → Combos, Archived: never loaded, so it says so instead of showing the ones in use
+  await expect(api.get('/api/combos?archived=1')).rejects.toThrow("No connection, and this wasn't loaded before.")
   // a meal whose suggestions were never loaded: favourites and recently logged foods
   const lunch = await api.get<Suggestions>('/api/diary/suggestions?meal=lunch&date=2026-11-10')
   expect(lunch.favourites.map((f) => f.name)).toEqual(['Skyr natur'])

@@ -36,6 +36,8 @@ test('unknown or broken URLs fall back to the nearest page', () => {
   expect(parse('/index.html?date=2026-12-14')).toEqual({ tab: 'today', date: '2026-12-14' })
   expect(parse('/today?date=2026-12-14')).toEqual({ tab: 'today', date: '2026-12-14' })
   expect(parse('/?date=yesterday')).toEqual({ tab: 'today' })
+  expect(parse('/?date=2026-13-45')).toEqual({ tab: 'today' }) // no such day: nothing that could be shown
+  expect(parse('/training?date=2026-02-30')).toEqual({ tab: 'training' })
   expect(parse('/history?date=2026-12-14')).toEqual({ tab: 'history' })
   expect(parse('/more/nothing')).toEqual({ tab: 'more' })
   expect(parse('/more/plan/extra')).toEqual({ tab: 'more', page: 'plan' })

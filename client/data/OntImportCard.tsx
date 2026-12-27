@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CircleAlert, CircleCheck, Upload } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,7 @@ const dates = (list: string[]) => list.slice(0, 5).map(formatShortDay).join(', '
 /** More → Data: OpenNutriTracker export → dry run summary (counts, conflicts, choices) → import. */
 export function OntImportCard() {
   const [file, setFile] = useState<File>()
+  const latest = useRef<File>(undefined) // the file chosen last: a slower answer for the one before is dropped
   const [plan, setPlan] = useState<ImportPlan>()
   const [options, setOptions] = useState<ImportOptions>({ diary: 'skip', weights: 'skip', activities: 'skip', markComplete: false })
   const [result, setResult] = useState<ImportResult>()
@@ -40,17 +41,19 @@ export function OntImportCard() {
 
   async function choose(chosen: File | undefined) {
     setFile(chosen)
+    latest.current = chosen
     setPlan(undefined)
     setResult(undefined)
     setError('')
+    setBusy(chosen !== undefined)
     if (!chosen) return
-    setBusy(true)
     try {
-      setPlan(await upload<ImportPlan>(chosen, 'dryRun=1'))
+      const summary = await upload<ImportPlan>(chosen, 'dryRun=1')
+      if (latest.current === chosen) setPlan(summary)
     } catch (e) {
-      setError((e as Error).message)
+      if (latest.current === chosen) setError((e as Error).message)
     } finally {
-      setBusy(false)
+      if (latest.current === chosen) setBusy(false)
     }
   }
 

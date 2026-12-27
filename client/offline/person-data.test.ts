@@ -1,7 +1,7 @@
 // Each person's data on the device apart (offline/person-data.ts, common/person.ts): the offline database, the settings
-import { writes } from './writes.ts'
 // kept in localStorage, the saved API answers; the move of what a device kept before there were people to its first
 // admin; signing out deleting a person's.
+import { loadSettings } from '../app/app-settings.ts'
 import { api } from '../common/api.ts'
 import { getLanguageSetting } from '../i18n/index.ts'
 import { activePerson, keptOfPerson, personalKey, putLegacyAside, type Me } from '../common/person.ts'
@@ -12,6 +12,8 @@ import { databaseName, get as idbGet, legacyDatabaseName, put as idbPut } from '
 import { offlineAnswer } from './local-data.ts'
 import { deleteDataOf, forgetSavedOf, showDataOf } from './person-data.ts'
 import { flush, pendingWrites, queueLoaded } from './queue.ts'
+import { writes } from './writes.ts'
+import { setupNeeded } from '../setup/setup-check.ts'
 
 const person = (id: string, role: Me['role'] = 'member', first = false): Me => ({
   id,
@@ -169,6 +171,53 @@ test("people on one device: one's waiting changes and settings are never another
   await flush()
   expect(sent).toEqual(['PUT /api/weights/2026-11-10 bea-id', 'PUT /api/weights/2026-11-10 ann-id'])
   expect(pendingWrites()).toEqual([])
+})
+
+test("what was asked for one person and is answered once another uses the app is not taken for the other's", async () => {
+  await showDataOf(ann)
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  const asked: string[] = []
+  vi.stubGlobal('fetch', (async (url: string, init: RequestInit = {}) => {
+    asked.push(`${init.method} ${url}`)
+    await released
+    return Response.json(url === '/api/setup' ? { needed: true } : { units: 'imperial', language: 'de-DE' })
+  }) as typeof fetch)
+  const settings = loadSettings()
+  const setup = setupNeeded()
+  const read = api.get('/api/your-foods').catch((e: Error) => e.message)
+  const change = api.put('/api/settings', { units: 'imperial' }).catch((e: Error) => e.message) // (More → Settings shows the answer)
+  await vi.waitFor(() => expect(asked).toHaveLength(4))
+
+  await showDataOf(bea)
+  release()
+  await settings
+  expect([getUnits(), localStorage.getItem(personalKey(bea.id, 'units')), getLanguageSetting()]).toEqual(['metric', 'metric', 'auto'])
+  expect(await setup).toBe(false) // the setup isn't opened for Bea
+  expect([await read, await change]).toEqual(['Someone else is using the app now.', 'Someone else is using the app now.'])
+})
+
+test('switching while the queue is sent: only the change on its way still goes, the rest waits for its person', async () => {
+  vi.stubGlobal('fetch', noNetwork)
+  await showDataOf(ann)
+  for (const kg of [80, 81, 82]) await weighIn(kg)
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  const sent: unknown[] = []
+  vi.stubGlobal('fetch', (async (_url: string, init: RequestInit = {}) => {
+    sent.push(JSON.parse(init.body as string))
+    await released
+    return Response.json({})
+  }) as typeof fetch)
+  void flush()
+  await vi.waitFor(() => expect(sent).toEqual([{ kg: 80 }]))
+  const switched = showDataOf(bea)
+  release()
+  await switched
+  expect(sent).toEqual([{ kg: 80 }])
+
+  await showDataOf(ann)
+  await vi.waitFor(() => expect(sent).toEqual([{ kg: 80 }, { kg: 81 }, { kg: 82 }]))
 })
 
 test('a 401 keeps the change waiting and stops sending; the same person shown again sends it', async () => {

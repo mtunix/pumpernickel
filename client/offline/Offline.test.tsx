@@ -5,7 +5,7 @@ import type { DiaryDay } from '../diary/diary-types.ts'
 import type { Energy } from '../energy/nutrition-types.ts'
 import { optimisticQuick } from './optimistic.ts'
 import { userEvent } from '@testing-library/user-event'
-import { discard, flush, resetQueue } from './queue.ts'
+import { discard, flush, resetQueue, startSync } from './queue.ts'
 import { forgetKept } from '../common/person.ts'
 import { getStatus, setStatus } from './status.ts'
 import { SyncStatus } from '../app/SyncStatus.tsx'
@@ -199,6 +199,25 @@ test('kcal left include waiting entries even when the energy answers before the 
   expect(energy.left).toBe(target - 250)
 })
 
+test('kcal left count what a part of the queue has already logged, with the rest still waiting', async () => {
+  const { goOffline, goOnline } = await seed()
+  const date = '2026-11-10'
+  const quick = (name: string, kcal: number) => {
+    const body = { meal: 'snacks' as const, quick: { name, nutrients: { kcal } } }
+    return api.send(writes.logFood({ date }, body, optimisticQuick(date, body)))
+  }
+  await api.get(`/api/days/${date}/diary`) // empty, as this session saw it last
+  goOffline()
+  await quick('A', 100)
+  await api.send(writes.waist({ date }, { cm: 9999, neckCm: null })) // refused: the queue stops here
+  await quick('B', 50)
+  goOnline()
+  await flush()
+  expect(getStatus().pending).toBe(2)
+  const energy = await api.get<Extract<Energy, { ready: true }>>(`/api/energy/${date}`)
+  expect(energy.eaten.kcal).toBe(150)
+})
+
 test('offline sets, training minutes and a quick add show the same Today numbers the server gives once synced', async () => {
   const { server, goOffline, goOnline } = await seed()
   await server.post('/api/exercises').send({ name: 'Bench press', groupIds: [] }) // resistance training, 3 min per set
@@ -279,6 +298,20 @@ test('saved data because the server asked to wait (429) says so, not "Offline"',
   expect(screen.getByText('Offline — showing saved data')).toBeInTheDocument()
   act(() => setStatus({ online: true, stale: false }))
   expect(screen.queryByText(/showing saved data/)).not.toBeInTheDocument()
+})
+
+test('the connection is back with nothing waiting: what was shown from the phone is read again, and the banner goes', async () => {
+  const { server, goOffline, goOnline } = await seed()
+  await api.get('/api/energy/2026-11-10') // seen before
+  goOffline()
+  startSync()
+  renderToday()
+  expect(await screen.findByText('Offline — showing saved data')).toBeInTheDocument()
+  await server.put('/api/weights/2026-11-10').send({ kg: 79.3 }) // on another phone meanwhile
+  goOnline()
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(await kcalLeft('2,009')).toBeInTheDocument()
+  await vi.waitFor(() => expect(screen.queryByText(/showing saved data/)).not.toBeInTheDocument())
 })
 
 test('a waist measured offline shows its body fat (worked out by the server) on History once it is sent', async () => {

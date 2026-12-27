@@ -109,7 +109,7 @@ export async function offlineAnswer(url: string): Promise<unknown> {
     return result
   }
   if (path === '/api/foods/search-other') return { items: [], error: 'unavailable' }
-  if (path === '/api/combos' && search) return searchCombos((await load<Combo[]>('combos')) ?? [], query)
+  if (path === '/api/combos' && params.has('q')) return searchCombos((await load<Combo[]>('combos')) ?? [], query)
   if (path === '/api/diary/suggestions') {
     const saved = await load<Suggestions>(`suggestions:${params.get('meal')}`)
     return saved ?? suggestionsFrom((await load<YourFood[]>('foods')) ?? [], params.get('date') ?? new Date().toISOString().slice(0, 10))

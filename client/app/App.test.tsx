@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { App } from './App.tsx'
 import { startTestApi } from '../testing/test-api.ts'
@@ -126,6 +126,72 @@ test('a URL opens its page: the day on Today and Training, the tab of Foods', as
   expect(await screen.findByRole('tab', { name: 'Combos' })).toHaveAttribute('aria-selected', 'true')
   await userEvent.click(screen.getByRole('tab', { name: 'Recipes' }))
   expect(window.location.pathname).toBe('/more/foods/recipes')
+})
+
+describe('the app stays open over midnight', () => {
+  /** Opened on Wednesday 4 November at 22:00, Today loaded. */
+  async function openInTheEvening() {
+    const api = await startSetUpApi()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 10, 4, 22, 0))
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+    return api
+  }
+
+  const shownDay = () => screen.getByRole('heading', { level: 2, name: /Nov/ }).textContent
+  const address = () => window.location.pathname + window.location.search
+
+  function visibility(state: 'hidden' | 'visible') {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  /** In the background from `from` on, in front again at `to`. */
+  function away(from: Date, to: Date) {
+    vi.setSystemTime(from)
+    visibility('hidden')
+    vi.setSystemTime(to)
+    visibility('visible')
+  }
+
+  test('back the next morning it shows the new day', async () => {
+    await openInTheEvening()
+    away(new Date(2026, 10, 4, 22, 5), new Date(2026, 10, 5, 7, 0))
+    expect(shownDay()).toBe('Thursday 5 November')
+    expect(screen.queryByRole('button', { name: "Today's training" })).toBeInTheDocument()
+    expect(address()).toBe('/')
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+  })
+
+  test('back a few minutes past midnight it stays on the day, as yesterday; Today leads to the new one', async () => {
+    await openInTheEvening()
+    away(new Date(2026, 10, 4, 23, 50), new Date(2026, 10, 5, 0, 10))
+    expect(shownDay()).toBe('Wednesday 4 November')
+    expect(address()).toBe('/?date=2026-11-04')
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Today' }))
+    expect(shownDay()).toBe('Thursday 5 November')
+    expect(address()).toBe('/')
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+  })
+
+  test('a weigh-in typed and not saved is still there the next morning, on its day', async () => {
+    await openInTheEvening()
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' }), '80.4')
+    away(new Date(2026, 10, 4, 22, 5), new Date(2026, 10, 5, 7, 0))
+    expect(address()).toBe('/?date=2026-11-04')
+    expect(shownDay()).toBe('Wednesday 4 November')
+    expect(screen.getByRole('textbox', { name: 'Weigh-in (kg)' })).toHaveValue('80.4')
+  })
+
+  test('in front all the time it goes on with the day, whatever is tapped', async () => {
+    await openInTheEvening()
+    vi.setSystemTime(new Date(2026, 10, 5, 0, 10))
+    await userEvent.click(nav().getByRole('button', { name: 'Training' }))
+    expect(await screen.findByRole('heading', { name: 'Wed 4 Nov' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No plan yet' })).toBeInTheDocument()
+  })
 })
 
 describe('first run', () => {

@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { api } from './api.ts'
 import { usePageData } from './page-data.ts'
-import { resetQueue } from '../offline/queue.ts'
+import { type Me, setActivePerson } from './person.ts'
+import { flush, resetQueue } from '../offline/queue.ts'
 import { notifySynced, setStatus } from '../offline/status.ts'
 import { writes } from '../offline/writes.ts'
 import { startTestApi } from '../testing/test-api.ts'
@@ -320,4 +321,89 @@ test('pollMs: read again that long after each answer while it says so, also afte
   again.unmount()
   await next()
   expect(asked).toBe(5)
+})
+
+describe("the phone's saved copy (the service worker keeps each answer read) after changes that are not read again", () => {
+  /** The page of monday, loaded, on a fake clock; `asked`: how often it was read. */
+  async function openDay() {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    onTestFinished(() => void vi.useRealTimers())
+    startTestApi()
+    const toApi = globalThis.fetch
+    let reads: string[] = []
+    const noting = (async (url: string, init?: RequestInit) => {
+      const answer = await toApi(url, init)
+      if ((init?.method ?? 'GET') === 'GET') reads.push(((await answer.clone().json()) as Day).note)
+      return answer
+    }) as typeof fetch
+    vi.stubGlobal('fetch', noting)
+    const page = renderHook(() => usePageData<Day>(monday))
+    await waitFor(() => expect(page.result.current.data?.note).toBe(''))
+    reads = []
+    return {
+      ...page,
+      reads: () => reads,
+      goOnline: () => vi.stubGlobal('fetch', noting),
+      later: () => act(() => vi.advanceTimersByTimeAsync(5000)),
+      note: (text: string) => page.result.current.save(writes.dayNote({ date: '2026-11-02' }, text), { reload: false }),
+    }
+  }
+
+  test('is read once after a burst of them, not after each', async () => {
+    const { note, reads, later } = await openDay()
+    for (const text of ['a', 'ab', 'abc']) await act(() => note(text))
+    expect(reads()).toEqual([])
+    await later()
+    await later()
+    expect(reads()).toEqual(['abc'])
+  })
+
+  test('is read at once when the page is left or the app goes to the background', async () => {
+    const left = await openDay()
+    act(() => void left.note('a')) // still on its way
+    left.unmount()
+    await waitFor(() => expect(left.reads()).toEqual(['a']))
+    await left.later()
+    expect(left.reads()).toEqual(['a'])
+
+    const hidden = await openDay()
+    await act(() => hidden.note('b'))
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    onTestFinished(() => void vi.restoreAllMocks())
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(hidden.reads()).toEqual(['b']))
+  })
+
+  test('with the changes waiting for a connection, is read once they are sent, the page left or not', async () => {
+    const { note, reads, later, unmount, goOnline } = await openDay()
+    vi.stubGlobal('fetch', noNetwork)
+    await act(() => note('a'))
+    unmount()
+    await later()
+    goOnline()
+    await flush()
+    await waitFor(() => expect(reads()).toEqual(['a']))
+  })
+
+  test("what the read answers never takes the place of what is shown (a change made meanwhile isn't in it)", async () => {
+    const { note, later, result } = await openDay()
+    await act(() => note('a'))
+    const release = holdBack(monday)
+    await later()
+    await act(() => note('ab'))
+    release()
+    await settle()
+    expect(result.current.data?.note).toBe('ab')
+  })
+
+  test('is not read for whoever uses the app next', async () => {
+    const { note, reads, later, unmount } = await openDay()
+    await act(() => note('a'))
+    setActivePerson({ id: 'bea-id' } as Me)
+    onTestFinished(() => setActivePerson(null))
+    unmount()
+    await later()
+    await settle()
+    expect(reads()).toEqual([])
+  })
 })

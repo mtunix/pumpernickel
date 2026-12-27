@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { ontFixtureZip } from '../../server/import-ont/fixture-zip.ts'
 import { DataPage } from './DataPage.tsx'
@@ -37,6 +37,27 @@ test('asks what to do with dates that already have entries', async () => {
   await screen.findByRole('status')
   const names = (await api.get('/api/days/2026-10-05/diary')).body.meals.flatMap((m: { entries: { name: string }[] }) => m.entries.map((e) => e.name))
   expect(names).not.toContain('Mine')
+})
+
+test('another file chosen while the first is still read: its summary, not the first one', async () => {
+  startTestApi()
+  const toApi = globalThis.fetch
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const answer = toApi(url, init)
+    if ((init?.body as File | undefined)?.name === 'notes.zip') await released
+    return answer
+  })
+  render(<DataPage />)
+  const field = screen.getByLabelText('Export file (.zip)')
+  await userEvent.upload(field, new File(['hello'], 'notes.zip', { type: 'application/zip' }))
+  await userEvent.upload(field, exportFile())
+  expect(await screen.findByRole('region', { name: 'Import summary' })).toBeInTheDocument()
+  release()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  expect(screen.queryByText('This is not a zip file.')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Import' })).toBeEnabled()
 })
 
 test('says when the file is not an ONT export', async () => {

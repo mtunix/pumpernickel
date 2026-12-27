@@ -13,7 +13,7 @@ import { getStatus, notifySynced, setStatus } from './status.ts'
 import { labelOf, type Method, type PendingWrite } from './writes.ts'
 
 export type QueuedWrite = PendingWrite & {
-  seq: number // order of sending
+  seq: number // order of sending, and its key in the database (newSeq)
   method: Method
   key: string // Idempotency-Key
   label: string // what it was, in the language when it was queued (the status bar makes it again: labelOf)
@@ -25,7 +25,7 @@ export type QueuedWrite = PendingWrite & {
 let items: QueuedWrite[] = []
 const ids = new Map<number, number>() // temporary → real
 let loading: Promise<void> | undefined
-let flushing: Promise<void> | undefined
+let flushing: Promise<boolean> | undefined
 let flushAgain = false // asked to send while sending: go round once more (the connection may be back)
 let notBefore = 0 // the server's rate limit said "not now" (429): nothing is sent before this time
 let laterTimer: ReturnType<typeof setTimeout> | undefined
@@ -118,6 +118,17 @@ function newKey() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
+let lastSeq = 0
+/**
+ * A number for a new change: after all that wait here, and by the time after those another tab of the app has saved
+ * since. Its last three digits are random: two tabs that count on from the same saved change would otherwise come to
+ * the same number, and the later one overwrite the other's change in the database.
+ */
+function newSeq() {
+  lastSeq = Math.max(lastSeq + 1, ...items.map((item) => item.seq + 1), Date.now() * 1000) + Math.floor(Math.random() * 1000)
+  return lastSeq
+}
+
 /** The temporary ids in an optimistic answer: { id } or { entries: [{ id }] }. */
 function tempIdsOf(optimistic: unknown): number[] {
   const value = optimistic as { id?: unknown; entries?: { id?: unknown }[] } | undefined
@@ -174,9 +185,8 @@ async function writeNow<T>(method: Method, url: string, body: unknown, options: 
       else setStatus({ online: false })
     }
   }
-  const seq = Math.max(0, ...items.map((item) => item.seq)) + 1
   const item: QueuedWrite = {
-    seq,
+    seq: newSeq(),
     method,
     url,
     body,
@@ -207,18 +217,20 @@ async function replaceItem(item: QueuedWrite, changed: QueuedWrite) {
 
 /**
  * Sends the queued writes in order until one fails; a network failure or the rate limit (429) leaves it for the next
- * try, only a refusal by the server stops the queue.
+ * try, only a refusal by the server stops the queue. Answers whether any was sent (the pages hear it too, notifySynced).
  */
-export function flush(): Promise<void> {
+export function flush(): Promise<boolean> {
   if (flushing) {
     flushAgain = true
     return flushing
   }
   flushing = (async () => {
+    let sent = 0
     do {
       flushAgain = false
-      await sendQueued()
+      sent += await sendQueued()
     } while (flushAgain)
+    return sent > 0
   })().finally(() => (flushing = undefined))
   return flushing
 }
@@ -226,13 +238,14 @@ export function flush(): Promise<void> {
 /** A 401: the person's session ended, or someone else is signed in on the device now. Not a refusal of the change. */
 const isUnauthorized = (error: unknown) => error instanceof HttpError && error.status === 401
 
+/** Answers how many it sent. */
 async function sendQueued() {
   await ready()
-  if (Date.now() < notBefore) return // the rate limit's timer sends them (sendLater)
-  if (paused) return
+  if (Date.now() < notBefore) return 0 // the rate limit's timer sends them (sendLater)
   let sent = 0
   try {
-    while (items.length && !items[0].error) {
+    // (paused meanwhile: a switch to another person waits for the change on its way only, unloadQueue)
+    while (!paused && items.length && !items[0].error) {
       const item = items[0]
       setStatus({ syncing: true })
       const url = resolveUrl(item.url)
@@ -273,6 +286,7 @@ async function sendQueued() {
     setStatus({ syncing: false })
     if (sent) notifySynced()
   }
+  return sent
 }
 
 /**
@@ -301,21 +315,27 @@ export async function retry(seq: number) {
 }
 
 /**
- * Sends what is waiting when the connection comes back, when the app is opened again, and every 30 s; the first time
- * when a person's data is shown (offline/person-data.ts, resumeSync).
+ * Catches up with the server when the connection comes back, when the app is opened again, and every 30 s: sends what
+ * is waiting (the first time when a person's data is shown: offline/person-data.ts, resumeSync), and when nothing went
+ * out has the pages read again what they show from the phone.
  */
 export function startSync() {
   window.addEventListener('online', () => {
     setStatus({ online: true })
-    void flush()
+    void catchUp()
   })
   window.addEventListener('offline', () => setStatus({ online: false }))
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void flush()
+    if (document.visibilityState === 'visible') void catchUp()
   })
   setInterval(() => {
-    if (items.length && !getStatus().failed) void flush()
+    if (!getStatus().failed) void catchUp()
   }, 30_000)
+}
+
+async function catchUp() {
+  const sent = await flush()
+  if (!sent && getStatus().stale && navigator.onLine !== false && document.visibilityState !== 'hidden') notifySynced()
 }
 
 /** Sends nothing until resumeSync (after a 401: until the person is signed in again). */

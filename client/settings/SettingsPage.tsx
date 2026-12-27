@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
@@ -8,6 +8,7 @@ import { type AppSettings, applySettings } from '../app/app-settings.ts'
 import { formatShortDay, formatTime, localToday } from '../common/dates.ts'
 import { type LanguageSetting, localeNames, setLanguage, useLanguageSetting, useT } from '../i18n/index.ts'
 import { unitsExample } from '../setup/WelcomePage.tsx'
+import { sameActivePerson } from '../common/person.ts'
 import { MealNamesCard } from '../diary/MealNamesCard.tsx'
 import { RemindersCard } from '../reminders/RemindersCard.tsx'
 import { setThemeId, useDarkMode, useThemeId } from '../common/theme.ts'
@@ -96,16 +97,26 @@ function ErrorLine({ error }: { error: string }) {
   )
 }
 
-/** Saves settings on the server (every phone shows the same) and shows them at once; a refusal as the error line. */
+/**
+ * Saves settings on the server (every phone shows the same) and shows them; a refusal as the error line. One choice after
+ * the other, so that the server ends with the one tapped last, and only the last one's answer shows.
+ */
 function useSaveSettings() {
   const [error, setError] = useState('')
+  const last = useRef<Promise<unknown>>(Promise.resolve())
   async function save(change: Partial<AppSettings>) {
+    const before = last.current
+    const stillTheirs = sameActivePerson()
+    const request = before.then(() => (stillTheirs() ? api.put<AppSettings>('/api/settings', change) : undefined))
+    const settled = request.catch(() => {})
+    last.current = settled
     try {
-      const saved = await api.put<AppSettings>('/api/settings', change)
+      const saved = await request
+      if (!saved || last.current !== settled) return
       applySettings(Object.fromEntries(Object.keys(change).map((key) => [key, saved[key as keyof AppSettings]]))) // only what was changed here
       setError('')
     } catch (e) {
-      setError((e as Error).message)
+      if (last.current === settled) setError((e as Error).message)
     }
   }
   return { error, save }
