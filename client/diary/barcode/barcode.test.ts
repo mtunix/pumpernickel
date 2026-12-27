@@ -67,6 +67,14 @@ test('the server restarting behind its proxy, or not answering: your saved foods
   expect(signal).toBeInstanceOf(AbortSignal) // it gives up after a while
 })
 
+test('an answer cut off half way is no food: your saved foods, as offline', async () => {
+  startTestApi()
+  vi.stubGlobal('fetch', async () => new Response('{"id":"food:1","name":"Sk', { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  keepForOffline('/api/your-foods', [{ id: 'food:1', name: 'Skyr', barcodes: ['4056489000000'], archived: false }])
+  expect(await lookupBarcode('4056489000000')).toMatchObject({ action: 'pick', food: { name: 'Skyr' } })
+  expect(await lookupBarcode('4000000000000')).toMatchObject({ action: 'retry' })
+})
+
 test("the browser's BarcodeDetector is used when it reads EAN/UPC", async () => {
   const made: string[][] = []
   vi.stubGlobal(

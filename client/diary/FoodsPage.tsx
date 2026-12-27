@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '../common/api.ts'
+import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
 import { CombosPanel } from './CombosPanel.tsx'
@@ -62,7 +63,7 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
   const t = useT()
   const [query, setQuery] = useState('')
   const [archived, setArchived] = useState(false)
-  const [editing, setEditing] = useState<YourFood | 'new'>()
+  const [editing, edit, close] = useOpened<YourFood | 'new'>()
   const [error, setError] = useState('')
   const search = useDebounced(query)
 
@@ -74,7 +75,7 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
     try {
       await request
       setError('')
-      setEditing(undefined)
+      close()
       list.reload()
     } catch (e) {
       setError((e as Error).message)
@@ -92,7 +93,7 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
     const food = editing === 'new' ? undefined : editing
     return (
       <div className="flex flex-col gap-4">
-        <Button variant="ghost" className="self-start" onClick={() => (setEditing(undefined), setError(''))}>
+        <Button variant="ghost" className="self-start" onClick={() => (close(), setError(''))}>
           <ChevronLeft /> {t.foods.yours.allFoods}
         </Button>
         {errorAlert}
@@ -156,7 +157,7 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <Button size="lg" className="h-10" onClick={() => setEditing('new')}>
+        <Button size="lg" className="h-10" onClick={() => edit('new')}>
           <Plus /> {t.foods.yours.newFood}
         </Button>
       </div>
@@ -172,7 +173,7 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
                 <button
                   type="button"
                   className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-muted"
-                  onClick={() => (food.kind === 'recipe' ? props.onOpenRecipe(food.foodId) : setEditing(food))}
+                  onClick={() => (food.kind === 'recipe' ? props.onOpenRecipe(food.foodId) : edit(food))}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex items-center gap-1.5 font-medium">

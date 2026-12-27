@@ -6,7 +6,8 @@
   change (another date is one too). While something isn't saved the bar stays in view above the tab bar (above the
   keyboard while that is open), with **Discard**, which puts the saved values back. What is typed, and its date, is kept
   while the app is open and the person the same: the page left by the tab bar shows it again, still unsaved, over what is
-  saved by then. The adaptive estimate, which applies
+  saved by then. Only what was typed after Save is unsaved once the save is answered, also when the page was left
+  meanwhile. The adaptive estimate, which applies
   at once, is a card of its own below. Saving stores a
   version that applies from the chosen date (default today); a day is always computed with the version in force on it
   (or the first one for days before it), so changing the goal never rewrites the past. The form shows the version in

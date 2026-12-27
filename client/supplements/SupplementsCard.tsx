@@ -46,10 +46,15 @@ export function SupplementsCard(props: { date: string; save: (request: Promise<u
     void props.save(request)
   }
 
-  /** Makes a change to a supplement's row, which may turn it into a chip or fold the card: the focus goes with it. */
+  /**
+   * Makes a change to a supplement's row, which may turn it into a chip or fold the card: the focus goes with it. With
+   * many supplements the chips are below the screen: a tap leaves the page where it is, for the next tap; a keyboard,
+   * which goes on from the focus, brings it into view.
+   */
   function withFocus(id: number, change: () => void) {
     const find = (selector: string) => card.current?.querySelector<HTMLElement>(selector)
-    focusAfter(change, () => find(`[data-supplement="${id}"]`) ?? find('[data-slot=card-action] button'))
+    const byKeyboard = !!find('button:focus-visible')
+    focusAfter(change, () => find(`[data-supplement="${id}"]`) ?? find('[data-slot=card-action] button'), { preventScroll: !byKeyboard })
   }
 
   if (!shown) return null

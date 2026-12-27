@@ -15,6 +15,7 @@ import { schedules, supplementUnits, type Schedule } from '../../shared/suppleme
 import { isCreatineName, parseNumber, unitText, type Slot } from './supplement-types.ts'
 import { suggestedSlot, timingHints } from './supplement-hints.ts'
 import { formatWeight, inputNumber, shownToKg, useUnits, weightUnit } from '../common/units.ts'
+import { useOpened } from '../common/opened.ts'
 import { useBusy } from '../common/use-busy.ts'
 import { HintLines } from './TimingHints.tsx'
 
@@ -231,15 +232,16 @@ export function SupplementForm(props: {
 
 export function AddSupplement({ run, slots, others }: { run: Run; slots: Slot[]; others: Other[] }) {
   const t = useT()
-  const [preset, setPreset] = useState<{ name: string; dose: number; unit: string; shown: number }>()
-  const [open, setOpen] = useState(false)
+  // The form, empty or filled in from a preset (each tap on one starts it afresh: shown).
+  const [form, openForm, closeForm] = useOpened<{ preset?: { name: string; dose: number; unit: string }; shown: number }>()
 
-  if (!open)
+  if (!form)
     return (
-      <Button variant="outline" className="self-start" onClick={() => setOpen(true)}>
+      <Button variant="outline" className="self-start" onClick={() => openForm({ shown: 0 })}>
         <Plus /> {t.supplements.add.title}
       </Button>
     )
+  const { preset } = form
   return (
     <Card>
       <CardHeader>
@@ -254,24 +256,21 @@ export function AddSupplement({ run, slots, others }: { run: Run; slots: Slot[];
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => setPreset({ name: t.supplements.add.presets[p.key], dose: p.dose, unit: p.unit, shown: Date.now() })}
+              onClick={() => openForm({ preset: { name: t.supplements.add.presets[p.key], dose: p.dose, unit: p.unit }, shown: form.shown + 1 })}
             >
               {t.supplements.add.presets[p.key]}
             </Button>
           ))}
         </div>
         <SupplementForm
-          key={preset?.shown ?? 0}
+          key={form.shown}
           initial={preset && { name: preset.name, dose: preset.dose, unit: preset.unit, waterKg: isCreatineName(preset.name) ? 1 : null }}
           isNew
           slots={slots}
           others={others} // the list shown with Add: the active ones
           submitLabel={t.common.add}
           onSubmit={(fields) => run(api.post('/api/supplements', fields))}
-          onDone={() => {
-            setOpen(false)
-            setPreset(undefined)
-          }}
+          onDone={closeForm}
         />
       </CardContent>
     </Card>

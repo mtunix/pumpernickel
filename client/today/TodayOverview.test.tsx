@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { startTestApi } from '../testing/test-api.ts'
 import { holdRequests } from '../testing/test-requests.ts'
@@ -240,6 +240,22 @@ describe('the focus, when what had it goes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Zinc: not taken' }))
     expect(screen.getByRole('button', { name: 'Show supplements' })).toHaveFocus()
   })
+
+  test('a supplement tapped: the page stays where it is; by keyboard its chip comes into view', async () => {
+    const api = await seed()
+    for (const name of ['Omega-3', 'Zinc', 'Iron']) await api.post('/api/supplements').send({ name, dose: 1, unit: 'capsule' })
+    renderToday()
+    await screen.findByRole('button', { name: 'Omega-3: not taken' })
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    // (a tap that focuses nothing: to jsdom every focus is a keyboard's, :focus-visible)
+    fireEvent.click(screen.getByRole('button', { name: 'Omega-3: not taken' }))
+    expect(screen.getByRole('button', { name: 'Omega-3: taken' })).toHaveFocus()
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
+    screen.getByRole('button', { name: 'Zinc: not taken' }).focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: 'Zinc: taken' })).toHaveFocus()
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: false })
+  })
 })
 
 test('switches days', async () => {
@@ -274,6 +290,26 @@ test('another day starts with the weight card folded and no waist form', async (
   await userEvent.click(await screen.findByRole('button', { name: /weighed in/ }))
   expect(screen.getByRole('button', { name: 'Change waist' })).toBeVisible()
   expect(screen.queryByRole('textbox', { name: 'Waist (cm)' })).not.toBeInTheDocument()
+})
+
+test("a day back from one that could not be read starts without that one's open form of a supplement", async () => {
+  const api = await seed()
+  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 1, unit: 'capsule' })
+  const through = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    url === '/api/energy/2026-11-11'
+      ? new Response('{"error":"broken"}', { status: 500, headers: { 'Content-Type': 'application/json' } })
+      : through(url, init),
+  )
+  renderToday()
+  await screen.findByRole('button', { name: 'Omega-3: not taken' })
+  await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+  await screen.findByRole('button', { name: 'Try again' })
+  await userEvent.click(await screen.findByRole('button', { name: /^Other amount of Omega-3/ }))
+  expect(screen.getByRole('textbox', { name: /Omega-3/ })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  expect(await screen.findByRole('button', { name: 'Omega-3: not taken' })).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: /Omega-3/ })).not.toBeInTheDocument()
 })
 
 test('quick taps on the arrows: a slower answer for a day already left does not blank the day shown', async () => {

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from '../common/api.ts'
+import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
 import { useBusy } from '../common/use-busy.ts'
 import { NutrientPreview } from './AmountStep.tsx'
@@ -19,25 +20,19 @@ import { formatKcal } from '../common/units.ts'
 export function CombosPanel() {
   const t = useT()
   const [archived, setArchived] = useState(false)
-  const [editing, setEditing] = useState<Combo | 'new'>()
+  const [editing, edit, close] = useOpened<Combo | 'new'>()
 
   const list = usePageData<Combo[]>(`/api/combos${archived ? '?archived=1' : ''}`, { keep: true })
   const combos = list.data
 
   if (editing)
-    return (
-      <ComboEditor
-        key={editing === 'new' ? 'new' : editing.id}
-        combo={editing === 'new' ? undefined : editing}
-        onDone={() => (setEditing(undefined), list.reload())}
-      />
-    )
+    return <ComboEditor key={editing === 'new' ? 'new' : editing.id} combo={editing === 'new' ? undefined : editing} onDone={() => (close(), list.reload())} />
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <ArchivedToggle value={archived} onChange={setArchived} />
-        <Button size="lg" className="h-10" onClick={() => setEditing('new')}>
+        <Button size="lg" className="h-10" onClick={() => edit('new')}>
           <Plus /> {t.foods.combos.newCombo}
         </Button>
       </div>
@@ -47,11 +42,7 @@ export function CombosPanel() {
           <ul aria-label={t.foods.combos.list} className="divide-y">
             {combos.map((combo) => (
               <li key={combo.id}>
-                <button
-                  type="button"
-                  className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted"
-                  onClick={() => setEditing(combo)}
-                >
+                <button type="button" className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => edit(combo)}>
                   <span className="flex items-center gap-1.5 font-medium">
                     <span className="truncate">{combo.name}</span>
                     {combo.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.foods.favourite} />}

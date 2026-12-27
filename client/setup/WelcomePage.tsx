@@ -1,6 +1,6 @@
 // The first-run setup: the wizard (what is asked, in which order, and the frame around it) and the step that picks
-// what the app is used for and the units. The other steps are in steps/, one file each; WelcomeStep.tsx also holds
-// StepCard and ChoiceRow, which every step uses.
+// what the app is used for and the units. The other steps are in steps/, one file each, with what every step uses
+// (StepCard, ChoiceRow) in step-parts.tsx.
 import { useState } from 'react'
 import { Apple, ChevronRight, Dumbbell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -90,7 +90,10 @@ export function WelcomePage({ today }: { today: string }) {
         {step === 'uses' && (
           <UsesStep
             uses={uses}
-            onSkip={next}
+            onSkip={() => {
+              setPicked(uses) // as shown: a choice of an earlier try, read later, doesn't change the steps under the way
+              next()
+            }}
             onNext={(picked, units) => {
               setPicked(picked)
               api.put('/api/setup', { uses: picked }).catch(() => {}) // only decides the steps and the first tab

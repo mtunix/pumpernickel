@@ -5,10 +5,13 @@ import { flushSync } from 'react-dom'
 
 type Found = HTMLElement | null | undefined
 
-/** Makes a change that takes away what has the focus (a form that closes, a row that goes), then focuses what `next` finds after it. */
-export function focusAfter(change: () => void, next: () => Found) {
+/**
+ * Makes a change that takes away what has the focus (a form that closes, a row that goes), then focuses what `next`
+ * finds after it, and scrolls there unless `preventScroll` says not to.
+ */
+export function focusAfter(change: () => void, next: () => Found, options?: FocusOptions) {
   flushSync(change)
-  next()?.focus()
+  next()?.focus(options)
 }
 
 /**

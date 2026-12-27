@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
+import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { useBusy } from '../common/use-busy.ts'
@@ -25,7 +26,7 @@ export function ActivitiesCard(props: {
   save: (request: Promise<unknown>) => Promise<boolean>
 }) {
   const t = useT().today.activities
-  const [adding, setAdding] = useState(false)
+  const [adding, openForm, closeForm] = useOpened<true>()
   const training = props.activities.filter((a) => a.source === 'training')
   const manual = props.activities.filter((a) => a.source === 'manual')
   const planned = props.planned ?? []
@@ -102,14 +103,14 @@ export function ActivitiesCard(props: {
       <CardFooter className="border-t bg-muted/50 py-3">
         {adding ? (
           <AddActivityForm
-            onCancel={() => setAdding(false)}
+            onCancel={() => closeForm()}
             onAdd={async (body, activity) => {
               const optimistic = optimisticActivity(activity, body.minutes, body.note) // shown while offline
-              if (await props.save(api.send(writes.addActivity({ date: props.date }, body, optimistic)))) setAdding(false)
+              if (await props.save(api.send(writes.addActivity({ date: props.date }, body, optimistic)))) closeForm()
             }}
           />
         ) : (
-          <Button variant="outline" onClick={() => setAdding(true)}>
+          <Button variant="outline" onClick={() => openForm(true)}>
             <Plus /> {t.add}
           </Button>
         )}

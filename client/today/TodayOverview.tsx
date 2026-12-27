@@ -104,7 +104,7 @@ export function TodayOverview(props: {
       {shown?.ready && <Numbers energy={shown} today={props.today} />}
 
       {/* After the numbers have loaded, so the card doesn't jump down when they arrive. */}
-      {(shown || failed) && <SupplementsCard date={date} save={save} onManage={() => props.onOpenSupplements?.()} />}
+      {(shown || failed) && <SupplementsCard key={date} date={date} save={save} onManage={() => props.onOpenSupplements?.()} />}
 
       {shown && (
         <WeightCard

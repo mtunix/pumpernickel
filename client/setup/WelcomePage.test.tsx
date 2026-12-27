@@ -115,6 +115,21 @@ test('uses and units chosen before and read only while their step shows are show
   expect((await api.get('/api/settings')).body.units).toBe('imperial')
 })
 
+test('"What is it for?" skipped before the choice of an earlier try is read: the steps stay and end with "done"', async () => {
+  const api = startTestApi()
+  await api.put('/api/setup').send({ uses: { training: true, nutrition: false } })
+  const reading = holdRequests((request) => request === 'GET /api/setup')
+  render(<WelcomePage today="2026-12-16" />)
+  await click(await step('Welcome'), /Get started/)
+  await click(await step('What is it for?'), 'Skip this step')
+  await step('About you')
+  await reading.release()
+  await click(await step('About you'), 'Skip this step')
+  await step('Your training')
+  await settleRequests()
+  expect((await api.get('/api/setup')).body.uses).toEqual({ training: true, nutrition: false }) // (skipped: nothing saved)
+})
+
 describe('About you with a profile there already', () => {
   const profile = { validFrom: '2026-09-01', sex: 'male', birthDate: '1990-01-01', heightCm: 175, pal: 1.4 }
 

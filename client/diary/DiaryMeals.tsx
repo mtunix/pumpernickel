@@ -13,8 +13,9 @@ import { amountText } from './AmountStep.tsx'
 import { formatNumber } from '../common/units.ts'
 import { ScanFoodButton } from './barcode/BarcodeScanner.tsx'
 import { addDays, localToday } from '../common/dates.ts'
+import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
-import { useBusy } from '../common/use-busy.ts'
+import { useBusyEach } from '../common/use-busy.ts'
 import { getT, useT } from '../i18n/index.ts'
 import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey } from './diary-types.ts'
 
@@ -29,10 +30,10 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
   const diary = usePageData<DiaryDay>(`/api/days/${props.date}/diary`)
   const shown = diary.data
   const [adding, setAdding] = useState<MealKey>()
-  const [editing, setEditing] = useState<DiaryEntry>()
-  const [savingCombo, setSavingCombo] = useState<Meal>()
+  const [editing, openEntry, closeEntry] = useOpened<DiaryEntry>()
+  const [savingCombo, openCombo, closeCombo] = useOpened<Meal>()
   const [notice, setNotice] = useState('')
-  const [copying, runCopy] = useBusy()
+  const [copying, runCopy] = useBusyEach() // by copyKey
   const addButtons = useRef<Partial<Record<MealKey, HTMLButtonElement | null>>>({})
   // A combo saved after a refused change: its notice takes the place of the error line (the next save clears it).
   const error = notice ? '' : diary.error
@@ -45,9 +46,13 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
     return saved
   }
 
+  const copyKey = (meal?: { key: MealKey }) => `${props.date} ${meal?.key ?? 'day'}`
+  const copyingDay = copying(copyKey())
+  const copyingMeal = !!shown?.meals.some((meal) => copying(copyKey(meal)))
+
   function copyFromYesterday(meal?: Meal) {
     const yesterday = addDays(props.date, -1)
-    return runCopy(() =>
+    return runCopy(copyKey(meal), () =>
       save(
         api.post<{ copied: number }>(`/api/days/${props.date}/diary/copy`, { from: yesterday, meal: meal?.key }).then(({ copied }) => {
           if (copied === 0) throw new Error(meal ? m.nothingInMealYesterday(meal.name) : m.nothingYesterday)
@@ -99,7 +104,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                       <button
                         type="button"
                         className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
-                        onClick={() => setEditing(entry)}
+                        onClick={() => openEntry(entry)}
                       >
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="flex items-center gap-1 text-sm font-medium">
@@ -122,14 +127,14 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                   variant="link"
                   size="sm"
                   className="h-7 self-start px-0 text-muted-foreground"
-                  disabled={copying}
+                  disabled={copyingDay || copying(copyKey(meal))}
                   onClick={() => copyFromYesterday(meal)}
                 >
                   <Copy /> {m.copyFromYesterday}
                 </Button>
               )}
               {meal.entries.some((entry) => entry.foodId !== null) && (
-                <Button variant="link" size="sm" className="h-7 self-start px-0 text-muted-foreground" onClick={() => setSavingCombo(meal)}>
+                <Button variant="link" size="sm" className="h-7 self-start px-0 text-muted-foreground" onClick={() => openCombo(meal)}>
                   <Layers /> {m.saveAsCombo}
                 </Button>
               )}
@@ -151,7 +156,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
               </span>
             </label>
             {dayEmpty && (
-              <Button variant="outline" size="sm" disabled={copying} onClick={() => copyFromYesterday()}>
+              <Button variant="outline" size="sm" disabled={copyingDay || copyingMeal} onClick={() => copyFromYesterday()}>
                 <Copy /> {m.copyDayFromYesterday}
               </Button>
             )}
@@ -173,12 +178,12 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
       />
       <SaveComboSheet
         meal={savingCombo}
-        onClose={() => setSavingCombo(undefined)}
+        onClose={closeCombo}
         onSave={async (name) => {
           try {
             await api.post('/api/combos', { name, from: { date: props.date, meal: savingCombo!.key } })
             setNotice(m.comboSaved(name))
-            setSavingCombo(undefined)
+            closeCombo()
           } catch (e) {
             return (e as Error).message
           }
@@ -187,10 +192,10 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
       <EditEntrySheet
         entry={editing}
         meals={meals}
-        onClose={() => setEditing(undefined)}
+        onClose={closeEntry}
         onSave={async (request) => {
           await save(request)
-          setEditing(undefined)
+          closeEntry()
         }}
         focusAfterDelete={(meal) => addButtons.current[meal]?.focus({ preventScroll: true })}
       />

@@ -6,6 +6,7 @@ import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
 import { formatShortDayOrDate } from '../common/dates.ts'
 import { focusAfter, useFocusWhenLost } from '../common/focus.ts'
+import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
 import type { Measured, Waist } from './body-types.ts'
 import { useT } from '../i18n/index.ts'
@@ -25,7 +26,7 @@ export function WaistEntry(props: {
 }) {
   const waist = usePageData<Waist>(`/api/waist/${props.date}`)
   const shown = waist.data
-  const [open, setOpen] = useState(false)
+  const [open, openForm, closeForm] = useOpened<true>()
   const opener = useRef<HTMLButtonElement>(null) // where the focus goes when the form with it closes
   const whenFocusLost = useFocusWhenLost()
   const { onLoaded } = props
@@ -40,7 +41,7 @@ export function WaistEntry(props: {
   async function run(request: Promise<unknown>) {
     if (await props.save(request)) {
       whenFocusLost(() => opener.current)
-      setOpen(false)
+      closeForm()
     }
     waist.reload()
   }
@@ -60,7 +61,7 @@ export function WaistEntry(props: {
           )}
         </span>
         {!open && (
-          <Button ref={opener} variant="link" size="sm" className="h-7 px-0" onClick={() => setOpen(true)}>
+          <Button ref={opener} variant="link" size="sm" className="h-7 px-0" onClick={() => openForm(true)}>
             {shown?.cm != null ? t.change : t.measure}
           </Button>
         )}
@@ -90,12 +91,7 @@ export function WaistEntry(props: {
           lastNeck={shown.lastNeck?.date !== props.date ? shown.lastNeck : null}
           onSave={(cm, neckCm) => run(api.send(writes.waist({ date: props.date }, { cm, neckCm })))}
           onDelete={() => run(api.send(writes.waist({ date: props.date }, null)))}
-          onCancel={() =>
-            focusAfter(
-              () => setOpen(false),
-              () => opener.current,
-            )
-          }
+          onCancel={() => focusAfter(closeForm, () => opener.current)}
         />
       )}
     </div>

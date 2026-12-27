@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import type { FoodOptions } from '../../server/food-data/foods.routes.ts'
 import { buildTestFoodsDb } from '../testing/test-foods.ts'
@@ -456,6 +456,42 @@ describe('a double tap', () => {
     expect((await entries(api)).sort()).toEqual(['Banane', 'Skyr natur'])
   })
 
+  test('is no other thing: the same food tapped in the next meal is logged there too, and said there', async () => {
+    const api = await seed()
+    await api.post('/api/your-foods').send(skyr)
+    for (const day of ['07', '08', '09'])
+      for (const meal of ['breakfast', 'lunch']) await api.post(`/api/days/2026-11-${day}/diary`).send({ meal, foodId: 1, amount: 200 })
+    renderToday()
+    const saving = holdRequests((request) => request === 'POST /api/days/2026-11-10/diary')
+    const plus = () => screen.findByRole('button', { name: 'Add 200 g Skyr natur' })
+    await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Add to Breakfast' }))
+    await userEvent.click(await plus())
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(meal('Lunch').getByRole('button', { name: 'Add to Lunch' }))
+    await userEvent.click(await plus())
+    await saving.release()
+    expect(await plus()).toBeInTheDocument() // (added to breakfast: lunch still waits)
+    await saving.release()
+    expect(screen.queryByRole('button', { name: 'Add 200 g Skyr natur' })).not.toBeInTheDocument()
+    expect(await entries(api)).toEqual(['Skyr natur', 'Skyr natur'])
+  })
+
+  test('is no other thing: a second meal is copied from yesterday while the first is on its way', async () => {
+    const api = await seed()
+    for (const [meal, name] of Object.entries({ breakfast: 'Oats', lunch: 'Riegel' }))
+      await api.post('/api/days/2026-11-09/diary').send({ meal, quick: { name, nutrients: { kcal: 200 } } })
+    renderToday()
+    await inMeal('Lunch')
+    const copying = holdRequests((request) => request === 'POST /api/days/2026-11-10/diary/copy')
+    const copy = (name: string) => meal(name).getByRole('button', { name: 'Copy from yesterday' })
+    await userEvent.click(copy('Breakfast'))
+    await userEvent.click(copy('Lunch'))
+    expect(screen.getByRole('button', { name: 'Copy whole day from yesterday' })).toBeDisabled() // (it holds both)
+    await copying.release()
+    await copying.release()
+    expect(await entries(api)).toEqual(['Oats', 'Riegel'])
+  })
+
   test('on "Copy from yesterday" copies the meal once', async () => {
     const api = await seed()
     await api.post('/api/days/2026-11-09/diary').send({ meal: 'lunch', quick: { name: 'Riegel', nutrients: { kcal: 200 } } })
@@ -474,6 +510,43 @@ describe('a double tap', () => {
     await userEvent.dblClick(within(await screen.findByRole('form', { name: 'Save as combo' })).getByRole('button', { name: 'Save combo' }))
     expect(await screen.findByText('Saved as combo "Lunch". It shows up in the add sheet.')).toBeInTheDocument()
     expect((await api.get('/api/combos')).body).toHaveLength(1)
+  })
+})
+
+describe('a sheet closed while its save is on the way, and another opened: the answer leaves that one alone', () => {
+  test('an entry', async () => {
+    const api = await seed()
+    for (const name of ['Riegel', 'Pizza']) await api.post('/api/days/2026-11-10/diary').send({ meal: 'lunch', quick: { name, nutrients: { kcal: 200 } } })
+    renderToday()
+    await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: /Riegel/ }))
+    const saving = holdRequests((request) => request.startsWith('PUT /api/diary/'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(meal('Lunch').getByRole('button', { name: /Pizza/ }))
+    const name = await screen.findByDisplayValue('Pizza')
+    await userEvent.type(name, ' Funghi')
+    await saving.release()
+    expect(name).toHaveValue('Pizza Funghi')
+    expect(name).toBeInTheDocument()
+  })
+
+  test('a combo, which is saved without waiting for the first', async () => {
+    const api = await seed()
+    await api.post('/api/your-foods').send(skyr)
+    for (const meal of ['breakfast', 'lunch']) await api.post('/api/days/2026-11-10/diary').send({ meal, foodId: 1, amount: 200 })
+    renderToday()
+    const saving = holdRequests((request) => request === 'POST /api/combos')
+    await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Save as combo' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Save combo' }))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(meal('Lunch').getByRole('button', { name: 'Save as combo' }))
+    const sheet = within(await screen.findByRole('dialog', { name: 'Save as combo' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Save combo' }))
+    await saving.release()
+    expect(sheet.getByRole('textbox', { name: 'Name' })).toBeInTheDocument()
+    await saving.release()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect((await api.get('/api/combos')).body.map((combo: { name: string }) => combo.name).sort()).toEqual(['Breakfast', 'Lunch'])
   })
 })
 

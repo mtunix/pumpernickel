@@ -210,7 +210,8 @@ them (units, language & format, adding a theme, the tests).
   `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
-  `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time),
+  `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time, or one
+  per thing), `opened.ts` (the sheet or form that is open, closed only by the answer to its own save),
   `use-debounced.ts` (a value once typing pauses), `unsaved.ts` (what is typed over a saved row, once a part of it is
   saved),
   `focus.ts` (where the focus goes when a change takes away what has it), `NotLoaded` (a page or card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More →
@@ -261,7 +262,8 @@ them (units, language & format, adding a theme, the tests).
 - `client/food-data/` — `FoodDatabaseCard` (More → Data → Food database), `FoodImport` (the import run by the server),
   `food-data-text.ts` (what the app says about the food data, also in the food search and the setup).
 - `client/body/` — `ProfilePage` (`form-fields.tsx`: the parts of its form, also for the setup's About you;
-  `profile-form.ts`: what the form shows and saves of the settings), `WeightCard`, `WeightHistory`, `WaistEntry`,
+  `profile-form.ts`: what the form shows and saves of the settings; `profile-draft.ts`: what is typed there and not
+  saved, kept while the app is open), `WeightCard`, `WeightHistory`, `WaistEntry`,
   `WaistHistory`, `body-types.ts` (the API's waist shapes, also read by `offline/writes.ts`).
 - `client/energy/` — `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per week),
   `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard` (`MondayCheckIn`

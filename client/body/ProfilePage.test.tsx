@@ -226,6 +226,20 @@ describe('left with something typed and not saved', () => {
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
   })
 
+  test('back before its save is answered, it is saved there too', async () => {
+    const { api, unmount } = await typeAndComeBack()
+    const saving = holdRequests((request) => request === 'PUT /api/profile')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    unmount()
+    render(<ProfilePage today="2026-11-17" />)
+    expect(await pal()).toHaveValue('1.6')
+    await saving.release()
+    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument())
+    expect(await pal()).toHaveValue('1.4') // today's
+    expect(screen.getByText(/Other settings apply from 20 Nov\./)).toBeInTheDocument() // read again
+    expect((await api.get('/api/profile?date=2026-11-20')).body.pal).toBe(1.6)
+  })
+
   test('someone else at the app sees nothing of it', async () => {
     const { unmount } = await typeAndComeBack()
     unmount()

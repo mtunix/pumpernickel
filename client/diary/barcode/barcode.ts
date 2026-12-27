@@ -88,7 +88,8 @@ export function scanOutcome(status: number, body: { error?: string; liveError?: 
 export async function lookupBarcode(code: string): Promise<ScanOutcome> {
   try {
     const response = await request('GET', `/api/foods/barcode/${encodeURIComponent(code)}`)
-    return scanOutcome(response.status, await response.json().catch(() => ({})))
+    // (a refusal without JSON is said by its status; a food's answer cut off half way is no food)
+    return scanOutcome(response.status, response.ok ? await response.json() : await response.json().catch(() => ({})))
   } catch {
     const food = await offlineBarcode(code)
     if (food) return { action: 'pick', food }

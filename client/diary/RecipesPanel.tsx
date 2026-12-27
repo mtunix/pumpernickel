@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from '../common/api.ts'
+import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
 import { useBusy } from '../common/use-busy.ts'
 import { NutrientPreview } from './AmountStep.tsx'
@@ -41,7 +42,7 @@ const portionWeight = (grams: number, units: UnitSystem) =>
 export function RecipesPanel(props: { openId?: number }) {
   const t = useT()
   const [archived, setArchived] = useState(false)
-  const [editing, setEditing] = useState<Recipe | 'new'>()
+  const [editing, edit, close] = useOpened<Recipe | 'new'>()
   const units = useUnits()
 
   const list = usePageData<Recipe[]>(`/api/recipes${archived ? '?archived=1' : ''}`, { keep: true })
@@ -49,23 +50,19 @@ export function RecipesPanel(props: { openId?: number }) {
   // The recipe asked to open, once it is loaded (not again when it is read again after a sync).
   const opened = usePageData<Recipe>(props.openId ? `/api/recipes/${props.openId}` : null)
   useEffect(() => {
-    if (opened.data) setEditing(opened.data)
+    if (opened.data) edit(opened.data)
   }, [props.openId, opened.data !== undefined])
 
   if (editing)
     return (
-      <RecipeEditor
-        key={editing === 'new' ? 'new' : editing.foodId}
-        recipe={editing === 'new' ? undefined : editing}
-        onDone={() => (setEditing(undefined), list.reload())}
-      />
+      <RecipeEditor key={editing === 'new' ? 'new' : editing.foodId} recipe={editing === 'new' ? undefined : editing} onDone={() => (close(), list.reload())} />
     )
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <ArchivedToggle value={archived} onChange={setArchived} />
-        <Button size="lg" className="h-10" onClick={() => setEditing('new')}>
+        <Button size="lg" className="h-10" onClick={() => edit('new')}>
           <Plus /> {t.foods.recipes.newRecipe}
         </Button>
       </div>
@@ -75,11 +72,7 @@ export function RecipesPanel(props: { openId?: number }) {
           <ul aria-label={t.foods.recipes.list} className="divide-y">
             {recipes.map((recipe) => (
               <li key={recipe.id}>
-                <button
-                  type="button"
-                  className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted"
-                  onClick={() => setEditing(recipe)}
-                >
+                <button type="button" className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => edit(recipe)}>
                   <span className="flex items-center gap-1.5 font-medium">
                     <span className="truncate">{recipe.name}</span>
                     {recipe.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.foods.favourite} />}

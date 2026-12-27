@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { api } from '../common/api.ts'
 import { usePageData } from '../common/page-data.ts'
+import { useBusyEach } from '../common/use-busy.ts'
 import { AmountStep, amountText, defaultAmount } from './AmountStep.tsx'
 import { ComboStep, type ComboLog } from './ComboStep.tsx'
 import {
@@ -128,22 +129,26 @@ export function AddFoodSheet(props: {
     }
   }
 
-  const adding = useRef(new Set<number>()) // by "+", on their way: a double tap logs one once, two foods in a row both
+  // The meal the sheet adds to: the answer to a "+" is only shown in the meal it was tapped in.
+  const place = `${props.date} ${props.meal}`
+  const placeNow = useRef(place)
+  placeNow.current = place
+  // By "+": a double tap logs a food once; another food right after it, or the same one in another meal, is logged too.
+  const [, runSteady] = useBusyEach()
   /** "+" on a suggested food: logged with its steady amount; the sheet stays open. */
-  async function addSteady(food: SuggestedFood) {
-    if (adding.current.has(food.foodId)) return
-    adding.current.add(food.foodId)
+  const addSteady = (food: SuggestedFood) => runSteady(`${place} ${food.foodId}`, () => logSteady(food))
+
+  async function logSteady(food: SuggestedFood) {
     const choice = { ...food.last!, meal: props.meal }
     try {
       setError('')
       const entry = await api.send(writes.logFood({ date: props.date }, logBody(food, choice), optimisticEntry(props.date, food, choice)))
       props.onAdded([entry])
+      if (placeNow.current !== place) return
       setAdded((was) => ({ foodIds: new Set([...was.foodIds, food.foodId]), text: t.diary.sheet.added(food.name, amountText({ ...choice, unit: food.unit })) }))
       suggestionsRead.reload() // what goes with it moves up
     } catch (e) {
       setError((e as Error).message)
-    } finally {
-      adding.current.delete(food.foodId)
     }
   }
 
