@@ -1,8 +1,11 @@
 const umlauts: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' }
 
-/** Lower case, letters and digits only; umlauts spelled out (ä → ae) or just stripped (ä → a), other accents dropped. */
+/**
+ * Lower case, letters and digits only; umlauts spelled out (ä → ae) or just stripped (ä → a), other accents dropped.
+ * Composed first (NFC): an ä can also be stored as an a and its dots, which look the same.
+ */
 function fold(text: string, spellOut: boolean) {
-  const lower = text.toLowerCase()
+  const lower = text.normalize('NFC').toLowerCase()
   return (spellOut ? lower.replace(/[äöüß]/g, (char) => umlauts[char]) : lower.replaceAll('ß', 'ss'))
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
@@ -37,7 +40,11 @@ export function queryWords(query: string) {
 export function englishForms(word: string): { stem: string; forms: string[] } {
   const shorter = (stem: string, forms: string[]) => (stem.length >= 3 ? { stem, forms } : { stem: word, forms })
   if (!/^\p{L}{3,}$/u.test(word)) return { stem: word, forms: [word] }
-  if (word.endsWith('ies')) return shorter(word.slice(0, -3), [word.slice(0, -3) + 'y', word]) // berries
+  if (word.endsWith('ies')) {
+    const stem = word.slice(0, -3)
+    const singular = word.slice(0, -1) // cookies, pies; "berrie" is no word and finds nothing
+    return stem.length >= 3 ? { stem, forms: [stem + 'y', singular, word] } : { stem: singular, forms: [singular, word] }
+  }
   if (word.endsWith('es')) return shorter(word.slice(0, -2), [word.slice(0, -2), word.slice(0, -1), word]) // tomatoes, apples
   if (/[^su]s$/.test(word)) return shorter(word.slice(0, -1), [word.slice(0, -1), word]) // eggs; not glass, hummus
   if (/[^aeiou]y$/.test(word)) return shorter(word.slice(0, -1), [word, word.slice(0, -1) + 'ies']) // berry

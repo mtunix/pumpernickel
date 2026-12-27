@@ -202,7 +202,7 @@ async function diaryAnswers(database: TestDatabase) {
   ] as const)
     await call('get', `/api/your-foods/${id}`, undefined, { status })
   await call('put', '/api/your-foods/2', { favourite: true })
-  await call('put', '/api/your-foods/2', { barcodes: ['11223344', '99887766', '000011223344'] }, { status: 400 }) // (11223344 twice)
+  await call('put', '/api/your-foods/2', { barcodes: ['11223344', '99887766', '000011223344'] }) // (11223344 twice: once)
   await call('put', '/api/your-foods/3', { brand: 'Weihenstephan' })
   await call('put', '/api/your-foods/3', { brand: null, portions: [] })
   await call('put', '/api/your-foods/11', { barcodes: ['4056489000000'] }, { status: 404 })
@@ -522,11 +522,10 @@ async function diaryAnswers(database: TestDatabase) {
   await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","quick":{"name":"x","nutrients":{"kcal":1e999}}}', { status: 400 })
   await call('get', '/api/days/2026-12-10/diary')
   await call('get', '/api/energy/2026-12-10')
-  // Last: foods refused for a barcode another food (or the same one, without leading zeros) has. Their inserts are
-  // rolled back, which gives the id back on SQLite but not on Postgres (a sequence never goes back), so the next new
-  // food would get another id there.
+  await call('post', '/api/your-foods', { ...skyr, name: 'Barcodes twice', barcodes: ['5555', ' 5555 ', '', '00005555'] }) // (one)
+  // Last: a food refused for a barcode another food has. Its insert is rolled back, which gives the id back on SQLite
+  // but not on Postgres (a sequence never goes back), so the next new food would get another id there.
   await call('post', '/api/your-foods', { ...skyr, name: 'Other', barcodes: ['04056489000000'] }, { status: 400 })
-  await call('post', '/api/your-foods', { ...skyr, name: 'Barcodes twice', barcodes: ['5555', ' 5555 ', '', '00005555'] }, { status: 400 })
   await call('get', '/api/your-foods/0012345678905', undefined, { status: 404 })
   await call('get', '/api/foods/barcode/04056489000000')
   return texts

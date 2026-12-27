@@ -261,6 +261,30 @@ describe('combos', () => {
     expect((await request(app).get('/api/days/2026-11-01/diary')).body.totals.kcal).toBe(185)
   })
 
+  test('suggestions: of the combos logged in the meal the most recent first, however many foods they have; then those of other meals', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T08:00:00Z') })
+    const app = await newApp()
+    for (const name of ['Hafer', 'Milch', 'Apfel'])
+      await request(app)
+        .post('/api/your-foods')
+        .send({ ...oats, name })
+        .expect(201)
+    const combo = (name: string, foods: number[]) =>
+      request(app)
+        .post('/api/combos')
+        .send({ name, items: foods.map((foodId) => ({ foodId, amount: 10 })) })
+        .expect(201)
+    await combo('Big, long ago', [1, 2, 3])
+    await combo('Small, yesterday', [1])
+    await combo('At lunch today', [1, 2])
+    const log = (date: string, comboId: number, meal: string) => request(app).post(`/api/days/${date}/diary/combo`).send({ comboId, meal }).expect(201)
+    await log('2026-11-05', 1, 'breakfast')
+    await log('2026-11-29', 2, 'breakfast')
+    await log('2026-11-30', 3, 'lunch')
+    const { body } = await request(app).get('/api/combos/suggestions?meal=breakfast&date=2026-11-30').expect(200)
+    expect(body.map((c: { name: string }) => c.name)).toEqual(['Small, yesterday', 'Big, long ago', 'At lunch today'])
+  })
+
   test('refuse bad input', async () => {
     const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)

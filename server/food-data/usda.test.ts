@@ -307,7 +307,9 @@ describe('English word forms', () => {
     expect(englishForms('apples')).toEqual({ stem: 'appl', forms: ['appl', 'apple', 'apples'] })
     expect(englishForms('apple')).toEqual({ stem: 'apple', forms: ['apple', 'apples', 'applees'] })
     expect(englishForms('eggs')).toEqual({ stem: 'egg', forms: ['egg', 'eggs'] })
-    expect(englishForms('berries')).toEqual({ stem: 'berr', forms: ['berry', 'berries'] })
+    expect(englishForms('berries')).toEqual({ stem: 'berr', forms: ['berry', 'berrie', 'berries'] })
+    expect(englishForms('cookies')).toEqual({ stem: 'cook', forms: ['cooky', 'cookie', 'cookies'] })
+    expect(englishForms('pies')).toEqual({ stem: 'pie', forms: ['pie', 'pies'] }) // "p" alone would be in almost every name
     expect(englishForms('berry')).toEqual({ stem: 'berr', forms: ['berry', 'berries'] })
     expect(englishForms('tomatoes').forms).toContain('tomato')
     expect(englishForms('glass').stem).toBe('glass')

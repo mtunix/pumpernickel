@@ -4,7 +4,7 @@ import { countryNameOf, foodCountry, type FoodCountry } from './countries.ts'
 import { countryOfMeta, findByBarcode, findById, readMeta, searchFoods } from './database.ts'
 import type { FoodItem, RefSource } from '../../shared/food-data/item.ts'
 import type { FoodImportRunner } from './import-runner.ts'
-import { createOffClient, type OffClient } from './live.ts'
+import { createOffClient, type LiveError, type OffClient } from './live.ts'
 import { queryWords } from '../../shared/food-data/normalize.ts'
 import { openFoodsStore, type FoodsStore } from './store.ts'
 import { t } from '../../shared/i18n/index.ts'
@@ -14,12 +14,15 @@ import { t } from '../../shared/i18n/index.ts'
  * start with a `yours` group from search(), and the barcode lookup asks byBarcode() before foods.db (each answers at
  * once or as a promise).
  * A "yours" item that is a copy of a reference food sets refId to that food's id ("bls:C133000"); the
- * reference food is then left out of the generic/products groups so it isn't listed twice.
+ * reference food is then left out of the generic/products groups so it isn't listed twice. copiesOf() gives your copies
+ * (not the archived ones) of the reference foods of these ids: one that search() didn't find takes the reference
+ * food's place in its group, as it is what logging the reference food would log.
  */
 export type YourFoods = {
   // context: the add sheet's meal and date (?meal=&date=), to rank your foods for that meal
   search(query: string, limit: number, context?: { meal: string; date: string }): FoodItem[] | Promise<FoodItem[]>
   byBarcode?(code: string): FoodItem | null | Promise<FoodItem | null>
+  copiesOf?(refIds: string[], context?: { meal: string; date: string }): FoodItem[] | Promise<FoodItem[]>
 }
 
 export type FoodOptions = {
@@ -36,6 +39,9 @@ function limitParam(value: unknown, fallback: number) {
   const limit = Number(value)
   return Number.isInteger(limit) && limit > 0 ? Math.min(limit, 50) : fallback
 }
+
+/** Looks up a reference food ("bls:…", "off:…"): null when there is none, with the error when OFF could not be asked. */
+export type RefFood = (id: string) => Promise<{ item: FoodItem | null; error?: LiveError }>
 
 /**
  * country: the food country in force, asked on every request (it is a setting that can change while the server runs;
@@ -90,19 +96,29 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
             .filter((item) => !copied.has(item.id))
             .slice(0, limit)
         : []
-    res.json({ yours, generic: country.generic ? search(country.generic) : [], products: search('off'), ...about })
+    const generic = country.generic ? search(country.generic) : []
+    const products = search('off')
+    const copies =
+      (await options.yours?.copiesOf?.(
+        [...generic, ...products].map((item) => item.id),
+        context,
+      )) ?? []
+    const copyOf = new Map(copies.map((copy) => [copy.refId, copy]))
+    const asLogged = (item: FoodItem) => copyOf.get(item.id) ?? item
+    res.json({ yours, generic: generic.map(asLogged), products: products.map(asLogged), ...about })
   })
 
   /** One reference food; an OFF product that is not in foods.db is looked up live. */
-  async function refFood(id: string) {
+  const refFood: RefFood = async (id) => {
     const { db } = await foods()
-    return (db && findById(db, id)) ?? (id.startsWith('off:') ? (await off.product(id.slice(4))).item : null)
+    const item = db && findById(db, id)
+    return item || !id.startsWith('off:') ? { item: item ?? null } : off.product(id.slice('off:'.length))
   }
 
   app.get('/api/foods/ref/:id', async (req, res) => {
-    const item = await refFood(req.params.id)
+    const { item, error } = await refFood(req.params.id)
     if (item) res.json(item)
-    else res.status(404).json({ error: t().diary.noSuchFood, databaseMissing: (await foods()).databaseMissing })
+    else res.status(404).json({ error: error ? t().foods.offNotAsked : t().diary.noSuchFood, databaseMissing: (await foods()).databaseMissing })
   })
 
   // Own foods, then foods.db, then the live OFF API (source 'off-live').

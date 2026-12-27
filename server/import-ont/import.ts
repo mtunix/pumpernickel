@@ -6,10 +6,10 @@
 // rows already there are read through them too.
 // The table is in entities.ts, the routes in import.routes.ts.
 import type { EntityManager } from '@mikro-orm/core'
-import { activityIdsAndDates, compendium, compendiumActivity, deleteActivity, insertActivities } from '../activities/index.ts'
+import { activityIdsAndDates, compendium, compendiumActivity, deleteActivities, insertActivities } from '../activities/index.ts'
 import {
   createFood,
-  deleteEntry,
+  deleteEntries,
   entryIdsAndDates,
   insertEntries,
   keepIncomplete,
@@ -316,7 +316,7 @@ export async function runImport(em: EntityManager, data: OntExport, options: Imp
     const state = await readState(em)
     const { diary, foods, weights, activities, days } = actionsOf(data, state, options)
 
-    for (const id of diary.remove) await deleteEntry(em, id)
+    await deleteEntries(em, diary.remove)
     const foodIds = new Map(state.imported.foods)
     for (const food of foods) {
       const id = await createOntFood(em, food)
@@ -338,7 +338,7 @@ export async function runImport(em: EntityManager, data: OntExport, options: Imp
     )
 
     // Activities: ONT's minutes and kcal with the closest Compendium code.
-    for (const id of activities.remove) await deleteActivity(em, id)
+    await deleteActivities(em, activities.remove)
     const made = activities.add.map(({ date, name, description, minutes, kcal, match }) => ({
       date,
       code: match.code,

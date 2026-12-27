@@ -28,12 +28,15 @@ function amount(value: unknown, max: number) {
   return parsed !== null && parsed > 0 && parsed <= max ? round(parsed) : null
 }
 
-/** "500 g" → g, "1,5 l" or "250ml" → ml; null when the text names no unit. */
+/**
+ * "500 g" → g, "1,5 l", "250ml" or "1 Liter" → ml; null when the text names no unit. A unit ends where no letter
+ * follows, of any alphabet (\b knows only a–z: the l of "1 Löffel" would be litres).
+ */
 export function unitOf(value: unknown): Unit | null {
   const match = String(value ?? '')
     .toLowerCase()
-    .match(/(?:^|[\d\s(])(kg|mg|g|ml|cl|dl|l)\b/)
-  return match ? (match[1].endsWith('l') ? 'ml' : 'g') : null
+    .match(/(?:^|[\d\s(])(kg|mg|g|ml|cl|dl|l|litern?|liters|litres?)(?![\p{L}\p{N}])/u)
+  return match ? (match[1].endsWith('g') ? 'g' : 'ml') : null
 }
 
 /** "en:czech-republic" → "Czech Republic"; tags in other languages are left out. */

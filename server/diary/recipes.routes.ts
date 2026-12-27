@@ -2,10 +2,11 @@
 // here (recipes.ts reads them).
 import type { Express } from 'express'
 import { nutrientKeys, type Nutrients } from '../../shared/food-data/item.ts'
+import type { RefFood } from '../food-data/index.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { createFood, searchYourFoods } from './your-foods.ts'
 import { sendInputError } from './your-foods.routes.ts'
-import { checkItems, refFoodsOf, saveItems, type RefFood } from './items.ts'
+import { checkItems, refFoodsOf, saveItems } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
 import { InputError } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'

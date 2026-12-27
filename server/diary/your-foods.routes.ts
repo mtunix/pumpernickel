@@ -48,8 +48,12 @@ export function registerFoodListRoutes(app: Express) {
     if (!current) return res.status(404).json({ error: t().diary.noSuchFood })
     const id = current.foodId
     try {
-      await updateFood(em, id, checkFood({ ...current, ...req.body }))
-      await updateRecipesWith(em, id) // a recipe's nutrients always come from its ingredients
+      const food = checkFood({ ...current, ...req.body })
+      // Both or neither: a recipe's nutrients always come from its ingredients.
+      await em.transactional(async (em) => {
+        await updateFood(em, id, food)
+        await updateRecipesWith(em, id)
+      })
       res.json(await foodById(em, id))
     } catch (error) {
       sendInputError(res, error)

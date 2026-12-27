@@ -113,6 +113,9 @@ const num = (value: unknown): number | null => {
 }
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null)
 
+/** No amount, serving or energy: refused here, so by the dry run too, not only by the tables once the import runs. */
+const isBelow0 = (value: number | null) => value !== null && value < 0
+
 /** ONT's per-100 nutriments in our eight label nutrients. Sodium (mg, or g on old OFF rows) becomes salt (g × 2.5). */
 function per100Of(meal: Record<string, unknown>): Nutrients {
   const n = (meal.nutriments ?? {}) as Record<string, unknown>
@@ -161,11 +164,16 @@ function toIntake(raw: Record<string, unknown>, dayStartMinutes: number): OntInt
   const servings = loggedUnit.startsWith('serving') && servingAmount ? amount / servingAmount : null
   const source = String(meal.source ?? 'unknown')
   const code = text(meal.code)
+  const date = ontDay(dateTime, dayStartMinutes)
+  const name = text(meal.name) ?? (source === 'custom' ? t().ont.quickAdd : t().ont.unnamedFood)
+  // (A serving counts only for the foods that become yours: of the others it is no portion.)
+  const servingBelow0 = (source === 'custom' || source === 'recipe') && isBelow0(servingAmount)
+  if (isBelow0(amount) || isBelow0(per100.kcal) || servingBelow0) throw new OntFormatError(t().ont.intakeBelow0(name, date))
   return {
     key: text(raw.id) ?? derivedKey([dateTime, raw.type, amount, loggedUnit, source, code, meal.name, meal.brands]),
-    date: ontDay(dateTime, dayStartMinutes),
+    date,
     meal: type,
-    name: text(meal.name) ?? (source === 'custom' ? t().ont.quickAdd : t().ont.unnamedFood),
+    name,
     brand: text(meal.brands),
     code,
     source,
@@ -200,13 +208,12 @@ function toActivity(raw: Record<string, unknown>, dayStartMinutes: number): OntA
 }
 
 function toRecipe(raw: Record<string, unknown>): OntRecipe {
-  return {
-    key: String(raw.id),
-    name: text(raw.name) ?? 'Recipe',
-    totalWeightG: num(raw.totalWeightG) ?? 0,
-    servings: num(raw.servingsCount),
-    per100: per100Of({ nutriments: raw.aggregatedNutrimentsPer100, source: 'recipe' }),
-  }
+  const name = text(raw.name) ?? 'Recipe'
+  const totalWeightG = num(raw.totalWeightG) ?? 0
+  const servings = num(raw.servingsCount)
+  const per100 = per100Of({ nutriments: raw.aggregatedNutrimentsPer100, source: 'recipe' })
+  if ([totalWeightG, servings, per100.kcal].some(isBelow0)) throw new OntFormatError(t().ont.recipeBelow0(name))
+  return { key: String(raw.id), name, totalWeightG, servings, per100 }
 }
 
 /** Minimal CSV as ONT writes it (comma, double quotes doubled, \n); header names lower-cased. */
@@ -306,19 +313,23 @@ function trackedDayFromCsv(row: Record<string, string>) {
   }
 }
 
+function parseJson(name: string, content: string) {
+  try {
+    return JSON.parse(content)
+  } catch {
+    throw new OntFormatError(t().ont.notJson(name))
+  }
+}
+
 function jsonArray(files: Map<string, string>, name: string, required: boolean): Record<string, unknown>[] {
   const content = files.get(name)
   if (content === undefined) {
     if (required) throw new OntFormatError(t().ont.missingFile(name))
     return []
   }
-  let parsed
-  try {
-    parsed = JSON.parse(content)
-  } catch {
-    throw new OntFormatError(t().ont.notJson(name))
-  }
+  const parsed = parseJson(name, content)
   if (!Array.isArray(parsed)) throw new OntFormatError(t().ont.notAList(name))
+  if (!parsed.every((row) => typeof row === 'object' && row !== null)) throw new OntFormatError(t().ont.notFields(name))
   return parsed
 }
 
@@ -329,7 +340,7 @@ export function parseOntExport(files: Map<string, string>): OntExport {
 
   let dayStartMinutes = 0
   if (format === 'json' && files.has('tracked_day_boundary.json')) {
-    const boundary = JSON.parse(files.get('tracked_day_boundary.json')!)
+    const boundary = parseJson('tracked_day_boundary.json', files.get('tracked_day_boundary.json')!)
     if (boundary?.version === 1) dayStartMinutes = num(boundary.dayStartOffsetMinutes) ?? 0
   } else if (format === 'csv' && files.has('tracked_day_boundary.csv')) {
     dayStartMinutes = num(parseCsv(files.get('tracked_day_boundary.csv')!)[0]?.day_start_offset_minutes) ?? 0
@@ -359,14 +370,7 @@ export function parseOntExport(files: Map<string, string>): OntExport {
     const date = text(raw.date)
     if (kg !== null && date && kg >= 20 && kg <= 400) weights.set(ontDay(date, 0), kg)
   }
-  let goalSettings = null
-  if (files.has('goal_settings.json')) {
-    try {
-      goalSettings = JSON.parse(files.get('goal_settings.json')!)
-    } catch {
-      throw new OntFormatError(t().ont.notJson('goal_settings.json'))
-    }
-  }
+  const goals = files.get('goal_settings.json')
 
   return {
     format,
@@ -384,6 +388,6 @@ export function parseOntExport(files: Map<string, string>): OntExport {
         fatGoal: num(raw.fatGoal),
       }))
       .sort((a, b) => a.date.localeCompare(b.date)),
-    goalSettings,
+    goalSettings: goals === undefined ? null : parseJson('goal_settings.json', goals),
   }
 }

@@ -68,7 +68,7 @@ Sources:
   (`en.openfoodfacts.org.products.csv.gz`, about 1.5 GB gzipped, 15 GB unpacked, ~4 million products, tab-separated).
   Kept: barcode, name (`product_name`, else `generic_name`, else `abbreviated_product_name`; the export has no
   per-language name columns, `product_name` is in the product's main language), first brand, quantity, package size, serving size + amount, unit (ml when the
-  quantity or serving names l/cl/ml, else g), the eight nutrients per 100 (salt from sodium × 2.5 if missing,
+  quantity or serving names l/cl/ml or liters/litres, else g), the eight nutrients per 100 (salt from sodium × 2.5 if missing,
   values outside 0–100 g dropped), Nutri-Score, scans (`unique_scans_n`) as popularity, countries.
   The fixture is 13 real rows of the export.
 - **Open Food Facts, live**: barcodes not in `foods.db` (v2 product API) and the "other countries" list
@@ -76,8 +76,10 @@ Sources:
   `langs` its languages plus `en`). Names in the country's languages are asked for (`product_name_de`, …) and
   preferred, in its order (Switzerland: de, fr, it), then `product_name`. Sent with the
   User-Agent `Pumpernickel (+<repository.url>)` (from `package.json`, as the About link); at most 60 product and 8 search calls per minute
-  (OFF allows 100 and 10), answers kept 10 minutes, 5 s timeout. Problems come back as an error value
-  (`rateLimited`, `timeout`, `unavailable`), never as a crash.
+  (OFF allows 100 and 10), answers kept 10 minutes (at most 100), 5 s timeout. The products a search found are kept as
+  product answers too, so logging one asks OFF nothing more and works when it is down by then. Problems come back as an
+  error value (`rateLimited`, `timeout`, `unavailable`), never as a crash; logging a product OFF could not be asked for
+  is refused saying so, not as a food that doesn't exist.
 
 **The import in the app.** The server runs the import itself (`server/food-data/import-runner.ts`), so one container is
 enough:
@@ -149,7 +151,7 @@ databaseCountry }`; `products` are the OFF products of the food country, `countr
   plus the words with umlauts just stripped and neighbouring words joined. The query is folded the spelled-out
   way, so "Müsli", "muesli" and "musli" all find "Müsli", and "haferflocken" finds "Hafer Flocken".
 - USDA names are English and often plural ("Apples, raw"): there a query word matches by the part its singular and
-  plural share ("apples" → "appl", "berries" → "berr") and either form counts as the whole word, so "apple raw" puts
+  plural share ("apples" → "appl", "berries" → "berr", "pies" → "pie") and either form counts as the whole word, so "apple raw" puts
   "Apples, raw, with skin" first and "eggs" finds "Egg, whole, raw, fresh" (`englishForms` in
   `shared/food-data/normalize.ts`). No synonyms: "beef mince" finds nothing, "ground beef" does.
 - Words of 3+ letters are looked up in an FTS5 trigram index (finds parts of words: "brot" → "Vollkornbrötchen");
@@ -165,7 +167,10 @@ databaseCountry }`; `products` are the OFF products of the food country, `countr
   package), quantity, nutriscore, countries, popularity, and `kcalMismatch`: kcal more than 15 % (and 10 kcal) away
   from 4 × protein + 4 × carbs + 9 × fat (+ 2 × fibre + 7 × alcohol, as on EU labels).
 - `yours` is filled by a hook (`yours` in the options of `registerFoodRoutes`, see `server/food-data/foods.routes.ts`) with your
-  foods from `training.db` (see Diary); a copy with `refId` hides that reference food from the other groups.
+  foods from `training.db` (see Diary); a copy with `refId` hides that reference food from the other groups. A copy it doesn't
+  hold (renamed, so the query finds only the reference food, or beyond the limit) stands in the reference food's place
+  there, with your name and values: what is listed is what is logged. An archived copy doesn't, as archived foods are
+  left out of the search: the reference food is listed as it is, and logging it takes your copy out of the archive.
 
 Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` are looked up live),
 `GET /api/foods/barcode/:code` (your foods via the hook → `foods.db` → live OFF, else 404 with `liveError`),

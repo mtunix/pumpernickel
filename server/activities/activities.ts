@@ -119,3 +119,8 @@ export async function deleteActivity(em: EntityManager, id: number) {
   const key = rowId(id)
   if (key !== undefined) await em.nativeDelete(Activity, { id: key })
 }
+
+/** Deletes many manual activities, a statement per batch. */
+export async function deleteActivities(em: EntityManager, ids: number[]) {
+  for (const batch of batches(ids)) await em.nativeDelete(Activity, { id: { $in: batch } })
+}

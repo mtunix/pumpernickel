@@ -100,6 +100,34 @@ describe('your foods', () => {
     expect((await request(app).get('/api/your-foods').expect(200)).body).toHaveLength(1)
   })
 
+  test('a barcode typed with and without its leading zeros is one barcode of the food, as typed first', async () => {
+    const { app } = await newApp()
+    const barcodes = ['012345678905', '0012345678905', '4000', '12345678905']
+    const { body } = await request(app)
+      .post('/api/your-foods')
+      .send({ ...skyr, barcodes })
+      .expect(201)
+    expect(body.barcodes).toEqual(['012345678905', '4000'])
+  })
+
+  test('a barcode an archived food has is refused saying that the food is archived (no search shows it)', async () => {
+    const { app } = await newApp()
+    await request(app)
+      .post('/api/your-foods')
+      .send({ ...skyr, archived: true })
+      .expect(201)
+    const other = { ...skyr, name: 'Other' }
+    await request(app)
+      .post('/api/your-foods')
+      .send(other)
+      .expect(400, { error: 'Barcode 4056489000000 already belongs to Skyr natur, which is archived (More → Foods → Archived).' })
+    await request(app)
+      .post('/api/your-foods')
+      .set('Accept-Language', 'de')
+      .send(other)
+      .expect(400, { error: 'Der Barcode 4056489000000 gehört schon zu Skyr natur; das Lebensmittel ist archiviert (Mehr → Lebensmittel → Archiviert).' })
+  })
+
   test('are deleted when never logged, else archived; archived ones can be restored', async () => {
     const { app } = await newApp()
     await request(app).post('/api/your-foods').send(skyr)
@@ -178,6 +206,28 @@ describe('diary entries', () => {
     const search = (await request(app).get('/api/foods/search?q=kernige').expect(200)).body
     expect(search.yours.map((food: { id: string }) => food.id)).toEqual(['food:1'])
     expect(search.products).toEqual([])
+  })
+
+  test('a copy the search does not find under Yours stands where its reference food would: what is listed is what is logged', async () => {
+    const { app } = await newApp()
+    const log = (date: string, amount: number) =>
+      request(app).post(`/api/days/${date}/diary`).send({ meal: 'snacks', refId: 'bls:F110100', amount }).expect(201)
+    await log('2026-11-09', 150)
+    await log('2026-11-10', 160)
+    await request(app)
+      .put('/api/your-foods/1')
+      .send({ name: 'Boskoop', nutrients: { kcal: 55 } })
+      .expect(200)
+    type Found = Record<'yours' | 'generic', { id: string; name: string }[]>
+    const search = async (query: string): Promise<Found> => (await request(app).get(`/api/foods/search?q=apfel&${query}`).expect(200)).body
+    const found = await search('meal=snacks&date=2026-11-11')
+    expect(found.yours).toEqual([])
+    expect(found.generic[0]).toMatchObject({ id: 'food:1', foodId: 1, name: 'Boskoop', nutrients: { kcal: 55 }, last: { amount: 160 } })
+    expect(found.generic.slice(1).map((food) => food.name)).toEqual(['Apfelsaft', 'Apfelkuchen (Sandmasse)'])
+
+    // Archived, it is left out of the search as every archived food is: the reference food is listed again.
+    await request(app).put('/api/your-foods/1').send({ archived: true }).expect(200)
+    expect((await search('')).generic[0]).toMatchObject({ id: 'bls:F110100', name: 'Apfel roh' })
   })
 
   test('correcting a food changes later logs, never logged ones', async () => {

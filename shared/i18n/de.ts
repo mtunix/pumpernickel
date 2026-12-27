@@ -245,6 +245,7 @@ export const de: ServerMessages = {
     samePortionNames: 'Zwei Portionen haben denselben Namen.',
     notABarcode: (code) => `„${code}“ ist kein Barcode (4 bis 14 Ziffern).`,
     barcodeTaken: (code, food) => `Der Barcode ${code} gehört schon zu ${food}.`,
+    barcodeTakenArchived: (code, food) => `Der Barcode ${code} gehört schon zu ${food}; das Lebensmittel ist archiviert (Mehr → Lebensmittel → Archiviert).`,
     recipeInItself: 'Ein Rezept kann sich nicht selbst enthalten.',
     cookedWeight: 'Das gekochte Gewicht muss über 0 g liegen.',
     servings: 'Die Zahl der Portionen muss über 0 liegen.',
@@ -259,6 +260,7 @@ export const de: ServerMessages = {
   foods: {
     barcode: 'Ein Barcode hat 4 bis 14 Ziffern.',
     noProduct: 'Kein Produkt mit diesem Barcode.',
+    offNotAsked: 'Open Food Facts kann gerade nicht gefragt werden. Versuch es später nochmal.',
   },
 
   foodImport: {
@@ -285,6 +287,9 @@ export const de: ServerMessages = {
     missingFile: (file) => `Im Export fehlt ${file}. Exportiere in ONT unter Settings → Export / Import App Data.`,
     notJson: (file) => `${file} ist kein gültiges JSON.`,
     notAList: (file) => `${file} ist keine Liste.`,
+    notFields: (file) => `${file} enthält einen Eintrag ohne Felder.`,
+    intakeBelow0: (food, date) => `Der Tagebucheintrag „${food}“ vom ${date} hat eine Menge, eine Portion oder eine Energie unter 0.`,
+    recipeBelow0: (recipe) => `Das Rezept „${recipe}“ hat ein Gewicht, Portionen oder eine Energie unter 0.`,
     notOnt: 'Diese Zip-Datei ist kein OpenNutriTracker-Export (keine user_intake.json oder user_intake.csv).',
     dayBoundary: 'Die Tagesgrenze liegt außerhalb von 0–1439 Minuten.',
     quickAdd: 'Schnelleintrag',

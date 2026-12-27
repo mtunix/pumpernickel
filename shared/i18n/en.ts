@@ -308,6 +308,8 @@ export const en = {
     samePortionNames: 'Two portions have the same name.',
     notABarcode: (code: string) => `"${code}" is not a barcode (4 to 14 digits).`,
     barcodeTaken: (code: string, food: string) => `Barcode ${code} already belongs to ${food}.`,
+    /** The search doesn't show an archived food, so it says where it is. */
+    barcodeTakenArchived: (code: string, food: string) => `Barcode ${code} already belongs to ${food}, which is archived (More → Foods → Archived).`,
     // Recipes
     recipeInItself: "A recipe can't contain itself.",
     cookedWeight: 'The cooked weight must be more than 0 g.',
@@ -324,6 +326,7 @@ export const en = {
   foods: {
     barcode: 'A barcode has 4 to 14 digits.',
     noProduct: 'No product with this barcode.',
+    offNotAsked: "Open Food Facts can't be asked right now. Try again later.",
   },
 
   foodImport: {
@@ -352,6 +355,9 @@ export const en = {
     missingFile: (file: string) => `The export has no ${file}. Export from ONT with Settings → Export / Import App Data.`,
     notJson: (file: string) => `${file} is not valid JSON.`,
     notAList: (file: string) => `${file} is not a list.`,
+    notFields: (file: string) => `${file} has an entry without fields.`,
+    intakeBelow0: (food: string, date: string) => `The diary item "${food}" of ${date} has an amount, a serving or an energy below 0.`,
+    recipeBelow0: (recipe: string) => `The recipe "${recipe}" has a weight, portions or an energy below 0.`,
     notOnt: 'This zip is not an OpenNutriTracker export (no user_intake.json or user_intake.csv).',
     dayBoundary: 'The day boundary is outside 0–1439 minutes.',
     /** Names of imported entries without one. */

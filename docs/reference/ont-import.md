@@ -5,7 +5,7 @@ the zip; the **dry run** shows the counts per type, the date range, the dates th
 skip those dates or replace yours), activities matched only approximately, and ONT's goals (shown, never applied).
 What an import does is worked out once (`actionsOf` in `server/import-ont/import.ts`): the dry run counts it, the import
 carries it out, writing the entries, activities, weigh-ins and marks of days 200 rows a statement (10,000 entries took
-3 s, where one by one 3,000 took 14 s, while nobody else could write). The dry run comes before the choice per type, so its counts are those of an import that replaces every
+3 s, where one by one 3,000 took 14 s, while nobody else could write), and removing the ones it replaces 200 ids a statement. The dry run comes before the choice per type, so its counts are those of an import that replaces every
 clash (a weigh-in in place of yours counts as a clash, not as new); skipping leaves out the clashing dates' items, and
 a deleted food only they need.
 "Mark imported days complete" is off by default (then the imported days without a mark are marked incomplete, so
@@ -23,7 +23,11 @@ with a fixture built from them (`server/import-ont/fixtures/`).
   ONT keeps sodium in mg, except OFF rows from before its `dataVersion` 1 (grams as OFF sends them). Logged as
   `serving` → portion "Serving" × count. The day: ONT timestamps are wall-clock; before the "day starts at" boundary
   (`tracked_day_boundary.json`) an entry belongs to the day before, a timestamp of exactly midnight is a day label and
-  stays (ONT's `DayBoundaryCalc`). Of two rows with one id the first wins, as in ONT.
+  stays (ONT's `DayBoundaryCalc`). Of two rows with one id the first wins, as in ONT. Amounts are ONT's, also above the
+  100,000 g/ml the app's own entries may have (diary.md): such an entry is shown and moved like an old one.
+- **Refused** (400, by the dry run as by the import, naming the file, or the item and its date): a file that is not
+  JSON or no list of entries, a date that is none, and an amount, serving or energy below 0. Other values go in as they
+  are; an amount of 0 is a quick add.
 - **Foods**: ONT's saved custom-meal library is not in its export, so custom foods come from the diary: each custom
   food (by its code, else its name) becomes one of your foods (kind own; its last logged values, a "Serving" portion,
   the code as barcode if it is 8–14 digits and free), and so does each recipe of `user_recipes.json` (nutrients per

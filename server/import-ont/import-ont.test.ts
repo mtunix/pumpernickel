@@ -1,9 +1,10 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { SqlitePlatform } from '@mikro-orm/sql'
 import request from 'supertest'
+import { insertActivities } from '../activities/activities.ts'
 import { Activity } from '../activities/entities.ts'
 import type { createApp } from '../app.ts'
-import { completePastDays } from '../diary/diary.ts'
+import { completePastDays, insertEntries } from '../diary/diary.ts'
 import { DayStatus, DiaryEntry, Food, FoodBarcode, FoodPortion } from '../diary/entities.ts'
 import { addDays } from '../../shared/dates.ts'
 import { nutrientKeys } from '../../shared/food-data/item.ts'
@@ -404,6 +405,27 @@ test('dates with your own entries are skipped or replaced', async () => {
   expect((await request(app).get('/api/weight/2026-10-06')).body.weighIn).toBe(82.1)
 })
 
+test('your entries and activities on the clashing dates are removed in batches, not one by one', async () => {
+  const { app, em, orm } = await setup()
+  const mine = (i: number) => ({ date: '2026-10-05', meal: 'lunch' as const, foodId: null, name: `Mine ${i}`, brand: null, amount: null, unit: null })
+  const nutrients = { kcal: 1, protein: null, carbs: null, sugar: null, fat: null, saturatedFat: null, fibre: null, salt: null }
+  await insertEntries(
+    em(),
+    Array.from({ length: 300 }, (_, i) => ({ ...mine(i), portionName: null, portionCount: null, nutrients })),
+  )
+  await insertActivities(
+    em(),
+    Array.from({ length: 300 }, () => ({ date: '2026-10-05', code: '02060', minutes: 1, kcal: 1, note: '' })),
+  )
+  const queries = captureQueries(orm)
+  await upload(app, '?diary=replace&activities=replace').expect(200)
+  // (on a Postgres server the table's name comes after its schema's)
+  const deletes = (table: string) => queries.filter((query) => new RegExp(`delete from \\S*\\b${table}\\b`).test(query)).length
+  expect([deletes('diary_entries'), deletes('activities')]).toEqual([2, 2]) // 200 and 100
+  expect(await em().count(DiaryEntry, { name: { $like: 'Mine%' } })).toBe(0)
+  expect(await em().count(Activity, { kcal: 1 })).toBe(0)
+})
+
 test('marks the imported days complete on request', async () => {
   const { app } = await setup()
   expect((await upload(app, '?markComplete=1')).body.completeDays).toBe(3)
@@ -514,6 +536,44 @@ test('refuses files that are not an ONT export', async () => {
   const broken = zipFiles({ ...fixtureFiles('json'), 'user_intake.json': '[{' })
   expect((await upload(app, '?dryRun=1', broken)).body.error).toBe('user_intake.json is not valid JSON.')
   expect((await request(app).post('/api/import/ont?dryRun=1').set('X-Pumpernickel', '1')).status).toBe(400)
+})
+
+test('refuses a broken file or a row that is none by the name of the file, the dry run as the import', async () => {
+  const { app } = await setup()
+  const refused = async (files: Record<string, string>, error: string) => {
+    const zip = zipFiles({ ...fixtureFiles('json'), ...files })
+    for (const query of ['?dryRun=1', '']) expect((await upload(app, query, zip).expect(400)).body).toEqual({ error })
+  }
+  await refused({ 'tracked_day_boundary.json': '{' }, 'tracked_day_boundary.json is not valid JSON.')
+  await refused({ 'user_intake.json': '[null]' }, 'user_intake.json has an entry without fields.')
+  await refused({ 'user_recipes.json': '["soup"]' }, 'user_recipes.json has an entry without fields.')
+})
+
+describe('values below 0, which no food or entry can have', () => {
+  const intake = (over: object, meal: object = {}) => ({
+    id: 'below',
+    dateTime: '2026-10-05T12:00:00.000',
+    type: 'lunch',
+    amount: 100,
+    unit: 'g',
+    ...over,
+    meal: { code: 'soup', name: 'Soup', source: 'custom', mealUnit: 'g', nutriments: { energyKcal100: 50 }, ...meal },
+  })
+  const recipe = (over: object) => ({ id: 'r', name: 'Stew', totalWeightG: 900, servingsCount: 3, aggregatedNutrimentsPer100: { energyKcal100: 90 }, ...over })
+  const inDiary = 'The diary item "Soup" of 2026-10-05 has an amount, a serving or an energy below 0.'
+  const inRecipes = 'The recipe "Stew" has a weight, portions or an energy below 0.'
+
+  test.each([
+    ['an amount', { 'user_intake.json': [intake({ amount: -50 })] }, inDiary],
+    ['a serving', { 'user_intake.json': [intake({}, { servingQuantity: -5 })] }, inDiary],
+    ['an energy', { 'user_intake.json': [intake({}, { nutriments: { energyKcal100: -5 } })] }, inDiary],
+    ['a recipe weight', { 'user_intake.json': [], 'user_recipes.json': [recipe({ totalWeightG: -900 })] }, inRecipes],
+    ['a recipe energy', { 'user_intake.json': [], 'user_recipes.json': [recipe({ aggregatedNutrimentsPer100: { energyKcal100: -1 } })] }, inRecipes],
+  ])('%s: the dry run refuses it as the import does, naming the item', async (_what, files, error) => {
+    const { app } = await setup()
+    const zip = zipFiles(Object.fromEntries(Object.entries(files).map(([name, rows]) => [name, JSON.stringify(rows)])))
+    for (const query of ['?dryRun=1', '']) expect((await upload(app, query, zip).expect(400)).body, query).toEqual({ error })
+  })
 })
 
 test('refuses an export that unpacks to more data than fits in memory', async () => {

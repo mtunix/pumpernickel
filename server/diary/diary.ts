@@ -233,6 +233,11 @@ export async function deleteEntry(em: EntityManager, id: number) {
   if (key !== undefined) await em.nativeDelete(DiaryEntry, { id: key })
 }
 
+/** Deletes many entries, a statement per batch. */
+export async function deleteEntries(em: EntityManager, ids: number[]) {
+  for (const batch of batches(ids)) await em.nativeDelete(DiaryEntry, { id: { $in: batch } })
+}
+
 /**
  * Marks date complete (everything logged) or not. Unmarking today (or a later date) only takes the mark back, so the
  * day is still completed once it is over (completePastDays); unmarking an earlier day keeps it incomplete.

@@ -1,11 +1,12 @@
 // /api/combos (list, suggest, read, save, change, delete) and POST /api/days/:date/diary/combo, logging one (combos.ts
 // reads them).
 import type { Express } from 'express'
+import type { RefFood } from '../food-data/index.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { diaryDay, entryById, insertEntry, isDate, type NewEntry } from './diary.ts'
 import { foodById } from './your-foods.ts'
 import { sendInputError } from './your-foods.routes.ts'
-import { checkItems, refFoodsOf, saveItems, type RefFood } from './items.ts'
+import { checkItems, refFoodsOf, saveItems } from './items.ts'
 import { isMeal } from './meals.ts'
 import { checkedAmount, InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'

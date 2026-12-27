@@ -1,7 +1,8 @@
 // Lists of foods with amounts, as recipes (recipe_ingredients) and combos (combo_items) keep them. Through the ORM
 // (orm.ts), as your-foods.ts: written natively, read as plain rows.
 import type { EntityManager } from '@mikro-orm/core'
-import { round, type FoodItem, type Nutrients } from '../../shared/food-data/item.ts'
+import type { RefFood } from '../food-data/index.ts'
+import { round, type Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { ComboItem, RecipeIngredient } from './entities.ts'
 import { copyOfRef, foodById, foodsByIds, type YourFood } from './your-foods.ts'
@@ -17,10 +18,8 @@ export type Item = ItemInput & { food: YourFood; nutrients: Nutrients }
 /** Where the items are: a recipe's ingredients (recipe_ingredients) or a combo's items (combo_items). */
 export type ItemTable = 'ingredients' | 'comboItems'
 
-export type RefFood = (id: string) => Promise<FoodItem | null>
-
-/** The reference foods the items of a body name, by refId (null: not found). */
-export type RefFoods = Map<string, FoodItem | null>
+/** The reference foods the items of a body name, by refId (as refFood answers). */
+export type RefFoods = Map<string, Awaited<ReturnType<RefFood>>>
 
 /** Looks them up for checkItems, before its transaction: one may be asked live, which must not hold it open. */
 export async function refFoodsOf(items: unknown, refFood: RefFood) {
@@ -44,8 +43,8 @@ export async function checkItems(em: EntityManager, items: unknown, refs: RefFoo
     let foodId = item.foodId
     if (typeof item.refId === 'string') {
       const ref = refs.get(item.refId)
-      if (!ref) throw new InputError(t().diary.aFoodNotFound)
-      foodId = await copyOfRef(em, ref)
+      if (!ref?.item) throw new InputError(ref?.error ? t().foods.offNotAsked : t().diary.aFoodNotFound)
+      foodId = await copyOfRef(em, ref.item)
     }
     const food = await foodById(em, foodId)
     if (!food) throw new InputError(t().diary.aFoodNotFound)

@@ -7,7 +7,7 @@
   USDA household measures and OFF serving and package as portions, its barcode); later logs use the copy, taken out of
   the archive if it is in it. A log, recipe or combo that is refused makes no copy and restores none. Editing a copy
   is your correction; imports never touch it. Foods have portions ("1 Scheibe = 40 g") and barcodes (with or without
-  leading zeros is the same code; a barcode belongs to one food). A food that was logged is archived instead of
+  leading zeros is the same code; a barcode belongs to one food, and one that an archived food has is refused saying so). A food that was logged is archived instead of
   deleted; archived foods are left out of the search and the barcode lookup and can be restored.
 - **Entries** (`diary_entries`): date, meal, food (none for a quick add), name, amount in g/ml or a count of a portion,
   and a snapshot of the nutrients of that amount. Changing the food later never changes a logged day; changing an
@@ -18,7 +18,8 @@
   meal (the app sends an amount only when it was changed), copied with its meal or day (the copy is the snapshot) and
   deleted; it can't become part of a combo.
 - Search group **Yours**: your foods whose name or brand contain all query words (folded like the food search), most
-  logged first, then most recently logged. From the add sheet (`?meal=&date=`) they are ranked for that meal first,
+  logged first, then most recently logged. A copy they don't find or that is beyond the limit stands in place of its
+  reference food in the other groups (food-data.md). From the add sheet (`?meal=&date=`) they are ranked for that meal first,
   like the suggestions (foods not logged in the last 60 days after the others, by use). A recipe there is marked as
   one: a pot beside its name and "Recipe" as its second line. The barcode lookup asks your foods before `foods.db`.
 - **Suggestions** before typing (`server/diary/suggest.ts`, pure functions over the last 60 days of entries):
@@ -67,7 +68,7 @@
 - **Combos** (`combos`, `combo_items`: food, amount, portion name + count, position): several foods logged with one tap.
   Made under More → Foods → Combos or with "Save as combo" under a meal on Today (its foods with their amounts; quick adds
   are left out). In the add sheet they show as "Combos" after Yours when searching (name or a food in it), and before
-  typing: favourites, combos logged in the last 30 days (that meal first), then new ones (made in the last 30 days).
+  typing: favourites, combos logged in the last 30 days (that meal first, then most recent), then new ones (made in the last 30 days).
   Picking one lists its foods with editable amounts and a tick each → one entry per ticked food, marked with
   `diary_entries.combo_id` (a combo counts as used once per meal and date). Deleting a combo keeps the entries.
 - A food that is an ingredient or in a combo is archived instead of deleted, like a logged one; recipes and combos keep

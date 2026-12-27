@@ -167,20 +167,18 @@ export function createFoodImportRunner(options: RunnerOptions) {
     }
   }
 
-  // import.ts's temporary files, left behind when its process was killed (its own clean-up didn't run)
+  // import.ts's temporary files, left behind when its process was killed (its own clean-up didn't run). A failure is
+  // only logged: this runs when the process ends, where nothing could take it in and it would end the server.
   function removeLeftovers() {
-    for (const suffix of ['.new', '.bls-download', '.bls-sheet']) rmSync(`${out}${suffix}`, { force: true })
-    // the USDA zips: foods.db.usda-download-0, -1, … (none when the folder itself is gone)
     const dir = path.dirname(out)
-    const prefix = `${path.basename(out)}.usda-download-`
-    let names: string[]
+    const prefix = `${path.basename(out)}.usda-download-` // the USDA zips: foods.db.usda-download-0, -1, …
     try {
-      names = readdirSync(dir)
+      for (const suffix of ['.new', '.bls-download', '.bls-sheet']) rmSync(`${out}${suffix}`, { force: true })
+      for (const name of readdirSync(dir)) if (name.startsWith(prefix)) rmSync(path.join(dir, name), { force: true })
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
-      throw error
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return // the folder itself is gone, and they with it
+      log(`food import: could not remove its temporary files: ${(error as Error).message}`)
     }
-    for (const name of names) if (name.startsWith(prefix)) rmSync(path.join(dir, name), { force: true })
   }
 
   function run(trigger: ImportTrigger, country: FoodCountry) {

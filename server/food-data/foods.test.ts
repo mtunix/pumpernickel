@@ -10,7 +10,7 @@ import { kcalMismatch, type FoodItem, type RefFood } from '../../shared/food-dat
 import { createOffClient } from './live.ts'
 import { queryWords, searchText } from '../../shared/food-data/normalize.ts'
 import { foodCountry } from './countries.ts'
-import { emptyOffStats, readOffCsv } from './off.ts'
+import { emptyOffStats, readOffCsv, unitOf } from './off.ts'
 import type { FoodOptions } from './foods.routes.ts'
 import { testApp } from '../testing/test-databases.ts'
 
@@ -89,6 +89,11 @@ describe('search text', () => {
     expect(searchText('Müsli')).toBe('muesli musli')
     expect(searchText('Hafer Flocken, gekocht')).toBe('hafer flocken gekocht haferflocken flockengekocht')
     expect(searchText('Straße 3,5 %')).toBe('strasse 3 5')
+  })
+
+  test('an umlaut written as a letter and its dots (as some systems store names) is the umlaut', () => {
+    expect(searchText('Müsli'.normalize('NFD'))).toBe('muesli musli')
+    expect(queryWords('Müsli'.normalize('NFD'))).toEqual(['muesli'])
   })
 
   test('queries are folded the spelled-out way', () => {
@@ -176,6 +181,13 @@ describe('Open Food Facts import', () => {
       countries: ['Germany'],
     })
     expect(foods.find((food) => food.refId === '20283360')).toMatchObject({ brand: 'Crownfield', popularity: 215 })
+  })
+
+  test('the unit: a volume in letters of its own, not the start of a word ("1 Löffel"); litres also written out', () => {
+    for (const grams of ['500 g', '1 Löffel (15 g)', '2 Löffel (30 g)', '1 lžíce (10 g)', '3 légumes (80 g)', '1,5 kg']) expect(unitOf(grams), grams).toBe('g')
+    for (const millilitres of ['330 ml', '1l', '1,5 l', '6 x 0.33 L', '75 cl', '1 Liter', '0,5 Liter', '6 x 1 Litre', '2 litres', '1 Glas (0,2 l)'])
+      expect(unitOf(millilitres), millilitres).toBe('ml')
+    for (const none of ['', '1 Löffel', '6 Stück', '1 Lasagne', '2 literweise']) expect(unitOf(none), none).toBeNull()
   })
 
   test('a cut-off file fails, unless truncation is allowed (development)', async () => {
@@ -561,6 +573,59 @@ describe('other countries', () => {
     const url = new URL(calls[0].url)
     expect(url.origin + url.pathname).toBe('https://search.openfoodfacts.org/search')
     expect(url.searchParams.get('q')).toBe('pesto -countries_tags:"en:germany"')
+  })
+
+  test('a product found there is logged without asking OFF again, also when OFF is down by then', async () => {
+    let down = false
+    const { fetch, calls } = fakeFetch(() => (down ? { status: 503, body: {} } : { body: { hits } }))
+    const app = await newApp({ fetch })
+    const found = await request(app).get('/api/foods/search-other?q=pesto').expect(200)
+    down = true
+    const { body } = await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'dinner', refId: found.body.items[0].id, amount: 50 }).expect(201)
+    expect(body).toMatchObject({ name: 'Pesto Genovese', amount: 50, nutrients: { kcal: 258 } })
+    expect(calls).toHaveLength(1)
+  })
+
+  test('the products found are kept as the other answers are: at most 100, for 10 minutes', async () => {
+    let time = 0
+    const many = Array.from({ length: 50 }, (_, i) => ({ ...hits[1], code: String(8000 + i) }))
+    const { fetch, calls } = fakeFetch((url) => ({ body: url.includes('/search?') ? { hits: many } : { status: 1, product: hits[1] } }))
+    const off = createOffClient({ fetch, now: () => time })
+    for (const query of ['pesto', 'pesto rosso', 'pesto verde']) await off.searchOther(query)
+    expect(off.cacheSize()).toBe(53)
+    for (let i = 0; i < 55; i++) await off.product(String(4000000000000 + i))
+    expect(off.cacheSize()).toBe(100)
+    await off.product('8049') // the last one found
+    expect(calls).toHaveLength(3 + 55)
+    time += 11 * 60_000
+    await off.product('8049')
+    expect(calls).toHaveLength(3 + 55 + 1)
+  })
+
+  test('logging a product OFF could not be asked for says so; one it does not know is not found', async () => {
+    const reason = { error: "Open Food Facts can't be asked right now. Try again later." }
+    const app = await newApp() // no network
+    const item = { refId: 'off:4000000000001', amount: 50 }
+    await request(app)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'dinner', ...item })
+      .expect(404, reason)
+    await request(app)
+      .post('/api/recipes')
+      .send({ name: 'X', ingredients: [item] })
+      .expect(400, reason)
+    await request(app)
+      .post('/api/combos')
+      .send({ name: 'X', items: [item] })
+      .expect(400, reason)
+    await request(app)
+      .get('/api/foods/ref/off:4000000000001')
+      .expect(404, { ...reason, databaseMissing: false })
+    const unknown = await newApp({ fetch: fakeFetch(() => ({ status: 404, body: { status: 0 } })).fetch })
+    await request(unknown)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'dinner', ...item })
+      .expect(404, { error: 'This food could not be found.' })
   })
 
   test('keeps answers for a while and stays under the rate limit', async () => {

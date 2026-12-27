@@ -72,7 +72,7 @@ export const foodTools: Tool[] = [
   tool({
     name: 'search_foods',
     description:
-      'Searches the foods by name or brand (every word; at least 2 letters). Answers three groups, best first: yours (your foods, copies and recipes, most logged first: use their foodId), generic (BLS in Germany, USDA in English-speaking countries) and products (Open Food Facts, sold in the food country): for these use their id as refId. ' +
+      'Searches the foods by name or brand (every word; at least 2 letters). Answers three groups, best first: yours (your foods, copies and recipes, most logged first: use their foodId), generic (BLS in Germany, USDA in English-speaking countries) and products (Open Food Facts, sold in the food country): for these use their id as refId, or the foodId of one that has it (your copy of it). ' +
       'Each with its unit and its nutrients per 100 g or 100 ml of it. Archived foods are not found.',
     inputSchema: z.strictObject({
       query: z.string().describe('Words of the name or brand.'),

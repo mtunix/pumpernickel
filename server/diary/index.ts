@@ -6,7 +6,7 @@
 export { comboTables, diaryTables, recipeTables } from './entities.ts'
 export {
   completeDates,
-  deleteEntry,
+  deleteEntries,
   diaryTotals,
   entryIdsAndDates,
   firstLoggedDate,

@@ -38,12 +38,16 @@ type ScheduleOptions = { mode: ImportMode; country: () => FoodCountry | Promise<
 
 /**
  * Runs check with the food country: at once when it is known at once, else once it is read (the stored setting). A
- * failure to read it goes uncaught, as a throw in the timer did before.
+ * failure (the database away for a moment) is only logged, as nothing above a timer could take it in and it would end
+ * the server; the next hourly check tries again.
  */
-function withCountry(country: ScheduleOptions['country'], check: (country: FoodCountry) => void) {
-  const known = country()
-  if (known instanceof Promise) void known.then(check)
-  else check(known)
+async function withCountry(country: ScheduleOptions['country'], check: (country: FoodCountry) => void) {
+  try {
+    const known = country()
+    check(known instanceof Promise ? await known : known)
+  } catch (error) {
+    console.error('food import: the check for a due import failed:', error)
+  }
 }
 
 /**
@@ -53,8 +57,8 @@ function withCountry(country: ScheduleOptions['country'], check: (country: FoodC
 export function startFoodImportSchedule(runner: FoodImportRunner, options: ScheduleOptions) {
   if (options.mode !== 'auto') return () => {}
   const now = options.now ?? (() => new Date())
-  const first = setTimeout(() => withCountry(options.country, (country) => firstStart(runner, country, now())), firstStartDelayMs)
-  const hourly = setInterval(() => withCountry(options.country, (country) => scheduledCheck(runner, country, now())), checkEveryMs)
+  const first = setTimeout(() => void withCountry(options.country, (country) => firstStart(runner, country, now())), firstStartDelayMs)
+  const hourly = setInterval(() => void withCountry(options.country, (country) => scheduledCheck(runner, country, now())), checkEveryMs)
   first.unref()
   hourly.unref()
   return () => {

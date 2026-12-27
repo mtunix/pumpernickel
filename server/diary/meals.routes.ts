@@ -16,11 +16,13 @@ export function registerMealRoutes(app: Express) {
       return res.status(400).json({ error: 'Send [{ key, name }] with key breakfast, lunch, dinner or snacks.' })
     const em = requestEm()
     const defaults = defaultNames()
-    for (const { key, name } of changes) {
-      const trimmed = name.trim()
-      if (trimmed && trimmed !== defaults[key as MealKey]) await em.upsert(MealName, { meal: key, name: trimmed })
-      else await em.nativeDelete(MealName, { meal: key })
-    }
+    await em.transactional(async (em) => {
+      for (const { key, name } of changes) {
+        const trimmed = name.trim()
+        if (trimmed && trimmed !== defaults[key as MealKey]) await em.upsert(MealName, { meal: key, name: trimmed })
+        else await em.nativeDelete(MealName, { meal: key })
+      }
+    })
     res.json(await meals(em))
   })
 }

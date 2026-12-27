@@ -55,7 +55,8 @@ export const isYourFood = (food: FoodItem): food is YourFood => food.id.startsWi
  * English-speaking countries, null elsewhere.
  */
 export type FoodCountryInfo = { code: string; name: string; generic?: 'bls' | 'usda' | null }
-// products: OFF products sold in the food country. offline: answered on the phone from your saved foods
+// products: OFF products sold in the food country. In generic and products your copy of a food stands in its place when
+// yours doesn't list it. offline: answered on the phone from your saved foods
 // (client/offline/local-data.ts), generic and products empty and no country. databaseCountry: the country foods.db
 // was built for (null without one); when it isn't the food country, foods.db isn't used.
 export type FoodSearch = {

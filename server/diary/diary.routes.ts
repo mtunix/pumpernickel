@@ -3,8 +3,9 @@
 // your foods' routes first, as it always has.
 import type { Express } from 'express'
 import { csvField } from '../platform/csv.ts'
-import { isDate } from '../../shared/dates.ts'
-import { nutrientKeys, type FoodItem } from '../../shared/food-data/item.ts'
+import { isDate, localDate } from '../../shared/dates.ts'
+import type { RefFood } from '../food-data/index.ts'
+import { nutrientKeys } from '../../shared/food-data/item.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { copyOfRef, foodById, suggestions } from './your-foods.ts'
 import { registerFoodListRoutes, sendInputError } from './your-foods.routes.ts'
@@ -16,13 +17,9 @@ import { plainRows } from '../platform/orm-types.ts'
 import { DiaryEntry } from './entities.ts'
 import { deleteEntry, diaryDay, entryById, entryRow, insertEntry, isComplete, nextSort, nutrientsOf, setDayComplete, toEntries } from './diary.ts'
 
-export type DiaryOptions = {
-  refFood: (id: string) => Promise<FoodItem | null> // a reference food from foods.db (or live OFF)
-}
-
 const dateError = 'The date must be YYYY-MM-DD.'
 
-export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
+export function registerDiaryRoutes(app: Express, options: { refFood: RefFood }) {
   registerMealRoutes(app)
   registerFoodListRoutes(app)
 
@@ -49,10 +46,10 @@ export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
         return res.status(201).json(await entryById(em, await insertEntry(em, { date, meal: body.meal, ...quick })))
       }
       const ref = typeof body.refId === 'string' ? await options.refFood(body.refId) : undefined
-      if (ref === null) return res.status(404).json({ error: t().diary.thisFoodNotFound })
+      if (ref && !ref.item) return res.status(404).json({ error: ref.error ? t().foods.offNotAsked : t().diary.thisFoodNotFound })
       // The copy and the entry in one transaction: a refused amount leaves your foods as they were.
       const id = await em.transactional(async (em) => {
-        const food = await foodById(em, ref ? await copyOfRef(em, ref) : body.foodId)
+        const food = await foodById(em, ref?.item ? await copyOfRef(em, ref.item) : body.foodId)
         if (!food) return undefined
         const { foodId, name, brand, unit } = food
         const amount = amountFrom(body, food.portions)
@@ -189,7 +186,7 @@ export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
       )
     }
     res
-      .attachment(`training-diary-${new Date().toISOString().slice(0, 10)}.csv`)
+      .attachment(`training-diary-${localDate()}.csv`)
       .type('text/csv')
       .send(lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n')
   })

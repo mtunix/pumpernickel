@@ -172,13 +172,28 @@ export async function searchYourFoods(em: EntityManager, query: string, options:
   ).map((food) => inMeal(food, amounts))
 }
 
+/** Your copies of the reference foods refIds, the archived ones left out; with forMeal with the amount last logged in it. */
+async function copiesOf(em: EntityManager, refIds: string[], forMeal?: MealContext): Promise<YourFood[]> {
+  const rows = refIds.length ? await plainRows(em, Food, { refId: { $in: refIds }, archived: 0 }, { fields: ['id'] }) : []
+  if (!rows.length) return []
+  const copies = await foodsByIds(
+    em,
+    rows.map((row) => row.id),
+  )
+  if (!forMeal) return [...copies.values()]
+  const amounts = mealAmounts(await loggedBefore(em, forMeal.date), forMeal.meal, forMeal.date)
+  return [...copies.values()].map((food) => inMeal(food, amounts))
+}
+
 /**
  * The hook for the food search (server/food-data/foods.routes.ts): your foods first, by use; barcodes of your foods
- * first.
+ * first; your copy in place of its reference food.
  */
 export function yourFoodsHook(): YourFoods {
+  const forMeal = (context?: MealContext) => (context && isDate(context.date) ? context : undefined)
   return {
-    search: (query, limit, context) => searchYourFoods(requestEm(), query, { limit, forMeal: context && isDate(context.date) ? context : undefined }),
+    search: (query, limit, context) => searchYourFoods(requestEm(), query, { limit, forMeal: forMeal(context) }),
+    copiesOf: (refIds, context) => copiesOf(requestEm(), refIds, forMeal(context)),
     async byBarcode(code) {
       const em = requestEm()
       const [barcode] = await plainRows(em, FoodBarcode, { barcodeKey: barcodeKey(code) }, { fields: ['foodId'] })
@@ -274,9 +289,10 @@ export function checkFood(body: Partial<FoodInput>): FoodInput {
     if (typeof portion.amount !== 'number' || !(portion.amount > 0)) throw new InputError(t().diary.portionAmount(portion.name))
   }
   if (new Set(portions.map((p) => p.name)).size < portions.length) throw new InputError(t().diary.samePortionNames)
-  const barcodes = [...new Set((body.barcodes ?? []).map((code) => String(code).trim()).filter(Boolean))]
-  const bad = barcodes.find((code) => !/^\d{4,14}$/.test(code))
+  const codes = (body.barcodes ?? []).map((code) => String(code).trim()).filter(Boolean)
+  const bad = codes.find((code) => !/^\d{4,14}$/.test(code))
   if (bad) throw new InputError(t().diary.notABarcode(bad))
+  const barcodes = codes.filter((code, i) => codes.findIndex((other) => barcodeKey(other) === barcodeKey(code)) === i) // with leading zeros or without: one code
   const brand = typeof body.brand === 'string' && body.brand.trim() ? body.brand.trim() : null
   return { name, brand, unit: body.unit, nutrients, portions, barcodes, favourite: !!body.favourite, archived: !!body.archived }
 }
@@ -297,8 +313,8 @@ async function setPortionsAndBarcodes(em: EntityManager, id: number, food: Pick<
     const [owner] = await plainRows(em, FoodBarcode, { barcodeKey: barcodeKey(code) }, { fields: ['foodId'] })
     if (owner && taken === 'skip') continue
     if (owner) {
-      const [{ name }] = await plainRows(em, Food, { id: owner.foodId }, { fields: ['name'] })
-      throw new InputError(t().diary.barcodeTaken(code, name))
+      const [{ name, archived }] = await plainRows(em, Food, { id: owner.foodId }, { fields: ['name', 'archived'] })
+      throw new InputError(archived ? t().diary.barcodeTakenArchived(code, name) : t().diary.barcodeTaken(code, name))
     }
     await em.insert(FoodBarcode, { barcode: code, foodId: id, barcodeKey: barcodeKey(code), position: position++ })
   }

@@ -6,7 +6,7 @@ import type { Express, Response } from 'express'
 import { requestEm } from '../platform/request-em.ts'
 import { unitsOf } from '../settings/index.ts'
 import { weightUnit } from '../../shared/units.ts'
-import { isDate } from '../../shared/dates.ts'
+import { isDate, localDate } from '../../shared/dates.ts'
 import { isSetsDone, setLimits } from '../../shared/training/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { assertBindable, rowId } from '../platform/orm-types.ts'
@@ -147,9 +147,6 @@ export function registerLogRoutes(app: Express) {
 
   app.get('/api/export.csv', async (_req, res) => {
     const csv = await setsCsv(requestEm())
-    res
-      .attachment(`training-sets-${new Date().toISOString().slice(0, 10)}.csv`)
-      .type('text/csv')
-      .send(csv)
+    res.attachment(`training-sets-${localDate()}.csv`).type('text/csv').send(csv)
   })
 }

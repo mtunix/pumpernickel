@@ -4,7 +4,7 @@
 import request from 'supertest'
 import { exportColumns, exportTables } from './export.ts'
 import { migrate, sqliteConnection, sqliteOrm } from '../platform/orm.ts'
-import { appWithoutLogin, describeDatabases, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, testApp, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') })
@@ -76,6 +76,17 @@ describeDatabases(testDatabases)('on $name', (database) => {
       [2, 'Milk', 0, '2026-12-07T11:00:00.000Z'],
     ])
   })
+})
+
+test("the exports are named by the day it is here, also in the night's first hours, when it is still yesterday in UTC", async () => {
+  const { app } = await testApp()
+  vi.setSystemTime(new Date('2026-12-08T00:30:00'))
+  const names = []
+  for (const path of ['export.json', 'export-diary.csv', 'export.csv'])
+    names.push((await request(app).get(`/api/${path}`).expect(200)).headers['content-disposition'])
+  expect(names).toEqual(
+    ['training-2026-12-08.json', 'training-diary-2026-12-08.csv', 'training-sets-2026-12-08.csv'].map((name) => `attachment; filename=${name}`),
+  )
 })
 
 // SQLite in memory is the reference: compared with every other database.

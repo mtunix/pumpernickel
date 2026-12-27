@@ -100,7 +100,7 @@ them (units, language & format, adding a theme, the tests).
   `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts` (readers for the BLS and USDA downloads),
   `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db), `live.ts` (the live OFF API),
   `foods.routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources). Its `index.ts` hands out
-  `barcodeKey`, the `YourFoods` hook and the zip reader.
+  `barcodeKey`, the `YourFoods` hook, the type of the reference food look-up (`RefFood`) and the zip reader.
 - `server/diary/` — the food diary and your foods. `your-foods.ts`: your foods, portions, barcodes, the "yours" search
   hook, suggestions; `createFood` makes a food with its portions and barcodes, also for recipes, copies and the
   import. `suggest.ts` scores foods per meal, steady amounts and the usual foods. `meals.ts`: meal keys and names.

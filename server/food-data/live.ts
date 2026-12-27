@@ -63,6 +63,15 @@ export function createOffClient(
   const cache = new Map<string, { at: number; value: unknown }>() // oldest first
   const keepMs = 10 * 60_000
 
+  /** Keeps an answer under its URL. Expired ones go (a search answer can be 100 kB+), and at most 100 are kept. */
+  function keep(url: string, value: { status: number; data: unknown }) {
+    cache.delete(url)
+    for (const [key, entry] of cache)
+      if (entry.at <= now() - keepMs || cache.size >= 100) cache.delete(key)
+      else break
+    cache.set(url, { at: now(), value })
+  }
+
   async function getJson(kind: keyof typeof limits, url: string): Promise<{ status: number; data?: unknown; error?: LiveError }> {
     const cached = cache.get(url)
     if (cached && cached.at > now() - keepMs) return cached.value as { status: number; data: unknown }
@@ -75,12 +84,7 @@ export function createOffClient(
       if (response.status === 429) return { status: 429, error: 'rateLimited' }
       if (!response.ok && response.status !== 404) return { status: response.status, error: 'unavailable' }
       const value = { status: response.status, data: await response.json() }
-      // Expired answers go (a search answer can be 100 kB+), and at most 100 are kept.
-      for (const [key, entry] of cache)
-        if (entry.at <= now() - keepMs || cache.size >= 100) cache.delete(key)
-        else break
-      cache.delete(url)
-      cache.set(url, { at: now(), value })
+      keep(url, value)
       return value
     } catch (error) {
       const name = (error as Error).name
@@ -88,18 +92,23 @@ export function createOffClient(
     }
   }
 
+  const productUrl = (code: string, languages: string[]) =>
+    `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=${fieldsFor(languages)}`
+
   /** The product with this barcode, or null; error when OFF could not be asked. */
   async function product(code: string): Promise<{ item: FoodItem | null; error?: LiveError }> {
     if (!/^\d{4,14}$/.test(code)) return { item: null } // e.g. GET /api/foods/ref/off:<anything>
     const { languages } = await currentCountry()
-    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=${fieldsFor(languages)}`
-    const { data, error } = await getJson('product', url)
+    const { data, error } = await getJson('product', productUrl(code, languages))
     if (error) return { item: null, error }
     const body = data as { status?: number; product?: Product }
     return { item: body?.status === 1 && body.product ? productToItem(body.product, languages) : null }
   }
 
-  /** Products matching the query that are not sold in the food country (the local copy has those) and have kcal. */
+  /**
+   * Products matching the query that are not sold in the food country (the local copy has those) and have kcal. Each is
+   * kept as product()'s answer: logging it asks for it by its code, when OFF may be down or its limit reached.
+   */
   async function searchOther(query: string, limit = 20): Promise<{ items: FoodItem[]; error?: LiveError }> {
     const words = query.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, ' ').trim()
     if (words.length < 2) return { items: [] }
@@ -114,8 +123,14 @@ export function createOffClient(
     const { data, error } = await getJson('search', `https://search.openfoodfacts.org/search?${params}`)
     if (error) return { items: [], error }
     const hits = ((data as { hits?: Product[] })?.hits ?? []).filter((hit) => !(hit.countries_tags ?? []).includes(country.tag))
-    const items = hits.flatMap((hit) => productToItem(hit, languages) ?? [])
-    return { items: items.filter((item) => item.nutrients.kcal !== null) }
+    const items: FoodItem[] = []
+    for (const hit of hits) {
+      const item = productToItem(hit, languages)
+      if (!item || item.nutrients.kcal === null) continue
+      items.push(item)
+      keep(productUrl(item.id.slice('off:'.length), languages), { status: 200, data: { status: 1, product: hit } })
+    }
+    return { items }
   }
 
   return { product, searchOther, cacheSize: () => cache.size }

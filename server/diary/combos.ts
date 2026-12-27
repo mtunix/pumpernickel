@@ -91,8 +91,7 @@ export async function itemsFromMeal(em: EntityManager, from: { date?: unknown; m
 /**
  * For the add sheet before typing (meal and date checked): favourite combos, then those logged in the 30 days before
  * date (in meal first, then most recent), then new ones (made in the last 30 days, not logged in that window); at most
- * 10. Worked out as SQLite's query did: per combo the entries in the window (count, those in meal, the latest date),
- * NULL (no entries) last when descending, equal ones in the order of their ids.
+ * 10, equal ones in the order of their ids.
  */
 export async function suggestedCombos(em: EntityManager, meal: string, date: string) {
   const combos = await plainRows(em, Combo, { archived: 0 }, { orderBy: { id: 'asc' } })
@@ -107,17 +106,14 @@ export async function suggestedCombos(em: EntityManager, meal: string, date: str
     .map((combo) => {
       const entries = window.filter((entry) => entry.comboId === combo.id)
       const latest = entries.reduce<string | null>((last, entry) => (last === null || compareText(entry.date, last) > 0 ? entry.date : last), null)
-      // sum(e.meal = ?) of no entries is NULL, lower than any number
-      return { combo, count: entries.length, inMeal: entries.length ? entries.filter((entry) => entry.meal === meal).length : null, latest }
+      return { combo, latest, inMeal: entries.some((entry) => entry.meal === meal) }
     })
-    .filter(({ combo, count }) => combo.favourite === 1 || count > 0 || compareText(combo.createdAt, newSince) >= 0)
-  const descending = <T>(a: T | null, b: T | null, compare: (x: T, y: T) => number) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : compare(b, a))
+    .filter(({ combo, latest }) => combo.favourite === 1 || latest !== null || compareText(combo.createdAt, newSince) >= 0)
   ranked.sort(
     (a, b) =>
       b.combo.favourite - a.combo.favourite ||
-      Number(b.count > 0) - Number(a.count > 0) ||
-      descending(a.inMeal, b.inMeal, (x, y) => x - y) ||
-      descending(a.latest, b.latest, compareText) ||
+      Number(b.inMeal) - Number(a.inMeal) ||
+      compareText(b.latest ?? '', a.latest ?? '') || // '': not logged in the window, after every date
       compareText(b.combo.createdAt, a.combo.createdAt),
   )
   return ranked.slice(0, 10).map(({ combo }) => combo.id)

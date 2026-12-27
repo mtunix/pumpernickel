@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { foodCountry } from './countries.ts'
+import { foodCountry, type FoodCountry } from './countries.ts'
 import { fakeImports } from './fake-import.ts'
 import { createFoodImportRunner, type FoodsDbInfo, type ImportMode } from './import-runner.ts'
 import { foodImportMode, importReason, startFoodImportSchedule } from './import-schedule.ts'
@@ -25,11 +25,11 @@ afterEach(() => {
 })
 
 /** A schedule over a runner with a fake child; database is what foods.db holds (null: none). */
-function setup(options: { mode?: ImportMode; database?: FoodsDbInfo | null; country?: string } = {}) {
+function setup(options: { mode?: ImportMode; database?: FoodsDbInfo | null; country?: string; readCountry?: () => Promise<FoodCountry> } = {}) {
   const fake = fakeImports()
   let database = options.database ?? null
   const runner = createFoodImportRunner({ out: join(dir, 'foods.db'), launch: fake.launch, database: () => database, log: () => {} })
-  const stop = startFoodImportSchedule(runner, { mode: options.mode ?? 'auto', country: () => foodCountry(options.country ?? 'DE') })
+  const stop = startFoodImportSchedule(runner, { mode: options.mode ?? 'auto', country: options.readCountry ?? (() => foodCountry(options.country ?? 'DE')) })
   stops.push(stop)
   return {
     fake,
@@ -141,6 +141,23 @@ describe('schedule', () => {
     fake.last().succeed()
     vi.advanceTimersByTime(24 * 60 * 60_000)
     expect(fake.children).toHaveLength(2)
+  })
+
+  test('a food country that could not be read (the database away for a moment) is logged, and read again an hour later', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => logged.mockRestore())
+    vi.setSystemTime(local(16, 3, 10))
+    let away = true
+    const readCountry = async () => {
+      if (away) throw new Error('connect ECONNREFUSED')
+      return germany
+    }
+    const { fake } = setup({ database: { country: 'DE', importedAt: daysAgo(31) }, readCountry })
+    await vi.advanceTimersByTimeAsync(30_000) // the check after the start
+    expect(logged.mock.calls).toEqual([['food import: the check for a due import failed:', new Error('connect ECONNREFUSED')]])
+    away = false
+    await vi.advanceTimersByTimeAsync(60 * 60_000) // 04:10
+    expect(fake.children).toHaveLength(1)
   })
 
   test('manual and off: never by itself', () => {

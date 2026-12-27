@@ -1,6 +1,6 @@
 // The food import run by the server: one at a time in a child process (a fake one here, the real one with the
 // fixtures once), its state, failures, the record next to foods.db and GET/POST /api/foods/import.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -215,6 +215,16 @@ describe('runner', () => {
     rmSync(dir, { recursive: true, force: true })
     fake.last().fail('Could not write foods.db.new')
     expect(runner.status()).toMatchObject({ state: 'failed', error: 'Could not write foods.db.new' })
+    expect(logs.at(-1)).toBe('food import failed: Could not write foods.db.new')
+  })
+
+  test('leftovers that cannot be removed are logged, the failure is taken in', () => {
+    const { out, runner, fake, logs } = setup()
+    runner.start('manual', germany)
+    mkdirSync(`${out}.new`) // a folder, which rmSync refuses to remove as a file
+    fake.last().fail('Could not write foods.db.new')
+    expect(runner.status()).toMatchObject({ state: 'failed', error: 'Could not write foods.db.new' })
+    expect(logs.at(-2)).toMatch(/^food import: could not remove its temporary files: /)
     expect(logs.at(-1)).toBe('food import failed: Could not write foods.db.new')
   })
 
