@@ -182,6 +182,8 @@ export function createFoodsWriter(path: string) {
   }
 }
 
+export type FoodsWriter = ReturnType<typeof createFoodsWriter>
+
 export function readMeta(db: DatabaseSync) {
   const rows = db.prepare('SELECT key, value FROM meta').all()
   return Object.fromEntries(rows.map((row) => [row.key, String(row.value)])) as Record<string, string>

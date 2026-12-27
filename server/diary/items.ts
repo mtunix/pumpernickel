@@ -6,7 +6,7 @@ import { round, type Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { ComboItem, RecipeIngredient } from './entities.ts'
 import { copyOfRef, foodById, foodsByIds, type YourFood } from './your-foods.ts'
-import { checkedAmount, InputError, positive, scale } from '../../shared/diary/rules.ts'
+import { checkedAmount, InputError, positive, scale, snapshot } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 
 /** One item as stored: amount in the food's unit; a portion name + count only says how it was entered. */
@@ -91,18 +91,13 @@ export async function itemsOf(em: EntityManager, table: ItemTable, ownerId: numb
   return rows.map((row) => {
     const food = foods.get(row.foodId)!
     const amount = row.amount
-    const nutrients = scale(food.nutrients, amount / 100)
     return {
       foodId: food.foodId,
       amount: round(amount),
       portionName: row.portionName ?? null,
       portionCount: row.portionCount ?? null,
       food,
-      nutrients: roundAll(nutrients),
+      nutrients: snapshot(scale(food.nutrients, amount / 100)),
     }
   })
-}
-
-export function roundAll(nutrients: Nutrients): Nutrients {
-  return Object.fromEntries(Object.entries(nutrients).map(([key, value]) => [key, value === null ? null : round(value)])) as Nutrients
 }

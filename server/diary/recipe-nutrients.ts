@@ -2,7 +2,7 @@
 // suggestions and logging treat a recipe like any other food. Kept apart from recipes.ts so your-foods.ts can call it
 // when an ingredient changes (without importing the recipe routes). Through the ORM (orm.ts), as your-foods.ts.
 import type { EntityManager } from '@mikro-orm/core'
-import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
+import { nutrientKeys, nutrientsOf, round, type Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { Food, FoodPortion, RecipeIngredient } from './entities.ts'
 
@@ -34,10 +34,7 @@ export async function storeRecipeNutrients(em: EntityManager, recipeId: number) 
   if (!recipe) return
   const rows = await plainRows(em, RecipeIngredient, { recipeId }, { fields: ['foodId', 'amount'], orderBy: { position: 'asc', id: 'asc' } })
   const foods = new Map((await plainRows(em, Food, { id: { $in: rows.map((row) => row.foodId) } })).map((food) => [food.id, food]))
-  const ingredients = rows.map((row) => {
-    const food = foods.get(row.foodId)!
-    return { amount: row.amount, nutrients: Object.fromEntries(nutrientKeys.map((key) => [key, food[key] ?? null])) as Nutrients }
-  })
+  const ingredients = rows.map((row) => ({ amount: row.amount, nutrients: nutrientsOf(foods.get(row.foodId)!) }))
   const { per100, portion } = recipeNutrients(ingredients, recipe.recipeWeight ?? null, recipe.recipePortions ?? null)
   await em.nativeUpdate(Food, { id: recipeId }, { unit: 'g', ...per100, kcal: per100.kcal!, updatedAt: new Date().toISOString() })
   await em.nativeDelete(FoodPortion, { foodId: recipeId })

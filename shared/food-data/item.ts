@@ -56,6 +56,11 @@ export type FoodItem = {
 
 export const nutrientKeys = ['kcal', 'protein', 'carbs', 'sugar', 'fat', 'saturatedFat', 'fibre', 'salt'] as const
 
+/** The nutrients of a row (a food, an entry); a missing one is not known. */
+export function nutrientsOf(row: { [key in keyof Nutrients]?: number | null }): Nutrients {
+  return Object.fromEntries(nutrientKeys.map((key) => [key, row[key] ?? null])) as Nutrients
+}
+
 export function round(value: number, digits = 2) {
   const factor = 10 ** digits
   return Math.round(value * factor) / factor

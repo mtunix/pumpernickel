@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
 import { completePastDays, diaryTotals, setDayComplete } from './diary.ts'
-import { DiaryEntry } from './entities.ts'
+import { DiaryEntry, Food } from './entities.ts'
 import { importFoods } from '../food-data/import.ts'
 import type { FoodOptions } from '../food-data/foods.routes.ts'
 import { comboById } from './combos.ts'
@@ -228,6 +228,14 @@ describe('diary entries', () => {
     // Archived, it is left out of the search as every archived food is: the reference food is listed again.
     await request(app).put('/api/your-foods/1').send({ archived: true }).expect(200)
     expect((await search('')).generic[0]).toMatchObject({ id: 'bls:F110100', name: 'Apfel roh' })
+  })
+
+  test('a reference food logged by several devices at once for the first time is copied once, for all of them', async () => {
+    const { app, em } = await newApp() // (only a Postgres server runs their transactions side by side)
+    const log = () => request(app).post('/api/days/2026-11-10/diary').send({ meal: 'snacks', refId: 'bls:F110100', amount: 150 })
+    const answers = await Promise.all([log(), log(), log(), log()])
+    expect(answers.map(({ status, body }) => [status, body.foodId])).toEqual(Array(4).fill([201, answers[0].body.foodId]))
+    expect(await em.count(Food)).toBe(1)
   })
 
   test('correcting a food changes later logs, never logged ones', async () => {

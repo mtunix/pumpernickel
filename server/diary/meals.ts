@@ -10,7 +10,7 @@ export const mealKeys = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 export type MealKey = (typeof mealKeys)[number]
 
 /** The default names in the language now: Breakfast, Lunch, Dinner, Snacks. */
-export const defaultNames = (): Record<MealKey, string> => t().diary.meals
+const defaultNames = (): Record<MealKey, string> => t().diary.meals
 
 export const isMeal = (value: unknown): value is MealKey => mealKeys.includes(value as MealKey)
 
@@ -19,4 +19,16 @@ export async function meals(em: EntityManager) {
   const names = new Map((await plainRows(em, MealName, {})).map((row) => [row.meal, row.name]))
   const defaults = defaultNames()
   return mealKeys.map((key) => ({ key, name: names.get(key) ?? defaults[key] }))
+}
+
+/** Names meals, all of changes or none; an empty name (or the default) goes back to the default. */
+export async function renameMeals(em: EntityManager, changes: { key: MealKey; name: string }[]) {
+  const defaults = defaultNames()
+  await em.transactional(async (em) => {
+    for (const { key, name } of changes) {
+      const trimmed = name.trim()
+      if (trimmed && trimmed !== defaults[key]) await em.upsert(MealName, { meal: key, name: trimmed })
+      else await em.nativeDelete(MealName, { meal: key })
+    }
+  })
 }

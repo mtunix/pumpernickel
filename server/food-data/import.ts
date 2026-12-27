@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util'
 import { blsDownloadUrl, readBls } from './bls.ts'
 import { foodCountry, type FoodCountry } from './countries.ts'
 import { importFoodCountry } from './country.ts'
-import { countryOfMeta, createFoodsWriter, readMeta } from './database.ts'
+import { countryOfMeta, createFoodsWriter, readMeta, type FoodsWriter } from './database.ts'
 import type { RefSource } from '../../shared/food-data/item.ts'
 import { userAgent } from './live.ts'
 import { emptyOffStats, offDownloadUrl, readOffCsv } from './off.ts'
@@ -61,16 +61,135 @@ async function download(url: string) {
   return { stream: Readable.fromWeb(response.body as ReadableStream), version, size }
 }
 
+/** Downloads url to the file path; returns its version. */
+async function downloadTo(path: string, url: string) {
+  const { stream, version } = await download(url)
+  await pipeline(stream, createWriteStream(path))
+  return version
+}
+
 function fileVersion(path: string) {
   return `${basename(path)} (${statSync(path).mtime.toUTCString()})`
+}
+
+/** What the import of each source works with. */
+type Job = {
+  options: ImportOptions
+  country: FoodCountry
+  writer: FoodsWriter
+  log: (message: string) => void
+  progress: (progress: ImportProgress) => void
+}
+
+/** The BLS, from its download or a file. Returns its meta. */
+async function importBls(job: Job): Promise<Record<string, string>> {
+  const { options, country, writer, log } = job
+  const source = options.bls ?? blsDownloadUrl
+  job.progress({ stage: 'bls' })
+  if (source === 'keep') {
+    const meta = writer.copySource(options.out, 'bls', country.code)
+    log(`BLS: kept ${writer.count('bls')} foods from ${options.out}`)
+    return meta
+  }
+  const downloading = isUrl(source)
+  const path = downloading ? `${options.out}.bls-download` : source
+  try {
+    const version = downloading ? await downloadTo(path, source) : fileVersion(path)
+    for await (const food of readBls(path, `${options.out}.bls-sheet`)) writer.add(food)
+    const rows = String(writer.count('bls'))
+    log(`BLS: ${rows} foods (${version})`)
+    return { bls_version: version, bls_rows: rows }
+  } finally {
+    if (downloading) await rm(path, { force: true })
+  }
+}
+
+/** USDA FoodData Central: SR Legacy and Foundation Foods, two zips of 10 MB together. Returns its meta. */
+async function importUsda(job: Job): Promise<Record<string, string>> {
+  const { options, country, writer, log } = job
+  const zips = typeof options.usda === 'string' ? [options.usda] : options.usda?.length ? options.usda : usdaDownloadUrls
+  job.progress({ stage: 'usda' })
+  if (zips[0] === 'keep') {
+    const meta = writer.copySource(options.out, 'usda', country.code)
+    log(`USDA: kept ${writer.count('usda')} foods from ${options.out}`)
+    return meta
+  }
+  const downloads: string[] = []
+  try {
+    const files: string[] = []
+    const versions: string[] = []
+    for (const zip of zips) {
+      if (isUrl(zip)) {
+        const path = `${options.out}.usda-download-${downloads.length}`
+        downloads.push(path)
+        versions.push(await downloadTo(path, zip))
+        files.push(path)
+      } else {
+        files.push(zip)
+        versions.push(fileVersion(zip))
+      }
+    }
+    const stats = emptyUsdaStats()
+    for await (const food of readUsda(files, stats)) writer.add(food)
+    const version = versions.join('; ')
+    const rows = String(writer.count('usda'))
+    log(`USDA: ${rows} foods (${version}); ${stats.withoutEnergy} without energy left out, ` + `${stats.sameName} names in both datasets kept once`)
+    return { usda_version: version, usda_rows: rows }
+  } finally {
+    for (const path of downloads) await rm(path, { force: true })
+  }
+}
+
+/** Open Food Facts, read as it comes in (it is never stored as a whole). Returns its meta. */
+async function importOff(job: Job): Promise<Record<string, string>> {
+  const { options, country, writer, log, progress } = job
+  progress({ stage: 'off' })
+  if (options.off === 'keep') {
+    const meta = writer.copySource(options.out, 'off', country.code)
+    log(`OFF: kept ${writer.count('off')} products from ${options.out}`)
+    return meta
+  }
+  const { stream, version, size } = isUrl(options.off)
+    ? await download(options.off)
+    : { stream: createReadStream(options.off), version: fileVersion(options.off), size: statSync(options.off).size }
+  const stats = emptyOffStats()
+  let lastLog = Date.now()
+  let lastProgress = Date.now()
+  for await (const food of readOffCsv(stream, country, stats, options.allowTruncated)) {
+    writer.add(food)
+    if (Date.now() - lastProgress > 1000) {
+      lastProgress = Date.now()
+      progress({ stage: 'off', bytes: stats.bytes, totalBytes: size, products: stats.lines, kept: stats.kept })
+    }
+    if (Date.now() - lastLog > 30_000) {
+      lastLog = Date.now()
+      log(`OFF: ${Math.round(stats.bytes / 1e6)} MB read, ${stats.lines} products, ${stats.kept} kept`)
+    }
+  }
+  const rows = String(writer.count('off'))
+  log(
+    `OFF: ${stats.lines} products read, ${stats.inCountry} sold in ${country.name}, ${rows} with kcal kept` +
+      (stats.malformed ? `, ${stats.malformed} malformed lines skipped` : '') +
+      (stats.truncated ? ' (file was cut off: development only)' : ''),
+  )
+  return { off_version: version, off_rows: rows }
+}
+
+/** Throws when source has fewer rows than a good import has, or far fewer than the last one for the same country. */
+function checkRows({ options, country, writer }: Job, source: RefSource, previous: ReturnType<typeof readPrevious>) {
+  const count = writer.count(source)
+  const least = options.minRows?.[source] ?? defaultMinRows[source]
+  if (count < least) throw new Error(`Only ${count} ${source} rows (expected at least ${least})`)
+  // A big drop since the last import is more likely a broken export than products leaving the market
+  // (unless the last import was for another country).
+  if (previous?.country === country.code && !options.force && count < previous[source] * 0.8) {
+    throw new Error(`Only ${count} ${source} rows, the current foods.db has ${previous[source]} (--force to accept)`)
+  }
 }
 
 export async function importFoods(options: ImportOptions) {
   const { out, log = console.log, progress = () => {} } = options
   const country = options.country ?? foodCountry()
-  const minRows = { ...defaultMinRows, ...options.minRows }
-  // The generic foods of the country (countries.ts): BLS for Germany, USDA for the English-speaking countries.
-  const sources: RefSource[] = country.generic ? [country.generic, 'off'] : ['off']
   if (options.bls && country.generic !== 'bls') {
     throw new Error(`BLS is only used when the food country is Germany, not ${country.name} (leave out --bls)`)
   }
@@ -81,114 +200,18 @@ export async function importFoods(options: ImportOptions) {
   const temporary = `${out}.new`
   const previous = existsSync(out) ? readPrevious(out) : null
   const writer = createFoodsWriter(temporary)
+  const job: Job = { options, country, writer, log, progress }
   const meta: Record<string, string> = { imported_at: new Date().toISOString(), country: country.code }
   log(`Food country: ${country.name} (${country.code})`)
   try {
-    // BLS
-    const bls = options.bls ?? blsDownloadUrl
-    if (country.generic === 'bls') progress({ stage: 'bls' })
-    if (country.generic !== 'bls') {
-      log(`BLS: not used for ${country.name}`)
-    } else if (bls === 'keep') {
-      Object.assign(meta, writer.copySource(out, 'bls', country.code))
-      log(`BLS: kept ${writer.count('bls')} foods from ${out}`)
-    } else {
-      const downloading = isUrl(bls)
-      const path = downloading ? `${out}.bls-download` : bls
-      try {
-        if (downloading) {
-          const { stream, version } = await download(bls)
-          await pipeline(stream, createWriteStream(path))
-          meta.bls_version = version
-        } else meta.bls_version = fileVersion(path)
-        for await (const food of readBls(path, `${out}.bls-sheet`)) writer.add(food)
-      } finally {
-        if (downloading) await rm(path, { force: true })
-      }
-      meta.bls_rows = String(writer.count('bls'))
-      log(`BLS: ${meta.bls_rows} foods (${meta.bls_version})`)
-    }
+    // The generic foods of the country (countries.ts): BLS for Germany, USDA for the English-speaking countries.
+    if (country.generic === 'bls') Object.assign(meta, await importBls(job))
+    else log(`BLS: not used for ${country.name}`)
+    if (country.generic === 'usda') Object.assign(meta, await importUsda(job))
+    Object.assign(meta, await importOff(job))
 
-    // USDA FoodData Central: SR Legacy and Foundation Foods, two zips of 10 MB together
-    if (country.generic === 'usda') {
-      progress({ stage: 'usda' })
-      const usda = typeof options.usda === 'string' ? [options.usda] : options.usda?.length ? options.usda : usdaDownloadUrls
-      if (usda[0] === 'keep') {
-        Object.assign(meta, writer.copySource(out, 'usda', country.code))
-        log(`USDA: kept ${writer.count('usda')} foods from ${out}`)
-      } else {
-        const downloads: string[] = []
-        try {
-          const files: string[] = []
-          const versions: string[] = []
-          for (const zip of usda) {
-            if (isUrl(zip)) {
-              const path = `${out}.usda-download-${downloads.length}`
-              downloads.push(path)
-              const { stream, version } = await download(zip)
-              await pipeline(stream, createWriteStream(path))
-              files.push(path)
-              versions.push(version)
-            } else {
-              files.push(zip)
-              versions.push(fileVersion(zip))
-            }
-          }
-          const stats = emptyUsdaStats()
-          for await (const food of readUsda(files, stats)) writer.add(food)
-          meta.usda_version = versions.join('; ')
-          meta.usda_rows = String(writer.count('usda'))
-          log(
-            `USDA: ${meta.usda_rows} foods (${meta.usda_version}); ${stats.withoutEnergy} without energy left out, ` +
-              `${stats.sameName} names in both datasets kept once`,
-          )
-        } finally {
-          for (const path of downloads) await rm(path, { force: true })
-        }
-      }
-    }
-
-    // Open Food Facts
-    progress({ stage: 'off' })
-    if (options.off === 'keep') {
-      Object.assign(meta, writer.copySource(out, 'off', country.code))
-      log(`OFF: kept ${writer.count('off')} products from ${out}`)
-    } else {
-      const { stream, version, size } = isUrl(options.off)
-        ? await download(options.off)
-        : { stream: createReadStream(options.off), version: fileVersion(options.off), size: statSync(options.off).size }
-      meta.off_version = version
-      const stats = emptyOffStats()
-      let lastLog = Date.now()
-      let lastProgress = Date.now()
-      for await (const food of readOffCsv(stream, country, stats, options.allowTruncated)) {
-        writer.add(food)
-        if (Date.now() - lastProgress > 1000) {
-          lastProgress = Date.now()
-          progress({ stage: 'off', bytes: stats.bytes, totalBytes: size, products: stats.lines, kept: stats.kept })
-        }
-        if (Date.now() - lastLog > 30_000) {
-          lastLog = Date.now()
-          log(`OFF: ${Math.round(stats.bytes / 1e6)} MB read, ${stats.lines} products, ${stats.kept} kept`)
-        }
-      }
-      meta.off_rows = String(writer.count('off'))
-      log(
-        `OFF: ${stats.lines} products read, ${stats.inCountry} sold in ${country.name}, ${meta.off_rows} with kcal kept` +
-          (stats.malformed ? `, ${stats.malformed} malformed lines skipped` : '') +
-          (stats.truncated ? ' (file was cut off: development only)' : ''),
-      )
-    }
-
-    for (const source of sources) {
-      const count = writer.count(source)
-      if (count < minRows[source]) throw new Error(`Only ${count} ${source} rows (expected at least ${minRows[source]})`)
-      // A big drop since the last import is more likely a broken export than products leaving the market
-      // (unless the last import was for another country).
-      if (previous?.country === country.code && !options.force && count < previous[source] * 0.8) {
-        throw new Error(`Only ${count} ${source} rows, the current foods.db has ${previous[source]} (--force to accept)`)
-      }
-    }
+    if (country.generic) checkRows(job, country.generic, previous)
+    checkRows(job, 'off', previous)
     const counts = { bls: writer.count('bls'), usda: writer.count('usda'), off: writer.count('off') }
     log('Building the search index…')
     progress({ stage: 'index' })

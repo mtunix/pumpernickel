@@ -1,5 +1,5 @@
-// The food diary: entries per date and meal, copying meals and days, day complete, suggestions, diary CSV. The routes
-// are in diary.routes.ts, the tables in entities.ts.
+// The food diary: a day's entries per meal, logging, changing and copying them, the totals per date, day complete. The
+// routes are in diary.routes.ts, the CSV in diary-csv.ts, the tables in entities.ts.
 //
 // Through the ORM (orm.ts), as your-foods.ts: rows are written with insert, nativeUpdate and nativeDelete and read as
 // plain rows, or with find where a read came here from another feature as it was (mealsLoggedOn, loggedOrComplete). A
@@ -7,27 +7,19 @@
 // none for it either (every stored date is one), and Postgres would refuse it for its date column.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { addDays, isDate, localDate } from '../../shared/dates.ts'
-import { nutrientKeys, round, type Nutrients, type Portion } from '../../shared/food-data/item.ts'
+import { nutrientKeys, nutrientsOf, round, type FoodItem, type Nutrients, type Portion } from '../../shared/food-data/item.ts'
 import type { Orm } from '../platform/orm.ts'
 import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
 import { meals, type MealKey } from './meals.ts'
-import { noNutrients, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
+import { copyOfRef, foodById } from './your-foods.ts'
+import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
 import { batches, compareText, groupBy, plainRows, rowId, sqliteSum } from '../platform/orm-types.ts'
 import { DayStatus, DiaryEntry, FoodPortion } from './entities.ts'
 
-export { isDate } from '../../shared/dates.ts'
 const now = () => new Date().toISOString()
 
 type EntryRow = InferEntity<typeof DiaryEntry>
-
-/** The nutrients of an entry, as stored. */
-export function nutrientsOf(row: Pick<EntryRow, keyof Nutrients>): Nutrients {
-  return Object.fromEntries(nutrientKeys.map((key) => [key, row[key] ?? null])) as Nutrients
-}
-
-/** The same as the API sends them. */
-const snapshotOf = (row: Pick<EntryRow, keyof Nutrients>) => snapshot(nutrientsOf(row))
 
 /**
  * Total nutrients of the entries per date from..to (both included, oldest first, every date listed). Each date's
@@ -117,7 +109,7 @@ export async function toEntries(em: EntityManager, rows: EntryRow[]) {
     unit: row.unit ?? null,
     portionName: row.portionName ?? null,
     portionCount: row.portionCount ?? null,
-    nutrients: snapshotOf(row),
+    nutrients: snapshot(nutrientsOf(row)),
     portions: (row.foodId ? (portions.get(row.foodId) ?? []) : []).map(({ name, amount }): Portion => ({ name, amount })), // of the food now, for changing the amount
     createdAt: row.createdAt,
   }))
@@ -166,7 +158,7 @@ export async function diaryDay(em: EntityManager, date: string) {
 }
 
 /** The sort of a new entry at the end of the date's meal. */
-export async function nextSort(em: EntityManager, date: string, meal: string) {
+async function nextSort(em: EntityManager, date: string, meal: string) {
   const [last] = await plainRows(em, DiaryEntry, { date, meal }, { fields: ['sort'], orderBy: { sort: 'desc' }, limit: 1 })
   return (last?.sort ?? 0) + 1
 }
@@ -185,7 +177,7 @@ export type NewEntry = {
   comboId?: number | null // logged as part of a saved combo
 }
 
-/** Adds an entry at the end of its meal; returns its id. The routes and combos log through here. */
+/** Adds an entry at the end of its meal; returns its id. */
 export async function insertEntry(em: EntityManager, entry: NewEntry) {
   return em.insert(DiaryEntry, newRow(entry, await nextSort(em, entry.date, entry.meal), now()))
 }
@@ -225,6 +217,54 @@ function newRow(entry: NewEntry, sort: number, createdAt: string) {
     sort,
     comboId: entry.comboId ?? null,
   }
+}
+
+/**
+ * Logs a food in a meal of date (body: foodId, or the reference food ref; amount | portionName + portionCount,
+ * unchecked); returns the entry's id, undefined when there is no such food. The copy of a reference food and the entry
+ * are one transaction: a refused amount (an InputError) leaves your foods as they were.
+ */
+export async function logFood(em: EntityManager, date: string, meal: MealKey, body: Record<string, unknown>, ref?: FoodItem) {
+  return em.transactional(async (em) => {
+    const food = await foodById(em, ref ? await copyOfRef(em, ref) : body.foodId)
+    if (!food) return undefined
+    const { foodId, name, brand, unit } = food
+    const amount = amountFrom(body, food.portions)
+    const nutrients = scale(food.nutrients, amount.amount / 100)
+    return insertEntry(em, { date, meal, foodId, name, brand, unit, ...amount, nutrients })
+  })
+}
+
+/** Logs a quick add (body: name and nutrients, unchecked; an InputError for what it refuses); returns the entry's id. */
+export async function logQuickAdd(em: EntityManager, date: string, meal: MealKey, body: Record<string, unknown>) {
+  const { name, nutrients } = quickFrom(body)
+  return insertEntry(em, { date, meal, foodId: null, name, brand: null, amount: null, unit: null, portionName: null, portionCount: null, nutrients })
+}
+
+/**
+ * Changes an entry (body: PUT /api/diary/:id, its meal checked): what changedEntry works out from the stored amount and
+ * nutrients, not from the rounded ones of the API. In another meal it goes to the end. Throws an InputError for what it
+ * refuses.
+ */
+export async function changeEntry(em: EntityManager, row: EntryRow, body: Record<string, unknown> & { meal?: MealKey }) {
+  const [entry] = await toEntries(em, [row])
+  const { name, amount, portionName, portionCount, nutrients } = changedEntry({ ...entry, amount: row.amount ?? null, nutrients: nutrientsOf(row) }, body)
+  const meal = body.meal ?? entry.meal
+  const sort = meal === entry.meal ? row.sort : await nextSort(em, entry.date, meal)
+  await em.nativeUpdate(DiaryEntry, { id: row.id }, { meal, name, amount, portionName, portionCount, ...nutrients, kcal: nutrients.kcal!, sort })
+}
+
+/** Copies the entries of a date with their snapshots to another: all of them, or those of meal (into toMeal). Returns how many. */
+export async function copyEntries(em: EntityManager, from: string, to: string, meal?: MealKey, toMeal = meal) {
+  const rows = await plainRows(em, DiaryEntry, { date: from, ...(meal ? { meal } : {}) }, { orderBy: { meal: 'asc', sort: 'asc', id: 'asc' } })
+  await em.transactional(async (em) => {
+    for (const row of rows) {
+      const { foodId = null, name, brand = null, amount = null, unit = null, portionName = null, portionCount = null } = row
+      const entry = { foodId, name, brand, amount, unit, portionName, portionCount, nutrients: nutrientsOf(row) }
+      await insertEntry(em, { date: to, meal: toMeal ?? (row.meal as MealKey), ...entry })
+    }
+  })
+  return rows.length
 }
 
 /** Deletes an entry; an id no entry has deletes nothing. */

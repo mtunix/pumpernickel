@@ -1,17 +1,21 @@
 // Saved combos: several foods with amounts, logged with one tap as one diary entry per food (amounts can be
-// changed and items left out while logging). /api/combos and POST /api/days/:date/diary/combo are in
-// combos.routes.ts.
+// changed and items left out while logging): reading, saving, suggesting and logging them. /api/combos and
+// POST /api/days/:date/diary/combo are in combos.routes.ts.
 // Through the ORM (orm.ts), as your-foods.ts.
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
-import { addDays } from '../../shared/dates.ts'
+import { addDays, isDate } from '../../shared/dates.ts'
 import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
-import { isDate } from './diary.ts'
-import { itemsOf, type Item, type ItemInput } from './items.ts'
-import { isMeal } from './meals.ts'
-import { checkedAmount, findCombos, InputError } from '../../shared/diary/rules.ts'
+import type { RefFood } from '../food-data/index.ts'
+import { insertEntry, type NewEntry } from './diary.ts'
+import { checkItems, itemsOf, refFoodsOf, saveItems, type Item, type ItemInput } from './items.ts'
+import { isMeal, type MealKey } from './meals.ts'
+import { foodById } from './your-foods.ts'
+import { checkedAmount, findCombos, InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
 import { Combo, DiaryEntry } from './entities.ts'
+
+const now = () => new Date().toISOString()
 
 type ComboRow = InferEntity<typeof Combo>
 
@@ -76,7 +80,7 @@ export async function searchCombos(em: EntityManager, query: string, archived: b
 }
 
 /** The items of the foods logged in one meal of a date (quick adds can't be part of a combo). */
-export async function itemsFromMeal(em: EntityManager, from: { date?: unknown; meal?: unknown }): Promise<ItemInput[]> {
+async function itemsFromMeal(em: EntityManager, from: { date?: unknown; meal?: unknown }): Promise<ItemInput[]> {
   if (!isDate(from.date) || !isMeal(from.meal)) throw new InputError('Send from: { date, meal }.')
   const rows = await plainRows(em, DiaryEntry, { date: from.date, meal: from.meal, foodId: { $ne: null } }, { orderBy: { sort: 'asc', id: 'asc' } })
   if (!rows.length) throw new InputError(t().diary.comboNoFoods)
@@ -88,12 +92,87 @@ export async function itemsFromMeal(em: EntityManager, from: { date?: unknown; m
   }))
 }
 
+/** A combo's name in a body, trimmed. */
+function checkedName(value: unknown) {
+  const name = typeof value === 'string' ? value.trim() : ''
+  if (!name) throw new InputError(t().diary.enterName)
+  return name
+}
+
+/** Saves a combo (body: POST /api/combos, unchecked); returns its id. Throws an InputError for what it refuses. */
+export async function addCombo(em: EntityManager, body: Record<string, unknown>, refFood: RefFood) {
+  const name = checkedName(body.name)
+  const { from } = body
+  const refs = await refFoodsOf(from ? [] : body.items, refFood)
+  return em.transactional(async (em) => {
+    const items = from ? await itemsFromMeal(em, from) : await checkItems(em, body.items, refs)
+    const id = await em.insert(Combo, { name, favourite: body.favourite === true ? 1 : 0, archived: 0, createdAt: now(), updatedAt: now() })
+    await saveItems(em, 'comboItems', id, items)
+    return id
+  })
+}
+
+/** Changes the fields of a combo the body has (unchecked; name, favourite, archived, items). Throws an InputError for what it refuses. */
+export async function changeCombo(em: EntityManager, current: Combo, body: Record<string, unknown>, refFood: RefFood) {
+  const { id } = current
+  const name = body.name === undefined ? current.name : checkedName(body.name)
+  const flag = (value: unknown, old: boolean) => ((value === undefined ? old : value === true) ? 1 : 0)
+  const refs = await refFoodsOf(body.items, refFood)
+  await em.transactional(async (em) => {
+    await em.nativeUpdate(
+      Combo,
+      { id },
+      { name, favourite: flag(body.favourite, current.favourite), archived: flag(body.archived, current.archived), updatedAt: now() },
+    )
+    if (body.items !== undefined) await saveItems(em, 'comboItems', id, await checkItems(em, body.items, refs))
+  })
+}
+
+/** Deletes a combo; an id no combo has deletes nothing. Logged entries keep their snapshot; their combo_id is cleared. */
+export async function deleteCombo(em: EntityManager, id: number) {
+  const key = rowId(id)
+  if (key !== undefined) await em.nativeDelete(Combo, { id: key })
+}
+
+/**
+ * Logs a combo in a meal of date, one entry per item, marked with the combo; returns the entries' ids. items
+ * (unchecked): the combo's own, or as changed in the add sheet. Throws an InputError for what it refuses.
+ */
+export async function logCombo(em: EntityManager, combo: Combo, date: string, meal: MealKey, items: unknown = combo.items) {
+  if (!Array.isArray(items) || !items.length) throw new InputError(t().diary.chooseFood)
+  const entries: NewEntry[] = []
+  for (const item of items as Record<string, unknown>[]) {
+    const food = await foodById(em, item.foodId)
+    if (!food) throw new InputError(t().diary.comboFoodNotFound)
+    const amount = checkedAmount(item.amount, t().diary.amountOf(food.name))
+    const portion = typeof item.portionName === 'string' && item.portionName && positive(item.portionCount)
+    entries.push({
+      date,
+      meal,
+      foodId: food.foodId,
+      name: food.name,
+      brand: food.brand,
+      unit: food.unit,
+      amount,
+      portionName: portion ? String(item.portionName) : null,
+      portionCount: portion ? Number(item.portionCount) : null,
+      nutrients: scale(food.nutrients, amount / 100),
+      comboId: combo.id,
+    })
+  }
+  return em.transactional(async (em) => {
+    const ids: number[] = []
+    for (const entry of entries) ids.push(await insertEntry(em, entry))
+    return ids
+  })
+}
+
 /**
  * For the add sheet before typing (meal and date checked): favourite combos, then those logged in the 30 days before
  * date (in meal first, then most recent), then new ones (made in the last 30 days, not logged in that window); at most
  * 10, equal ones in the order of their ids.
  */
-export async function suggestedCombos(em: EntityManager, meal: string, date: string) {
+export async function suggestedCombos(em: EntityManager, meal: string, date: string): Promise<Combo[]> {
   const combos = await plainRows(em, Combo, { archived: 0 }, { orderBy: { id: 'asc' } })
   const window = await plainRows(
     em,
@@ -116,5 +195,7 @@ export async function suggestedCombos(em: EntityManager, meal: string, date: str
       compareText(b.latest ?? '', a.latest ?? '') || // '': not logged in the window, after every date
       compareText(b.combo.createdAt, a.combo.createdAt),
   )
-  return ranked.slice(0, 10).map(({ combo }) => combo.id)
+  const suggested = []
+  for (const { combo } of ranked.slice(0, 10)) suggested.push((await comboById(em, combo.id))!)
+  return suggested
 }

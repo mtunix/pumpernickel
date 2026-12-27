@@ -6,14 +6,15 @@
 // (plainRows in orm-types.ts: never merged with rows the EntityManager read before, so a food read again after it
 // changed is read as it is now). How often and when a food was logged is worked out in TypeScript from its entries
 // (no counts as strings, no dates as Postgres types). Text is ordered by the database or by compareText, as SQL did.
-import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
+import { UniqueConstraintViolationException, type EntityManager, type FilterQuery, type InferEntity } from '@mikro-orm/core'
 import { addDays, isDate } from '../../shared/dates.ts'
 import { barcodeKey } from '../food-data/index.ts'
-import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../../shared/food-data/item.ts'
+import { kcalMismatch, nutrientKeys, nutrientsOf, type FoodItem, type Nutrients, type Portion, type Unit } from '../../shared/food-data/item.ts'
 import type { YourFoods } from '../food-data/index.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { ComboItem, DiaryEntry, Food, FoodBarcode, FoodPortion, RecipeIngredient } from './entities.ts'
 import { findFoods, InputError } from '../../shared/diary/rules.ts'
+import { updateRecipesWith } from './recipe-nutrients.ts'
 import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Logged } from './suggest.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
@@ -31,9 +32,6 @@ export type YourFood = FoodItem & {
   lastUsed: string | null // date of the last one
   last: { amount: number; portionName: string | null; portionCount: number | null } | null // how it was logged last
 }
-
-const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
-export const nutrientColumns = nutrientKeys.map(snake) // kcal, protein, …, saturated_fat, fibre, salt
 
 export type FoodRow = InferEntity<typeof Food>
 
@@ -65,10 +63,6 @@ async function usesOf(em: EntityManager, ids: number[]): Promise<Map<number, Use
   const partOf = new Set([...ingredients.map((row) => `${row.foodId} r${row.recipeId}`), ...items.map((row) => `${row.foodId} c${row.comboId}`)])
   for (const key of partOf) uses.get(Number(key.split(' ')[0]))!.usedIn++
   return uses
-}
-
-function nutrientsOf(row: FoodRow): Nutrients {
-  return Object.fromEntries(nutrientKeys.map((key) => [key, row[key] ?? null])) as Nutrients
 }
 
 /** The foods as the API returns them, in the order of rows; their portions and barcodes read for all of them at once. */
@@ -320,7 +314,7 @@ async function setPortionsAndBarcodes(em: EntityManager, id: number, food: Pick<
   }
 }
 
-export const now = () => new Date().toISOString()
+const now = () => new Date().toISOString()
 
 /** The id of each of your foods and when it was made. */
 export const yourFoodIds = (em: EntityManager) => plainRows(em, Food, {}, { fields: ['id', 'createdAt'] })
@@ -357,7 +351,13 @@ export async function createFood(em: EntityManager, food: FoodInput, options: Ne
   })
 }
 
-export async function updateFood(em: EntityManager, id: number, food: FoodInput) {
+/**
+ * Changes the fields of a food the body has (the others as current; unchecked, an InputError for what it refuses), and
+ * the recipes it is in with it, both or neither: a recipe's nutrients always come from its ingredients.
+ */
+export async function changeFood(em: EntityManager, current: YourFood, body: Partial<FoodInput>) {
+  const id = current.foodId
+  const food = checkFood({ ...current, ...body })
   await em.transactional(async (em) => {
     const { name, brand, unit, nutrients } = food
     await em.nativeUpdate(
@@ -366,7 +366,24 @@ export async function updateFood(em: EntityManager, id: number, food: FoodInput)
       { name, brand, unit, ...nutrients, kcal: nutrients.kcal!, favourite: food.favourite ? 1 : 0, archived: food.archived ? 1 : 0, updatedAt: now() },
     )
     await setPortionsAndBarcodes(em, id, food)
+    await updateRecipesWith(em, id)
   })
+}
+
+/**
+ * Deletes a food; one that was logged, or is part of a recipe or combo, is archived instead (entries keep their
+ * snapshot anyway, but stay linked; recipes and combos keep working with it). An id no food has deletes nothing.
+ */
+export async function removeFood(em: EntityManager, foodId: number): Promise<'archived' | 'deleted'> {
+  const id = rowId(foodId)
+  if (id === undefined) return 'deleted'
+  const { uses, usedIn } = (await usesOf(em, [id])).get(id)!
+  if (uses || usedIn) {
+    await em.nativeUpdate(Food, { id }, { archived: 1, updatedAt: now() })
+    return 'archived'
+  }
+  await em.nativeDelete(Food, { id })
+  return 'deleted'
 }
 
 /**
@@ -374,12 +391,21 @@ export async function updateFood(em: EntityManager, id: number, food: FoodInput)
  * only read: a row written stays locked until the caller's transaction ends, and two saves could wait for each other.
  */
 export async function copyOfRef(em: EntityManager, item: FoodItem) {
-  const [existing] = await plainRows(em, Food, { refId: item.id }, { fields: ['id', 'archived'] })
+  const find = async () => (await plainRows(em, Food, { refId: item.id }, { fields: ['id', 'archived'] }))[0]
+  const existing = await find()
   if (existing) {
     if (existing.archived) await em.nativeUpdate(Food, { id: existing.id }, { archived: 0 })
     return existing.id
   }
   const portions = item.portions.filter((portion, i) => item.portions.findIndex((p) => p.name === portion.name) === i)
   const food = checkFood({ ...item, portions, favourite: false, archived: false })
-  return createFood(em, food, { kind: 'copy', refId: item.id })
+  try {
+    return await createFood(em, food, { kind: 'copy', refId: item.id })
+  } catch (error) {
+    // Another device logged it for the first time at the same moment (only Postgres lets two write at once): its copy
+    // is there now. createFood's own part of the transaction is undone, so the caller's goes on.
+    const copy = error instanceof UniqueConstraintViolationException ? await find() : undefined
+    if (!copy) throw error
+    return copy.id
+  }
 }

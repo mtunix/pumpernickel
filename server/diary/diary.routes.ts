@@ -2,20 +2,16 @@
 // status, the add sheet's suggestions and the diary CSV (diary.ts reads and writes them). Registers the meals' and
 // your foods' routes first, as it always has.
 import type { Express } from 'express'
-import { csvField } from '../platform/csv.ts'
 import { isDate, localDate } from '../../shared/dates.ts'
 import type { RefFood } from '../food-data/index.ts'
-import { nutrientKeys } from '../../shared/food-data/item.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { copyOfRef, foodById, suggestions } from './your-foods.ts'
+import { suggestions } from './your-foods.ts'
 import { registerFoodListRoutes, sendInputError } from './your-foods.routes.ts'
-import { isMeal, meals, type MealKey } from './meals.ts'
+import { isMeal } from './meals.ts'
 import { registerMealRoutes } from './meals.routes.ts'
-import { amountFrom, changedEntry, quickFrom, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { plainRows } from '../platform/orm-types.ts'
-import { DiaryEntry } from './entities.ts'
-import { deleteEntry, diaryDay, entryById, entryRow, insertEntry, isComplete, nextSort, nutrientsOf, setDayComplete, toEntries } from './diary.ts'
+import { changeEntry, copyEntries, deleteEntry, diaryDay, entryById, entryRow, isComplete, logFood, logQuickAdd, setDayComplete } from './diary.ts'
+import { diaryCsv } from './diary-csv.ts'
 
 const dateError = 'The date must be YYYY-MM-DD.'
 
@@ -40,22 +36,10 @@ export function registerDiaryRoutes(app: Express, options: { refFood: RefFood })
     if (!isMeal(body.meal)) return res.status(400).json({ error: t().diary.chooseMeal })
     const em = requestEm()
     try {
-      if (body.quick) {
-        const { name, nutrients } = quickFrom(body.quick)
-        const quick = { foodId: null, name, brand: null, amount: null, unit: null, portionName: null, portionCount: null, nutrients }
-        return res.status(201).json(await entryById(em, await insertEntry(em, { date, meal: body.meal, ...quick })))
-      }
+      if (body.quick) return res.status(201).json(await entryById(em, await logQuickAdd(em, date, body.meal, body.quick)))
       const ref = typeof body.refId === 'string' ? await options.refFood(body.refId) : undefined
       if (ref && !ref.item) return res.status(404).json({ error: ref.error ? t().foods.offNotAsked : t().diary.thisFoodNotFound })
-      // The copy and the entry in one transaction: a refused amount leaves your foods as they were.
-      const id = await em.transactional(async (em) => {
-        const food = await foodById(em, ref?.item ? await copyOfRef(em, ref.item) : body.foodId)
-        if (!food) return undefined
-        const { foodId, name, brand, unit } = food
-        const amount = amountFrom(body, food.portions)
-        const nutrients = scale(food.nutrients, amount.amount / 100)
-        return insertEntry(em, { date, meal: body.meal, foodId, name, brand, unit, ...amount, nutrients })
-      })
+      const id = await logFood(em, date, body.meal, body, ref?.item ?? undefined)
       if (id === undefined) return res.status(404).json({ error: t().diary.noSuchFood })
       res.status(201).json(await entryById(em, id))
     } catch (error) {
@@ -73,15 +57,9 @@ export function registerDiaryRoutes(app: Express, options: { refFood: RefFood })
     const row = await entryRow(em, Number(req.params.id))
     if (!row) return res.status(404).json({ error: t().diary.noSuchEntry })
     if (body.meal !== undefined && !isMeal(body.meal)) return res.status(400).json({ error: t().diary.chooseMeal })
-    const [entry] = await toEntries(em, [row])
-    const id = row.id
     try {
-      // from the stored amount and nutrients, not the rounded ones of entry
-      const { name, amount, portionName, portionCount, nutrients } = changedEntry({ ...entry, amount: row.amount ?? null, nutrients: nutrientsOf(row) }, body)
-      const meal = body.meal ?? entry.meal
-      const sort = meal === entry.meal ? row.sort : await nextSort(em, entry.date, meal)
-      await em.nativeUpdate(DiaryEntry, { id }, { meal, name, amount, portionName, portionCount, ...nutrients, kcal: nutrients.kcal!, sort })
-      res.json(await entryById(em, id))
+      await changeEntry(em, row, body)
+      res.json(await entryById(em, row.id))
     } catch (error) {
       sendInputError(res, error)
     }
@@ -99,27 +77,8 @@ export function registerDiaryRoutes(app: Express, options: { refFood: RefFood })
     if (!isDate(date) || !isDate(from)) return res.status(400).json({ error: 'The dates must be YYYY-MM-DD.' })
     if ((meal !== undefined && !isMeal(meal)) || (toMeal !== undefined && !isMeal(toMeal))) return res.status(400).json({ error: t().diary.chooseMeal })
     const em = requestEm()
-    const rows = await plainRows(em, DiaryEntry, { date: from, ...(meal ? { meal } : {}) }, { orderBy: { meal: 'asc', sort: 'asc', id: 'asc' } })
-    // one transaction (before the ORM each entry was written on its own; the answer is the same)
-    await em.transactional(async (em) => {
-      for (const row of rows) {
-        const { foodId = null, name, brand = null, unit = null, portionName = null, portionCount = null } = row
-        const amount = row.amount ?? null
-        await insertEntry(em, {
-          date,
-          meal: (toMeal ?? row.meal) as MealKey,
-          foodId,
-          name,
-          brand,
-          amount,
-          unit,
-          portionName,
-          portionCount,
-          nutrients: nutrientsOf(row),
-        })
-      }
-    })
-    res.json({ copied: rows.length, day: await diaryDay(em, date) })
+    const copied = await copyEntries(em, from, date, meal, toMeal)
+    res.json({ copied, day: await diaryDay(em, date) })
   })
 
   app.get('/api/days/:date/status', async (req, res) => {
@@ -145,49 +104,9 @@ export function registerDiaryRoutes(app: Express, options: { refFood: RefFood })
 
   // One row per entry, for spreadsheets.
   app.get('/api/export-diary.csv', async (_req, res) => {
-    const em = requestEm()
-    const names = new Map((await meals(em)).map((meal) => [meal.key, meal.name]))
-    const rows = await plainRows(em, DiaryEntry, {}, { orderBy: { date: 'asc', meal: 'asc', sort: 'asc', id: 'asc' } })
-    const order = [...names.keys()]
-    rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || order.indexOf(a.meal as MealKey) - order.indexOf(b.meal as MealKey))
-    const lines = [
-      [
-        'date',
-        'meal',
-        'food',
-        'brand',
-        'amount',
-        'unit',
-        'portion',
-        'portions',
-        'kcal',
-        'protein g',
-        'carbs g',
-        'sugar g',
-        'fat g',
-        'saturated fat g',
-        'fibre g',
-        'salt g',
-      ],
-    ]
-    for (const entry of await toEntries(em, rows)) {
-      lines.push(
-        [
-          entry.date,
-          names.get(entry.meal) ?? entry.meal,
-          entry.name,
-          entry.brand ?? '',
-          entry.amount ?? '',
-          entry.unit ?? '',
-          entry.portionName ?? '',
-          entry.portionCount ?? '',
-          ...nutrientKeys.map((key) => entry.nutrients[key] ?? ''),
-        ].map(String),
-      )
-    }
     res
       .attachment(`training-diary-${localDate()}.csv`)
       .type('text/csv')
-      .send(lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n')
+      .send(await diaryCsv(requestEm()))
   })
 }
