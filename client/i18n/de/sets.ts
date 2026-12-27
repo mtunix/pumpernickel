@@ -51,6 +51,7 @@ export const sets: Messages['sets'] = {
     lighterStay: (load) => `Leichtere Woche: ${load === null ? 'weiter ohne Zusatzgewicht' : `bleib bei ${load}`}.`,
     backTo: (load) => `Letztes Mal war die leichtere Woche: zurück auf ${load}.`,
     tryVariation: (sessions, name) => `Probiere eine Variante${such(name)}: kein Fortschritt in ${sessions} Trainings.`,
+    holding: (load, sessions) => `Bleib ${load === null ? 'dabei' : `bei ${load}`}: seit ${sessions} Trainings gehalten, beim Abnehmen das Ziel.`,
     more: (planned, seconds) => `Bei ${planned}: versuch pro Satz eine ${seconds ? 'Sekunde' : 'Wiederholung'} mehr als letztes Mal.`,
   },
 }

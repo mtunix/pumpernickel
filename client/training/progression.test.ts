@@ -142,6 +142,25 @@ describe('in a stall (no progress in 4 sessions or more)', () => {
     expect(hint(5)).toBe('Probiere eine Variante, etwa Archer push-up: kein Fortschritt in 4 Trainings.')
   })
 
+  test('held while losing weight: staying is the aim, not a variation; a hard one, the top reached or no such goal change nothing', () => {
+    const held = (details: SetDetail[], hard = false, holding = true) => {
+      const entry = stalled('5–8', details, hard)
+      return { ...entry, stall: { ...entry.stall, holding } }
+    }
+    const text = 'Stay at 40 kg: held for 4 sessions, the aim while you lose weight.'
+    expect(progressionHint(held(sets([8, 40], [6, 40])), 'reps', 'weighted')).toEqual({ kind: 'stay', text })
+    expect(progressionHint(held(sets([3, 40])), 'reps', 'weighted')).toEqual({ kind: 'stay', text }) // below the range too
+    expect(progressionHint(held(sets([6, null])), 'reps', 'amount', null, 'metric', [], false, 'Archer push-up')?.text).toBe(
+      'Stay there: held for 4 sessions, the aim while you lose weight.',
+    )
+    expect(progressionHint(held(sets([6, 40]), true), 'reps', 'weighted')).toMatchObject({ kind: 'lighter' })
+    expect(progressionHint(held(sets([6, null]), true), 'reps', 'amount')).toMatchObject({ kind: 'variation' })
+    expect(progressionHint(held(sets([8, 40])), 'reps', 'weighted')).toMatchObject({ kind: 'heavier', kg: 42.5 })
+    expect(progressionHint(held(sets([6, 40]), false, false), 'reps', 'weighted')).toMatchObject({ kind: 'variation' })
+    setLanguage('de-DE')
+    expect(progressionHint(held(sets([6, 40])), 'reps', 'weighted')?.text).toBe('Bleib bei 40 kg: seit 4 Trainings gehalten, beim Abnehmen das Ziel.')
+  })
+
   test('otherwise a variation, in place of one more rep and of staying only', () => {
     const variation = { kind: 'variation', text: 'Try a variation: no progress in 4 sessions.' }
     expect(progressionHint(stalled('5–8', sets([6, 40]), false), 'reps', 'weighted')).toEqual(variation)

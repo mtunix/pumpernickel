@@ -3,7 +3,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
 import { addDays } from '../../shared/dates.ts'
-import { putWeighIn } from '../body/index.ts'
+import { putWeighIn, saveProfile } from '../body/index.ts'
 import { DayEffort, Exercise, Plan, PlanEntry, SkippedExercise } from './entities.ts'
 import { trainingDay } from './day.ts'
 import { noteSet, setSetsDone } from './log.ts'
@@ -39,12 +39,27 @@ const mondays = (from: string, count: number) => Array.from({ length: count }, (
 test('goes by the sessions before the date: one logged on it changes nothing, later ones neither', async () => {
   const em = await withDips()
   for (const date of mondays('2026-10-05', 5)) await log(em, date, 8, 20) // up to 2 November
-  const stall = { sessions: 4, since: '2026-10-05', hard: false }
+  const stall = { sessions: 4, since: '2026-10-05', hard: false, holding: false }
   expect(await stallOn(em, '2026-11-09')).toEqual(stall)
   await log(em, '2026-11-09', 10, 22.5)
   expect(await stallOn(em, '2026-11-09')).toEqual(stall)
   expect(await stallOn(em, '2026-11-02')).toBeNull() // the fifth session's own day: 3 without progress before it
   expect(await stallOn(em, '2026-11-16')).toBeNull() // after the progress
+})
+
+test('holding by the goal on the date: to lose weight then, and nothing lost', async () => {
+  const em = await withDips()
+  for (const date of mondays('2026-10-05', 6)) await log(em, date, 8, 20) // up to 9 November
+  const profile = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
+  expect(await stallOn(em, '2026-11-10')).toMatchObject({ holding: false }) // no goal yet
+  await saveProfile(em, { ...profile, validFrom: '2026-10-01', goal: 'gain' })
+  await saveProfile(em, { ...profile, validFrom: '2026-11-10', goal: 'cut' })
+  await saveProfile(em, { ...profile, validFrom: '2026-11-16', goal: 'maintain' })
+  expect(await stallOn(em, '2026-11-09')).toMatchObject({ holding: false }) // before it
+  expect(await stallOn(em, '2026-11-10')).toMatchObject({ holding: true })
+  expect(await stallOn(em, '2026-11-16')).toMatchObject({ holding: false }) // over
+  await log(em, '2026-11-11', 7, 20)
+  expect(await stallOn(em, '2026-11-12')).toMatchObject({ sessions: 6, holding: false }) // a rep lost
 })
 
 test.each([
@@ -78,10 +93,10 @@ test('sessions kept apart on a holiday are a run of their own', async () => {
   await keepApart(em, 2, dips, true)
   const away = ['2026-10-27', '2026-10-29', '2026-10-31', '2026-11-02', '2026-11-04']
   for (const date of away) await log(em, date, 12, 0)
-  expect(await stallOn(em, '2026-11-06')).toEqual({ sessions: 4, since: '2026-10-27', hard: false })
+  expect(await stallOn(em, '2026-11-06')).toEqual({ sessions: 4, since: '2026-10-27', hard: false, holding: false })
   expect(await stallOn(em, '2026-11-09')).toBeNull() // back home: the holiday's count as none here
   await log(em, '2026-11-09', 8, 20)
-  expect(await stallOn(em, '2026-11-10')).toEqual({ sessions: 4, since: '2026-10-05', hard: false })
+  expect(await stallOn(em, '2026-11-10')).toEqual({ sessions: 4, since: '2026-10-05', hard: false, holding: false })
   await keepApart(em, 2, dips, false) // as usual sessions, the holiday's at 0 kg were lighter ones
   expect(await stallOn(em, '2026-11-10')).toBeNull()
 })

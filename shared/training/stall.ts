@@ -33,8 +33,15 @@ export type StallExercise = {
   setting?: Setting | null
 }
 
-/** sessions: how many in a row without progress (4 or more); since: the last progress; hard: RPE 9+ in half of them or more. */
-export type Stall = { sessions: number; since: string; hard: boolean }
+/**
+ * sessions: how many in a row without progress (4 or more); since: the last progress; hard: RPE 9+ in half of them or
+ * more; held: nothing was lost in the last one: its best set is as good as any at its load and setting, and none at a
+ * heavier load or harder setting had as many reps.
+ */
+export type Stall = { sessions: number; since: string; hard: boolean; held: boolean }
+
+/** A stall as the Training day sends it. holding: held, with a goal to lose weight: then that is the aim, no lack of progress. */
+export type DayStall = Omit<Stall, 'held'> & { holding: boolean }
 
 /** A set with the setting and the body weight of its session. */
 export type SessionSet = SetValues & Leveled & Pick<StallSession, 'bodyKg'>
@@ -57,6 +64,8 @@ export function stallOf(sessions: readonly StallSession[], exercise: StallExerci
   // levels: the best set and the most reps in total at each load and setting of the run; stuck: the sessions since the
   // last progress (or since the one the run started with).
   type Level = { best: SessionSet; total: number[] }
+  const isLevelOf = (set: SessionSet) => (at: Level) =>
+    compareLoad(at.best, set, ranking) === 0 && (!harder || (at.best.setting ?? null) === (set.setting ?? null))
   let run: { best: SessionSet; levels: Level[]; since: string; stuck: StallSession[]; last: StallSession } | null = null
   for (const session of sessions) {
     const sets = setsOf(session)
@@ -79,9 +88,7 @@ export function stallOf(sessions: readonly StallSession[], exercise: StallExerci
       run = { best, levels: [{ best, total }], since: session.date, stuck: [], last: session }
       continue
     }
-    const level: Level | undefined = run.levels.find(
-      (at) => compareLoad(at.best, best, ranking) === 0 && (!harder || (at.best.setting ?? null) === session.setting),
-    )
+    const level: Level | undefined = run.levels.find(isLevelOf(best))
     const [better, more]: [boolean, boolean] = level ? [beats(best, level.best, ranking), isMore(total, level.total)] : [false, false]
     // (No setting before it in the run was easier: a harder one starts the run anew.)
     const wasDoneHarder: boolean = run.levels.some(
@@ -98,7 +105,11 @@ export function stallOf(sessions: readonly StallSession[], exercise: StallExerci
   }
   if (!run || run.stuck.length < stallSessions || on >= addDays(run.last.date, breakDays)) return null
   const hard = run.stuck.filter((session) => session.rpe !== null && session.rpe >= hardEffort).length
-  return { sessions: run.stuck.length, since: run.since, hard: hard * 2 >= run.stuck.length }
+  const last = bestOf(setsOf(run.last), ranking)!
+  const lost = run.levels.some((at) =>
+    isLevelOf(last)(at) ? beats(at.best, last, ranking) : compareLoad(at.best, last, ranking) >= 0 && !isMore(repsOf(last), repsOf(at.best)),
+  )
+  return { sessions: run.stuck.length, since: run.since, hard: hard * 2 >= run.stuck.length, held: !lost }
 }
 
 /**

@@ -2,7 +2,7 @@
 // and stall. Sent by GET /api/days/:date (log.routes.ts). Through the ORM, as log.ts says.
 import type { EntityManager } from '@mikro-orm/core'
 import { weekdayOf } from '../../shared/dates.ts'
-import { loadWeightLog, type WeightLog } from '../body/index.ts'
+import { loadWeightLog, profileOn, type WeightLog } from '../body/index.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
 import { askedInstead } from '../../shared/training/instead.ts'
 import { calendarOf, keptApart, planIdIn } from './plan.ts'
@@ -12,7 +12,7 @@ import { recordOf, recordSetsOf } from './records.ts'
 import { settingOn } from './setting.ts'
 import { effortsBefore, loggingOf, othersPlannedIn, sessionsOf, skippedIn } from './stall.ts'
 import { rankingOf } from '../../shared/training/rules.ts'
-import { lighterWeek, stallOf, type StallSession } from '../../shared/training/stall.ts'
+import { lighterWeek, stallOf, type DayStall, type StallSession } from '../../shared/training/stall.ts'
 import { bandsOf } from './bands.ts'
 import { climbedBefore, climbsOfDay } from './climbs.ts'
 import { swapsMade } from './swaps.ts'
@@ -100,6 +100,7 @@ export async function trainingDay(em: EntityManager, date: string) {
   const setsBefore = await recordSetsOf(em, [...exercise.keys()], date) // read once: the records, last time and the stalls
   const othersPlanned = await othersPlannedIn(em, calendar, [...exercise.keys()])
   const skippedOn = await skippedIn(em, [...exercise.keys()])
+  const losing = (await profileOn(em, date))?.goal === 'cut'
   const dayEntries = []
   for (const row of rows) {
     const logging = loggingOf(exercise.get(row.exerciseId)!)
@@ -113,6 +114,7 @@ export async function trainingDay(em: EntityManager, date: string) {
     )
     const last = sessions.at(-1)
     const others = othersPlanned(row.exerciseId, row.reps) // planned with other reps then: a stall says nothing about these
+    const stall = last && !others(last.date) ? stallOf(sessions, logging, bands, date) : null
     dayEntries.push({
       ...row,
       details: await setDetails(em, date, row.exerciseId),
@@ -121,7 +123,7 @@ export async function trainingDay(em: EntityManager, date: string) {
       previous: last ? await lastTime(em, weights, row.exerciseId, last) : null,
       best: best && { ...best, bodyKg: bodyKgOn(weights, best.date) },
       ...(climbs.has(row.exerciseId) && { climbs: climbs.get(row.exerciseId) }),
-      stall: last && !others(last.date) ? stallOf(sessions, logging, bands, date) : null,
+      stall: stall && ({ sessions: stall.sessions, since: stall.since, hard: stall.hard, holding: losing && stall.held } satisfies DayStall),
       lighterWeek: lighterWeek(sessions, logging, bands, date, others),
     })
   }

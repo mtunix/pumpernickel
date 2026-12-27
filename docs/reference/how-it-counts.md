@@ -110,9 +110,11 @@
   at RPE 9+ → repeat once more. No hint for reps text without a leading number ("hold", "~10 min"). In a stall,
   and in and after the lighter week it asked for, its own hint comes first (see Stall).
 - **Stall** (`shared/training/stall.ts`, `stallOf`): 4 sessions in a row without progress. `GET /api/days/:date` sends
-  it with each entry as `stall`, `{ sessions, since, hard }` or null: how many in a row, the date of the last progress
-  (or of the session the run started with) and whether they were hard, RPE 9+ in at least half of them (a session without
-  an effort counts as not hard).
+  it with each entry as `stall`, `{ sessions, since, hard, holding }` or null: how many in a row, the date of the last
+  progress (or of the session the run started with), whether they were hard, RPE 9+ in at least half of them (a session
+  without an effort counts as not hard), and whether it is holding: the goal on that date is to lose weight (Profile &
+  targets), and nothing was lost in the last session: its best set is as good as any of the run at its load and setting,
+  and none at a heavier load or harder setting had as many reps (after one try of 62.5 kg × 2, 60 kg × 7 is held).
   - A session (a date's sets with something noted) is **progress** when its best set beats the best of the run as records
     rank them (setting, kg or bands, reps); the run counts from it then. Below that load or setting, or at it, it is
     progress too when it does more there than any session of the run before: a better best set, or more reps in total at
@@ -150,7 +152,9 @@
     quarter (3 kg), when all that is added is less than the 5 % (+2.5 at 80 kg), or for help without a known body weight,
     a variation.
   - Otherwise, in a stall: every set at the top → the usual next step, "go up to …", also after RPE 9+ (no "repeat once
-    more"); else "Try a variation, such as Archer push-up: no progress in 4 sessions", the harder one Next step names, if
+    more"); else, when it is holding and wasn't hard, "Stay at 60 kg: held for 4 sessions, the aim while you lose weight"
+    (the load of last time, or "Stay there" without one; as the weekly check-in says "Held while losing weight"); else
+    "Try a variation, such as Archer push-up: no progress in 4 sessions", the harder one Next step names, if
     there is one; without a name when a set was below the range, where a harder one is no help. A setting made harder since last time comes before all of
     these: it starts anew.
   - **The lighter week** goes on for 7 days from its first session: "Lighter week: stay at 35 kg" ("Use 35 kg"; "stay

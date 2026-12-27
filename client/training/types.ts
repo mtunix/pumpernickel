@@ -1,7 +1,7 @@
 // Shapes of the API's JSON (see server/training/).
 import type { SetDetail, Setting, SetValues, Timer, Track } from '../../shared/training/rules.ts'
 import type { ClimbedBefore, Climbs } from '../../shared/training/climbs.ts'
-import type { Stall } from '../../shared/training/stall.ts'
+import type { DayStall } from '../../shared/training/stall.ts'
 import type { Equipment } from '../../shared/training/starter/equipment.ts'
 import type { GroupWeek, WeekSources } from '../../shared/training/week.ts'
 
@@ -77,7 +77,7 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> &
   climbs?: Climbs[] // the boulders of the session, by colour id (missing without any)
   // no progress in the last sessions before this date (null: none; missing on an extra added offline, and in a day saved
   // on the phone before the app looked for it)
-  stall?: Stall | null
+  stall?: (Omit<DayStall, 'holding'> & Partial<Pick<DayStall, 'holding'>>) | null // (holding: missing in a day saved before the app said so)
   // the lighter week after a stall: the kg to use (null: without any), those to go back to once it is over (null: none;
   // missing as stall is)
   lighterWeek?: { kg: number | null; over: boolean } | null

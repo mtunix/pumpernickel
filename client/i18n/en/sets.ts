@@ -78,6 +78,9 @@ export const sets = {
     lighterStay: (load: string | null) => `Lighter week: stay ${load === null ? 'without added weight' : `at ${load}`}.`,
     backTo: (load: string) => `Last time was the lighter week: back to ${load}.`,
     tryVariation: (sessions: number, name?: string) => `Try a variation${such(name)}: no progress in ${sessions} sessions.`,
+    /** A stall while losing weight, nothing lost (load as in below). */
+    holding: (load: string | null, sessions: number) =>
+      `Stay ${load === null ? 'there' : `at ${load}`}: held for ${sessions} sessions, the aim while you lose weight.`,
     more: (planned: string, seconds: boolean) => `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
   },
 }

@@ -32,9 +32,27 @@ const same = kg(40, 8, 8, 8)
 describe('a stall: 4 sessions in a row without progress', () => {
   test('the best one, then 4 that are no better; 3 are none yet', () => {
     expect(stall(sessions(same, same, same, same), weighted, '2026-11-03')).toBeNull()
-    expect(stall(sessions(same, same, same, same, same), weighted, '2026-11-10')).toEqual({ sessions: 4, since: '2026-10-06', hard: false })
+    expect(stall(sessions(same, same, same, same, same), weighted, '2026-11-10')).toEqual({ sessions: 4, since: '2026-10-06', hard: false, held: true })
     expect(stall(sessions(same, same, same, same, same, same), weighted, '2026-11-17')).toMatchObject({ sessions: 5, since: '2026-10-06' })
     expect(stall([])).toBeNull()
+  })
+
+  test('held while the last best set lost nothing, whatever the sessions between and the sets after it did', () => {
+    const last = (sets: SetValues[]) => stall(sessions(same, same, kg(40, 6), same, sets), weighted, '2026-11-10')
+    expect(last(kg(40, 8, 5))).toMatchObject({ held: true })
+    expect(last(kg(40, 7, 7, 7))).toMatchObject({ held: false })
+    expect(last(kg(39, 8, 8, 8))).toMatchObject({ held: false })
+    // A heavier try with fewer reps is nothing to lose; one with as many is.
+    const at60 = kg(60, 7, 7)
+    expect(stall(sessions(kg(62.5, 2), at60, at60, at60, at60, at60), weighted, '2026-11-17')).toMatchObject({ held: true })
+    expect(stall(sessions(kg(62.5, 7), at60, at60, at60, at60), weighted, '2026-11-10')).toMatchObject({ held: false })
+    // The same reps at an easier setting (feet further from the hands) are fewer.
+    const feet: StallExercise = { track: 'amount', setting: { name: 'Feet', unit: 'cm', harder: 'less' } }
+    const at = (setting: number, reps: number) => ({ sets: [set(reps)], setting })
+    expect(stall(sessions(at(55, 8), at(55, 8), at(55, 8), at(55, 8), at(55, 8)), feet, '2026-11-10')).toMatchObject({ held: true })
+    expect(stall(sessions(at(55, 8), at(55, 8), at(55, 8), at(55, 8), at(60, 8)), feet, '2026-11-10')).toMatchObject({ held: false })
+    // One cut short is passed over.
+    expect(stall(sessions(same, same, same, same, same, { sets: kg(40, 5), cutShort: true }), weighted, '2026-11-17')).toMatchObject({ held: true })
   })
 
   test('fewer reps count as no progress as well', () => {
@@ -71,7 +89,7 @@ describe('a stall: 4 sessions in a row without progress', () => {
 
   test('what counts there is the most so far, its best set and its total', () => {
     const list = [kg(62.5, 2), kg(60, 5), kg(60, 7), kg(60, 7), kg(60, 7), kg(60, 7), kg(60, 7)]
-    expect(stall(sessions(...list), weighted, '2026-11-24')).toEqual({ sessions: 4, since: '2026-10-20', hard: false })
+    expect(stall(sessions(...list), weighted, '2026-11-24')).toEqual({ sessions: 4, since: '2026-10-20', hard: false, held: true })
   })
 
   test('at a lighter load only what a heavier one in the run has not had yet', () => {
