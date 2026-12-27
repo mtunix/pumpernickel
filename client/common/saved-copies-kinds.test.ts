@@ -106,4 +106,4 @@ test('every kind of change: the answers it changes on the server are found, but 
     // without a set it counts nothing in the week
     ...['addExtra', 'removeExtra'].map((kind) => `${kind}: training week`),
   ])
-})
+}, 60_000) // (some 35 changes, 27 answers read after each: 10 s on a laptop at a load of 20)

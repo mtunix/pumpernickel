@@ -20,15 +20,18 @@ export async function settleRequests() {
 
 /**
  * Keeps the requests named `METHOD url` that match waiting on their way (call it after startTestApi). release lets
- * the next one through, waiting for it to be sent, and gives the page the time to take its answer.
+ * the next one through, waiting for it to be sent and answered, and gives the page the time to take the answer.
  */
 export function holdRequests(matches: (request: string) => boolean) {
   const through = globalThis.fetch
-  const held: (() => void)[] = []
+  const held: { go: () => void; answered: Promise<unknown> }[] = []
   let released = 0
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    if (matches(`${init.method ?? 'GET'} ${url}`)) await new Promise<void>((resolve) => held.push(resolve))
-    return through(url, init)
+    if (!matches(`${init.method ?? 'GET'} ${url}`)) return through(url, init)
+    let go = () => {}
+    const answer = new Promise<void>((resolve) => (go = resolve)).then(() => through(url, init))
+    held.push({ go, answered: answer.catch(() => {}) })
+    return answer
   })
   const sent = (count: number) => waitFor(() => expect(held.length).toBeGreaterThanOrEqual(count))
   return {
@@ -37,7 +40,9 @@ export function holdRequests(matches: (request: string) => boolean) {
     async release() {
       await sent(++released)
       await act(async () => {
-        held[released - 1]()
+        const { go, answered } = held[released - 1]
+        go()
+        await answered
         await new Promise((resolve) => setTimeout(resolve, 100))
       })
     },

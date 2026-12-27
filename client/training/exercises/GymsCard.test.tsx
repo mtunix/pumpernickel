@@ -84,7 +84,7 @@ test('opened to add one, the form is there with the focus in its name; saved, th
   await withGyms()
   const page = render(<GymsCard add />)
   const form = within(await screen.findByRole('form', { name: 'New gym' }))
-  expect(form.getByRole('textbox', { name: 'Name of the gym' })).toHaveFocus()
+  await vi.waitFor(() => expect(form.getByRole('textbox', { name: 'Name of the gym' })).toHaveFocus()) // (an effect, after the form is there)
   await userEvent.keyboard('Hall')
   await userEvent.selectOptions(form.getByRole('combobox', { name: 'Looks' }), 'White')
   await userEvent.click(form.getByRole('button', { name: 'Save' }))
