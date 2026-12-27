@@ -1,9 +1,18 @@
-// Making a library exercise one of yours: added, or restored when you archived it. Both need a connection.
+// Changing an exercise of yours, and making a library exercise one of yours: added, or restored when you archived it. All
+// need a connection.
 import { useState } from 'react'
 import type { LocalStarterExercise } from '../../../shared/training/starter/localized.ts'
 import { api } from '../../common/api.ts'
 import { yoursOf } from './library.ts'
 import type { Exercise } from '../types.ts'
+
+/**
+ * Sends a change of an exercise, with the fields the server always needs (name, groups, measure, archived). What is left
+ * out stays as the server has it: a change made from an older list (saved on the phone, changed elsewhere since) takes
+ * back nothing beyond these. Fields that make sense only together (what a set logs, the muscle groups) are given together.
+ */
+export const changeExercise = ({ id, name, groupIds, measure, archived }: Exercise, change: Partial<Exercise>) =>
+  api.put<Exercise>(`/api/exercises/${id}`, { name, groupIds, measure, archived, ...change })
 
 /** Adds a library exercise to yours and answers it as the server has it. */
 export async function addFromLibrary({ libraryId, name }: { libraryId?: string; name: string }): Promise<Exercise> {
@@ -12,8 +21,8 @@ export async function addFromLibrary({ libraryId, name }: { libraryId?: string; 
   return (now.find((exercise) => exercise.libraryId === libraryId) ?? now.find((exercise) => exercise.name === name))!
 }
 
-/** Takes an exercise out of the archive (with the fields a change always needs). */
-export const restoreExercise = ({ id, name, groupIds, measure }: Exercise) => api.put(`/api/exercises/${id}`, { name, groupIds, measure, archived: false })
+/** Takes an exercise out of the archive. */
+export const restoreExercise = (exercise: Exercise) => changeExercise(exercise, { archived: false })
 
 /** Adds and restores with a tap: shown as yours at once (isNew), no longer when it is refused, with the reason in error. */
 export function useMakeYours(have: Exercise[], onAdded: () => void) {

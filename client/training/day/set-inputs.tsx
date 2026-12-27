@@ -12,12 +12,69 @@ import type { SetValues } from '../../../shared/training/rules.ts'
 import type { Band } from '../../../shared/training/bands.ts'
 import { BandPicker } from './BandPicker.tsx'
 import { followed, noValues, sameValues, type SetFields, type TypedSet, typedOf, valuesOf } from '../set-fields.ts'
-import { fieldText, parseAmount, parseKg, parseSetting } from '../sets.ts'
-import { useUnits, weightUnit } from '../../common/units.ts'
+import { fieldText, parseAmount, parseKg, parseLoad, parseSetting } from '../sets.ts'
+import { loadStep, useUnits, weightUnit } from '../../common/units.ts'
+import type { NextSet } from './use-next-set.ts'
 import type { Exercise, SetDetail } from '../types.ts'
 
+/** The numbers of the next set, each between − and +. quiet: the label of the reps is only read out, as Log beside it names them. */
+export function SetSteppers({ next, quiet }: { next: NextSet; quiet: boolean }) {
+  const { fields, typed, type } = next
+  const { easier, seconds } = fields
+  const units = useUnits()
+  const unit = weightUnit(units)
+  const names = useT().training.fields
+  return (
+    <>
+      <Stepper
+        quiet={quiet}
+        label={seconds ? names.seconds : names.repsShort}
+        field={names.of(seconds ? names.seconds : names.reps, names.nextSet)}
+        text={typed.reps}
+        step={seconds ? 5 : 1}
+        min={0}
+        parse={parseAmount}
+        onChange={(reps) => type({ reps })}
+      />
+      {easier && (
+        <Stepper
+          label={easier}
+          field={names.of(names.easier(easier, seconds), names.nextSet)}
+          text={typed.easier}
+          step={seconds ? 5 : 1}
+          min={0}
+          parse={parseAmount}
+          onChange={(easier) => type({ easier })}
+        />
+      )}
+      {fields.timed && (
+        <Stepper
+          label={names.timedShort}
+          field={names.of(names.timed, names.nextSet)}
+          text={typed.timed}
+          step={1}
+          min={0}
+          parse={parseAmount}
+          onChange={(timed) => type({ timed })}
+        />
+      )}
+      {fields.kg && (
+        <Stepper
+          label={unit}
+          field={names.of(unit, names.nextSet)}
+          text={typed.kg}
+          step={loadStep(parseLoad(typed.kg, units) ?? 0, units)}
+          parse={(text) => parseLoad(text, units)}
+          decimal
+          onChange={(kg) => type({ kg })}
+        />
+      )}
+    </>
+  )
+}
+
 /** A field of the next set between − and +: + on an empty field starts from 0; − stops at min. */
-export function Stepper({
+function Stepper({
   label,
   field,
   text,

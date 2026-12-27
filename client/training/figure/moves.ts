@@ -1,5 +1,5 @@
-// The movement of every library exercise, by its id (shared/training/starter/exercises.ts): figure.test.ts fails when one
-// is missing or couldn't be done for real (check.ts).
+// The movement of every library exercise, by its id (shared/training/starter/exercises.ts): moves.test.ts fails when one
+// is missing, `npm run figures:check` when one couldn't be done for real (check.ts).
 import type { Move } from './types.ts'
 import { squats } from './moves/squats.ts'
 import { lunges } from './moves/lunges.ts'

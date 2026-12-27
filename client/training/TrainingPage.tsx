@@ -1,46 +1,39 @@
-// The Training screen: the day's state (the exercise on top, the rows opened, the reps being typed) and its
-// layout. Its parts are in day/: the exercise card (EntryCard.tsx) with its fields (set-inputs.tsx), the lines
-// (rows.tsx), the add-an-exercise sheet (AddExtraForm.tsx), the end of the day (FinishCard.tsx, DayNote.tsx), the
-// week's sets per muscle group (WeekTotals.tsx) and the rest timer's bar (RestBar.tsx).
-import { useEffect, useMemo, useRef, useState } from 'react'
+// The Training screen: the exercise on top, the rows opened, where the focus goes, and the layout. The day and its
+// changes are use-day-changes.ts, the changes of an exercise itself use-your-exercises.ts. Its parts are in day/: the
+// exercise card (EntryCard.tsx), the lines (rows.tsx), the add-an-exercise sheet (AddExtraForm.tsx), the end of the day
+// (FinishCard.tsx, DayNote.tsx), the week's sets per muscle group (WeekTotals.tsx) and the rest timer's bar (RestBar.tsx).
+import { useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { AppSettings } from '../app/app-settings.ts'
-import { api } from '../common/api.ts'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { useFocusWhenLost } from '../common/focus.ts'
-import { useOnClosing } from '../common/on-closing.ts'
 import { usePageData } from '../common/page-data.ts'
-import { sameActivePerson } from '../common/person.ts'
-import { pendingWrites } from '../offline/queue.ts'
-import { getStatus } from '../offline/status.ts'
-import { writes, type PendingWrite } from '../offline/writes.ts'
 import { EmptyDay } from './EmptyDay.tsx'
 import { planRange } from './plan/plan-dates.ts'
 import { NotLoaded } from '../common/NotLoaded.tsx'
-import { harderName } from './exercises/library.ts'
 import { useT } from '../i18n/index.ts'
 import { SwapSheet } from './SwapSheet.tsx'
 import { stillToDo } from './sets.ts'
-import { forgetSwap, rememberSwap, swappedIn } from './swapped.ts'
+import { swappedIn } from './swapped.ts'
 import { AddExtraForm } from './day/AddExtraForm.tsx'
 import { EntryCard } from './day/EntryCard.tsx'
 import { FinishCard } from './day/FinishCard.tsx'
 import { RestBar } from './day/RestBar.tsx'
 import { DaySegments, DoneRow, LaterRow, SkippedRow, isDone } from './day/rows.tsx'
 import { WeekTotals } from './day/WeekTotals.tsx'
-import { restFor, startsRest } from './rest.ts'
-import { changeRest, getRest, setRest, startRest, useRest, useRestTimer } from './rest-state.ts'
+import { setRest, useRest, useRestTimer } from './rest-state.ts'
 import { useBeeper } from './timer-hooks.ts'
+import { useDayChanges } from './use-day-changes.ts'
+import { useYourExercises } from './use-your-exercises.ts'
 import { LibrarySheet } from '../setup/LibrarySheet.tsx'
-import { weekOf } from '../../shared/dates.ts'
 import { isDone as setsAreDone, type SetValues } from '../../shared/training/rules.ts'
 import type { Band } from '../../shared/training/bands.ts'
-import type { Climbs, Gym } from '../../shared/training/climbs.ts'
-import type { Day, DayEntry, Exercise, Group, SetDetail, Setting, Timer, Week } from './types.ts'
+import type { Gym } from '../../shared/training/climbs.ts'
+import type { DayEntry, Exercise, Group } from './types.ts'
 
 /** No bands or groups (yet): the same list each time, so nothing that depends on it changes. */
 const noBands: Band[] = []
@@ -48,26 +41,6 @@ const noGroups: Group[] = []
 
 /** Entries that count for the day's progress: not skipped, and optional ones only once done. */
 const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone(entry))
-
-/**
- * What a change of an exercise always sends. What is left out stays as the server has it: a change made from an older
- * list (saved on the phone, changed elsewhere since) takes back nothing beyond these.
- */
-const always = ({ name, groupIds, measure, archived }: Exercise) => ({ name, groupIds, measure, archived })
-
-/** Runs what is given when the page comes to the front again. */
-function useOnVisible(run: () => void) {
-  const latest = useRef(run)
-  latest.current = run
-  useEffect(() => {
-    const onVisible = () => document.visibilityState === 'visible' && latest.current()
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [])
-}
-
-/** A change and the one that takes it back. */
-type TakenBack = { change: PendingWrite; back: PendingWrite }
 
 /** The Training tab. The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at today. */
 export function TrainingPage({ today, ...props }: { today: string; date?: string; onDateChange?: (date: string) => void }) {
@@ -77,7 +50,6 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   // The day rests are for: today, and for a workout past midnight the day before, which the page stays on (app/today.ts).
   const [openedOn] = useState(today)
   const workoutDay = date === openedOn ? openedOn : today
-  const [exercises, setExercises] = useState<Exercise[]>([])
   const [error, setError] = useState('')
   const [focusId, setFocusId] = useState<number | null>(null) // picked, or being logged; null: the first still to do
   const [expanded, setExpanded] = useState<number[]>([]) // done exercises opened in their row
@@ -89,108 +61,21 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   const whenFocusLost = useFocusWhenLost()
   const t = useT()
 
-  // The day's changes are shown at once and sent through the queue (offline/queue.ts), one after another, so a quick
-  // second tap can never be overtaken by the first; without a connection they wait on the phone, in the same order.
-  // The day is read after the changes still being sent (typed reps first), so it never shows a day without them.
-  const day = usePageData<Day>(`/api/days/${date}`, { beforeRead: () => flushDetails() })
-  // Asked for by its Monday: another day of the same week keeps the week shown instead of loading it again.
-  const week = usePageData<Week>(`/api/weeks/${weekOf(date).start}?from=${today}`)
-  const shownDay = day.data
-
+  const yours = useYourExercises(setError)
+  const { exercises, exerciseOf, loading } = yours
+  const changes = useDayChanges({ date, today, workoutDay, exerciseOf, beeper, onError: setError, onBack: focusStaysWith })
+  const shownDay = changes.day
   const [libraryOpen, setLibraryOpen] = useState(false)
-  const exercisesRead = usePageData<Exercise[]>('/api/exercises') // offline and never loaded: none to pick
-  useEffect(() => {
-    if (exercisesRead.data) setExercises(exercisesRead.data) // changed here too (a setting, a timer)
-  }, [exercisesRead.data])
-  // Until it is known what a set of an exercise notes, none is logged: it would be one without its reps.
-  const loading = exercises.length === 0 && !exercisesRead.failed
+
   // All of them, archived ones too: the sets done with one name it. Offline and never loaded: none ("Band 3").
   const bands = usePageData<Band[]>('/api/bands').data ?? noBands
   const gyms = usePageData<Gym[]>('/api/gyms').data // undefined: offline and never loaded
 
-  // Back on the page: what Claude or another device logged meanwhile is loaded, since a tap on a boulder's count sends
-  // the whole row. Only from the server: without a network the answer is the one saved when the day was last loaded,
-  // without what was logged here since. Changes still waiting load the day themselves once they are sent.
-  useOnVisible(async () => {
-    const url = `/api/days/${date}`
-    const waiting = () => pendingDetails.current.size > 0 || pendingWrites().some((write) => write.url.startsWith(`${url}/`))
-    if (waiting()) return
-    const answered = await api.get(url).then(
-      () => !getStatus().stale,
-      () => false,
-    )
-    if (!answered || waiting()) return
-    day.reload()
-    week.reload()
-  })
   // For a swap: the muscle groups, and what you usually have (a holiday says what there is; not loaded: everything).
   const groups = usePageData<Group[]>('/api/groups').data ?? noGroups
   const usualKit = usePageData<Partial<AppSettings>>('/api/settings').data?.equipment ?? null
   const [swapping, setSwapping] = useState<number>() // the exercise to swap: its sheet is open
   const onDay = useMemo(() => shownDay?.entries.map((entry) => entry.exerciseId) ?? [], [shownDay])
-
-  /**
-   * Sends a change of the day: shown at once (a change, PendingWrite) or once the server has it (a promise, through
-   * the day's reload). A refused one says so and loads the day and the week again. Answers whether it went through.
-   * What an earlier one said goes when the person changes something next, not when another of the same tap goes through
-   * (a set and its reps are two). typed: reps sent a while after they were typed.
-   */
-  function send(change: PendingWrite | Promise<unknown>, { reload = false, afterwards = () => {}, refused = () => {}, typed = false } = {}) {
-    if (!typed) setError('')
-    return day.save(change, { reload }).then((saved) => {
-      if (saved) afterwards()
-      else {
-        setError(t.training.saveFailed)
-        refused()
-        week.reload()
-      }
-      return saved
-    })
-  }
-
-  /** Sets done; with values, the new last set's reps/kg (or bands) too (logging a set of an exercise that tracks them). */
-  function changeSetsDone(exerciseId: number, setsDone: number, values?: SetValues, byHangTimer = false) {
-    if (!byHangTimer) focusStaysWith(exerciseId) // (Undo set 1 goes with the set, a line's + with the last one)
-    const started = restAfter(exerciseId, setsDone, byHangTimer)
-    flushDetails() // typed reps of a set that is now taken back reach the server first, so they go with it
-    // Refused, the set is not there any more, nor its rest (unless a later set started another).
-    const refused = () => started && getRest()?.startedAt === started.startedAt && setRest(null)
-    send(writes.sets({ date, exerciseId }, setsDone), { afterwards: week.reload, refused })
-    if (values && (values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps !== null || values.bands?.length))
-      send(writes.setDetail({ date, exerciseId, setNumber: setsDone }, values))
-  }
-
-  /**
-   * The rest timer after a change of the sets done: a set logged today starts it (answered) or ends it, one taken back
-   * ends its rest.
-   */
-  function restAfter(exerciseId: number, setsDone: number, byHangTimer: boolean) {
-    const entry = shownDay?.entries.find((entry) => entry.exerciseId === exerciseId)
-    if (!shownDay || !entry) return
-    if (setsDone < entry.setsDone) endRestOf(exerciseId)
-    else if (restTimer !== 'off' && startsRest({ exerciseId, setsDone, track: trackOf(exerciseId), byHangTimer }, shownDay, workoutDay)) {
-      if (restTimer === 'sound') beeper.unlock()
-      const seconds = restFor(exerciseOf(exerciseId), entry.reps)
-      startRest({ exerciseId, date, seconds, usual: seconds })
-      return getRest()
-    } else if (date === workoutDay) setRest(null)
-  }
-
-  /** Ends the rest under way if it is this exercise's, of the date shown. */
-  function endRestOf(exerciseId: number) {
-    const rest = getRest()
-    if (rest?.exerciseId === exerciseId && rest.date === date) setRest(null)
-  }
-
-  /** Skipping an exercise ends the rest under way when nothing is left to rest for, as startsRest says. */
-  function restAfterSkip(skippedId: number) {
-    const rest = getRest()
-    if (!shownDay || rest?.date !== date) return
-    const entries = shownDay.entries.map((entry) => (entry.exerciseId === skippedId ? { ...entry, skipped: true } : entry))
-    const { exerciseId } = rest
-    const setsDone = entries.find((entry) => entry.exerciseId === exerciseId)?.setsDone ?? 0
-    if (!startsRest({ exerciseId, setsDone, track: trackOf(exerciseId), byHangTimer: false }, { date, entries }, workoutDay)) setRest(null)
-  }
 
   /**
    * After the bar's Skip: the focus goes to the Log button of the exercise rested from, else (its card closed) to the
@@ -230,189 +115,43 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     setExpanded((ids) => (opened ? [...ids, exerciseId] : ids.filter((id) => id !== exerciseId)))
   }
 
-  // Reps and kg are saved while typing: a moment after the last key, at once when the field is left, the day changes
-  // or the page closes or goes to the background. Shown right away, so closing and opening a card shows them.
-  const pendingDetails = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>())
+  // The changes that take the button tapped away, or bring an exercise up on top (the others go to `changes` as they are).
 
-  function flushDetails() {
-    for (const { timer, run } of [...pendingDetails.current.values()]) {
-      clearTimeout(timer)
-      run()
-    }
-  }
-
-  useEffect(() => {
-    setError('') // (the day before's)
-    return flushDetails
-  }, [date])
-  useOnClosing(flushDetails)
-
-  function changeDetail(exerciseId: number, detail: SetDetail) {
-    const key = `${exerciseId}/${detail.setNumber}`
-    const values = { reps: detail.reps, weightKg: detail.weightKg, easierReps: detail.easierReps, timedReps: detail.timedReps, bands: detail.bands ?? null }
-    const write = writes.setDetail({ date, exerciseId, setNumber: detail.setNumber }, values)
-    day.show(write)
-    clearTimeout(pendingDetails.current.get(key)?.timer)
-    const stillTheirs = sameActivePerson()
-    const run = () => {
-      pendingDetails.current.delete(key)
-      if (stillTheirs()) send(write, { typed: true }) // (someone else uses the app by now: it would be sent as theirs)
-    }
-    pendingDetails.current.set(key, { timer: setTimeout(run, 800), run })
-  }
-
-  /** The boulders of one colour in a session; the first ones log it, which ends a rest under way, as every session does. */
-  function changeClimbs(entry: DayEntry, row: Climbs) {
-    if (entry.setsDone < 1 && date === workoutDay) setRest(null)
-    send(writes.climbs({ date, exerciseId: entry.exerciseId }, row), { afterwards: entry.setsDone < 1 ? week.reload : undefined })
-  }
-
-  // An extra is a log entry for this date only: it never touches the plan. It comes up on top: added to be done now.
-  // Online the extra shows once the server has it (it comes with the plan's targets); offline at once, with its name.
-  function addExtra(exercise: Exercise) {
-    const known = exerciseOf(exercise.id)
-    if (!known) setExercises((list) => [...list, exercise]) // just added from the library
-    if (!known || known.archived) exercisesRead.reload() // (or restored)
-    send(api.send(writes.addExtra({ date, exerciseId: exercise.id }, exercise.name)), { reload: true })
-    open(exercise.id)
-  }
-
-  /** Takes an extra off the day, with the sets its card has shown (and asked about), never with others. */
-  function removeExtra({ exerciseId, setsDone }: DayEntry) {
-    focusStaysWith(exerciseId)
-    endRestOf(exerciseId)
-    const at = { date, exerciseId }
-    const refused = swapForgotten(exerciseId)
-    send(api.send(setsDone ? writes.sets(at, null) : writes.removeExtra(at)), { reload: true, afterwards: week.reload, refused })
+  function changeSetsDone(exerciseId: number, setsDone: number, values?: SetValues, byHangTimer = false) {
+    if (!byHangTimer) focusStaysWith(exerciseId) // (Undo set 1 goes with the set, a line's + with the last one)
+    changes.changeSetsDone(exerciseId, setsDone, values, byHangTimer)
   }
 
   function setSkipped(exerciseId: number, skipped: boolean) {
     focusStaysWith(exerciseId)
-    if (skipped) restAfterSkip(exerciseId)
-    send(writes.skip({ date, exerciseId }, skipped), { afterwards: week.reload, refused: swapForgotten(exerciseId) })
+    changes.setSkipped(exerciseId, skipped)
   }
 
-  /** Forgets the swap an exercise is part of, as it is taken back; answers what to do when that is refused. */
-  function swapForgotten(exerciseId: number) {
-    const swap = forgetSwap(date, exerciseId)
-    return () => {
-      if (swap) rememberSwap(swap)
-      focusStaysWith(exerciseId)
-    }
+  /** An extra comes up on top: added to be done now. */
+  function addExtra(exercise: Exercise) {
+    const known = exerciseOf(exercise.id)
+    yours.add(exercise)
+    if (!known || known.archived) yours.reload() // (just added from the library, or restored)
+    changes.addExtra(exercise)
+    open(exercise.id)
   }
 
-  /**
-   * Another exercise instead of a planned one, for this day: it is skipped and the other added as an extra, two changes
-   * shown at once. Either refused, neither stays. undoSwap takes both back. The sets logged already stay.
-   */
+  function removeExtra(entry: DayEntry) {
+    focusStaysWith(entry.exerciseId)
+    changes.removeExtra(entry)
+  }
+
   function swap(exerciseId: number, instead: Exercise) {
-    if (!exerciseOf(instead.id)) setExercises((list) => [...list, instead]) // just added from the library
-    exercisesRead.reload()
-    const added = { date, exerciseId: instead.id }
-    const planned = { date, exerciseId }
-    rememberSwap({ date, exerciseId, instead: instead.id })
-    sendBoth(
-      { change: writes.addExtra(added, instead.name), back: writes.removeExtra(added) },
-      { change: writes.skip(planned, true), back: writes.skip(planned, false) },
-      () => void forgetSwap(date, exerciseId),
-    )
+    yours.add(instead)
+    yours.reload()
+    changes.swap(exerciseId, instead)
     open(instead.id)
   }
 
-  /** Takes a swap back: the one swapped in (without sets, swapped.ts) goes, the planned one is to do again and comes up. */
   function undoSwap(exerciseId: number, insteadId: number) {
     focusStaysWith(exerciseId)
-    const planned = { date, exerciseId }
-    const added = { date, exerciseId: insteadId }
-    sendBoth(
-      { change: writes.removeExtra(added), back: writes.addExtra(added, exerciseOf(insteadId)?.name) },
-      { change: writes.skip(planned, false), back: writes.skip(planned, true) },
-      swapForgotten(exerciseId),
-    )
+    changes.undoSwap(exerciseId, insteadId)
     open(exerciseId)
-  }
-
-  /**
-   * Two changes of the day shown at once, both or neither: with one refused, the other is taken back. Both are handed to
-   * the queue at once, so what is tapped next is sent after them, not in between (a swap undone while it is still sent).
-   */
-  function sendBoth(first: TakenBack, second: TakenBack, refused: () => void) {
-    async function both() {
-      const pair = [first, second]
-      const answers = await Promise.allSettled(pair.map(({ change }) => api.send(change)))
-      const failed = answers.find((answer) => answer.status === 'rejected')
-      if (!failed) return
-      for (const [i, { back }] of pair.entries()) if (answers[i].status === 'fulfilled') await api.send(back)
-      throw failed.reason
-    }
-    day.show(first.change)
-    day.show(second.change)
-    send(both(), { reload: true, afterwards: week.reload, refused })
-  }
-
-  const exerciseOf = (exerciseId: number) => exercises.find((exercise) => exercise.id === exerciseId)
-  const trackOf = (exerciseId: number) => exerciseOf(exerciseId)?.track ?? 'sets' // (not loaded: as its card shows it)
-
-  function saveNote(note: string) {
-    return send(writes.dayNote({ date }, note))
-  }
-
-  /** The day's effort for an exercise with its own (or 0: the rest); null clears it. */
-  function saveEffort(exerciseId: number, rpe: number | null) {
-    send(writes.effort({ date, exerciseId }, rpe))
-  }
-
-  /**
-   * The setting of an exercise from this date on (feet closer); null takes this date's change back. With before: what
-   * it was until now, for the days logged before the first value.
-   */
-  function saveSetting(exerciseId: number, value: number | null, before?: number) {
-    return send(writes.setting({ date, exerciseId }, value, before), { reload: true })
-  }
-
-  /** What makes an exercise harder without kg, added from its card. */
-  const saveExerciseSetting = (exerciseId: number, setting: Setting | null) => saveExercise(exerciseId, { setting })
-
-  /** The rest under way becomes the exercise's own ("Keep 3:00"). */
-  async function keepRest(exerciseId: number, restSeconds: number) {
-    if (!(await saveExercise(exerciseId, { restSeconds }))) return
-    const now = getRest()
-    if (now?.exerciseId === exerciseId) changeRest(now, { ...now, usual: restSeconds })
-  }
-
-  /** Changes an exercise itself (needs a connection, like on More → Exercises). */
-  async function saveExercise(exerciseId: number, change: Partial<Exercise>) {
-    const exercise = exerciseOf(exerciseId)
-    if (!exercise) return false
-    setError('')
-    // Through the exercises' save: no read answered before it then replaces it.
-    let saved: Exercise | undefined
-    let refusal = ''
-    const request = api.put<Exercise>(`/api/exercises/${exerciseId}`, { ...always(exercise), ...change })
-    await exercisesRead.save(
-      request.then(
-        (answer) => void (saved = answer),
-        (e: Error) => void (refusal = e.message),
-      ),
-      { reload: false },
-    )
-    if (!saved) {
-      setError(refusal)
-      return false
-    }
-    setExercises((list) => list.map((e) => (e.id === exerciseId ? saved! : e)))
-    return true
-  }
-
-  /** The hang timer's settings of an exercise (needs a connection; kept on this screen either way). */
-  function saveTimer(exerciseId: number, timer: Timer) {
-    setExercises((list) => list.map((exercise) => (exercise.id === exerciseId ? { ...exercise, timer } : exercise)))
-    const exercise = exerciseOf(exerciseId)
-    if (exercise)
-      void exercisesRead.save(
-        api.put(`/api/exercises/${exerciseId}`, { ...always(exercise), timer }).catch((e: Error) => setError(e.message)),
-        { reload: false },
-      )
   }
 
   const entries = shownDay?.entries ?? []
@@ -437,41 +176,37 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   }
 
   function card(entry: DayEntry, variant: 'focus' | 'inline') {
+    const { exerciseId } = entry
     return (
       <EntryCard
-        key={entry.exerciseId}
+        key={exerciseId}
         variant={variant}
         entry={entry}
-        exercise={exerciseOf(entry.exerciseId)}
-        exercises={exercises}
-        loading={loading}
-        harder={harderName(exerciseOf(entry.exerciseId)?.libraryId, exercises)}
-        bands={bands}
-        gyms={gyms}
-        climbedBefore={shownDay?.climbedBefore}
-        bodyKg={shownDay?.bodyKg ?? null}
-        date={date}
-        onChange={(setsDone, values, byHangTimer) => {
-          // Logged on top, it stays there once done; a done one opened under Done and taken back below done comes up.
-          if (variant === 'focus' || !setsAreDone(setsDone, entry.sets)) setFocusId(entry.exerciseId)
-          changeSetsDone(entry.exerciseId, setsDone, values, byHangTimer)
+        exercise={exerciseOf(exerciseId)}
+        day={{ date, exercises, loading, bands, gyms, climbedBefore: shownDay?.climbedBefore, bodyKg: shownDay?.bodyKg ?? null }}
+        actions={{
+          changeSetsDone(setsDone, values, byHangTimer) {
+            // Logged on top, it stays there once done; a done one opened under Done and taken back below done comes up.
+            if (variant === 'focus' || !setsAreDone(setsDone, entry.sets)) setFocusId(exerciseId)
+            changeSetsDone(exerciseId, setsDone, values, byHangTimer)
+          },
+          changeDetail: (detail) => changes.changeDetail(exerciseId, detail),
+          leaveField: changes.flushDetails,
+          changeClimbs(row) {
+            if (variant === 'focus') setFocusId(exerciseId) // logged on top, it stays there
+            changes.changeClimbs(entry, row)
+          },
+          skip: (skipped) => setSkipped(exerciseId, skipped),
+          swap: exerciseOf(exerciseId) && (() => setSwapping(exerciseId)),
+          remove: () => removeExtra(entry),
+          saveSetting: (value, before) => changes.saveSetting(exerciseId, value, before),
+          startTimer: () => setRest(null),
+          saveTimer: (timer) => yours.saveTimer(exerciseId, timer),
+          addSetting: (setting) => yours.save(exerciseId, { setting }),
+          reloadExercises: yours.reload,
         }}
-        onStartTimer={() => setRest(null)} // it has a rest of its own
-        onSaveTimer={(timer) => saveTimer(entry.exerciseId, timer)}
-        onSaveSetting={(value, before) => saveSetting(entry.exerciseId, value, before)}
-        onAddSetting={(setting) => saveExerciseSetting(entry.exerciseId, setting)}
-        onRemove={() => removeExtra(entry)}
-        onSkip={(skipped) => setSkipped(entry.exerciseId, skipped)}
-        onExerciseAdded={exercisesRead.reload}
-        onSwap={exerciseOf(entry.exerciseId) && (() => setSwapping(entry.exerciseId))}
-        onChangeDetail={(detail) => changeDetail(entry.exerciseId, detail)}
-        onChangeClimbs={(row) => {
-          if (variant === 'focus') setFocusId(entry.exerciseId) // logged on top, it stays there
-          changeClimbs(entry, row)
-        }}
-        onLeaveField={flushDetails}
-        onFold={variant === 'inline' ? () => setOpened(entry.exerciseId, false) : undefined}
-        next={variant === 'focus' && after ? { name: after.name, onGo: () => bringUp(after.exerciseId) } : undefined}
+        onFold={variant === 'inline' ? () => setOpened(exerciseId, false) : undefined}
+        goOn={variant === 'focus' && after ? { name: after.name, onGo: () => bringUp(after.exerciseId) } : undefined}
       />
     )
   }
@@ -527,7 +262,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         {counted.length > 0 && <DaySegments entries={counted} />}
       </div>
 
-      {day.failed && <NotLoaded what={t.training.thisDay} onRetry={day.reload} />}
+      {changes.failed && <NotLoaded what={t.training.thisDay} onRetry={changes.reload} />}
       {shownDay?.entries.length === 0 && <EmptyDay date={date} holiday={shownDay.holiday} exercises={exercises} />}
 
       {focus && <ul>{card(focus, 'focus')}</ul>}
@@ -588,12 +323,12 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
               .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))}
             have={exercises}
             onAdd={addExtra}
-            onReload={exercisesRead.reload}
+            onReload={yours.reload}
             onOpenLibrary={exercises.some((exercise) => !exercise.archived) ? undefined : () => setLibraryOpen(true)}
           />
         </div>
       )}
-      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises} onAdded={exercisesRead.reload} />
+      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises} onAdded={yours.reload} />
 
       {shownDay && (
         <SwapSheet
@@ -609,9 +344,9 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         />
       )}
 
-      {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={saveEffort} onSaveNote={saveNote} />}
+      {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={changes.saveEffort} onSaveNote={changes.saveNote} />}
 
-      {week.data && <WeekTotals week={week.data} />}
+      {changes.week && <WeekTotals week={changes.week} />}
 
       {rest && restTimer !== 'off' && (
         <RestBar
@@ -620,7 +355,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
           sound={restTimer === 'sound'}
           beeper={beeper}
           tapped={tapped}
-          onKeep={exerciseOf(rest.exerciseId) && ((seconds) => void keepRest(rest.exerciseId, seconds))}
+          onKeep={exerciseOf(rest.exerciseId) && ((seconds) => void yours.keepRest(rest.exerciseId, seconds))}
           onSkip={(byKey) => focusLog(rest.exerciseId, byKey)}
         />
       )}

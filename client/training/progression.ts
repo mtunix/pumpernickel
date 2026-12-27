@@ -24,6 +24,9 @@ export type Hint =
   | { kind: 'bands'; text: string; bands: number[] } // bands: the suggested bands for the next sets (sorted ids; none: without a band)
   | { kind: 'harder' | 'more' | 'stay' | 'repeat' | 'variation'; text: string }
 
+/** The kg a hint suggests for the next set; null: none added; undefined: it says nothing of kg. */
+export const hintedKg = (hint: Hint | null) => (hint && 'kg' in hint ? hint.kg : undefined)
+
 const loadText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { digits: 2 })
 
 /**

@@ -1,6 +1,6 @@
 // Whether a movement could be done for real: what must touch touches, nothing goes through anything, joints bend only as
-// far as they do, the weight is over the feet, cables keep their length, bands stay tight and nothing jerks. For figure.test.ts and
-// scripts/figure.ts; the app doesn't load it.
+// far as they do, the weight is over the feet, cables keep their length, bands stay tight and nothing jerks. For
+// scripts/figure.ts (`npm run figures:check`, over every exercise); the app doesn't load it.
 import { secondsOf, spread } from './figure.ts'
 import { lengthOf } from './gear.ts'
 import { muscles } from './muscles.ts'

@@ -12,8 +12,8 @@ import { useBusy } from '../../common/use-busy.ts'
 import { useT } from '../../i18n/index.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 import { bandColours, bandLimits, type Band, type BandColour, type BandInput, isBand, isBandRange } from '../../../shared/training/bands.ts'
-import { bandFills, bandRangeText } from '../bands.ts'
-import { Swatch } from '../Swatch.tsx'
+import { bandRangeText } from '../bands.ts'
+import { BandSwatch } from '../Swatch.tsx'
 import { loadText, parseKg } from '../sets.ts'
 
 /**
@@ -136,11 +136,6 @@ export function BandsCard() {
       )}
     </Card>
   )
-}
-
-/** A band's colour as a dot (Swatch); undefined: a band not known on this phone, an outline only. */
-export function BandSwatch({ colour, className }: { colour: BandColour | undefined; className?: string }) {
-  return <Swatch fill={colour && bandFills[colour]} className={className} data-band-colour={colour} />
 }
 
 /** A band in one line: swatch, name, range and, of more than one, how many. */

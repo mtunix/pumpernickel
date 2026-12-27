@@ -4,7 +4,6 @@ import { useId, useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -20,6 +19,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import type { Exercise, Holiday } from '../types.ts'
+import { ConfirmDialog } from '../../common/ConfirmDialog.tsx'
 import { addDays, formatShortDate } from '../../common/dates.ts'
 import { getLocale, useT } from '../../i18n/index.ts'
 import { useDraft } from '../../common/use-draft.ts'
@@ -270,25 +270,11 @@ export function HolidayCard(props: {
       </CardContent>
       {!props.ended && (
         <CardFooter className="border-t bg-muted/50 py-3">
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="ghost" className="ml-auto text-muted-foreground">
-                <Trash2 /> {th.deleteHoliday}
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{th.deleteTitle}</AlertDialogTitle>
-                <AlertDialogDescription>{th.deleteText}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" onClick={props.onDelete}>
-                  {t.common.delete}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <ConfirmDialog title={th.deleteTitle} text={th.deleteText} confirm={t.common.delete} destructive onConfirm={props.onDelete}>
+            <Button variant="ghost" className="ml-auto text-muted-foreground">
+              <Trash2 /> {th.deleteHoliday}
+            </Button>
+          </ConfirmDialog>
         </CardFooter>
       )}
     </Card>

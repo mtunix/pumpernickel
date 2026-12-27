@@ -220,37 +220,43 @@ them (units, language & format, adding a theme, the tests).
   saved, and only a changed text is sent, also when the page is left or closed), `focus.ts` (where the focus goes when a
   change takes away what has it: a form that closes, a row that goes from its list), `NotLoaded` (a page or card never
   loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More → Foods), `ErrorLine` (what went wrong,
-  under a form), `Hint` (a calm note, not an error), `LineChart`.
+  under a form), `Hint` (a calm note, not an error), `ConfirmDialog` (asks before a button deletes something),
+  `LineChart`.
 - `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
   `test-foods.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
 - `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).
 - `client/training/` — `TrainingPage` (the Training screen: Up next card, Later today and Done lines, finish the day,
-  week totals), its parts in `day/` (`EntryCard.tsx` the exercise card with its fields in `set-inputs.tsx` and its bands
-  in `BandPicker.tsx`, `rows.tsx` the lines, `AddExtraForm.tsx`, `RestBar.tsx` the rest timer's bar, `FinishCard.tsx`
-  with `DayNote.tsx`, `WeekTotals.tsx`). Set changes on the Training
-  screen are sent one after another (a queue), so quick taps arrive in order; a failed save shows an error and
-  reloads the day. `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone;
+  week totals), its parts in `day/` (`EntryCard.tsx` the exercise card: its sets in `SetTiles.tsx`, the next step in
+  `NextStepHint.tsx`, its fields in `set-inputs.tsx` and its bands in `BandPicker.tsx`, the set they make in `use-next-set.ts`;
+  `rows.tsx` the lines, `AddExtraForm.tsx`, `RestBar.tsx` the rest timer's bar, `FinishCard.tsx`
+  with `DayNote.tsx`, `WeekTotals.tsx`). `use-day-changes.ts` has the day and sends its changes one after another (a
+  queue), so quick taps arrive in order; a failed save shows an error and reloads the day. `use-your-exercises.ts` changes
+  an exercise itself from this screen. `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone;
   `set-fields.ts` which fields a set of an exercise has, their text and the values of what is typed;
   `progression.ts` the next-step hint and the % of body weight; `timer.ts` + `HangTimer.tsx` the hang timer,
-  `timer-hooks.ts` the timers' beeps and the screen kept on; `rest.ts` the rest timer's rules, `rest-state.ts` the rest
-  under way and its setting;
+  `timer-hooks.ts` the timers' beeps and the screen kept on; `rest.ts` the rest timer's rules, `rest-changes.ts` what a
+  change of the day does to the rest under way, `rest-state.ts` that rest and the timer's setting;
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one, of the
   day's holiday on one);
   `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `ClimbHistory` (the bouldering pyramid, in History), `WeekReview` (last week's
   training in the check-in), `bands.ts` (a band's
-  swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look, the gym a session starts with, its boulders in short), `Swatch` (a band's or a
-  gym's colour as a dot), `EquipmentChips` (equipment to tick), `SwapSheet` (what to do instead of an exercise; `swapped.ts` the swaps made on this device, for Undo swap), `types.ts` (the API's shapes).
-  - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,
-    `HolidayEquipment` what there is there and what to swap, `PlanEntryFields`, `VolumeCard`),
+  swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look, the gym a session starts with, its boulders in short), `Swatch` (a gym's or, as `BandSwatch`, a
+  band's colour as a dot), `EquipmentChips` (equipment to tick), `SwapSheet` (what to do instead of an exercise; `swapped.ts` the swaps made on this device, for Undo swap), `types.ts` (the API's shapes).
+  - `plan/`: `PlanPage` (More → Plan: the week and which plan is shown; + `PlansCard` the plans' card, `StarterCard` the
+    way out of an empty plan, `HolidayCards` the holidays' cards, `use-keep-apart.ts` what a holiday keeps apart,
+    `HolidayEquipment` what there is there and what to swap, `PlanEntryFields`, `DateInput` a date saved once it is
+    finished, `VolumeCard`),
     `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
-  - `exercises/`: `ExercisesPage` (its tabs; exercises, muscle groups and which belongs to which; `muscles.ts` what a tap on
-    one does and the library's for a linked exercise), `ExerciseActivityFields` (each exercise's activity, for From
+  - `exercises/`: `ExercisesPage` (its tabs), `ExercisesTab` (your exercises, the muscle groups, the archive),
+    `ExerciseCard` (one exercise: its small fields in `exercise-fields.tsx`, what a set logs in `per-set.ts`, its muscle
+    groups in `GroupChips`; `muscles.ts` what a tap on one does and the library's for a linked exercise),
+    `LibraryLinks` (the link to the library, and those that could be linked), `ExerciseActivityFields` (each exercise's activity, for From
     training), `ExerciseEquipment` (what an exercise needs), `KitCard` (the equipment you have), `BandsCard` (the bands
     you own), `GymsCard` (the gyms you boulder in and their colours), `ExerciseInfo`
     (how a library exercise is done, its muscles, equipment and variations; its texts through `how-to.ts`),
-    `library.ts` (the library's names in the language shown, and which of yours a library exercise is), `yours.ts` (making
-    a library exercise one of yours: added, or restored from the archive).
+    `library.ts` (the library's names in the language shown, and which of yours a library exercise is), `yours.ts` (the request that
+    changes an exercise; making a library exercise one of yours: added, or restored from the archive).
   - `figure/`: the anatomical figure that does each library exercise (figure.md): `Figure` what the page shows, `stage.ts`
     playing it on a canvas, `render.ts` the drawing (WebGL 2), `player.ts` its timing, `poses.worker.ts` the worker that
     works the poses out; only that one loads `moves.ts` + `moves/` (every exercise's movement), `pace.ts` (how a movement

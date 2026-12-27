@@ -1,22 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Flag, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../common/api.ts'
+import { ConfirmDialog } from '../common/ConfirmDialog.tsx'
 import { useFocusWhenRowGoes, useRowForm } from '../common/focus.ts'
 import { usePageData } from '../common/page-data.ts'
 import { useBusy } from '../common/use-busy.ts'
@@ -36,9 +26,6 @@ const shownRecords = 6
 
 /** No bands (yet, or offline and never loaded): the same list each time. */
 const noBands: Band[] = []
-
-/** "24 Nov", with the year when it isn't this year's: "28 May 2025" (common/dates.ts). */
-const formatDate = formatShortDayOrDate
 
 /**
  * Personal records (each exercise's best set, from logged sets and milestones) and the milestones themselves, which are
@@ -122,8 +109,9 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                   <div className="min-w-0 flex-1">
                     <div className="font-medium">{record.name}</div>
                     <div className="text-xs text-muted-foreground">
-                      {formatDate(best.date, today)}
-                      {before && ` · ${t.records.since(recordGain(best, before, measure, setting, units, bands, order), formatDate(before.date, today))}`}
+                      {formatShortDayOrDate(best.date, today)}
+                      {before &&
+                        ` · ${t.records.since(recordGain(best, before, measure, setting, units, bands, order), formatShortDayOrDate(before.date, today))}`}
                     </div>
                   </div>
                   <span className="flex shrink-0 flex-col items-end">
@@ -168,7 +156,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                               <Swatch fill={swatchFills[record.colour.swatch]} />
                               <span className="truncate font-semibold">{colourLabel(record.colour, gym.colours)}</span>
                             </span>
-                            <span className="text-xs text-muted-foreground">{formatDate(record.date, today)}</span>
+                            <span className="text-xs text-muted-foreground">{formatShortDayOrDate(record.date, today)}</span>
                           </Fragment>
                         ),
                     )}
@@ -244,7 +232,10 @@ function MilestoneRow({
   const value = milestone.reps !== null || milestone.weightKg !== null ? setLabel(milestone, measure, units) : ''
   const title = exerciseName ?? milestone.note
   return (
-    <li aria-label={t.records.rowLabel(title, formatDate(milestone.date, today))} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
+    <li
+      aria-label={t.records.rowLabel(title, formatShortDayOrDate(milestone.date, today))}
+      className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0"
+    >
       <Flag aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <div className="font-medium">
@@ -252,7 +243,7 @@ function MilestoneRow({
           {value && <span className="ml-2 tabular-nums">{value}</span>}
         </div>
         <div className="text-xs text-muted-foreground">
-          {formatDate(milestone.date, today)}
+          {formatShortDayOrDate(milestone.date, today)}
           {exerciseName && milestone.note && ` · ${milestone.note}`}
         </div>
       </div>
@@ -266,25 +257,18 @@ function MilestoneRow({
       >
         <Pencil />
       </Button>
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={t.records.delete(title)} data-goes={milestone.id}>
-            <Trash2 />
-          </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t.records.deleteTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{t.records.deleteText(title, value, formatDate(milestone.date, today))}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t.records.keep}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onDelete}>
-              {t.common.delete}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        title={t.records.deleteTitle}
+        text={t.records.deleteText(title, value, formatShortDayOrDate(milestone.date, today))}
+        cancel={t.records.keep}
+        confirm={t.common.delete}
+        destructive
+        onConfirm={onDelete}
+      >
+        <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={t.records.delete(title)} data-goes={milestone.id}>
+          <Trash2 />
+        </Button>
+      </ConfirmDialog>
     </li>
   )
 }

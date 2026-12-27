@@ -7,7 +7,7 @@ import { bandIdsOf, bandLimits, combinationRange, type Band } from '../../../sha
 import { useT } from '../../i18n/index.ts'
 import { useUnits } from '../../common/units.ts'
 import { bandRangeText, combinationText } from '../bands.ts'
-import { BandSwatch } from '../exercises/BandsCard.tsx'
+import { BandSwatch } from '../Swatch.tsx'
 
 const chip = 'h-9 rounded-full bg-background'
 /** Pressed as the other toggles (RPE): filled, in dark mode too (the outline's dark:bg-input/30 hid it). */
