@@ -1,11 +1,11 @@
 # Reminders
 
-Optional, off by default (More → Profile & targets → Reminders). Push messages via [ntfy](https://ntfy.sh): subscribe
+Optional, off by default (More → Settings → Reminders). Push messages via [ntfy](https://ntfy.sh): subscribe
 to the topic (default `training`) in the ntfy app.
 
 - Settings (`reminder_settings`, one row per person): on/off, ntfy server (empty = `NTFY_URL` of the server), topic, "No weigh-in
   by" (default 10:00) and "Nothing logged by" (default 20:00); an empty time switches that reminder off. "Send test
-  message" posts one right away.
+  message" posts one right away, by what is saved (so it waits for Save).
 - **Which ntfy servers**: `NTFY_URL`'s, and those the admin lists in `NTFY_SERVERS` (their addresses, comma-separated;
   compared by origin: scheme, host and port), such as the household's own on the LAN. Another is refused when saved
   (400 "This server may not send to that ntfy server: ask the admin to add it to NTFY_SERVERS."), and a server saved

@@ -15,3 +15,10 @@ test('the rest timer: silent until chosen otherwise, saved for every phone and k
   expect((await api.get('/api/settings')).body.restTimer).toBe('sound')
   expect(localStorage.getItem(personalKey(me.id, 'rest-timer'))).toBe('sound')
 })
+
+test('the meal names and the reminders are here too', async () => {
+  startTestApi()
+  render(<SettingsPage />)
+  expect(await screen.findByRole('form', { name: 'Meal names' })).toBeInTheDocument()
+  expect(await screen.findByRole('form', { name: 'Reminders' })).toBeInTheDocument()
+})

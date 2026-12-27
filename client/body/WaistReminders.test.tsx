@@ -103,14 +103,23 @@ test('reminders: off by default; switched on with another topic and time; the te
   render(<RemindersCard />)
   const form = within(await screen.findByRole('form', { name: 'Reminders' }))
   expect(form.getByRole('switch', { name: 'Reminders on' })).not.toBeChecked()
+  // Off: only the switch, nothing to save.
+  expect(form.queryByRole('textbox', { name: 'Topic' })).not.toBeInTheDocument()
+  expect(form.queryByRole('button', { name: 'Save reminders' })).not.toBeInTheDocument()
+
+  await userEvent.click(form.getByRole('switch', { name: 'Reminders on' }))
   expect(form.getByRole('textbox', { name: 'Topic' })).toHaveValue('training')
   expect(form.getByLabelText('No weigh-in by')).toHaveValue('10:00')
   expect(form.getByLabelText('Nothing logged by')).toHaveValue('20:00')
 
+  // The test message goes by what is saved: it waits for Save.
+  expect(form.getByRole('button', { name: /Send test message/ })).toBeDisabled()
+  await userEvent.click(form.getByRole('button', { name: 'Save reminders' }))
+  expect(await form.findByText('Saved.')).toBeInTheDocument()
+  expect(form.getByRole('button', { name: 'Save reminders' })).toBeDisabled()
   await userEvent.click(form.getByRole('button', { name: /Send test message/ }))
   expect(await form.findByText('Enter the ntfy server first.')).toBeInTheDocument()
 
-  await userEvent.click(form.getByRole('switch', { name: 'Reminders on' }))
   await userEvent.type(form.getByRole('textbox', { name: 'ntfy server' }), 'http://ntfy.local')
   await userEvent.clear(form.getByRole('textbox', { name: 'Topic' }))
   await userEvent.type(form.getByRole('textbox', { name: 'Topic' }), 'my-topic')
@@ -127,4 +136,11 @@ test('reminders: off by default; switched on with another topic and time; the te
 
   await userEvent.click(form.getByRole('button', { name: /Send test message/ }))
   expect(await form.findByText(/Could not reach ntfy at http:\/\/ntfy.local/)).toBeInTheDocument() // no network in tests
+
+  // Switched off: the fields go, Save stays until it is saved.
+  await userEvent.click(form.getByRole('switch', { name: 'Reminders on' }))
+  expect(form.queryByRole('textbox', { name: 'Topic' })).not.toBeInTheDocument()
+  await userEvent.click(form.getByRole('button', { name: 'Save reminders' }))
+  expect(await form.findByText('Saved.')).toBeInTheDocument()
+  expect((await api.get('/api/reminders')).body).toMatchObject({ enabled: false, topic: 'my-topic' })
 })

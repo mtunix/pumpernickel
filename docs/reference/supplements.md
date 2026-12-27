@@ -42,7 +42,7 @@
   at Lunch, calcium at Dinner, zinc at Breakfast, iron On waking, magnesium Before bed (else Any time), until When is
   changed by hand.
 - **Reminders per time of day** (`supplement_slot_reminders`: a time and its "Remind by", local "HH:MM"; no row = no
-  reminder; More → Supplements → Reminders, which lists the times in use): with Reminders on (Profile & targets →
+  reminder; More → Supplements → Reminders, which lists the times in use): with Reminders on (More → Settings →
   Reminders, ntfy), one push per time, titled by its name, naming its supplements due that day and not complete
   ("Lunch": "Omega-3: 1 of 2 capsules so far · Vitamin D3: not taken yet"). It goes out at the time's Remind by, or for
   Breakfast, Lunch and Dinner 30 minutes after that meal's first entry logged that day (its `created_at` on that local

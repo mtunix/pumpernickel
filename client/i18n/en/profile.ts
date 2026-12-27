@@ -1,6 +1,5 @@
-// More → Profile & targets: the profile form (body/ProfilePage.tsx), the adaptive estimate
-// (energy/AdaptiveTdeeCard.tsx, also in the weekly check-in), the meal names (diary/MealNamesCard.tsx) and the
-// reminders (reminders/RemindersCard.tsx).
+// More → Profile & targets: the profile form (body/ProfilePage.tsx) and the adaptive estimate
+// (energy/AdaptiveTdeeCard.tsx, also in the weekly check-in).
 
 type Direction = 'cut' | 'gain'
 
@@ -30,13 +29,11 @@ export const profile = {
     goalWeight: (unit: string) => `Goal weight (${unit})`,
     goalWeightHint: 'Optional. Today shows when you get there.',
     paceIn: 'Pace in',
-    paceRate: '% body weight / week',
-    paceKcal: 'kcal / day',
+    paceRate: '% per week',
+    paceKcal: 'kcal per day',
     ratePct: '% body weight per week',
     deficit: 'Deficit (kcal/day)',
     surplus: 'Surplus (kcal/day)',
-    activityShare: 'Activity kcal added (%)',
-    activityShareHint: "Share of activity kcal added to the day's target",
   },
   /** What the pace means for the 7-day weight, under the pace field; weights and numbers come formatted. */
   pace: {
@@ -61,7 +58,7 @@ export const profile = {
     fatPct: 'Fat (%)',
   },
   nutrients: {
-    title: 'Nutrients',
+    title: 'Nutrient limits',
     fibre: 'Fibre, at least (g)',
     salt: 'Salt, at most (g)',
     sugar: 'Sugar, at most (% kcal)',
@@ -69,24 +66,31 @@ export const profile = {
   },
   base: {
     title: 'Daily base',
-    description: 'The kcal of a day without training, before the goal.',
+    description: 'The kcal of a day without training, before the goal, and how much of your activities comes on top.',
     from: 'Base from',
     formula: 'BMR × PAL',
     adaptive: 'accepted estimate',
     acceptedTdee: 'Accepted TDEE (kcal)',
     acceptedTdeeHint: 'Your share of its usual activity comes off. Empty: BMR × PAL',
+    activityShare: 'Activity kcal added (%)',
+    activityShareHint: "Share of activity kcal added to the day's target",
   },
   appliesFrom: 'Applies from',
   appliesFromHint: 'Days before keep the settings they had.',
   currentFrom: (date: string) => `Current settings apply from ${date}.`,
   savedFrom: (date: string) => `Saved. Applies from ${date}.`,
   chooseToSave: 'Choose your sex and goal to save.',
+  unsaved: 'Unsaved changes',
+  discard: 'Discard',
 
   /** The adaptive TDEE estimate (energy/AdaptiveTdeeCard.tsx). */
   adaptive: {
     title: 'Adaptive estimate',
-    description:
-      "Your real daily energy use (TDEE) from the last 28 days (until yesterday): the intake of the days marked complete and the trend of your 7-day weight. It already holds your usual activity, so your share of that comes off your base, while each day's activities are added on top. It never changes your target on its own.",
+    description: 'Your real daily energy use (TDEE), worked out from what you ate and how your weight moved in the last 28 days.',
+    howTitle: 'How it is worked out',
+    how: "It takes the intake of the days marked complete, until yesterday, and the trend of your 7-day weight. It already holds your usual activity, so your share of that comes off your base, while each day's activities are added on top. It never changes your target on its own.",
+    /** Next to its buttons, below the form with its own Save. */
+    atOnce: 'Applies at once, from today.',
     accepted: (kcal: string) => `From today your base is ${kcal} kcal.`,
     backToFormula: 'From today your base is BMR × PAL again.',
     noEstimate: 'No estimate yet.',
@@ -103,31 +107,5 @@ export const profile = {
     formulaBase: (kcal: string) => `; formula ${kcal}`,
     useEstimate: 'Use this estimate',
     useFormula: 'Back to formula',
-  },
-
-  /** The names of the four meals (diary/MealNamesCard.tsx); the names themselves come from the server. */
-  meals: {
-    title: 'Meals',
-    description: 'The four meals of a day. An empty name goes back to the default.',
-    form: 'Meal names',
-    name: (n: number) => `Name of meal ${n}`,
-    save: 'Save meal names',
-  },
-
-  /** Push reminders via ntfy (reminders/RemindersCard.tsx). */
-  reminders: {
-    title: 'Reminders',
-    description:
-      'Push messages via ntfy (subscribe to the topic in the ntfy app): no weigh-in by a time, nothing logged by a time, and supplements not taken by their time of day (set per time under More → Supplements, for a meal also 30 minutes after you log it). At most one of each a day.',
-    on: 'Reminders on',
-    server: 'ntfy server',
-    serverDefault: (url: string) => `Empty: ${url} (set on the server).`,
-    topic: 'Topic',
-    weighInBy: 'No weigh-in by',
-    loggedBy: 'Nothing logged by',
-    emptyTime: 'An empty time switches that reminder off. A day marked complete counts as logged.',
-    save: 'Save reminders',
-    test: 'Send test message',
-    testSent: 'Test message sent. It should be on the phone now.',
   },
 }

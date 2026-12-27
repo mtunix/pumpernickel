@@ -8,13 +8,18 @@ import { type AppSettings, applySettings } from '../app/app-settings.ts'
 import { formatShortDay, formatTime, localToday } from '../common/dates.ts'
 import { type LanguageSetting, localeNames, setLanguage, useLanguageSetting, useT } from '../i18n/index.ts'
 import { unitsExample } from '../setup/WelcomePage.tsx'
+import { MealNamesCard } from '../diary/MealNamesCard.tsx'
+import { RemindersCard } from '../reminders/RemindersCard.tsx'
 import { setThemeId, useDarkMode, useThemeId } from '../common/theme.ts'
 import { themeById, themes } from '../themes/index.ts'
 import { formatNumber, type UnitSystem, useUnits } from '../common/units.ts'
 import { useRestTimer } from '../training/rest-state.ts'
 import { restTimers } from '../../shared/training/rest.ts'
 
-/** More → Settings: app-wide settings, one section each (language & format, units, theme, rest timer). */
+/**
+ * More → Settings, a card each: language & format, units, theme and rest timer, saved with the tap that chooses; the
+ * meal names and the reminders, which are typed, with a Save of their own.
+ */
 export function SettingsPage() {
   return (
     <div className="flex flex-col gap-4">
@@ -22,6 +27,8 @@ export function SettingsPage() {
       <UnitsSection />
       <ThemeSection />
       <RestTimerSection />
+      <MealNamesCard />
+      <RemindersCard />
     </div>
   )
 }
@@ -39,6 +46,15 @@ function Section(props: { title: string; description: string; children: React.Re
   )
 }
 
+/** A radio group as one list, a row per choice. */
+function Choices(props: { label: string; children: React.ReactNode }) {
+  return (
+    <div role="radiogroup" aria-label={props.label} className="flex flex-col divide-y overflow-hidden rounded-lg border bg-background">
+      {props.children}
+    </div>
+  )
+}
+
 /** A row of a radio group: a label, a line (or a preview) under it and the round tick. */
 function Choice(props: { label: string; hint?: string; preview?: React.ReactNode; checked: boolean; onChoose: () => void }) {
   return (
@@ -47,8 +63,8 @@ function Choice(props: { label: string; hint?: string; preview?: React.ReactNode
       role="radio"
       aria-checked={props.checked}
       className={cn(
-        'flex min-h-12 items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-        props.checked && 'border-primary ring-1 ring-primary',
+        'flex min-h-11 items-center gap-3 px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+        props.checked && 'bg-primary/8',
       )}
       onClick={props.onChoose}
     >
@@ -114,7 +130,7 @@ function LanguageSection() {
 
   return (
     <Section title={t.settings.language.title} description={t.settings.language.description}>
-      <div role="radiogroup" aria-label={t.settings.language.title} className="flex flex-col gap-2">
+      <Choices label={t.settings.language.title}>
         {languageOptions.map((value) => (
           <Choice
             key={value}
@@ -123,7 +139,7 @@ function LanguageSection() {
             onChoose={() => choose(value)}
           />
         ))}
-      </div>
+      </Choices>
       <p className="text-xs text-muted-foreground">{formatExample()}</p>
       <ErrorLine error={error} />
     </Section>
@@ -138,7 +154,7 @@ function UnitsSection() {
 
   return (
     <Section title={t.settings.units.title} description={t.settings.units.description}>
-      <div role="radiogroup" aria-label={t.settings.units.title} className="grid grid-cols-2 gap-2">
+      <Choices label={t.settings.units.title}>
         {(['metric', 'imperial'] as UnitSystem[]).map((value) => (
           <Choice
             key={value}
@@ -148,8 +164,8 @@ function UnitsSection() {
             onChoose={() => value !== units && save({ units: value })}
           />
         ))}
-      </div>
-      <p className="text-xs text-muted-foreground">{t.settings.units.imperialNote}</p>
+      </Choices>
+      {units === 'imperial' && <p className="text-xs text-muted-foreground">{t.settings.units.imperialNote}</p>}
       <ErrorLine error={error} />
     </Section>
   )
@@ -169,11 +185,11 @@ function ThemeSection() {
 
   return (
     <Section title={t.settings.theme.title} description={t.settings.theme.description}>
-      <div role="radiogroup" aria-label={t.settings.theme.title} className="flex flex-col gap-2">
+      <Choices label={t.settings.theme.title}>
         {themes.map((theme) => (
           <Choice key={theme.id} label={theme.name} preview={<ThemeSwatches id={theme.id} />} checked={chosen === theme.id} onChoose={() => choose(theme.id)} />
         ))}
-      </div>
+      </Choices>
       <ErrorLine error={error} />
     </Section>
   )
@@ -187,12 +203,12 @@ function RestTimerSection() {
 
   return (
     <Section title={t.title} description={t.description}>
-      <div role="radiogroup" aria-label={t.title} className="flex flex-col gap-2">
+      <Choices label={t.title}>
         {restTimers.map((value) => (
           <Choice key={value} {...t[value]} checked={chosen === value} onChoose={() => value !== chosen && save({ restTimer: value })} />
         ))}
-      </div>
-      <p className="text-xs text-muted-foreground">{t.note}</p>
+      </Choices>
+      {chosen !== 'off' && <p className="text-xs text-muted-foreground">{t.note}</p>}
       <ErrorLine error={error} />
     </Section>
   )

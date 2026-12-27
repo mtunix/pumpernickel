@@ -64,7 +64,7 @@ export const supplements: Messages['supplements'] = {
     description:
       'Eine Push-Nachricht, wenn die Supplements einer Zeit bis dahin nicht genommen sind; bei einer Mahlzeit auch 30 Minuten, nachdem du sie einträgst.',
     remindAt: (time) => `Erinnern um (${time})`,
-    off: (profilePage) => `Erinnerungen sind aus: schalte sie unter ${profilePage} → Erinnerungen ein.`,
+    off: (settingsPage) => `Erinnerungen sind aus: schalte sie unter ${settingsPage} → Erinnerungen ein.`,
   },
 
   page: {

@@ -26,8 +26,12 @@ export function AdaptiveTdeeCard({ today, onChange }: { today: string; onChange?
         <h2 className="font-heading text-base font-semibold">{t.title}</h2>
         <CardDescription>{t.description}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-4">
         {summary && <AdaptiveSuggestion summary={summary} onChange={(next) => (setAnswered({ base: read.data!, summary: next }), onChange?.())} />}
+        <details className="text-sm text-muted-foreground">
+          <summary className="cursor-pointer font-medium text-foreground">{t.howTitle}</summary>
+          <p className="mt-2">{t.how}</p>
+        </details>
       </CardContent>
     </Card>
   )
@@ -111,7 +115,7 @@ export function AdaptiveSuggestion(props: { summary: AdaptiveSummary; onChange: 
         </p>
       )}
       {current && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {estimate.tdee !== null && !inUse && (
             <Button type="button" onClick={() => send('accept')}>
               {t.useEstimate}
@@ -121,6 +125,9 @@ export function AdaptiveSuggestion(props: { summary: AdaptiveSummary; onChange: 
             <Button type="button" variant="outline" onClick={() => send('formula')}>
               {t.useFormula}
             </Button>
+          )}
+          {!props.compact && (current.tdeeMode === 'adaptive' || (estimate.tdee !== null && !inUse)) && (
+            <span className="text-xs text-muted-foreground">{t.atOnce}</span>
           )}
         </div>
       )}

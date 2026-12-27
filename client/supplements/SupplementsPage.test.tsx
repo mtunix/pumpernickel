@@ -81,7 +81,7 @@ test('reminders per time of day: the times in use, each with its Remind by; whil
 
   const reminders = within(await screen.findByRole('region', { name: 'Reminders' }))
   expect(reminders.getAllByLabelText(/^Remind at /).map((input) => input.getAttribute('aria-label'))).toEqual(['Remind at Lunch', 'Remind at Before bed'])
-  expect(await reminders.findByText(/Reminders are off: switch them on under Profile & targets → Reminders/)).toBeInTheDocument()
+  expect(await reminders.findByText(/Reminders are off: switch them on under Settings → Reminders/)).toBeInTheDocument()
   await userEvent.type(reminders.getByLabelText('Remind at Lunch'), '14:00')
   await userEvent.tab()
   await vi.waitFor(async () => expect((await api.get('/api/supplements/slots')).body[2]).toMatchObject({ key: 'lunch', remindBy: '14:00' }))

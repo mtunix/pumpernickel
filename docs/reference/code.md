@@ -256,7 +256,7 @@ them (units, language & format, adding a theme, the tests).
 - `client/history/` — `HistoryPage` (+ `LineChart`).
 - `client/data/` — `DataPage`, `OntImportCard` (More → Data).
 - `client/settings/` — `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme, Rest
-  timer),
+  timer, and the diary's `MealNamesCard` and the reminders' `RemindersCard`),
   `AboutPage` (version, licence, source link, data credits; the source URL comes from `package.json` through Vite's
   `define`, `client/globals.d.ts`; the version from `GET /api/health`, which the service worker never keeps, so
   offline it shows the last version seen, kept in `localStorage` as `appVersion`, or none).

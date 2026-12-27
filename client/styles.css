@@ -81,6 +81,10 @@
   html {
     @apply font-sans;
   }
+  /* The browser's own calendar and clock icons, else black on dark. */
+  .dark input:is([type="date"], [type="time"]) {
+    color-scheme: dark;
+  }
 }
 /* While the phone's keyboard is open (app/keyboard.ts): no tab bar riding on top of it, and a form's submit row stays
    right above it, even when the form goes on below. */
@@ -97,6 +101,34 @@
   z-index: 10;
   margin-block: -0.5rem;
   padding-block: 0.5rem;
+}
+/* A long form's Save (body/ProfilePage.tsx): the end of its card, and while something isn't saved in view above the tab
+   bar (above the keyboard while that is open). What the page scrolls into view (a focused field, one the browser
+   refuses) ends above it. */
+.save-bar[data-unsaved] {
+  position: sticky;
+  bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom));
+  z-index: 5;
+  box-shadow:
+    0 -1px 0 var(--border),
+    0 -6px 16px -8px rgb(0 0 0 / 0.18);
+}
+html:has(.save-bar[data-unsaved]) {
+  scroll-padding-block: 5rem calc(12rem + env(safe-area-inset-bottom));
+}
+[data-keyboard] .save-bar[data-unsaved] {
+  bottom: 0;
+}
+[data-keyboard] .save-bar-hint {
+  display: none;
+}
+@media (max-height: 600px) {
+  .save-bar[data-unsaved] .save-bar-hint {
+    display: none;
+  }
+}
+html[data-keyboard]:has(.save-bar[data-unsaved]) {
+  scroll-padding-bottom: 7.5rem;
 }
 /* A card's overflow: hidden would make the card the bar's scroll box, so it would never stick; clip cuts the same. */
 [data-keyboard] [data-slot="card"]:has(.keyboard-bar) {

@@ -10,8 +10,6 @@ export const PlanPage = lazy(() => import('../training/plan/PlanPage.tsx').then(
 export const ExercisesPage = lazy(() => import('../training/exercises/ExercisesPage.tsx').then((module) => ({ default: module.ExercisesPage })))
 export const FoodsPage = lazy(() => import('../diary/FoodsPage.tsx').then((module) => ({ default: module.FoodsPage })))
 export const ProfilePage = lazy(() => import('../body/ProfilePage.tsx').then((module) => ({ default: module.ProfilePage })))
-export const MealNamesCard = lazy(() => import('../diary/MealNamesCard.tsx').then((module) => ({ default: module.MealNamesCard })))
-export const RemindersCard = lazy(() => import('../reminders/RemindersCard.tsx').then((module) => ({ default: module.RemindersCard })))
 export const SupplementsPage = lazy(() => import('../supplements/SupplementsPage.tsx').then((module) => ({ default: module.SupplementsPage })))
 export const DataPage = lazy(() => import('../data/DataPage.tsx').then((module) => ({ default: module.DataPage })))
 export const SettingsPage = lazy(() => import('../settings/SettingsPage.tsx').then((module) => ({ default: module.SettingsPage })))

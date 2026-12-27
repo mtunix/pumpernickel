@@ -158,9 +158,11 @@ test('the profile in feet and inches, lb and g/lb; values left as shown keep wha
   expect(screen.getByRole('textbox', { name: 'Height (in)' })).toHaveValue('10.9') // 180 cm = 70.87 in
   expect(screen.getByRole('textbox', { name: 'Goal weight (lb)' })).toHaveValue('165.35')
   expect(screen.getByRole('textbox', { name: 'Protein (g/lb)' })).toHaveValue('0.91') // 2 g/kg
+  await userEvent.clear(screen.getByRole('textbox', { name: 'Activity level (PAL)' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Activity level (PAL)' }), '1.5') // the converted ones left as shown
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   await screen.findByRole('status')
-  expect((await api.get('/api/profile')).body).toMatchObject({ heightCm: 180, goalWeightKg: 75, proteinPerKg: 2 })
+  expect((await api.get('/api/profile')).body).toMatchObject({ pal: 1.5, heightCm: 180, goalWeightKg: 75, proteinPerKg: 2 })
 
   await userEvent.clear(screen.getByRole('textbox', { name: 'Height (in)' }))
   await userEvent.type(screen.getByRole('textbox', { name: 'Height (in)' }), '11')

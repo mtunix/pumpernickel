@@ -54,6 +54,19 @@ test("opens on today's date in local time and switches pages with the bottom bar
   expect(await screen.findByRole('region', { name: 'Breakfast' })).toBeInTheDocument()
 })
 
+test('More lists its pages in groups', async () => {
+  await startSetUpApi()
+  window.history.replaceState(null, '', '/more')
+  render(<App />)
+  const pages = (group: string) =>
+    within(screen.getByRole('region', { name: group }))
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('.font-medium')?.textContent)
+  expect(pages('Training')).toEqual(['Plan', 'Exercises'])
+  expect(pages('Food & body')).toEqual(['Foods', 'Profile & targets', 'Supplements'])
+  expect(pages('App')).toEqual(['Data', 'Settings', 'About'])
+})
+
 test('the profile prompt on Today opens the profile, and the training link the Training page', async () => {
   await startSetUpApi()
   render(<App />)
@@ -62,7 +75,6 @@ test('the profile prompt on Today opens the profile, and the training link the T
   expect(screen.getByRole('heading', { level: 1, name: 'Profile & targets' })).toBeInTheDocument()
   expect(nav().getByRole('button', { name: 'More' })).toHaveAttribute('aria-current', 'page')
   expect(await screen.findByRole('textbox', { name: 'Height (cm)' })).toBeInTheDocument()
-  expect(await screen.findByRole('form', { name: 'Meal names' })).toBeInTheDocument()
 
   await userEvent.click(nav().getByRole('button', { name: 'Today' }))
   await userEvent.click(screen.getByRole('button', { name: "Today's training" }))

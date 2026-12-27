@@ -3,8 +3,9 @@
 A bottom bar (one-handed, respects the phone's safe areas): **Today** (one card with kcal left, macros and the week,
 its chevron opens the base and the nutrient limits, an exceeded limit is named while folded; then supplements, weight,
 meals, activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, see How it counts),
-**History** (nutrition, weight and waist charts, training), **More** (Plan, Exercises, Foods with recipes and combos,
-Profile & targets with the meal names and reminders, Supplements, Data, Settings, About). The app is installable (PWA, see Code) and works offline
+**History** (nutrition, weight and waist charts, training), **More**, in groups: Training (Plan,
+Exercises), Food & body (Foods with recipes and combos, Profile & targets, Supplements) and App (Data, Settings, About,
+for an admin Users). The app is installable (PWA, see Code) and works offline
 (see Offline).
 
 **Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of the person's settings
@@ -64,6 +65,10 @@ warning on the warm backgrounds), errors red.
 you usually have), so none is below the list of all exercises.
 
 **Rest timer** (More → Settings, below Theme): Off, Silent (default) or With sound, see How it counts, "Rest timer".
+
+Below it, Settings has the **meal names** (see Diary) and the **reminders** (see Reminders; off, only their switch
+shows). What is chosen with a tap on Settings is saved at once; these two are typed and have a Save each, which waits
+for a change.
 
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/app/router.ts`, no library):
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,

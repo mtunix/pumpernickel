@@ -75,11 +75,12 @@ describe('More → Profile & targets in German', () => {
     )
     const meals = await screen.findByRole('form', { name: 'Namen der Mahlzeiten' })
     expect(within(meals).getByRole('textbox', { name: 'Name der Mahlzeit 1' })).toBeInTheDocument()
+    await userEvent.type(within(meals).getByRole('textbox', { name: 'Name der Mahlzeit 1' }), ' früh')
     await userEvent.click(within(meals).getByRole('button', { name: 'Namen speichern' }))
     expect(await within(meals).findByRole('status')).toHaveTextContent('Gespeichert.')
 
     const reminders = await screen.findByRole('form', { name: 'Erinnerungen' })
-    expect(within(reminders).getByRole('switch', { name: 'Erinnerungen an' })).toBeInTheDocument()
+    await userEvent.click(within(reminders).getByRole('switch', { name: 'Erinnerungen an' }))
     expect(within(reminders).getByText('Kein Wiegen bis')).toBeInTheDocument()
     expect(within(reminders).getByRole('button', { name: 'Testnachricht senden' })).toBeInTheDocument()
   })

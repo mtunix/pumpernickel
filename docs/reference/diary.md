@@ -1,7 +1,7 @@
 # Diary
 
 - A day has four meals, stored by key (`breakfast`, `lunch`, `dinner`, `snacks`); their names can be changed under
-  Profile & targets → Meals (`meal_names`, not part of the profile versions, so renaming changes no day).
+  More → Settings → Meal names (`meal_names`, not part of the profile versions, so renaming changes no day).
 - **Your foods** (`foods`): own foods (from a label, per 100 g or ml, kcal needed, the rest optional = unknown), and
   copies of reference foods. Logging a BLS/USDA/OFF food the first time copies it (name, brand, unit, nutrients, its
   USDA household measures and OFF serving and package as portions, its barcode); later logs use the copy, taken out of

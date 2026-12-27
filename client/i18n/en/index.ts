@@ -3,7 +3,7 @@
 //
 //   common     buttons, nutrients, sets and reps, NotLoaded             (many pages)
 //   app        bottom bar, header, More                                (app/App.tsx, app/MorePage.tsx)
-//   settings   More → Settings                                         (settings/SettingsPage.tsx)
+//   settings   More → Settings                                         (settings/SettingsPage.tsx, diary/MealNamesCard.tsx, reminders/RemindersCard.tsx)
 //   setup      the first-run setup                                     (setup/)
 //   training   the Training screen                                     (training/TrainingPage.tsx, training/day/, training/EmptyDay.tsx, training/HangTimer.tsx)
 //   sets       sets shown and parsed, the next-step hint               (training/sets.ts, training/progression.ts, training/day/EntryCard.tsx)
@@ -15,7 +15,7 @@
 //   barcode    scanning                                                (diary/barcode/BarcodeScanner.tsx, diary/barcode/barcode.ts)
 //   foods      More → Foods: your foods, recipes, combos               (diary/FoodsPage.tsx, diary/FoodForm.tsx, diary/RecipesPanel.tsx, diary/CombosPanel.tsx, diary/ItemRows.tsx)
 //   supplements  More → Supplements and Today's card                   (supplements/SupplementsPage.tsx and its parts, supplements/SupplementsCard.tsx, supplements/supplement-types.ts)
-//   profile    More → Profile & targets                                (body/ProfilePage.tsx, energy/AdaptiveTdeeCard.tsx, diary/MealNamesCard.tsx, reminders/RemindersCard.tsx)
+//   profile    More → Profile & targets                                (body/ProfilePage.tsx, energy/AdaptiveTdeeCard.tsx)
 //   data       More → Data                                             (data/DataPage.tsx, data/OntImportCard.tsx, food-data/FoodDatabaseCard.tsx, food-data/FoodImport.tsx)
 //   about      More → About                                            (settings/AboutPage.tsx)
 //   history    History                                                 (history/HistoryPage.tsx, common/LineChart.tsx, energy/NutritionHistory.tsx, energy/NutritionCharts.tsx, body/WeightHistory.tsx, body/WaistHistory.tsx, energy/history-types.ts)

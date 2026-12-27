@@ -72,8 +72,8 @@ export const supplements = {
     title: 'Reminders',
     description: "A push when a time's supplements aren't taken by then; for a meal also 30 minutes after you log it.",
     remindAt: (time: string) => `Remind at ${time}`,
-    /** profilePage: "Profile & targets" (app.morePages.profile). */
-    off: (profilePage: string) => `Reminders are off: switch them on under ${profilePage} → Reminders.`,
+    /** settingsPage: "Settings" (app.morePages.settings). */
+    off: (settingsPage: string) => `Reminders are off: switch them on under ${settingsPage} → Reminders.`,
   },
 
   /** More → Supplements. */

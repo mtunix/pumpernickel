@@ -12,14 +12,16 @@ import { useT } from '../i18n/index.ts'
 /** The names of the four meals. Renaming changes no logged day (entries store the meal, not its name). */
 export function MealNamesCard() {
   const read = usePageData<Meal[]>('/api/meals')
-  // The names as typed here (no base: until saved), then as saved (until read again): shown over what was read.
-  const [changed, setChanged] = useState<{ meals: Meal[]; base?: Meal[] }>()
+  const [answered, setAnswered] = useState<{ base?: Meal[]; meals: Meal[] }>() // as saved here, until read again
+  const [typed, setTyped] = useState<Meal[]>() // not saved yet: shown over them
   const [message, setMessage] = useState('')
   const t = useT()
-  const m = t.profile.meals
-  const meals = changed && (!changed.base || changed.base === read.data) ? changed.meals : read.data
+  const m = t.settings.meals
+  const stored = answered && answered.base === read.data ? answered.meals : read.data
+  const meals = typed ?? stored
 
-  if (!meals) return null
+  if (!stored || !meals) return null
+  const unsaved = meals.some((meal, i) => meal.name !== stored[i]?.name)
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -28,7 +30,10 @@ export function MealNamesCard() {
       api.put<Meal[]>('/api/meals', meals).then((answer) => (saved = answer)),
       { reload: false },
     )
-    if (ok) setChanged({ meals: saved!, base: read.data })
+    if (ok) {
+      setAnswered({ base: read.data, meals: saved! })
+      setTyped(undefined)
+    }
     setMessage(ok ? t.common.saved : '')
   }
 
@@ -46,7 +51,7 @@ export function MealNamesCard() {
                 key={meal.key}
                 aria-label={m.name(i + 1)}
                 value={meal.name}
-                onChange={(e) => (setChanged({ meals: meals.map((m) => (m.key === meal.key ? { ...m, name: e.target.value } : m)) }), setMessage(''))}
+                onChange={(e) => (setTyped(meals.map((m) => (m.key === meal.key ? { ...m, name: e.target.value } : m))), setMessage(''))}
               />
             ))}
           </div>
@@ -61,7 +66,7 @@ export function MealNamesCard() {
               <CircleCheck className="size-4" aria-hidden /> {message}
             </p>
           )}
-          <Button type="submit" variant="outline" className="self-start">
+          <Button type="submit" className="self-start" disabled={!unsaved}>
             {m.save}
           </Button>
         </form>

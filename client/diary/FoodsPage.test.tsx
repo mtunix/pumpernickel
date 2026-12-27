@@ -111,10 +111,12 @@ test('meal names can be changed', async () => {
   render(<MealNamesCard />)
   const first = await screen.findByRole('textbox', { name: 'Name of meal 1' })
   expect(first).toHaveValue('Breakfast')
+  expect(screen.getByRole('button', { name: 'Save meal names' })).toBeDisabled() // nothing changed yet
   await userEvent.clear(first)
   await userEvent.type(first, 'Frühstück')
   await userEvent.click(screen.getByRole('button', { name: 'Save meal names' }))
   expect(await screen.findByText('Saved.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save meal names' })).toBeDisabled()
   expect((await api.get('/api/meals')).body[0]).toEqual({ key: 'breakfast', name: 'Frühstück' })
 })
 

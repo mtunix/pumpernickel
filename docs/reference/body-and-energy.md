@@ -1,6 +1,11 @@
 # Body & energy
 
-- **Profile & targets** (More): sex, birth date, height, PAL, goal, macros, nutrient targets, daily base. Saving stores a
+- **Profile & targets** (More): sex, birth date, height, PAL, goal, macros, nutrient limits, daily base (with the
+  share of activity kcal added). It is one form in one card with one **Save**, whose bar ends the card: the date it
+  applies from, what is saved ("Current settings apply from 1 Nov.") or "Unsaved changes", and Save, which waits for a
+  change (another date is one too). While something isn't saved the bar stays in view above the tab bar (above the
+  keyboard while that is open), with **Discard**, which puts the saved values back. The adaptive estimate, which applies
+  at once, is a card of its own below. Saving stores a
   version that applies from the chosen date (default today); a day is always computed with the version in force on it
   (or the first one for days before it), so changing the goal never rewrites the past. Until a profile exists, Today
   asks for it instead of showing numbers. Defaults: PAL 1.4, lose 0.5 % body weight per week, protein 2.0 g/kg,

@@ -14,10 +14,8 @@ import {
   ExercisesPage,
   FoodsPage,
   HistoryPage,
-  MealNamesCard,
   PlanPage,
   ProfilePage,
-  RemindersCard,
   SettingsPage,
   SupplementsPage,
   TrainingPage,
@@ -117,13 +115,7 @@ export function App() {
             />
           )}
           {tab === 'more' && morePage === 'foods' && <FoodsPage tab={route.foodsTab ?? 'foods'} onTabChange={(foodsTab) => change({ foodsTab })} />}
-          {tab === 'more' && morePage === 'profile' && (
-            <div className="flex flex-col gap-4">
-              <ProfilePage today={today} />
-              <MealNamesCard />
-              <RemindersCard />
-            </div>
-          )}
+          {tab === 'more' && morePage === 'profile' && <ProfilePage today={today} />}
           {tab === 'more' && morePage === 'supplements' && <SupplementsPage />}
           {tab === 'more' && morePage === 'data' && <DataPage />}
           {tab === 'more' && morePage === 'settings' && <SettingsPage />}

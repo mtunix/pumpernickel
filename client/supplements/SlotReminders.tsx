@@ -30,7 +30,7 @@ export function SlotReminders(props: { slots: Slot[]; inUse: Set<string>; save: 
           {shown.map((slot) => (
             <SlotReminder key={slot.key} slot={slot} save={props.save} />
           ))}
-          {remindersOn === false && <p className="text-xs text-muted-foreground">{t.supplements.reminders.off(t.app.morePages.profile)}</p>}
+          {remindersOn === false && <p className="text-xs text-muted-foreground">{t.supplements.reminders.off(t.app.morePages.settings)}</p>}
         </CardContent>
       </section>
     </Card>

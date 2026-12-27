@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { forgetKept } from '../common/person.ts'
 import { paceHint, ProfilePage } from './ProfilePage.tsx'
@@ -37,7 +37,47 @@ test('an existing profile shows its own sex and goal', async () => {
 
   expect(await screen.findByRole('combobox', { name: 'Sex' })).toHaveValue('female')
   expect(screen.getByRole('combobox', { name: 'Goal' })).toHaveValue('gain')
-  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+})
+
+test('one form with one Save, which waits for a change; Discard puts the saved values back', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'female', birthDate: '1990-01-01', heightCm: 170, pal: 1.4 })
+  render(<ProfilePage today="2026-11-17" />)
+  const form = within(await screen.findByRole('form', { name: 'Profile & targets' }))
+  const pal = form.getByRole('textbox', { name: 'Activity level (PAL)' })
+  const save = form.getByRole('button', { name: 'Save' })
+  expect(save).toBeDisabled()
+  expect(form.queryByText('Unsaved changes')).not.toBeInTheDocument()
+
+  await userEvent.clear(pal)
+  await userEvent.type(pal, '1.6')
+  fireEvent.change(form.getByLabelText('Applies from'), { target: { value: '2026-11-10' } })
+  expect(form.getByText('Unsaved changes')).toBeInTheDocument()
+  expect(save).toBeEnabled()
+  await userEvent.click(form.getByRole('button', { name: 'Discard' }))
+  expect(pal).toHaveValue('1.4')
+  expect(form.getByLabelText('Applies from')).toHaveValue('2026-11-17')
+  expect(form.queryByText('Unsaved changes')).not.toBeInTheDocument()
+  expect(save).toBeDisabled()
+
+  await userEvent.clear(pal)
+  await userEvent.type(pal, '1.5')
+  await userEvent.click(save)
+  expect(await form.findByRole('status')).toHaveTextContent('Saved. Applies from 17 Nov.')
+  expect(form.queryByText('Unsaved changes')).not.toBeInTheDocument()
+  expect(save).toBeDisabled()
+  expect((await api.get('/api/profile')).body.pal).toBe(1.5)
+  await userEvent.type(pal, '5')
+  expect(form.queryByRole('status')).not.toBeInTheDocument() // "Saved" is about what was there before
+  expect(form.getByText('Unsaved changes')).toBeInTheDocument()
+})
+
+test('the adaptive estimate, which applies at once, is not part of the form', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'female', birthDate: '1990-01-01', heightCm: 170 })
+  render(<ProfilePage today="2026-11-17" />)
+  expect(await screen.findByRole('heading', { name: 'Adaptive estimate' })).toBeInTheDocument()
+  expect(within(screen.getByRole('form', { name: 'Profile & targets' })).queryByRole('heading', { name: 'Adaptive estimate' })).not.toBeInTheDocument()
 })
 
 test('fills in the profile with the defaults and saves it from today', async () => {
@@ -100,7 +140,8 @@ test('a change applies from the chosen date; earlier days keep the old settings'
   await userEvent.type(screen.getByRole('textbox', { name: 'Carbs (%)' }), '35')
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-  expect(await screen.findByText('Current settings apply from 17 Nov.')).toBeInTheDocument()
+  expect(await screen.findByRole('status')).toHaveTextContent('Saved. Applies from 17 Nov.')
+  expect(screen.queryByText(/^Current settings apply/)).not.toBeInTheDocument() // (the same, said once)
   expect((await api.get('/api/profile?date=2026-11-16')).body).toMatchObject({ goal: 'cut', macroMode: 'perKg' })
   expect((await api.get('/api/profile?date=2026-11-17')).body).toMatchObject({ goal: 'maintain', macroMode: 'ratio', proteinPct: 35 })
 })
@@ -172,6 +213,8 @@ test('says why a profile is refused', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
   expect(await screen.findByRole('alert')).toHaveTextContent('The height must be between 100 and 250 cm.')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Height (cm)' }), '0') // being corrected
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 test('an accepted adaptive base can be entered', async () => {
