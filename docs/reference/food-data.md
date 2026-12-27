@@ -164,7 +164,7 @@ databaseCountry }`; `products` are the OFF products of the food country, `countr
 - Every item has the same shape (see `FoodItem` in `shared/food-data/item.ts`): `id` (`bls:<code>` / `usda:<fdc id>` /
   `off:<barcode>`), `source` (`bls`, `usda`, `off`, `off-live`), name, brand, barcodes, unit, `nutrients` per 100 (kcal, protein, carbs,
   sugar, fat, saturatedFat, fibre, salt; null when unknown), `portions` (`{ name, amount }`, OFF serving and
-  package), quantity, nutriscore, countries, popularity, and `kcalMismatch`: kcal more than 15 % (and 10 kcal) away
+  package), quantity, nutriscore, countries, popularity, `alcohol` (g per 100, null when unknown; only for the next one), and `kcalMismatch`: kcal more than 15 % (and 10 kcal) away
   from 4 × protein + 4 × carbs + 9 × fat (+ 2 × fibre + 7 × alcohol, as on EU labels).
 - `yours` is filled by a hook (`yours` in the options of `registerFoodRoutes`, see `server/food-data/foods.routes.ts`) with your
   foods from `training.db` (see Diary); a copy with `refId` hides that reference food from the other groups. A copy it doesn't

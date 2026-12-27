@@ -4,11 +4,16 @@
   More → Settings → Meal names (`meal_names`, not part of the profile versions, so renaming changes no day).
 - **Your foods** (`foods`): own foods (from a label, per 100 g or ml, kcal needed, the rest optional = unknown), and
   copies of reference foods. Logging a BLS/USDA/OFF food the first time copies it (name, brand, unit, nutrients, its
-  USDA household measures and OFF serving and package as portions, its barcode); later logs use the copy, taken out of
+  USDA household measures and OFF serving and package as portions, its barcode, its alcohol for the kcal check); later logs use the copy, taken out of
   the archive if it is in it. A log, recipe or combo that is refused makes no copy and restores none. Editing a copy
   is your correction; imports never touch it. Foods have portions ("1 Scheibe = 40 g") and barcodes (with or without
   leading zeros is the same code; a barcode belongs to one food, and one that an archived food has is refused saying so). A food that was logged is archived instead of
   deleted; archived foods are left out of the search and the barcode lookup and can be restored.
+- A copy's alcohol (`foods.alcohol`, g per 100) is only for the check of its kcal (`kcalMismatch`, see Food data): most of a
+  wine's come from it. It is not shown and stays when the copy is edited; a recipe has its ingredients' share, worked out
+  as its nutrients are. Own foods have none. Copies from before it was kept get it when the server starts, from
+  `foods.db` (`server/diary/alcohol.ts`), and their recipes with them; one not in there stays as it is, and so
+  does one corrected for the missing alcohol (its kcal fit only without it).
 - **Entries** (`diary_entries`): date, meal, food (none for a quick add), name, amount in g/ml or a count of a portion,
   and a snapshot of the nutrients of that amount. Changing the food later never changes a logged day; changing an
   entry's amount scales its own snapshot. Unknown nutrients count as 0 in the totals.

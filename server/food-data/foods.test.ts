@@ -276,6 +276,7 @@ describe('food search', () => {
         nutriscore: 'a',
         countries: ['Belgium', 'France', 'Germany', 'Portugal', 'Spain', 'Switzerland'],
         popularity: 215,
+        alcohol: null,
         kcalMismatch: false,
       },
     ])
@@ -328,6 +329,7 @@ describe('food search', () => {
       nutriscore: null,
       countries: [],
       popularity: null,
+      alcohol: null,
       kcalMismatch: false,
     }
     const app = await newApp({ yours: { search: (query) => (query === 'hafer flocken' ? [mine] : []) } })
@@ -502,6 +504,7 @@ describe('barcode lookup', () => {
       nutriscore: 'e',
       countries: ['Germany', 'Italy'],
       popularity: 120,
+      alcohol: null,
       kcalMismatch: false,
     })
     expect(calls[0].url).toMatch(/^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/8076809513753\?fields=/)

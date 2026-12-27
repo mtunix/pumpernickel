@@ -106,7 +106,7 @@ them (units, language & format, adding a theme, the tests).
   hook, suggestions; `createFood` makes a food with its portions and barcodes, also for recipes, copies and the
   import. `suggest.ts` scores foods per meal, steady amounts and the usual foods. `meals.ts`: meal keys and names.
   `diary.ts`: entries (logging, changing, copying), day complete, `diaryTotals`; `diary-csv.ts`: the diary CSV.
-  `recipes.ts` and `combos.ts`, with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values):
+  `recipes.ts` and `combos.ts`, with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values); `alcohol.ts` fills in the alcohol of older copies at the start:
   recipes and combos write the diary and your foods through those modules' write functions, not with SQL of their
   own (recipes keep their columns and nutrients on `foods`). Each topic's routes are in its `.routes.ts`:
   `/api/your-foods`, the diary's (entries, copying, the day's status, suggestions, the diary CSV; `diary.routes.ts`

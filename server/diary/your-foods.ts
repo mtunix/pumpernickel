@@ -89,7 +89,8 @@ async function toItems(em: EntityManager, rows: FoodRow[], uses: Map<number, Use
       nutriscore: null,
       countries: [],
       popularity: use.uses,
-      kcalMismatch: kcalMismatch(nutrients, null),
+      alcohol: row.alcohol ?? null,
+      kcalMismatch: kcalMismatch(nutrients, row.alcohol ?? null),
       foodId: id,
       kind: row.kind as FoodKind,
       favourite: row.favourite === 1,
@@ -322,6 +323,7 @@ export const yourFoodIds = (em: EntityManager) => plainRows(em, Food, {}, { fiel
 export type NewFoodOptions = {
   kind?: FoodKind // default 'own'
   refId?: string | null // copies: the reference food
+  alcohol?: number | null // copies: the reference food's, g per 100
   takenBarcodes?: TakenBarcodes // default: skipped for copies, refused otherwise
 }
 
@@ -330,7 +332,7 @@ export type NewFoodOptions = {
  * in (a recipe). food is not checked here: the routes pass it through checkFood first.
  */
 export async function createFood(em: EntityManager, food: FoodInput, options: NewFoodOptions = {}) {
-  const { kind = 'own', refId = null } = options
+  const { kind = 'own', refId = null, alcohol = null } = options
   return em.transactional(async (em) => {
     const time = now()
     const id = await em.insert(Food, {
@@ -341,6 +343,7 @@ export async function createFood(em: EntityManager, food: FoodInput, options: Ne
       unit: food.unit,
       ...food.nutrients,
       kcal: food.nutrients.kcal!, // checked by checkFood (a recipe starts with 0)
+      alcohol,
       favourite: food.favourite ? 1 : 0,
       archived: food.archived ? 1 : 0,
       createdAt: time,
@@ -400,7 +403,7 @@ export async function copyOfRef(em: EntityManager, item: FoodItem) {
   const portions = item.portions.filter((portion, i) => item.portions.findIndex((p) => p.name === portion.name) === i)
   const food = checkFood({ ...item, portions, favourite: false, archived: false })
   try {
-    return await createFood(em, food, { kind: 'copy', refId: item.id })
+    return await createFood(em, food, { kind: 'copy', refId: item.id, alcohol: item.alcohol })
   } catch (error) {
     // Another device logged it for the first time at the same moment (only Postgres lets two write at once): its copy
     // is there now. createFood's own part of the transaction is undone, so the caller's goes on.

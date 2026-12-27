@@ -50,6 +50,7 @@ export type FoodItem = {
   nutriscore: string | null
   countries: string[]
   popularity: number | null
+  alcohol: number | null // g per 100, only used for the kcal check
   kcalMismatch: boolean
   refId?: string // set by the diary on its copies of reference foods (see server/food-data/foods.routes.ts)
 }
@@ -101,6 +102,7 @@ export function itemFromRef(food: RefFood, source: string = food.source): FoodIt
     nutriscore: food.nutriscore,
     countries: food.countries,
     popularity: food.popularity,
+    alcohol: food.alcohol,
     kcalMismatch: kcalMismatch(food.nutrients, food.alcohol),
   }
 }

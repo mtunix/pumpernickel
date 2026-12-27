@@ -5,12 +5,14 @@ import { startPruningSignIns } from './auth/sessions.ts'
 import { authSettings, passkeysOffNote } from './auth/settings.ts'
 import { clientDir, serveClient } from './platform/client.ts'
 import { openDatabase } from './db.ts'
+import { fillAlcohol } from './diary/alcohol.ts'
 import { startCompletingPastDays } from './diary/diary.ts'
 import { currentFoodCountry, envFoodCountry } from './food-data/country.ts'
 import { createFoodImportRunner } from './food-data/import-runner.ts'
 import { foodImportMode, startFoodImportSchedule } from './food-data/import-schedule.ts'
 import { startPruningIdempotencyKeys } from './platform/idempotency.ts'
-import { defaultFoodsDbPath } from './food-data/store.ts'
+import { findById } from './food-data/database.ts'
+import { defaultFoodsDbPath, openFoodsStore } from './food-data/store.ts'
 import { listen, listenAddress, listenPort } from './platform/listen.ts'
 import { databaseConfig, makeDefaultFolder, sqlitePathOf, type Orm } from './platform/orm.ts'
 import { rateLimitScale, trustProxySetting } from './platform/rate-limit.ts'
@@ -122,6 +124,11 @@ startPruningIdempotencyKeys(orm) // answers kept for replayed offline writes go 
 startPruningSignIns(orm, auth) // ended sessions, devices nobody uses and old links, once an hour
 startPurgingDeletedAccounts(orm) // accounts deleted 30 days ago, with all their data: at start, then once a day
 await startCompletingPastDays(orm) // a day with entries counts as complete once it is over, unless unmarked then
+// Copies of reference foods from before their alcohol was kept get it from foods.db, if it is there.
+const foodsStore = openFoodsStore(foodsDbPath)
+const foodsDb = foodsStore.get()
+if (foodsDb) await fillAlcohol(orm, (refId) => findById(foodsDb, refId)?.alcohol ?? null)
+foodsStore.close()
 // Outside requests: each check reads the food country on a fork of its own.
 startFoodImportSchedule(importRunner, {
   mode: importMode,

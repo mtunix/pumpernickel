@@ -40,17 +40,23 @@ const milk = { name: 'Milch 1,5 %', unit: 'ml', nutrients: { kcal: 47, protein: 
 describe('recipe nutrients', () => {
   test('sum of the ingredients ÷ the cooked weight, else ÷ the raw weight; one portion = weight ÷ portions', () => {
     const ingredients = [
-      { amount: 200, nutrients: { kcal: 100, ...nothing, protein: 10, fibre: 2 } },
-      { amount: 300, nutrients: { kcal: 50, ...nothing, protein: 1 } },
+      { amount: 200, nutrients: { kcal: 100, ...nothing, protein: 10, fibre: 2 }, alcohol: 10 },
+      { amount: 300, nutrients: { kcal: 50, ...nothing, protein: 1 }, alcohol: null },
     ]
     // 200 + 150 kcal, 20 + 3 g protein in 500 g raw
     expect(recipeNutrients(ingredients, null, null)).toEqual({
       per100: { kcal: 70, ...nothing, protein: 4.6, fibre: 0.8 }, // fibre: unknown in one ingredient counts as 0
+      alcohol: 4,
       weight: 500,
       portion: null,
     })
     // cooked down to 400 g, 3 portions
-    expect(recipeNutrients(ingredients, 400, 3)).toEqual({ per100: { kcal: 87.5, ...nothing, protein: 5.75, fibre: 1 }, weight: 400, portion: 133.3 })
+    expect(recipeNutrients(ingredients, 400, 3)).toEqual({
+      per100: { kcal: 87.5, ...nothing, protein: 5.75, fibre: 1 },
+      alcohol: 5,
+      weight: 400,
+      portion: 133.3,
+    })
   })
 })
 

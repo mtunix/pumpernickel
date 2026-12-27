@@ -35,6 +35,7 @@ export const Food = defineEntity({
     recipeWeight: p.type(RealType).nullable(), // recipes: cooked weight in g; NULL = sum of the ingredients
     recipePortions: p.type(RealType).nullable(), // recipes: number of portions; NULL = none
     userId: owner, // the person's (owner.ts)
+    alcohol: p.type(RealType).nullable(), // copies and recipes: g per 100, only for the kcal check; NULL = not known
   },
   uniques: [{ name: 'foods_ref_id_unique', properties: ['userId', 'refId'] }],
   checks: [

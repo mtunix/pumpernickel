@@ -99,6 +99,7 @@ const afterBaseline = [
   'climbs',
   'equipment',
   'swaps',
+  'alcohol',
 ]
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
@@ -196,7 +197,7 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   // 08:00 became its time's (any time), the reminder sent that day the time's (supplement_slot_reminders). A set's
   // bands came later too (band_sets): none. So did holidays: every plan from before is a usual one, without an end; and
   // assisted exercises, and those of the library: none is; and an exercise's rest: none has one. Nor is a muscle group
-  // a secondary one of an exercise, and what an exercise needs is not said; nor what was done instead of a skipped one.
+  // a secondary one of an exercise, and what an exercise needs is not said; nor what was done instead of a skipped one, or a food's alcohol.
   const planEntries = kept.plan_entries.map((row) => ({ ...row, minutes: null }))
   const supplements = kept.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null }))
   expect(sent).toMatchObject({ date: '2026-01-05', supplement_id: 1, sent_at: '2026-01-05T08:00:00.000Z' })
@@ -208,6 +209,7 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
     exercise_groups: kept.exercise_groups.map((row) => ({ ...row, secondary: 0 })),
     plan_entries: planEntries,
     set_details: kept.set_details.map((row) => ({ ...row, bands: null })),
+    foods: kept.foods.map((row) => ({ ...row, alcohol: null })),
     skipped_exercises: kept.skipped_exercises.map((row) => ({ ...row, instead_id: null })),
     supplements,
     supplement_slot_reminders: [{ row_id_: 1, slot: 'any', remind_by: '08:00' }],

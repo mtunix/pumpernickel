@@ -6,23 +6,29 @@ import { nutrientKeys, nutrientsOf, round, type Nutrients } from '../../shared/f
 import { plainRows } from '../platform/orm-types.ts'
 import { Food, FoodPortion, RecipeIngredient } from './entities.ts'
 
-export type Ingredient = { amount: number; nutrients: Nutrients } // amount in the ingredient's unit, nutrients per 100
+/** amount in the ingredient's unit; nutrients and alcohol (g) per 100 of it. */
+export type Ingredient = { amount: number; nutrients: Nutrients; alcohol: number | null }
 
 /**
  * Per 100 g of the recipe = the sum of the ingredients' nutrients ÷ the cooked weight (or, without one, the sum of
  * the raw amounts; ml count as g). A nutrient is unknown only when no ingredient knows it; otherwise the unknown
- * ones count as 0, as in the diary totals. One portion = the weight ÷ portions.
+ * ones count as 0, as in the diary totals; so does its alcohol. One portion = the weight ÷ portions.
  */
 export function recipeNutrients(ingredients: Ingredient[], cookedWeight: number | null, portions: number | null) {
   const raw = ingredients.reduce((total, ingredient) => total + ingredient.amount, 0)
   const weight = cookedWeight ?? raw
-  const per100 = {} as Nutrients
-  for (const key of nutrientKeys) {
-    const known = ingredients.filter((ingredient) => ingredient.nutrients[key] !== null)
-    const total = known.reduce((sum, ingredient) => sum + (ingredient.nutrients[key]! * ingredient.amount) / 100, 0)
-    per100[key] = known.length && weight > 0 ? round((total * 100) / weight) : key === 'kcal' ? 0 : null
+  const per100Of = (value: (ingredient: Ingredient) => number | null) => {
+    const known = ingredients.filter((ingredient) => value(ingredient) !== null)
+    const total = known.reduce((sum, ingredient) => sum + (value(ingredient)! * ingredient.amount) / 100, 0)
+    return known.length && weight > 0 ? round((total * 100) / weight) : null
   }
-  return { per100, weight, portion: portions && weight > 0 ? round(weight / portions, 1) : null }
+  const per100 = Object.fromEntries(nutrientKeys.map((key) => [key, per100Of(({ nutrients }) => nutrients[key])])) as Nutrients
+  return {
+    per100: { ...per100, kcal: per100.kcal ?? 0 },
+    alcohol: per100Of(({ alcohol }) => alcohol),
+    weight,
+    portion: portions && weight > 0 ? round(weight / portions, 1) : null,
+  }
 }
 
 /**
@@ -34,9 +40,12 @@ export async function storeRecipeNutrients(em: EntityManager, recipeId: number) 
   if (!recipe) return
   const rows = await plainRows(em, RecipeIngredient, { recipeId }, { fields: ['foodId', 'amount'], orderBy: { position: 'asc', id: 'asc' } })
   const foods = new Map((await plainRows(em, Food, { id: { $in: rows.map((row) => row.foodId) } })).map((food) => [food.id, food]))
-  const ingredients = rows.map((row) => ({ amount: row.amount, nutrients: nutrientsOf(foods.get(row.foodId)!) }))
-  const { per100, portion } = recipeNutrients(ingredients, recipe.recipeWeight ?? null, recipe.recipePortions ?? null)
-  await em.nativeUpdate(Food, { id: recipeId }, { unit: 'g', ...per100, kcal: per100.kcal!, updatedAt: new Date().toISOString() })
+  const ingredients = rows.map((row) => {
+    const food = foods.get(row.foodId)!
+    return { amount: row.amount, nutrients: nutrientsOf(food), alcohol: food.alcohol ?? null }
+  })
+  const { per100, alcohol, portion } = recipeNutrients(ingredients, recipe.recipeWeight ?? null, recipe.recipePortions ?? null)
+  await em.nativeUpdate(Food, { id: recipeId }, { unit: 'g', ...per100, alcohol, updatedAt: new Date().toISOString() })
   await em.nativeDelete(FoodPortion, { foodId: recipeId })
   if (portion) await em.insert(FoodPortion, { foodId: recipeId, name: 'Portion', amount: portion, position: 0 })
 }

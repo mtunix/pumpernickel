@@ -143,7 +143,7 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     // reminder at 08:00 became its time's (any time), and the reminder sent that day the time's (supplement_slot_reminders).
     // A set's bands came later too (band_sets): none. So did holidays: every plan from before is a usual one, without an
     // end; assisted exercises, and those of the library: none is; and an exercise's rest: none has one. Nor is
-    // a muscle group a secondary one, and what an exercise needs is not said; nor what was done instead of a skipped one.
+    // a muscle group a secondary one, and what an exercise needs is not said; nor what was done instead of a skipped one, or a food's alcohol.
     expect(withoutOwner).toEqual({
       ...data,
       plans: data.plans.map((row) => ({ ...row, kind: 'usual', ends_on: null, equipment: null })),
@@ -151,6 +151,7 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
       exercise_groups: data.exercise_groups.map((row) => ({ ...row, secondary: 0 })),
       plan_entries: data.plan_entries.map((row) => ({ ...row, minutes: null })),
       set_details: data.set_details.map((row) => ({ ...row, bands: null })),
+      foods: data.foods.map((row) => ({ ...row, alcohol: null })),
       skipped_exercises: data.skipped_exercises.map((row) => ({ ...row, instead_id: null })),
       supplements: data.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null })),
       supplement_slot_reminders: [{ slot: 'any', remind_by: '08:00' }],

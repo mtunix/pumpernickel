@@ -1,0 +1,15 @@
+import { Migration } from '@mikro-orm/migrations';
+
+export class Migration20261227175423_alcohol extends Migration {
+
+  override name = 'Migration20261227175423_alcohol';
+
+  override up(): void | Promise<void> {
+    this.addSql(`alter table "foods" add "alcohol" double precision null;`);
+  }
+
+  override down(): void | Promise<void> {
+    this.addSql(`alter table "foods" drop column "alcohol";`);
+  }
+
+}
