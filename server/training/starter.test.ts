@@ -138,6 +138,8 @@ const releasedIds = [
   'band-overhead-press',
   'elevated-pike-push-up',
   'handstand-push-up',
+  'wall-walk',
+  'chest-to-wall-handstand',
   'dumbbell-front-raise',
   'cable-lateral-raise',
   'band-lateral-raise',

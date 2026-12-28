@@ -311,9 +311,10 @@
     unlinked "Pike push-ups" are among the first three for a military press. Only here: Exercises still lists it as not
     said.
   - **Nothing risky first**: the library's demanding exercises (`demanding`: max hangs and repeaters, Nordic curls,
-    handstand, archer and one-arm push-ups, archer and weighted pull-ups, lock-offs, front levers, ring dips, pistol and
-    sissy squats, Copenhagen planks) are only offered for one that is demanding itself; one of yours always is. And of a
-    family's equals the easiest is the first choice: sliding leg curls before Nordic curl negatives.
+    handstand, archer and one-arm push-ups, wall walks and handstands, archer and weighted pull-ups, lock-offs, front
+    levers, ring dips, pistol and sissy squats, Copenhagen planks) are only offered for one that is demanding itself; one
+    of yours always is. And of a family's equals the easiest is the first choice: sliding leg curls before Nordic curl
+    negatives.
   - Example, a holiday with bands, a pull-up bar and a 20 mm edge (a hangboard): for a military press (barbell) Pike
     push-up, Band overhead press, Elevated pike push-up; for single-leg Romanian deadlifts (dumbbells) Band Romanian
     deadlift, Band leg curl, Nordic curl negatives, which come second when they are yours.

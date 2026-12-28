@@ -178,6 +178,10 @@ export const howTo: HowTo = {
     'Put your feet on a chair or box, hands on the floor, hips high above your shoulders. Lower your head towards the floor slowly, then push up. Whatever your feet stand on must not slide, and a cushion under your head is a good idea at first.',
   'handstand-push-up':
     'Kick up into a handstand against a wall, hands a little wider than your shoulders, stomach tight. Lower slowly until your head touches lightly, then press up. Never drop onto your head: start once elevated pike push-ups are easy and you can hold the handstand for 30 seconds, and put a firm cushion there.',
+  'wall-walk':
+    "Start in a push-up position with the soles of your feet at a wall. Walk your feet up it and your hands towards it in small steps until your chest is near the wall, then walk back down just as slowly. Keep your stomach tight so that your back doesn't sag, and head back while you still have the strength for the way down.",
+  'chest-to-wall-handstand':
+    "Walk up a wall as in a wall walk, until your hands are about a hand's length from it and only your toes touch it. Push the floor away, shoulders up to your ears, body in one line, and keep breathing. Don't let your back arch; hold for only a few seconds at first, and walk down before your arms get tired.",
   'dumbbell-front-raise':
     'Stand with light dumbbells in front of your thighs. Raise your arms straight ahead up to shoulder height, then lower slowly. Leaning back to swing them up is the usual mistake.',
   'cable-lateral-raise':

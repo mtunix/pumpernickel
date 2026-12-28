@@ -173,6 +173,10 @@ export const howTo: HowTo = {
     'Stell die Füße auf einen Stuhl oder eine Box, die Hände auf den Boden, die Hüfte hoch über den Schultern. Senk den Kopf langsam zum Boden und drück dich hoch. Worauf die Füße stehen, darf nicht rutschen; ein Kissen unter dem Kopf ist am Anfang eine gute Idee.',
   'handstand-push-up':
     'Schwing dich an einer Wand in den Handstand, die Hände etwas breiter als die Schultern, der Bauch angespannt. Senk dich langsam ab, bis der Kopf leicht den Boden berührt, und drück dich hoch. Lass dich nie auf den Kopf fallen: Fang erst an, wenn Pike-Push-ups mit erhöhten Füßen leichtfallen und du den Handstand 30 Sekunden hältst, und leg ein festes Kissen hin.',
+  'wall-walk':
+    'Geh in die Liegestützposition, die Fußsohlen an einer Wand. Lauf mit den Füßen die Wand hoch und mit den Händen in kleinen Schritten auf sie zu, bis die Brust nah an der Wand ist, und genauso langsam wieder runter. Halte den Bauch fest, damit der Rücken nicht durchhängt, und kehr um, solange die Kraft noch für den Rückweg reicht.',
+  'chest-to-wall-handstand':
+    'Lauf wie beim Wall Walk die Wand hoch, bis die Hände etwa eine Handlänge vor ihr stehen und nur noch die Zehen sie berühren. Drück dich aus den Schultern vom Boden weg, der Körper in einer Linie, und atme weiter. Geh nicht ins Hohlkreuz; halte anfangs nur ein paar Sekunden und lauf zurück, bevor die Arme müde werden.',
   'dumbbell-front-raise':
     'Steh mit leichten Kurzhanteln vor den Oberschenkeln. Heb die Arme gerade nach vorn bis auf Schulterhöhe und senk sie langsam. Sich zurückzulehnen und Schwung zu holen ist der häufigste Fehler.',
   'cable-lateral-raise':
