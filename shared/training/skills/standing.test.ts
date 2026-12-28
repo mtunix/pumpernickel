@@ -275,18 +275,14 @@ describe('after a move up and back', () => {
       expect(upTo('pike-push-up', 8, 'elevated-pike-push-up')).toBe(10)
     })
 
-    test('a second time within a year: twice as much', () => {
+    test('each failed move asks for a fifth more than was reached before that one', () => {
       const eighteen = [18, 18, 18]
-      const twice = { ...elsewhere(next, ...failed, at('2026-10-26', 3, 3), at('2026-10-29', 3, 3)), date: '2026-11-05' }
-      expect(tuck(sessions(full, full, at('2026-10-19', ...eighteen), at('2026-10-22', ...eighteen), at('2026-11-02', ...eighteen)), twice)?.upTo).toBe(36)
-    })
-
-    test('a time more than a year ago counts no more', () => {
-      const list = [at('2025-10-01', ...full), at('2025-10-20', ...full), at('2026-10-05', ...full), at('2026-10-08', ...full), at('2026-10-19', ...full)]
-      const again = (first: string, second: string) =>
-        tuck(sessions(...list), { ...elsewhere(next, at(first, 3), at(second, 3), ...failed), date: '2026-10-20' })?.upTo
-      expect(again('2025-10-10', '2025-10-14')).toBe(18)
-      expect(again('2025-10-25', '2025-10-28')).toBe(30)
+      const list = sessions(full, full, at('2026-10-19', ...eighteen), at('2026-10-22', ...eighteen), at('2026-11-02', ...eighteen))
+      const twice = elsewhere(next, ...failed, at('2026-10-26', 3, 3), at('2026-10-29', 3, 3))
+      expect(tuck(list, { ...twice, date: '2026-11-05' })).toMatchObject({ standing: null, upTo: 22 })
+      // Weaker after a break, and moved up by hand: only the last one counts.
+      const weaker = sessions([20, 20, 20], [20, 20, 20], at('2026-10-19', ...full), at('2026-10-22', ...full), at('2026-11-02', ...full))
+      expect(tuck(weaker, { ...twice, date: '2026-11-05' })?.upTo).toBe(18)
     })
 
     test('of two next steps on a day the better counts', () => {
@@ -334,6 +330,9 @@ describe('after a move up and back', () => {
       const warm = [7, 7]
       const list = sessions(full, full, at('2026-10-12', ...warm), at('2026-10-15', ...warm), at('2026-10-19', ...full), at('2026-10-22', ...full))
       expect(tuck(list, { ...day, date: '2026-10-26' })).toMatchObject({ standing: null, upTo: 18 })
+      const longer = [...list.slice(0, 4), ...sessions(at('2026-10-17', ...warm)), ...list.slice(4)]
+      const threeDays = elsewhere(next, ...failed, at('2026-10-17', 3))
+      expect(tuck(longer, { ...threeDays, date: '2026-10-26' })?.upTo).toBe(18)
       const below = elsewhere('tuck-front-lever', at('2026-10-12', ...warm), at('2026-10-15', ...warm))
       expect(advanced(sessions(...failed), below)?.standing).toBe('back')
     })

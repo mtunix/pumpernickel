@@ -23,8 +23,6 @@ import type { Target } from './skills.ts'
 
 /** How long after a failed move up a step asks for more than its target: half a year. */
 const failedDays = 182
-/** How far back such moves count together. */
-const yearDays = 364
 
 /**
  * An entry of the Training day as a step. to: the steps to go to (library ids), empty without a standing; upTo: the
@@ -94,15 +92,14 @@ type StepDay = { date: string; tooHard: boolean; trained?: boolean }
 
 const datesOf = (days: readonly { date: string }[]) => days.map(({ date }) => date)
 
-/** The days one of these steps was done on in the last year before the day, oldest first; of two on a day the better. */
+/** The days one of these steps was done on before the day, oldest first; of two on a day the better. */
 function daysOf(steps: string[], { own, date: on }: { own: readonly LoggedExercise[]; date: string }): StepDay[] {
-  const from = addDays(on, -yearDays)
   const byDate = new Map<string, StepDay>()
   for (const id of steps) {
     const { target } = stepOf(id)!.step
     const mine = own.filter(({ libraryId }) => libraryId === id)
     const sessions = new Map(stepSessions(mine).map((session) => [session.date, session]))
-    for (const date of mine.flatMap(({ doneOn }) => doneOn).filter((date) => date > from && date < on)) {
+    for (const date of mine.flatMap(({ doneOn }) => doneOn).filter((date) => date < on)) {
       const session = sessions.get(date) // (none: nothing noted, or it can't be judged)
       const that = byDate.get(date)
       const tooHard = !!session && isTooHard(session, target) && that?.tooHard !== false
@@ -134,22 +131,19 @@ function wasTooHard(stay: StepDay[]) {
 
 /**
  * What a step asks for after a failed move up, one that ended with the next step too hard, or one would move up and back
- * without end: a fifth more than was reached before it (15 → 18 s, 3 → 4 reps), twice as much after a second one within
- * a year. Half a year after the last it is forgotten. 0: nothing more; so also for a move made before the target was
- * reached, or from an easier setting than now.
+ * without end: a fifth more than was reached before the last such move (15 → 18 s, then 18 → 22 s), so each new try
+ * follows real progress. 0, nothing more: when that is long ago, for a move made before the target was reached, and for
+ * one from an easier setting than now.
  */
 function amountAfterFailing(target: Target, sessions: StepSession[], away: StepDay[][], on: string) {
-  const failed = away.filter(wasTooHard).flatMap((stay) => {
-    const before = countedFor(
-      target,
-      sessions.filter(({ date }) => date < stay[0].date),
-    ).slice(-2)
-    const amount = Math.max(0, ...before.map((session) => amountReached(session, target)))
-    return amount < target.amount || isEasier(before.at(-1)!, sessions.at(-1)!) ? [] : [{ amount, until: addDays(stay.at(-1)!.date, failedDays) }]
-  })
-  if (!failed.some(({ until }) => on < until)) return 0
-  const most = Math.max(...failed.map(({ amount }) => amount))
-  return failed.length > 1 ? most * 2 : Math.ceil((most * 6) / 5)
+  const failed = away.filter(wasTooHard).at(-1)
+  if (!failed || on >= addDays(failed.at(-1)!.date, failedDays)) return 0
+  const before = countedFor(
+    target,
+    sessions.filter(({ date }) => date < failed[0].date),
+  ).slice(-2)
+  const reached = Math.max(0, ...before.map((session) => amountReached(session, target)))
+  return reached < target.amount || isEasier(before.at(-1)!, sessions.at(-1)!) ? 0 : Math.ceil((reached * 6) / 5)
 }
 
 /** The reps to plan a new step with: from 60 % of its target up to it, "5–8", "9–15 s". */

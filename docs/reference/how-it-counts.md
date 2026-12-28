@@ -243,13 +243,13 @@
     - In the same way back needs both sessions in one stay, with no day at the step before between them or since, and
       passes over those on a day that step was trained. Moved up again, one isn't sent back by the sessions of last time.
     - **After a failed move**, a stay that ended with the next step too hard twice in a row, the target alone is not
-      enough: `upTo` is a fifth more than was reached before the move, rounded up, and twice as much after a second one
-      within a year. Reached is what every set asked for came to, the better of the last two sessions. The tuck at 15, 15,
-      15, the advanced tuck too hard on 12 and 15 October: back at the tuck it asks for 18 s, after a second time from
-      18 s for 36 s; 3 negatives become 4, 8 pike push-ups 10. Without this a person on a plateau would move up and back
-      without end.
-    - It is forgotten half a year (182 days) after the last failed move. It never counts for who moved up before reaching
-      the target, nor at a harder setting than before the move. Moving by hand is always possible.
+      enough: `upTo` is a fifth more than was reached before that move, rounded up. Reached is what every set asked for
+      came to, the better of the last two sessions. The tuck at 15, 15, 15, the advanced tuck too hard on 12 and 15
+      October: back at the tuck it asks for 18 s, and after failing again from there for 22 s; 3 negatives become 4,
+      8 pike push-ups 10. So each new try follows real progress, and nobody moves up and back without end.
+    - Only the last failed move counts, and half a year (182 days) after it it is forgotten. It asks for nothing more of
+      who moved up before reaching the target, nor at a harder setting than before the move. Moving by hand is always
+      possible.
     - `GET /api/days/:date` sends it as `skill: { id, standing, to, upTo }` with each entry whose exercise is linked to
       such a step, an extra too (`skillsOn` in `server/training/skills.ts`); every other entry has no `skill`. Each
       exercise goes by its own sessions, also when two are one step.
