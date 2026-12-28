@@ -1,7 +1,7 @@
 node_modules
 dist
 dist-standalone
-data
+/data
 .cache
 docker-compose.override.yml
 .claude/worktrees/

@@ -192,9 +192,7 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
                 )}
               </li>
             )}
-            {profile.lastWeight && (
-              <li>{t.lastWeight(formatWeight(profile.lastWeight.kg, getUnits(), { digits: 2 }), shortDay(profile.lastWeight.date))}</li>
-            )}
+            {profile.lastWeight && <li>{t.lastWeight(formatWeight(profile.lastWeight.kg, getUnits(), { digits: 2 }), shortDay(profile.lastWeight.date))}</li>}
           </ul>
           <p className="mt-1 text-xs text-muted-foreground">{t.noProfile}</p>
         </div>
