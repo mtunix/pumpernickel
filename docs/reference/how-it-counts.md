@@ -171,6 +171,20 @@
     is no change. The reps are those of the session's weekday; a session on a weekday the exercise isn't planned on goes by the reps that plan has on its other days;
     an exercise that plan doesn't have, or one the day shown doesn't plan (an extra), has none to compare and keeps both.
     A plan edited in place counts as if it had always been so.
+- **Skills** (`shared/training/skills/`): a skill is a goal, such as the front lever, and the steps on the way to it.
+  Each step is an exercise of the library with a **target**, sets of so many reps or seconds as that exercise counts them
+  (for one side where it does). `skills.ts` holds them:
+  - **Front lever** (`front-lever`, held with straight arms): tuck 3 × 15 s → advanced tuck 3 × 12 s → one leg 3 × 10 s
+    or straddle 3 × 10 s → front lever 1 × 5 s. Needs pull-up 1 × 8, inverted row 3 × 8 and hollow hold 3 × 30 s.
+  - **Handstand push-up** (`handstand-push-up`): pike push-up 3 × 8 → elevated pike push-up 3 × 8 → negative 3 × 3, 5 s
+    down each → handstand push-up 3 × 5. Needs push-up 3 × 8, and before the negatives the wall handstand 3 × 30 s.
+  - **Wall handstand** (`wall-handstand`): wall walk 3 × 5 → chest-to-wall handstand 3 × 30 s. Needs nothing. It is a
+    skill of its own because the handstand push-up needs it.
+  - A step comes after the one above it, or after any one of those it names (`after`). Its **level** is one more than the
+    highest of these: the one-leg and the straddle front lever are both 3, the full one 4 (`graph.ts`).
+  - The **needs** are what usually comes first. They block nothing.
+  - The targets are coaching conventions, not measured values. An id is permanent. An exercise is a step of at most one
+    skill, every step leads to its goal, and no order goes against a family's (`skills.test.ts`).
 - **% of body weight**: exercises with "kg added to body weight" (weighted ones; pull-ups, hangs, lock-offs, dips are
   marked when the column is added, `exercises.bodyweight`) show sets as (body + kg) / body, with the 7-day average
   weight of the set's date (`bodyKg` in the day, last time, the record, sessions and records): on Today's "Last time"

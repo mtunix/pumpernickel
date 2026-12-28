@@ -17,6 +17,8 @@ them (units, language & format, adding a theme, the tests).
     `training/holidays.ts`: the holiday a date lies in (`holidayOn`, compared as the databases compare text);
   - `training/stall.ts`: whether an exercise's last sessions brought no progress (`stallOf`), and the kg to use in the
     lighter week after it and to go back to then (`lighterWeek`);
+  - `training/skills/`: the skills one can follow (see How it counts). `skills.ts`, their steps, targets and needs, plain
+    data; `graph.ts`, which step comes before and after which, and its level;
   - `training/week.ts`: what a set counts for a muscle group (`shareOf`) and a week's sets per group, done and still
     planned (`weekTotals`), also run offline by the client;
   - `training/swaps.ts`: what can stand in for an exercise with the equipment there is, the best first;
