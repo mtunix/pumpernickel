@@ -264,7 +264,7 @@ them (units, language & format, adding a theme, the tests).
     `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
   - `skills/`: `SkillsPage` (More → Skills: the list, or one skill), `SkillPage` (one: following it, its way), `SkillPath` (the way
-    with a stop per step), `StepSheet` (going to another step: the choice and what the plan gets, `step-plan.ts`), `SkillLine` (the sessions so far as a line and a table), `open-skill.ts` (the
+    with a stop per step), `StepSheet` (going to another step: the choice and what the plan gets, as `GET /api/skills/:id/step` answers it), `SkillLine` (the sessions so far as a line and a table), `open-skill.ts` (the
     way to a skill's page), `skill-text.ts` (how a skill, a target and its amounts are written).
   - `exercises/`: `ExercisesPage` (its tabs), `ExercisesTab` (your exercises, the muscle groups, the archive),
     `ExerciseCard` (one exercise: its small fields in `exercise-fields.tsx`, what a set logs in `per-set.ts`, its muscle

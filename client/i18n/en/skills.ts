@@ -1,8 +1,10 @@
 // More → Skills (training/skills/): the skills to follow, and one with the steps on the way to it. Exercises go by their
 // names in the library, and so does a skill (its goal's) unless it has a name here.
 
-/** What the sheet says of the days of a holiday: "holiday" (en-GB) or "vacation" (en-US, en/us.ts). */
+/** What the sheet says of a holiday the move starts in, whose own week stays: "holiday" (en-GB) or "vacation" (en-US, en/us.ts). */
 export const afterHolidayText = (holiday: 'holiday' | 'vacation') => ({
+  /** Before the tap. date: "Monday 14 December" */
+  afterYourHoliday: (date: string) => `After your ${holiday}, from ${date}.`,
   afterHoliday: (name: string, until: string) => `Your ${holiday} keeps its own week until ${until}. After that, ${name} is in your plan.`,
 })
 
@@ -79,13 +81,23 @@ export const skills = {
     openNeeds: (needs: string) => `Usually comes first and is still open: ${needs}. You can start anyway.`,
     howTo: (name: string) => `How it’s done: ${name}`,
     inPlaceOf: (name: string) => `In your plan, in place of ${name}`,
-    /** Of a day the step is planned on already: the other one goes. */
-    already: 'Already planned',
+    /** Over the days of a later plan that has the old step too. date: "4 Jan 2027" */
+    alsoFrom: (date: string) => `And in your plan from ${date} on`,
+    /** Before the sets of a day the step is planned on already: the other one goes. */
+    already: 'Already planned:',
     fromToday: 'From today.',
     fromTomorrow: (name: string) => `From tomorrow, as you have done ${name} today.`,
+    fromTomorrowOn: 'From tomorrow.',
+    /** Only a later plan has the step it takes the place of. */
+    fromLaterPlan: (date: string) => `Only from ${date} on, when that plan starts.`,
     whichDays: 'On which days?',
+    whichMoreDays: 'On which other days?',
     eachTime: (sets: string) => `To start with, ${sets} each time. You can change that in your plan.`,
     putInPlan: 'Put it in my plan',
+    /** For NotLoaded: "… hasn't been loaded on this phone yet" */
+    preview: 'What changes in your plan',
+    /** After a tap that was refused, as the plan was changed on another device; what it does now is below. */
+    changedMeanwhile: 'Your plan has changed meanwhile. This is how it looks now.',
     moved: 'Your plan is changed',
     counts: (name: string, from: string) => `${name} is in your plan from ${from}.`,
     today: 'today',

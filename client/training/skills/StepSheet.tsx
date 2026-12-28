@@ -1,28 +1,28 @@
 // Going to another step of a skill: the next one, the one to choose of two, one step back, or a first one for the plan.
-// It shows what the step asks for and what changes in the plan, then does it with one tap and says from when it counts.
+// It shows what the step asks for and what changes in the plan, as the server works it out (StepPreview), then does it with
+// one tap and says from when it counts.
 // Opened from the skill's page (SkillPage.tsx) and from the hint on Training (day/NextStepHint.tsx).
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { CircleCheck, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import type { SkillDetail, StepAnswer, StepMoved } from '../../../shared/training/skills/answers.ts'
+import type { PreviewDay, SkillDetail, StepAnswer, StepMoved, StepPreview } from '../../../shared/training/skills/answers.ts'
 import { levelOf, levelsOf, nextOf, previousOf, skillOf, stepOf } from '../../../shared/training/skills/graph.ts'
 import type { Skill } from '../../../shared/training/skills/skills.ts'
 import { plannedReps } from '../../../shared/training/skills/standing.ts'
-import { api } from '../../common/api.ts'
-import { addDays, formatShortDayOrDate, weekdayName } from '../../common/dates.ts'
+import { api, isSavedCopy } from '../../common/api.ts'
+import { addDays, formatDay, formatShortDayOrDate, weekdayName } from '../../common/dates.ts'
 import { ErrorLine } from '../../common/ErrorLine.tsx'
+import { NotLoaded } from '../../common/NotLoaded.tsx'
 import { usePageData } from '../../common/page-data.ts'
 import { useBusy } from '../../common/use-busy.ts'
-import { useT } from '../../i18n/index.ts'
+import { getT, useT } from '../../i18n/index.ts'
 import { useStatus } from '../../offline/status.ts'
 import { ExerciseInfo } from '../exercises/ExerciseInfo.tsx'
 import { libraryExercise } from '../exercises/library.ts'
-import { planOn } from '../plan/plan-dates.ts'
-import type { Day, Exercise, Plan, PlanEntry } from '../types.ts'
-import { countsSeconds, exerciseName, targetText } from './skill-text.ts'
-import { linkedTo, movedIn } from './step-plan.ts'
+import type { Exercise } from '../types.ts'
+import { countsSeconds, exerciseName, targetText, weekdaysText } from './skill-text.ts'
 
 /** to: the step to go to, or those to choose from; from: the one whose place in the plan it takes (all library ids). */
 export type StepMove = { skill: string; to: string[]; from?: string }
@@ -31,6 +31,7 @@ export function StepSheet(props: {
   move: StepMove | undefined // undefined: closed
   today: string
   onMoved: (moved: StepMoved) => void // the plan has it; the sheet stays open and says so
+  onRefused: () => void // it hasn't: what is behind the sheet may be out of date, so it is to be read again
   onClose: () => void
   focusAfter: () => void // closed after that, when the button that opened it may have gone
 }) {
@@ -60,6 +61,7 @@ export function StepSheet(props: {
               moved.current = true
               props.onMoved(answer)
             }}
+            onRefused={props.onRefused}
             onClose={props.onClose}
           />
         )}
@@ -69,54 +71,53 @@ export function StepSheet(props: {
 }
 
 /** What is in the sheet: only there while it is open, so everything is read afresh each time. */
-function Move({ move, today, onMoved, onClose }: { move: StepMove; today: string; onMoved: (moved: StepMoved) => void; onClose: () => void }) {
+function Move(props: { move: StepMove; today: string; onMoved: (moved: StepMoved) => void; onRefused: () => void; onClose: () => void }) {
+  const { move, today, onMoved, onRefused, onClose } = props
   const all = useT()
   const t = all.skills.sheet
   const skill = skillOf(move.skill)!
   const { online } = useStatus()
   const detail = usePageData<SkillDetail>(`/api/skills/${move.skill}`)
   const exercisesRead = usePageData<Exercise[]>('/api/exercises')
-  const day = usePageData<Day>(move.from ? `/api/days/${today}` : null)
-  const plansRead = usePageData<Plan[]>('/api/plans')
   const [picked, setPicked] = useState(move.to.length === 1 ? move.to[0] : undefined)
   const [weekdays, setWeekdays] = useState<number[]>([])
   const [infoOpen, setInfoOpen] = useState(false)
-  const [error, setError] = useState('')
+  const [refused, setRefused] = useState<{ error: string; to: string; from?: string; preview: StepPreview }>() // and what was shown then
   const [moved, setMoved] = useState<StepMoved>()
   const [busy, run] = useBusy()
 
-  const exercises = exercisesRead.data
-  const from = move.from && exercises ? linkedTo(exercises, move.from) : []
-  // Sets of the old step today: the new one starts tomorrow, as on the server.
-  const isDoneToday = !!day.data?.entries.some((entry) => from.includes(entry.exerciseId) && entry.setsDone > 0)
-  const plan = plansRead.data && planOn(plansRead.data, isDoneToday ? addDays(today, 1) : today)
-  const planRead = usePageData<PlanEntry[]>(plan ? `/api/plan?plan=${plan.id}` : null)
-  const entries = plansRead.data && !plan ? [] : planRead.data
-
-  const to = picked && exercises ? linkedTo(exercises, picked) : []
-  const isKnown = !!exercises && !!entries && (!move.from || !!day.data)
-  const change = isKnown ? movedIn(entries, from, to) : undefined
-  const takesPlace = !!change && change.replaced.length + change.dropped.length > 0
-  const isReady = !!picked && !!change && (takesPlace || weekdays.length > 0)
+  const from = refused ? stepToLeave(detail.data, move.from, picked) : move.from
+  const read = usePageData<StepPreview>(picked ? `/api/skills/${move.skill}/step?${new URLSearchParams({ to: picked, ...(from && { from }) })}` : null)
+  // (The phone's saved copy is of another day, or of before the plan changed.)
+  const preview = read.data && !isSavedCopy(read.data) ? read.data : undefined
+  const isReadAgain = preview !== refused?.preview || !!read.readError
+  const isRefused = !!refused && refused.to === picked
+  const hasChanged = isRefused && !!preview && isReadAgain && (from !== refused.from || JSON.stringify(preview) !== JSON.stringify(refused.preview))
+  const newDays = weekdays.filter((weekday) => !preview?.taken.includes(weekday))
+  const isReady = !!preview && isReadAgain && (preview.replaces || newDays.length > 0)
 
   if (moved) return <Moved step={picked!} moved={moved} today={today} onClose={onClose} />
 
   async function putInPlan() {
+    const shown = preview!
     try {
-      const body = takesPlace ? { to: picked, from: move.from } : { to: picked, weekdays }
+      const body = shown.replaces ? { to: picked, from } : { to: picked, weekdays: newDays }
       const answer = await api.post<StepMoved>(`/api/skills/${move.skill}/step`, body)
       setMoved(answer)
       onMoved(answer)
     } catch (e) {
-      setError((e as Error).message)
-      planRead.reload() // (it may have been changed elsewhere)
+      // (The plan may have been changed elsewhere.)
+      setRefused({ error: (e as Error).message, to: picked!, from, preview: shown })
+      read.reload()
+      detail.reload()
+      onRefused()
     }
   }
 
-  const isBack = !!move.from && levelOf(skill, move.to[0]) < levelOf(skill, move.from)
+  const isBack = !!from && levelOf(skill, move.to[0]) < levelOf(skill, from)
   // (A step further off, or the other one of two, is neither.)
-  const isNext = !!move.from && nextOf(skill, move.from).includes(move.to[0])
-  const isOneBack = !!move.from && previousOf(skill, move.from).includes(move.to[0])
+  const isNext = !!from && nextOf(skill, from).includes(move.to[0])
+  const isOneBack = !!from && previousOf(skill, from).includes(move.to[0])
   const steps = move.to.map((id) => detail.data?.steps.find((step) => step.exercise === id)).filter((step) => !!step)
   const step = steps.find(({ exercise }) => exercise === picked)
   const isChoice = move.to.length > 1
@@ -130,7 +131,13 @@ function Move({ move, today, onMoved, onClose }: { move: StepMove; today: string
         <SheetDescription className={cn(!isChoice && 'sr-only')}>{isChoice ? all.skills.oneIsEnough : t.description}</SheetDescription>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
-        <ErrorLine error={error} />
+        {hasChanged ? (
+          <p role="status" className="rounded-lg bg-primary/10 px-3 py-2.5">
+            {t.changedMeanwhile}
+          </p>
+        ) : (
+          <ErrorLine error={isRefused ? refused.error : ''} />
+        )}
         {isChoice && (
           <div role="radiogroup" aria-label={isBack ? t.chooseBack : t.choose} className="grid grid-cols-2 gap-2">
             {steps.map((one) => (
@@ -139,23 +146,49 @@ function Move({ move, today, onMoved, onClose }: { move: StepMove; today: string
           </div>
         )}
         {step && <Asks step={step} skill={skill} detail={detail.data!} isChoice={isChoice} isBack={isBack} onHowTo={() => setInfoOpen(true)} />}
-        {picked &&
-          change &&
-          (takesPlace ? (
-            <InPlaceOf from={move.from!} to={picked} change={change} isDoneToday={isDoneToday} />
-          ) : (
-            <Weekdays to={picked} skill={skill} picked={weekdays} onChange={setWeekdays} />
-          ))}
+        {picked && preview && (
+          <>
+            {preview.replaces ? (
+              <InPlaceOf from={from!} to={picked} days={preview.days} today={today} />
+            ) : (
+              <Weekdays to={picked} skill={skill} taken={preview.taken} picked={newDays} onChange={setWeekdays} />
+            )}
+            <p className="text-muted-foreground">{startText(preview, today, from)}</p>
+          </>
+        )}
+        {picked && !preview && !online && <p className="text-muted-foreground">{all.offline.errors.needsConnection}</p>}
+        {read.failed && online && <NotLoaded what={t.preview} onRetry={read.reload} />}
       </div>
       <div className="flex flex-col gap-2 border-t p-4">
-        {!online && <p className="text-muted-foreground">{all.offline.errors.needsConnection}</p>}
+        {!online && (!picked || preview) && <p className="text-muted-foreground">{all.offline.errors.needsConnection}</p>}
         <Button className="h-11" disabled={!online || busy || !isReady} onClick={() => void run(putInPlan)}>
           {t.putInPlan}
         </Button>
       </div>
-      {picked && <ExerciseInfo libraryId={picked} have={exercises ?? []} onAdded={exercisesRead.reload} open={infoOpen} onOpenChange={setInfoOpen} />}
+      {picked && <ExerciseInfo libraryId={picked} have={exercisesRead.data ?? []} onAdded={exercisesRead.reload} open={infoOpen} onOpenChange={setInfoOpen} />}
     </>
   )
+}
+
+/**
+ * The step to go from, once a move was refused and the skill is read again: as asked while the plan still has it, else the
+ * step one is on by now, if that is planned and not the one to go to.
+ */
+function stepToLeave(detail: SkillDetail | undefined, from: string | undefined, to: string | undefined) {
+  const planned = detail?.steps.filter((step) => step.planned.length).map(({ exercise }) => exercise) ?? []
+  if (!detail || detail.step === to || planned.includes(from ?? '') || !planned.includes(detail.step)) return from
+  return detail.step
+}
+
+/** From when the plan will have it: the first day that changes, after a holiday, whose week stays. from: the step left. */
+function startText({ startsOn, holidayUntil, days }: StepPreview, today: string, from?: string) {
+  const t = getT().skills.sheet
+  const first = days[0]?.plan ?? startsOn
+  if (holidayUntil && first <= holidayUntil) return t.afterYourHoliday(formatDay(addDays(holidayUntil, 1)))
+  if (first <= today) return t.fromToday
+  if (first !== addDays(today, 1)) return t.fromLaterPlan(formatShortDayOrDate(first, today))
+  // (With no later plan in between it is because of today's sets.)
+  return from && !days[0]?.plan ? t.fromTomorrow(exerciseName(from)) : t.fromTomorrowOn
 }
 
 /** One of the steps to choose from. */
@@ -210,64 +243,77 @@ function Asks(props: { step: StepAnswer; skill: Skill; detail: SkillDetail; isCh
   )
 }
 
-/** The reps or seconds a new step is planned with: "6–10 s per side". */
-function repsText(exercise: string, perSide: string) {
-  const { target } = stepOf(exercise)!.step
-  return `${plannedReps(target, countsSeconds(exercise) ? 'seconds' : 'reps')}${libraryExercise(exercise)?.perSide ? ` ${perSide}` : ''}`
-}
+/** What a day plans of a step: "3 × 6–10 s per side". */
+const planText = (sets: string, reps: string, exercise: string, perSide: string) =>
+  `${sets ? `${sets} × ` : ''}${reps}${libraryExercise(exercise)?.perSide ? ` ${perSide}` : ''}`
 
-/** The days on which the step takes the place of the one before, with what is planned then, and from when. */
-function InPlaceOf(props: { from: string; to: string; change: ReturnType<typeof movedIn>; isDoneToday: boolean }) {
-  const { from, to, change, isDoneToday } = props
+/** The days on which the step takes the place of the one before, with what is planned then; those of later plans apart. */
+function InPlaceOf({ from, days, today, to }: { from: string; to: string; days: PreviewDay[]; today: string }) {
   const all = useT()
   const t = all.skills.sheet
-  const reps = repsText(to, all.setup.library.perSide)
+  const plans = [...new Set(days.map(({ plan }) => plan))]
+  const titleOf = (i: number) => (i ? t.alsoFrom(formatShortDayOrDate(plans[i]!, today)) : t.inPlaceOf(exerciseName(from)))
   return (
-    <section aria-label={t.inPlaceOf(exerciseName(from))} className="flex flex-col gap-1.5">
-      <h3 className="font-medium">{t.inPlaceOf(exerciseName(from))}</h3>
-      <ul className="divide-y rounded-lg border">
-        {change.replaced.map((entry) => (
-          <li key={entry.id} className="flex min-h-10 items-center justify-between gap-3 px-3">
-            <span>{weekdayName(entry.weekday)}</span>
-            <span className="font-medium tabular-nums">{entry.sets ? `${entry.sets} × ${reps}` : reps}</span>
-          </li>
-        ))}
-        {change.dropped.map((entry) => (
-          <li key={entry.id} className="flex min-h-10 items-center justify-between gap-3 px-3">
-            <span>{weekdayName(entry.weekday)}</span>
-            <span className="text-muted-foreground">{t.already}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="text-muted-foreground">{isDoneToday ? t.fromTomorrow(exerciseName(from)) : t.fromToday}</p>
+    <section className="flex flex-col gap-1.5">
+      <h3 className="font-medium">{titleOf(0)}</h3>
+      {plans.map((plan, i) => (
+        <Fragment key={plan}>
+          {i > 0 && <h4 className="mt-1.5 text-muted-foreground">{titleOf(i)}</h4>}
+          <ul aria-label={titleOf(i)} className="divide-y rounded-lg border">
+            {days
+              .filter((day) => day.plan === plan)
+              .map(({ weekday, sets, reps, isThere }) => (
+                <li key={weekday} className="flex min-h-10 items-center justify-between gap-3 px-3">
+                  <span>{weekdayName(weekday)}</span>
+                  <span className="text-right">
+                    {isThere && <span className="text-muted-foreground">{t.already} </span>}
+                    <span className="font-medium tabular-nums">{planText(sets, reps, to, all.setup.library.perSide)}</span>
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </Fragment>
+      ))}
     </section>
   )
 }
 
 /** For a step with none to take the place of: the days to train it on. */
-function Weekdays({ to, skill, picked, onChange }: { to: string; skill: Skill; picked: number[]; onChange: (weekdays: number[]) => void }) {
+function Weekdays(props: {
+  to: string
+  skill: Skill
+  taken: number[] // those that have the step already
+  picked: number[]
+  onChange: (weekdays: number[]) => void
+}) {
+  const { to, skill, taken, picked, onChange } = props
   const all = useT()
   const t = all.skills.sheet
-  const { sets } = stepOf(to)!.step.target
+  const { target } = stepOf(to)!.step
+  const reps = plannedReps(target, countsSeconds(to) ? 'seconds' : 'reps')
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1.5 font-medium">{t.whichDays}</legend>
+      <legend className="mb-1.5 font-medium">{taken.length ? t.whichMoreDays : t.whichDays}</legend>
+      {taken.length > 0 && <p className="text-muted-foreground">{all.skills.planned(weekdaysText(taken))}</p>}
       <div className="grid grid-cols-7 gap-1">
         {[1, 2, 3, 4, 5, 6, 7].map((weekday) => {
           const isPicked = picked.includes(weekday)
+          const isTaken = taken.includes(weekday)
           return (
             <label
               key={weekday}
               className={cn(
                 'flex h-11 cursor-pointer items-center justify-center rounded-lg border text-[13px] select-none has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
                 isPicked && 'border-primary bg-primary font-medium text-primary-foreground',
+                isTaken && 'cursor-default border-transparent bg-muted text-muted-foreground',
               )}
             >
               <input
                 type="checkbox"
                 className="sr-only"
                 aria-label={weekdayName(weekday)}
-                checked={isPicked}
+                checked={isPicked || isTaken}
+                disabled={isTaken}
                 onChange={() => onChange(isPicked ? picked.filter((day) => day !== weekday) : [...picked, weekday].sort())}
               />
               <span aria-hidden>{weekdayName(weekday, 'short')}</span>
@@ -275,7 +321,7 @@ function Weekdays({ to, skill, picked, onChange }: { to: string; skill: Skill; p
           )
         })}
       </div>
-      <p className="text-muted-foreground">{t.eachTime(`${sets} × ${repsText(to, all.setup.library.perSide)}`)}</p>
+      <p className="text-muted-foreground">{t.eachTime(planText(`${target.sets}`, reps, to, all.setup.library.perSide))}</p>
       {skill.straightArm && <p className="text-muted-foreground">{all.skills.caution.short}</p>}
     </fieldset>
   )

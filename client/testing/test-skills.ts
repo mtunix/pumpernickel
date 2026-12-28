@@ -1,8 +1,10 @@
 // The skills' routes for the client tests, answered from what a person logged and plans by the rules the server answers
 // with (shared/training/skills/answers.ts), over the test API (test-api.ts), which answers everything else.
 import { addDays } from '../../shared/dates.ts'
-import { type OwnExercise, type SkillDetail, skillDetail, type StepMoved } from '../../shared/training/skills/answers.ts'
+import { type OwnExercise, type SkillDetail, skillDetail, type StepMoved, type StepPreview } from '../../shared/training/skills/answers.ts'
+import { stepOf } from '../../shared/training/skills/graph.ts'
 import { type Skill, skills } from '../../shared/training/skills/skills.ts'
+import { plannedReps } from '../../shared/training/skills/standing.ts'
 import { starterExercises } from '../../shared/training/starter/exercises.ts'
 
 /** What was logged and is planned, by library exercise. */
@@ -47,14 +49,34 @@ export function skillOnDay(skill: Skill, on: string, followed: boolean, { logged
   return skillDetail(skill, { own, planned: entries, followed, on })
 }
 
+/** What a move would do, as the server answers it for one plan of 3 sets a day, in force from today. */
+function stepPreview(on: string, { planned = {} }: Trained, to: string, from: string | null): StepPreview {
+  const taken = planned[to] ?? []
+  const old = planned[from ?? ''] ?? []
+  const measure = starterExercises.find(({ id }) => id === to)?.measure ?? 'reps'
+  const reps = plannedReps(stepOf(to)!.step.target, measure)
+  return {
+    replaces: old.length > 0,
+    startsOn: on,
+    holidayUntil: null,
+    days: old.map((weekday) => ({ plan: null, weekday, sets: '3', reps, isThere: taken.includes(weekday) })),
+    taken: old.length ? [] : taken,
+  }
+}
+
 /**
  * Answers the skills' routes: call it after startTestApi. trained may be changed as the test goes on. onStep: the answer
- * to a move (or an Error, refused with its message); steps: the moves asked for.
+ * to a move (or an Error, refused with its message); steps: the moves asked for; previewed: what the preview says
+ * otherwise (a holiday, later plans).
  */
 export function answerSkills(
   on: string,
   trained: Trained = {},
-  { followed = [] as string[], onStep }: { followed?: string[]; onStep?: (body: unknown) => StepMoved | Error } = {},
+  {
+    followed = [] as string[],
+    onStep,
+    previewed,
+  }: { followed?: string[]; onStep?: (body: unknown) => StepMoved | Error; previewed?: Partial<StepPreview> } = {},
 ) {
   const through = globalThis.fetch
   const following = new Set(followed)
@@ -63,7 +85,7 @@ export function answerSkills(
   const answer = (skill: Skill) => skillOnDay(skill, on, following.has(skill.id), trained)
 
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    const [, id, what] = /^\/api\/skills(?:\/([^/]+))?(?:\/(followed|step))?$/.exec(url) ?? []
+    const [, id, what] = /^\/api\/skills(?:\/([^/]+))?(?:\/(followed|step))?(?:\?.*)?$/.exec(url) ?? []
     if (!url.startsWith('/api/skills')) return through(url, init)
     if (!id) return json(skills.map(answer).map(({ id, followed, step, level, levels, done }) => ({ id, followed, step, level, levels, done })))
     const skill = skills.find((one) => one.id === id)
@@ -72,6 +94,10 @@ export function answerSkills(
       if (init.method === 'PUT') following.add(id)
       else following.delete(id)
       return new Response(null, { status: 204 })
+    }
+    if (what === 'step' && !init.body) {
+      const asked = new URL(url, 'http://test').searchParams
+      return json({ ...stepPreview(on, trained, asked.get('to')!, asked.get('from')), ...previewed })
     }
     if (what === 'step') {
       const body = JSON.parse(String(init.body))

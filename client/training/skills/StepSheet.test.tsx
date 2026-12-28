@@ -96,20 +96,47 @@ test('two to choose from: none is picked for you, the plan shows once one is', a
 })
 
 test('after sets of the old step today the new one starts tomorrow', async () => {
-  const { api, ids } = await openSkill('front-lever', reachedTuck, { onStep: () => moved({ startsOn: addDays(today, 1) }) })
-  await api.put(`/api/days/${today}/exercises/${ids['tuck-front-lever']}`).send({ setsDone: 1 })
+  const startsOn = addDays(today, 1)
+  await openSkill('front-lever', reachedTuck, { previewed: { startsOn }, onStep: () => moved({ startsOn }) })
   await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
   expect(await screen.findByText('From tomorrow, as you have done Tuck front lever today.')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Put it in my plan' }))
   expect(await screen.findByText('Advanced tuck front lever is in your plan from tomorrow.')).toBeInTheDocument()
 })
 
-test('on a holiday it says that the holiday’s week stays, and until when', async () => {
-  await openSkill('front-lever', reachedTuck, { onStep: () => moved({ holidayUntil: `${today.slice(0, 4)}-12-31` }) })
+test('on a holiday it says from when before the tap, and that the holiday’s week stays after it', async () => {
+  const holidayUntil = `${today.slice(0, 4)}-12-31`
+  await openSkill('front-lever', reachedTuck, { previewed: { holidayUntil }, onStep: () => moved({ holidayUntil }) })
   await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
-  await screen.findByText(/^In your plan, in place of/)
+  expect(await screen.findByText(/^After your holiday, from \w+,? 1 January\.$/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Put it in my plan' }))
   expect(await screen.findByText('Your holiday keeps its own week until 31 Dec. After that, Advanced tuck front lever is in your plan.')).toBeInTheDocument()
+})
+
+test('the days of a later plan stand apart, with what a day has already', async () => {
+  const day = (plan: string | null, weekday: number, more = {}) => ({ plan, weekday, sets: '3', reps: '8–12 s', isThere: false, ...more })
+  const days = [day(null, 1), day('2099-01-05', 1, { sets: '2–3' }), day('2099-01-05', 4, { reps: '10 s', isThere: true })]
+  await openSkill('front-lever', reachedTuck, { previewed: { days } })
+  await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
+  const now = await screen.findByRole('list', { name: 'In your plan, in place of Tuck front lever' })
+  expect(now).toHaveTextContent(/^Monday3 × 8–12 s$/)
+  const later = screen.getByRole('list', { name: 'And in your plan from 5 Jan 2099 on' })
+  expect(
+    within(later)
+      .getAllByRole('listitem')
+      .map((one) => one.textContent),
+  ).toEqual(['Monday2–3 × 8–12 s', 'ThursdayAlready planned: 3 × 10 s'])
+  expect(screen.getByText('From today.')).toBeInTheDocument()
+})
+
+test.for([
+  ['2099-01-05', 'Only from 5 Jan 2099 on, when that plan starts.'],
+  [addDays(today, 1), 'From tomorrow.'], // back again on the day of a move
+])('only a later plan has the old step (from %s): it says so', async ([plan, text]) => {
+  await openSkill('front-lever', reachedTuck, { previewed: { days: [{ plan, weekday: 1, sets: '3', reps: '8–12 s', isThere: false }] } })
+  await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
+  expect(await screen.findByText(text)).toBeInTheDocument()
+  expect(screen.queryByText('From today.')).not.toBeInTheDocument()
 })
 
 test('a first step goes on the weekdays picked, with what usually comes first and that one may start anyway', async () => {
@@ -156,6 +183,64 @@ test('refused, the sheet says why and stays; closed without a change, the focus 
   expect(await screen.findByRole('alert')).toHaveTextContent('Tuck front lever isn’t in your plan.')
   await userEvent.click(screen.getByRole('button', { name: 'Close' }))
   await waitFor(() => expect(next).toHaveFocus())
+})
+
+test('refused for one of two: nothing is said of it with the other one picked', async () => {
+  await openSkill('front-lever', reachedAdvanced, { onStep: () => new Error('Not now.') })
+  await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
+  await userEvent.click(await screen.findByRole('radio', { name: /^One-leg front lever/ }))
+  await screen.findByText(/^In your plan, in place of/)
+  await userEvent.click(screen.getByRole('button', { name: 'Put it in my plan' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Not now.')
+  await userEvent.click(screen.getByRole('radio', { name: /^Straddle front lever/ }))
+  await screen.findByText(/^In your plan, in place of/)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByText(/^Your plan has changed/)).not.toBeInTheDocument()
+})
+
+test('moved on another device meanwhile: it says so and shows the plan as it is now, and so does the page behind', async () => {
+  const { trained, steps } = await openSkill('front-lever', reachedTuck, {
+    onStep: () => {
+      trained.planned = { 'advanced-tuck-front-lever': [1, 4] }
+      return new Error('Neither is in your plan.')
+    },
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
+  await screen.findByText(/^In your plan, in place of/)
+  await userEvent.click(screen.getByRole('button', { name: 'Put it in my plan' }))
+  const sheet = screen.getByRole('dialog')
+  expect(await within(sheet).findByRole('status')).toHaveTextContent('Your plan has changed meanwhile. This is how it looks now.')
+  expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument()
+  // It is on Mondays and Thursdays already: there are other days to pick, and nothing to do without one.
+  expect(sheet).toHaveTextContent('In your plan: Mon, Thu')
+  expect(within(sheet).getByRole('checkbox', { name: 'Monday' })).toBeDisabled()
+  expect(within(sheet).getByRole('button', { name: 'Put it in my plan' })).toBeDisabled()
+  await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Saturday' }))
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Put it in my plan' }))
+  await waitFor(() => expect(steps.at(-1)).toEqual({ to: 'advanced-tuck-front-lever', weekdays: [6] }))
+  await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+  expect(await screen.findByRole('button', { name: 'About Advanced tuck front lever' })).toBeInTheDocument()
+})
+
+test('moved to a third step meanwhile: the new one takes the place of that', async () => {
+  let isMoved = false
+  const { trained, steps } = await openSkill('front-lever', reachedAdvanced, {
+    onStep: () => {
+      if (isMoved) return moved()
+      isMoved = true
+      trained.planned = { 'straddle-front-lever': [2] }
+      return new Error('Neither is in your plan.')
+    },
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
+  await userEvent.click(await screen.findByRole('radio', { name: /^One-leg front lever/ }))
+  await screen.findByText(/^In your plan, in place of/)
+  await userEvent.click(screen.getByRole('button', { name: 'Put it in my plan' }))
+  expect(await screen.findByText('In your plan, in place of Straddle front lever')).toBeInTheDocument()
+  expect(screen.getByText(/^Your plan has changed meanwhile/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Put it in my plan' }))
+  await screen.findByText(/^One-leg front lever is in your plan/)
+  expect(steps.at(-1)).toEqual({ to: 'one-leg-front-lever', from: 'straddle-front-lever' })
 })
 
 test('offline nothing can be moved, and it says so', async () => {

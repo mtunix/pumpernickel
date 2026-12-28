@@ -157,6 +157,12 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
     open(exerciseId)
   }
 
+  /** After the step sheet: the day follows the plan, and a step may be a new exercise. */
+  function readPlanAgain() {
+    changes.reload()
+    yours.reload()
+  }
+
   const entries = shownDay?.entries ?? []
   const toDo = stillToDo(entries)
   // The exercise to log now: the one picked or being logged (it stays once done, to correct its last set or go on to
@@ -354,9 +360,9 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
       <StepSheet
         move={moving}
         today={today}
+        onRefused={readPlanAgain}
         onMoved={({ exerciseId, startsOn, holidayUntil }) => {
-          changes.reload()
-          yours.reload()
+          readPlanAgain()
           if (startsOn === today && !holidayUntil) setFocusId(exerciseId) // (the new step is on the day in place of the old one)
         }}
         onClose={() => setMoving(undefined)}

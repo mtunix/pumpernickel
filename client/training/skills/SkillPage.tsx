@@ -78,6 +78,7 @@ export function SkillPage({ id, today }: { id: string; today: string }) {
         move={move}
         today={today}
         onMoved={reload}
+        onRefused={reload}
         onClose={() => setMove(undefined)}
         focusAfter={() => page.current?.querySelector<HTMLElement>('[aria-current="step"] button')?.focus()}
       />
