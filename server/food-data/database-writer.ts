@@ -135,9 +135,12 @@ export function createFoods(db: FoodsDatabase) {
     /** Builds the indexes and stores the meta data. */
     finish(meta: Record<string, string>) {
       commit()
-      db.exec(indexes)
+      // The search index first: with an index on search_name there, SQLite reads the names through it, out of the rows'
+      // order, and FTS5 then writes a piece for every few names (3 times as long). Its pieces are merged once, at the end.
+      db.exec("INSERT INTO ref_foods_fts (ref_foods_fts, rank) VALUES ('automerge', 0), ('crisismerge', 2000)")
       db.exec("INSERT INTO ref_foods_fts (ref_foods_fts) VALUES ('rebuild')")
       db.exec("INSERT INTO ref_foods_fts (ref_foods_fts) VALUES ('optimize')")
+      db.exec(indexes)
       const insertMeta = db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)')
       for (const [key, value] of Object.entries({ ...meta, schema_version: schemaVersion })) insertMeta.run(key, value)
       db.exec('ANALYZE')
