@@ -73,8 +73,10 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - **At the same moment**: on PostgreSQL two requests' transactions run side by side and may both read what was there
   before either wrote (READ COMMITTED); on SQLite one waits for the other. Following a skill and moving its step read
   first what they go by, so they take turns for each person (`inTurn` in `server/platform/owner.ts`: the person's row in
-  `users` is locked for update until the transaction ends, on PostgreSQL only). They don't take turns with other changes
-  of the plan. PGlite has one connection too, so only a PostgreSQL server shows whether it works:
+  `users` is locked until the transaction ends, on PostgreSQL only). The lock is `FOR NO KEY UPDATE`: `FOR UPDATE` would
+  also stop every other request that writes a row of the person's (its foreign key's check), and with one of those
+  halfway through, each could wait for the other (a deadlock). They don't take turns with other changes of the plan.
+  PGlite has one connection too, so only a PostgreSQL server shows whether it works:
   `server/training/skills.overlap.test.ts` runs those tests with a `postgres://` `TEST_DATABASE_URL`, as CI does.
 - **Tests**: `server/testing/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them

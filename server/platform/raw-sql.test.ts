@@ -37,6 +37,10 @@ const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
     kinds: ['sql'],
     reason: 'the SQLite driver itself (node:sqlite) and the schema it reads (pragma foreign_key_list): no rows',
   },
+  'server/platform/owner.ts': {
+    kinds: ['sql'],
+    reason: "inTurn locks the person's own row in users (by its id, a lock MikroORM has no name for): reads nothing else",
+  },
   'server/platform/orm-types.ts': { kinds: ['sql'], reason: 'raw() only writes ±Infinity as a value (RealType); plainRows is a filtered query builder' },
   'server/export/export.ts': { kinds: ['sql'], reason: "raw() only quotes column names in a filtered query builder (applyFilters, the person's rows)" },
   'server/platform/legacy-schema.ts': {

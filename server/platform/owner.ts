@@ -13,10 +13,10 @@
 //   as an id no row has (NoSuchRow, a foreign-key error: refusals.ts). The foreign keys are on the id alone
 //   (a composite one with user_id breaks MikroORM's queries), so the database itself would take another person's.
 // What goes around all of it: SQL by hand (em.execute, em.getKysely, the connection's execute) and the query builder's
-// getQuery/getFormattedQuery/as a subquery. Such SQL must name user_id itself (none of the app's does: orm.ts).
+// getQuery/getFormattedQuery/as a subquery. Such SQL must name user_id itself (none of the
+// app's touches someone's data: orm.ts; inTurn's locks the person's own row in users).
 import {
   EntityManager,
-  LockMode,
   ReferenceKind,
   Utils,
   type EntityMetadata,
@@ -26,7 +26,7 @@ import {
   type EventSubscriber,
   type FilterDef,
 } from '@mikro-orm/core'
-import { QueryType, SqlEntityManager, type QueryBuilder } from '@mikro-orm/sql'
+import { QueryType, SqlEntityManager, SqlitePlatform, type QueryBuilder } from '@mikro-orm/sql'
 import { p } from '@mikro-orm/core'
 import { rowId, storedAlike } from './orm-types.ts'
 import { NoSuchRow } from './refusals.ts'
@@ -90,11 +90,16 @@ export function userOf(em: EntityManager) {
  * fn in a transaction, one at a time for each person: for a change that reads what it goes by first, so that the same
  * request twice, or two at the same moment, end as if one had come after the other. On Postgres two transactions would
  * both read what was there before either (READ COMMITTED): there the person's row in users is locked until the end. On
- * SQLite one transaction waits for the other anyway, and MikroORM leaves the lock out. Only against others in here.
+ * SQLite one transaction waits for the other anyway, and it has no such lock. Only against others in here.
+ *
+ * FOR NO KEY UPDATE, by hand: the locks MikroORM has (FOR UPDATE) also stop every other request that writes a row of
+ * the person's, as its foreign key looks at users; one that holds what fn needs next would then wait for fn, and fn
+ * for it (a deadlock, 500).
  */
 export const inTurn = <T>(em: EntityManager, fn: (em: EntityManager) => Promise<T>): Promise<T> =>
   em.transactional(async (em) => {
-    await em.findOne(User, { id: userOf(em) }, { fields: ['id'], lockMode: LockMode.PESSIMISTIC_WRITE, disableIdentityMap: true })
+    const userId = userOf(em)
+    if (!(em.getPlatform() instanceof SqlitePlatform)) await (em as SqlEntityManager).execute('select id from users where id = ? for no key update', [userId])
     return fn(em)
   })
 

@@ -146,8 +146,8 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     from the library, or links, or restores it, and writes entries of the usual plan, which can be written back. It may
     also start a plan, which `POST /api/plans` stays closed for; but only a copy of the one in force, from today or
     tomorrow, at most one for each day, so no day before is planned anew (but those before the very first plan, when that
-    starts today, which an entry's write reaches as well), and no plan's start is moved or week deleted; only the app
-    deletes it again. The skills' reads say no more than the sessions, the records and the plans do. The rest only read,
+    starts today or later, which an entry's write reaches as well), and no plan's start is moved or week deleted; only
+    the app deletes it again. The skills' reads say no more than the sessions, the records and the plans do. The rest only read,
     and with the training they read the body weight: `bodyKg` (the 7-day average of the date) in the day, its
     `previous` and `best`, the sessions and the records. The week (`GET /api/weeks/:date`: its start and end, per
     muscle group the sets done and still planned, and as `sources` what these are counted from: each exercise's muscle

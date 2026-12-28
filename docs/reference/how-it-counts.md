@@ -294,8 +294,8 @@
       - After the tuck's sets on 7 December its move starts on the 8th. The pike push-up, not done that day, moved the
         same evening, starts on the 7th: three plans, since November, the 7th with the new push-up, and the 8th with
         both.
-      - The very first plan applies to the days before it as well. Starting today it is changed in place, so those days
-        show the new step as planned.
+      - The very first plan applies to the days before it as well. When it starts today or later it is changed in
+        place, so those days show the new step as planned.
     - **In a week**: each entry of `from`, on any weekday, gets `to` with the reps of a new step (below); its sets, notes,
       place and optional stay, its minutes go. A day has `to` once: where it is already the entry of `from` goes instead,
       as does a second one. A new weekday's entry is at the end of the day, with the target's sets, unless that day has
