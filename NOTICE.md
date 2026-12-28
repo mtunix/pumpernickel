@@ -32,8 +32,8 @@ Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source
 - The app without a server gets them as a food pack (see Food packs).
 - Used only when the food country is Germany (`FOOD_COUNTRY=DE` or Germany picked in the app, the default); for other
   countries it is neither downloaded nor shown.
-- Changes: only energy and seven nutrients per 100 g are kept (protein, carbohydrate, sugar, fat, saturated fat,
-  fibre, salt); "<LOD", "<LOQ" and traces count as 0; missing salt is sodium × 2.5.
+- Changes: only energy, seven nutrients per 100 g (protein, carbohydrate, sugar, fat, saturated fat, fibre, salt) and
+  alcohol are kept; "<LOD", "<LOQ" and traces count as 0; missing salt is sodium × 2.5.
 - `server/food-data/fixtures/bls-sample.zip` holds 11 rows of it as a test fixture, under the same licence.
 
 ### USDA FoodData Central (generic foods)
@@ -48,7 +48,7 @@ named as the source (the citation above, as suggested on its home page).
 - The app without a server gets them as a food pack (see Food packs).
 - Used only when the food country is the United States, the United Kingdom, Ireland, Canada, Australia or New Zealand;
   for other countries it is neither downloaded nor shown.
-- Changes: only energy and seven nutrients per 100 g and the household portions are kept; carbohydrate is by
+- Changes: only energy, seven nutrients per 100 g, alcohol and the household portions are kept; carbohydrate is by
   difference minus fibre; salt is sodium × 2.5; the note "(Includes foods for USDA's Food Distribution Program)" is
   taken off names; a food named alike in both datasets is kept once.
 - `server/food-data/fixtures/usda-sample.zip` holds rows of 30 of its foods as a test fixture, also under CC0 1.0.
@@ -96,10 +96,14 @@ DOI: [10.1016/j.jshs.2023.10.010](https://doi.org/10.1016/j.jshs.2023.10.010). W
 
 ## Third-party software
 
-- Browser app: the build writes `dist/third-party-licenses.txt` (`licenses-plugin.ts`) with the name, version and
-  licence text of every npm package in the bundle. The app serves it at `/third-party-licenses.txt`, linked from
-  More → About. All are permissive: MIT, ISC, 0BSD, Apache-2.0, and the Geist font under the SIL Open Font
-  License 1.1.
+- Browser app: the build writes `third-party-licenses.txt` (`licenses-plugin.ts`) beside it, in `dist/` and, for the app
+  without a server, `dist-standalone/`, with the name, version and licence text of every npm package in the bundle. The
+  app serves it at `/third-party-licenses.txt`, linked from More → About. All are permissive: MIT, ISC, 0BSD,
+  Apache-2.0, and the Geist font under the SIL Open Font License 1.1.
 - The barcode reader's WebAssembly is [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) (Apache-2.0), compiled by
   zxing-wasm (MIT). Its licence: [licenses/zxing-cpp.txt](licenses/zxing-cpp.txt).
+- The app without a server has the parts of the server it runs in the browser (MikroORM and Kysely, both MIT) and
+  [SQLite](https://www.sqlite.org) compiled to WebAssembly by the package `@sqlite.org/sqlite-wasm`: SQLite is in the
+  [public domain](https://www.sqlite.org/copyright.html), the package's own code under Apache-2.0. All of them are in its
+  `third-party-licenses.txt`.
 - Server: the npm packages keep their own licence files in `node_modules`, in the Docker image too.

@@ -4,8 +4,9 @@
 
 [![CI](https://github.com/mtunix/pumpernickel/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mtunix/pumpernickel/actions/workflows/ci.yml)
 
-A training log and nutrition tracker that you host yourself, used as an app on your phone (an installable PWA that
-works offline). For you alone, or for a household where everyone signs in to their own data.
+A training log and nutrition tracker, used as an app on your phone (an installable PWA that works offline). Use it by
+yourself without setting anything up, or host it yourself, for you alone or for a household where everyone signs in to
+their own data.
 
 *Pumpernickel* is a German rye bread, and *pumpen* is German gym slang for lifting: training and food.
 
@@ -59,7 +60,40 @@ works offline). For you alone, or for a household where everyone signs in to the
 
 Use the training part, the nutrition part, or both.
 
-## Run it
+## Two ways to use it
+
+| | Without a server | With your own server |
+|---|---|---|
+| For | one person, on one device | you or your household, on all your devices |
+| You need | a phone or a computer | a computer that is always on, and Docker |
+| Your data is | in the browser on your device, nowhere else | on your server |
+| Reminders, signing in, use with Claude | no | yes |
+
+You can start without a server and move to one later: a backup from the app is a server's database file.
+
+### Without a server
+
+<!-- Once it is published, put this in place of the next paragraph (the only place people read the address):
+Open **<https://ADDRESS/>** on your phone.
+-->
+*The public address comes with the first release that has this. Until then,
+[build it yourself](docs/reference/standalone.md).*
+
+1. **Put it on your home screen before you enter anything.** On an iPhone or iPad: open the address in Safari, tap Share,
+   then "Add to Home Screen", and start the app from there. On Android: in Chrome's menu, tap "Add to Home screen" or
+   "Install app". On a computer you can use it in the browser.
+2. **Go through the setup.** If you want your country's products in the food search and the barcode scanner, tap
+   "Download" there. Use Wi-Fi: it is 11 MB for Germany and up to 35 MB for others. The app can be used meanwhile.
+3. **Save a backup now and then** (More → Data → Backup), and keep the file somewhere else too, e.g. in your cloud
+   storage. Nobody else has a copy: if you lose the phone, delete the app or clear the browser's data, the backup is the only
+   way to get your data back. On a new phone, choose "I have a backup" in the setup.
+
+After that it works without a connection. What you log stays on your device. The internet is used to load the app, its
+updates and the food download. When you scan a barcode that isn't on your device, or search the other
+countries, [Open Food Facts](https://world.openfoodfacts.org) gets that barcode or those words. It needs a browser from
+2023 or newer (on an iPhone, iOS 16.4).
+
+### With your own server
 
 You need Docker with Compose. The image `ghcr.io/mtunix/pumpernickel` runs on amd64 and arm64 (e.g. a Raspberry Pi).
 
@@ -89,14 +123,14 @@ The settings most installs need, in a `docker-compose.override.yml` next to the 
 Everything else (image tags, PostgreSQL, sign-in with OIDC or a proxy, ntfy, upgrading from 0.1.x) is in
 **[docs/self-hosting.md](docs/self-hosting.md)**.
 
-### Data and backups
+#### Data and backups
 
 Your data is one SQLite file, `data/training.db` (or PostgreSQL, if you set `DATABASE_URL`). Back it up while the app
 runs with `docker compose exec pumpernickel node server/cli.ts backup /data/backup.db`; PostgreSQL with `pg_dump`.
 `foods.db` needs no backup: the app rebuilds it. Details, and how to restore:
 [Data and backups](docs/self-hosting.md#data-and-backups).
 
-### Security
+#### Security
 
 Everyone signs in and sees only their own data. Still, keep the app off the open internet where you can: reach it
 through a VPN (Tailscale, WireGuard) or a reverse proxy with HTTPS. The compose file listens on localhost only.
@@ -167,6 +201,6 @@ Pumpernickel is free software under the [GNU Affero General Public License v3.0 
 to it in More → About.
 
 The food and activity data keep their own licences and need credit: BLS 4.0 (Max Rubner-Institut, CC BY 4.0), USDA
-FoodData Central (CC0), Open Food Facts (ODbL; each server downloads it, it isn't shipped with the app) and the 2024
-Adult Compendium of Physical Activities. [NOTICE.md](NOTICE.md) has the full attributions and the third-party
-software.
+FoodData Central (CC0), Open Food Facts (ODbL; a server downloads it, and the app without one offers extracts of it under
+the same licence) and the 2024 Adult Compendium of Physical Activities. [NOTICE.md](NOTICE.md) has the full attributions
+and the third-party software.
