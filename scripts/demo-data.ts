@@ -44,6 +44,7 @@ async function setUp(page: Page) {
   await page.getByRole('region', { name: 'Your target' }).waitFor()
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('radio', { name: /^Full body/ }).click()
+  await page.getByRole('button', { name: 'Next: your days' }).click()
   await page.getByRole('button', { name: 'Use this plan' }).click()
   await page.getByText(/^Full body: \d+ exercises/).waitFor()
   await page.getByRole('button', { name: 'Next' }).click()
@@ -80,7 +81,7 @@ const startKg: Record<string, [kg: number, step: number]> = {
   'Leg press': [80, 5],
   'Incline dumbbell press': [14, 1],
   'Seated cable row': [35, 2.5],
-  'Hip thrust': [50, 5],
+  'Leg curl': [30, 2.5],
   'Triceps pushdown': [15, 1.25],
   'Standing calf raise': [40, 2.5],
 }

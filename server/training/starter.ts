@@ -15,9 +15,11 @@ import { equipmentText } from '../../shared/training/starter/equipment.ts'
 import { groupsOf, type StarterExerciseId } from '../../shared/training/starter/exercises.ts'
 import { localStarter, type LocalStarterExercise } from '../../shared/training/starter/localized.ts'
 import type { TemplateId } from '../../shared/training/starter/templates.ts'
+import { arranged, type StarterWeek, weekOf } from '../../shared/training/starter/week.ts'
 
 export type StarterRequest = {
   template?: TemplateId // all groups, its exercises, and its days into today's plan
+  week?: StarterWeek // the days the template goes on (isWeekFor), else its own
   library?: boolean // all groups and the library's common exercises
   exercises?: string[] // these library exercises (libraryExercise) and the groups they train
   groups?: boolean // the standard groups
@@ -166,7 +168,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
     const { own, added } = await addExercises(em, exercises)
     result.exercises = added
 
-    for (const day of template?.days ?? [])
+    for (const day of template ? arranged(template, request.week ?? weekOf(template)) : [])
       for (const [index, entry] of day.entries.entries()) {
         const exercise = own.get(libraryExercise(entry.exercise)!.id)!
         if (exercise.archived) continue
@@ -179,6 +181,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
           reps: entry.reps,
           notes: entry.notes ?? '',
           optional: entry.optional ? 1 : 0,
+          minutes: entry.minutes ?? null,
         })
         result.entries++
       }

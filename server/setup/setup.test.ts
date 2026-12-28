@@ -229,6 +229,41 @@ describe('starter content', () => {
     expect(body.entries).toBe(plan.length)
   })
 
+  test('a plan on the days picked, with the climbing days and the length of a session', async () => {
+    const app = await newApp()
+    const week = { days: [2, 4], climbing: { days: [4, 6], minutes: 90 } }
+    await request(app).post('/api/setup/starter').send({ template: 'climber', week }).expect(200)
+    const plan: { weekday: number; reps: string; minutes: number | null }[] = (await request(app).get('/api/plan')).body
+    const on = (day: number) => plan.filter(({ weekday }) => weekday === day).map(({ reps, minutes }) => [reps, minutes])
+    expect([...new Set(plan.map(({ weekday }) => weekday))]).toEqual([2, 4, 6])
+    expect(on(4)).toHaveLength(7)
+    expect(on(4).at(-1)).toEqual(['90 min', 90]) // after the workout
+    expect(on(6)).toEqual([['90 min', 90]])
+  })
+
+  test('without a week, the plan’s own days; bouldering is 120 minutes', async () => {
+    const app = await newApp()
+    await request(app).post('/api/setup/starter').send({ template: 'climber-6-day' }).expect(200)
+    const plan: { weekday: number; minutes: number | null }[] = (await request(app).get('/api/plan')).body
+    expect(plan.filter(({ minutes }) => minutes !== null).map(({ weekday, minutes }) => [weekday, minutes])).toEqual([
+      [2, 120],
+      [4, 120],
+      [7, 120],
+    ])
+  })
+
+  test('a week that does not suit the plan, or without a plan, adds nothing', async () => {
+    const app = await newApp()
+    for (const body of [
+      { template: 'full-body', week: { days: [1, 2] } },
+      { template: 'full-body', week: null },
+      { template: 'climber', week: { days: [1, 2] } },
+      { groups: true, week: { days: [1] } },
+    ])
+      await request(app).post('/api/setup/starter').send(body).expect(400)
+    expect((await request(app).get('/api/groups')).body).toEqual([])
+  })
+
   test('single library exercises bring only the groups they train', async () => {
     const app = await newApp()
     await request(app)

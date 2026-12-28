@@ -1,27 +1,26 @@
 import { useId, useState } from 'react'
-import { CircleAlert } from 'lucide-react'
+import { ChevronRight, CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
-import { weekdayName } from '../common/dates.ts'
-import { getT, useT } from '../i18n/index.ts'
+import { useT } from '../i18n/index.ts'
 import { localStarter } from '../../shared/training/starter/localized.ts'
 import type { StarterTemplate, TemplateId } from '../../shared/training/starter/templates.ts'
+import { weekOf, type StarterWeek } from '../../shared/training/starter/week.ts'
 import type { StarterResult } from './setup-types.ts'
-
-/** "Mon · Wed · Fri", or what the plan without days gives. */
-export const templateWeek = (template: StarterTemplate) =>
-  template.days.length ? template.days.map((day) => weekdayName(day.weekday, 'short')).join(' · ') : getT().setup.starter.noDays
+import { StarterWeekStep, WeekPreview } from './StarterWeek.tsx'
 
 /**
- * The starter plans (shared/training/starter/templates.ts) to pick one from, with a preview of the picked one's week.
- * Using it adds the muscle groups, its exercises and its days to the current plan (POST /api/setup/starter);
+ * The starter plans (shared/training/starter/templates.ts) to pick one from, with a preview of the picked one's week,
+ * then the days it goes on (StarterWeek.tsx; not for a plan without days). Using it adds the muscle groups, its exercises and its days to the current plan (POST /api/setup/starter);
  * withLibrary offers the library's common exercises too (the setup). onAdded gets what was added.
  */
-export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: StarterResult, template: StarterTemplate) => void; submitLabel?: string }) {
+export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: StarterResult, template: StarterTemplate) => void }) {
   const [picked, setPicked] = useState<TemplateId>()
+  const [week, setWeek] = useState<StarterWeek>()
+  const [step, setStep] = useState<'plan' | 'days'>('plan')
   const [library, setLibrary] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -36,7 +35,7 @@ export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: S
     if (!template) return
     setBusy(true)
     try {
-      const result = await api.post<StarterResult>('/api/setup/starter', { template: template.id, library })
+      const result = await api.post<StarterResult>('/api/setup/starter', { template: template.id, week, library })
       setError('')
       props.onAdded(result, template)
     } catch (e) {
@@ -45,6 +44,20 @@ export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: S
       setBusy(false)
     }
   }
+
+  const failed = error && (
+    <Alert variant="destructive">
+      <CircleAlert />
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  )
+
+  if (step === 'days' && template && week)
+    return (
+      <StarterWeekStep template={template} week={week} onChange={setWeek} onBack={() => (setError(''), setStep('plan'))} busy={busy} onUse={use}>
+        {failed}
+      </StarterWeekStep>
+    )
 
   return (
     <div className="flex flex-col gap-3">
@@ -62,15 +75,22 @@ export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: S
               role="radio"
               aria-checked={picked === t.id}
               className="flex w-full flex-col gap-0.5 px-3 py-2.5 text-left outline-none"
-              onClick={() => setPicked(t.id)}
+              onClick={() => {
+                if (picked !== t.id) setWeek(weekOf(t))
+                setPicked(t.id)
+              }}
             >
               <span className="flex items-baseline justify-between gap-2">
                 <span className="font-medium">{t.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{templateWeek(t)}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{t.days.length ? text.days(t.days.length) : text.noDays}</span>
               </span>
               <span className="text-sm text-muted-foreground">{t.description}</span>
             </button>
-            {picked === t.id && t.days.length > 0 && <WeekPreview template={t} />}
+            {picked === t.id && t.days.length > 0 && (
+              <div className="mx-3 mb-2.5 border-t pt-2">
+                <WeekPreview template={t} />
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -83,38 +103,16 @@ export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: S
           </label>
         </div>
       )}
-      {error && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      {failed}
+      {template?.days.length === 0 ? (
+        <Button className="h-11 self-stretch" disabled={busy} onClick={use}>
+          {text.addGroups}
+        </Button>
+      ) : (
+        <Button className="h-11 self-stretch" disabled={!template} onClick={() => setStep('days')}>
+          {text.yourDays} <ChevronRight />
+        </Button>
       )}
-      <Button className="h-11 self-stretch" disabled={!template || busy} onClick={use}>
-        {props.submitLabel ?? (template?.days.length === 0 ? text.addGroups : text.use)}
-      </Button>
     </div>
-  )
-}
-
-/** The picked plan's days: "Mon Full body A: Back squat, Bench press, …"; a day of one exercise by its name alone. */
-function WeekPreview({ template }: { template: StarterTemplate }) {
-  const t = useT().setup.starter
-  return (
-    <ul aria-label={t.week(template.name)} className="mx-3 mb-2.5 flex flex-col gap-1 border-t pt-2 text-xs">
-      {template.days.map((day) => (
-        <li key={day.weekday} className="flex gap-2">
-          <span className="w-8 shrink-0 font-medium">{weekdayName(day.weekday, 'short')}</span>
-          <span className="text-muted-foreground">
-            {day.entries.length === 1 && day.entries[0].exercise === day.name ? (
-              <span className="text-foreground">{day.name}</span>
-            ) : (
-              <>
-                <span className="text-foreground">{day.name}:</span> {day.entries.map((entry) => entry.exercise).join(', ')}
-              </>
-            )}
-          </span>
-        </li>
-      ))}
-    </ul>
   )
 }

@@ -28,7 +28,7 @@ them (units, language & format, adding a theme, the tests).
     `training/instead.ts`: what one swapped in for a day takes over from the planned one, also run offline by the client;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library (its ids are permanent), `equipment.ts` the equipment there is to need, `match.ts` finding one of
-    them by its names, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the server's
+    them by its names, `templates.ts` the starter plans, `week.ts` one of them on the days picked, `localized.ts` + `de.ts` (see Language & format); the server's
     `training/starter.ts` adds them as ordinary rows;
   - `training/library/`: `how-to.en.ts` and `how-to.de.ts`, how each library exercise is done, by its id (`tsc` fails
     when one is missing); only the client's `training/exercises/how-to.ts` loads them, with `import()`

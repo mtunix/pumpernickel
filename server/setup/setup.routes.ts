@@ -5,7 +5,8 @@ import type { Express } from 'express'
 import { requestEm } from '../platform/request-em.ts'
 import { getSetting, setInstanceSetting, setSetting } from '../settings/index.ts'
 import { addStarter, isLibraryExercise, type StarterRequest } from '../training/index.ts'
-import { isTemplateId } from '../../shared/training/starter/templates.ts'
+import { isTemplateId, starterTemplates } from '../../shared/training/starter/templates.ts'
+import { isWeekFor } from '../../shared/training/starter/week.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { instanceSteps, isAdmin, type Uses } from './setup.ts'
 
@@ -37,17 +38,22 @@ export function registerSetupRoutes(app: Express, options: { foodsStatus: () => 
     res.json(await setup(em))
   })
 
-  // Starter content: { template, library } (wizard, empty Plan), { exercises: [ids] } (Add from library; or their names,
+  // Starter content: { template, week, library } (wizard, empty Plan), { exercises: [ids] } (Add from library; or their names,
   // which an app still open on a version before the ids sends) or { groups: true } (the standard groups). 409 when a
   // template's days would go into a plan that has entries.
   app.post('/api/setup/starter', async (req, res) => {
-    const { template, library, exercises, groups } = (req.body ?? {}) as Record<string, unknown>
+    const { template, week, library, exercises, groups } = (req.body ?? {}) as Record<string, unknown>
     if (template !== undefined && !isTemplateId(template)) return res.status(400).json({ error: t().setup.noSuchTemplate })
+    const plan = starterTemplates.find(({ id }) => id === template)
+    if (week !== undefined && !(plan && isWeekFor(plan, week)))
+      return res
+        .status(400)
+        .json({ error: 'week is { days, climbing }: a weekday (1 to 7) for each workout of the template, and its climbing days and minutes.' })
     if (library !== undefined && typeof library !== 'boolean') return res.status(400).json({ error: 'library is true or false.' })
     if (groups !== undefined && typeof groups !== 'boolean') return res.status(400).json({ error: 'groups is true or false.' })
     if (exercises !== undefined && !(Array.isArray(exercises) && exercises.every(isLibraryExercise)))
       return res.status(400).json({ error: 'exercises are ids from the library.' })
-    const added = await addStarter(requestEm(), { template, library, exercises, groups } as StarterRequest)
+    const added = await addStarter(requestEm(), { template, week, library, exercises, groups } as StarterRequest)
     if ('refused' in added) return res.status(409).json({ error: t().setup.planNotEmpty })
     res.json(added)
   })

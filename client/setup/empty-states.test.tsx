@@ -19,19 +19,100 @@ describe('Plan', () => {
     const starter = await screen.findByRole('region', { name: 'Start from a template' })
     expect(screen.queryByRole('region', { name: 'Monday' })).not.toBeInTheDocument()
     expect(await within(starter).findByRole('button', { name: /Add exercises first/ })).toBeInTheDocument()
-    const use = within(starter).getByRole('button', { name: 'Use this plan' })
-    expect(use).toBeDisabled()
+    const next = within(starter).getByRole('button', { name: 'Next: your days' })
+    expect(next).toBeDisabled()
 
     await userEvent.click(within(starter).getByRole('radio', { name: /^Full body/ }))
     // The picked one shows its week.
     expect(within(starter).getByRole('list', { name: 'Full body week' })).toHaveTextContent('MonFull body A: Back squat, Bench press')
-    await userEvent.click(use)
+    expect(within(starter).getByText('Needs barbell, dumbbells, cable machine, machine, bench')).toBeInTheDocument()
+    await userEvent.click(next)
+    await userEvent.click(within(starter).getByRole('button', { name: 'Use this plan' }))
 
     const monday = await screen.findByRole('region', { name: 'Monday' })
     expect(await within(monday).findByRole('group', { name: 'Back squat' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Start from a template' })).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Tuesday' })).getByText('Rest day')).toBeInTheDocument()
     expect(await names(api, '/api/groups')).toHaveLength(12)
+  })
+
+  test('each starter plan says how many days a week it has; only the picked one what it needs', async () => {
+    startTestApi()
+    render(<PlanPage />)
+    const starter = await screen.findByRole('region', { name: 'Start from a template' })
+    const cards = within(starter).getAllByRole('radio')
+    expect(cards.map((card) => card.textContent!.match(/^(.+?)(\d days a week|No days yet)/)?.slice(1))).toEqual([
+      ['Full body', '3 days a week'],
+      ['Upper / lower', '4 days a week'],
+      ['Bodyweight at home', '3 days a week'],
+      ['Calisthenics', '4 days a week'],
+      ['Climber', '4 days a week'],
+      ['Climber, 6 days', '6 days a week'],
+      ['Build my own', 'No days yet'],
+    ])
+    expect(within(starter).queryByText(/^Needs/)).not.toBeInTheDocument()
+    await userEvent.click(within(starter).getByRole('radio', { name: /^Calisthenics/ }))
+    expect(within(starter).getByText('Needs pull-up bar, dip bars')).toBeInTheDocument()
+    await userEvent.click(within(starter).getByRole('radio', { name: /^Build my own/ }))
+    expect(within(starter).queryByText(/^Needs/)).not.toBeInTheDocument()
+  })
+
+  test('the second step: other training days, climbing days and a shorter session, seen in the week and then in the plan', async () => {
+    const api = startTestApi()
+    render(<PlanPage />)
+    const starter = within(await screen.findByRole('region', { name: 'Start from a template' }))
+    const click = (role: 'button' | 'radio', name: string | RegExp) => userEvent.click(starter.getByRole(role, { name }))
+    await click('radio', /^Climber(?!,)/)
+    await click('button', 'Next: your days')
+
+    expect(starter.getByRole('heading', { name: 'Climber' })).toHaveFocus()
+    const training = within(starter.getByRole('group', { name: 'Training days' }))
+    const climbing = within(starter.getByRole('group', { name: 'Climbing days' }))
+    const pressed = (group: typeof training) => group.getAllByRole('button', { pressed: true }).map((chip) => chip.getAttribute('aria-label'))
+    expect(pressed(training)).toEqual(['Wednesday', 'Saturday'])
+    expect(pressed(climbing)).toEqual(['Monday', 'Friday'])
+    expect(starter.getByRole('radio', { name: '120 min' })).toBeChecked()
+
+    // Two workouts need two days.
+    const use = starter.getByRole('button', { name: 'Use this plan' })
+    await userEvent.click(training.getByRole('button', { name: 'Wednesday' }))
+    expect(starter.getByText('Pick 2 days, 1 picked')).toBeInTheDocument()
+    expect(use).toBeDisabled()
+    await userEvent.click(training.getByRole('button', { name: 'Monday' }))
+    expect(use).toBeEnabled()
+
+    // Climbing needs one day at least.
+    await userEvent.click(climbing.getByRole('button', { name: 'Monday' }))
+    await userEvent.click(climbing.getByRole('button', { name: 'Friday' }))
+    expect(use).toBeDisabled()
+    await userEvent.click(climbing.getByRole('button', { name: 'Saturday' }))
+    await click('radio', '90 min')
+    const days = () => within(starter.getByRole('list', { name: 'Climber week' })).getAllByRole('listitem')
+    expect(days()).toHaveLength(2)
+    expect(days()[1]).toHaveTextContent(/^SatLegs, push & core: .*, Bouldering$/)
+
+    // Back to the plans and again: what was picked is still there.
+    await click('button', 'Back')
+    expect(starter.getByRole('radio', { name: /^Climber(?!,)/ })).toBeChecked()
+    await click('button', 'Next: your days')
+    expect(days()).toHaveLength(2)
+
+    await click('button', 'Use this plan')
+    const saturday = await screen.findByRole('region', { name: 'Saturday' })
+    expect(await within(saturday).findByRole('group', { name: 'Bouldering' })).toBeInTheDocument()
+    const plan: { minutes: number | null; weekday: number }[] = (await api.get('/api/plan')).body
+    expect(plan.filter(({ minutes }) => minutes).map(({ weekday, minutes }) => [weekday, minutes])).toEqual([[6, 90]])
+  })
+
+  test('a plan without climbing asks only for its training days', async () => {
+    startTestApi()
+    render(<PlanPage />)
+    const starter = within(await screen.findByRole('region', { name: 'Start from a template' }))
+    await userEvent.click(starter.getByRole('radio', { name: /^Full body/ }))
+    await userEvent.click(starter.getByRole('button', { name: 'Next: your days' }))
+    expect(starter.getByRole('group', { name: 'Training days' })).toBeInTheDocument()
+    expect(starter.queryByRole('group', { name: 'Climbing days' })).not.toBeInTheDocument()
+    expect(starter.queryByRole('radio')).not.toBeInTheDocument()
   })
 
   test('with exercises but no entries, the days show under the starter plans', async () => {

@@ -55,12 +55,14 @@ test('the setup in German: steps, units, "About you" with a decimal comma, the k
 
   const training = await step('Dein Training')
   const plans = within(within(training).getByRole('radiogroup', { name: 'Startplan' }))
-  expect(plans.getAllByText('Mo · Mi · Fr').length).toBeGreaterThan(0) // weekday names in German
+  expect(plans.getAllByText('3 Tage pro Woche')).toHaveLength(2)
   expect(within(training).getByRole('switch', { name: /Auch 46 gängige Übungen hinzufügen/ })).not.toBeChecked()
   await userEvent.click(plans.getAllByRole('radio')[2]) // bodyweight at home (its name comes from localStarter())
+  await click(training, 'Weiter: deine Tage')
+  expect(within(training).getByRole('button', { name: 'Mittwoch' })).toHaveTextContent('Mi')
   await click(training, 'Diesen Plan nehmen')
   const plan = await step('Dein Plan')
-  expect(plan).toHaveTextContent('13 Übungen und 15 Plan-Einträge hinzugefügt, dazu 12 Muskelgruppen.')
+  expect(plan).toHaveTextContent('14 Übungen und 16 Plan-Einträge hinzugefügt, dazu 12 Muskelgruppen.')
   await click(plan, /Weiter/)
 
   const food = await step('Lebensmitteldaten')

@@ -96,8 +96,22 @@ export const setup = {
   starter: {
     label: 'Starter plan',
     noDays: 'No days yet',
+    days: (n: number) => `${n} days a week`,
+    /** Under the picked plan's days: "Needs pull-up bar, dip bars". */
+    needs: (equipment: string) => `Needs ${equipment}`,
     library: (n: number) => `Also add ${n} common exercises`,
     libraryHint: 'To pick from later. These and many more are always one tap away under Exercises → Add from library.',
+    /** The second step: the days the picked plan goes on (StarterWeek.tsx). */
+    yourDays: 'Next: your days',
+    daysHint: 'Which days suit you? The week below follows, and you can change every day later.',
+    trainingDays: 'Training days',
+    workouts: (n: number) => `${n} workouts, in this order on the days you pick`,
+    pickDays: (n: number, picked: number) => `Pick ${n} days, ${picked} picked`,
+    climbingDays: 'Climbing days',
+    climbingHint: 'On a training day, climbing comes last.',
+    pickClimbing: 'Pick at least one day',
+    sessionLength: 'Minutes a session',
+    minutes: (n: number) => `${n} min`,
     addGroups: 'Add the muscle groups',
     use: 'Use this plan',
     /** The list of the picked plan's days. */

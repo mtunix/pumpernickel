@@ -7,7 +7,8 @@ import { equipment, type Equipment } from '../../shared/training/starter/equipme
 import { groupsOf, type Pattern, patterns, starterExercises } from '../../shared/training/starter/exercises.ts'
 import { starterGroups } from '../../shared/training/starter/groups.ts'
 import { localStarter } from '../../shared/training/starter/localized.ts'
-import { starterTemplates, templateIds } from '../../shared/training/starter/templates.ts'
+import { equipmentOf, starterTemplates, templateIds } from '../../shared/training/starter/templates.ts'
+import { skillOf } from '../../shared/training/skills/graph.ts'
 
 const names = starterExercises.map((exercise) => exercise.name)
 
@@ -382,6 +383,56 @@ test('every template entry is a library exercise, once a day, on a weekday', () 
         expect(setRange(entry.sets).min, entry.exercise).toBeGreaterThan(0)
       }
     }
+})
+
+const byName = new Map(starterExercises.map((exercise) => [exercise.name, exercise]))
+const templateOf = (id: string) => starterTemplates.find((template) => template.id === id)!
+const entriesOf = (id: string) => templateOf(id).days.flatMap((day) => day.entries.map((entry) => ({ weekday: day.weekday, ...entry })))
+
+test.each(starterTemplates.filter(({ days }) => days.length))('$name trains each large muscle group every week, not only as a help or an option', ({ id }) => {
+  const trained = new Set(entriesOf(id).flatMap(({ exercise, optional }) => (optional ? [] : byName.get(exercise)!.primary)))
+  const large = ['Chest', 'Shoulders', 'Back & lats', 'Quads', 'Glutes', 'Hamstrings', 'Core']
+  const climbed = entriesOf(id).some(({ exercise }) => exercise === 'Bouldering') ? ['Back & lats'] : [] // (climbing pulls enough)
+  expect(large.filter((group) => !trained.has(group as never) && !climbed.includes(group))).toEqual([])
+})
+
+test('what each plan needs: nothing of a gym at home or for climbers', () => {
+  const needed = (id: string) => [...equipmentOf(templateOf(id))]
+  expect(needed('full-body')).toEqual(['barbell', 'dumbbells', 'cable', 'machine', 'bench'])
+  expect(needed('bodyweight')).toEqual(['pull-up-bar'])
+  expect(needed('calisthenics')).toEqual(['pull-up-bar', 'dip-bars'])
+  expect(needed('climber')).toEqual(['dumbbells', 'pull-up-bar', 'bands', 'hangboard', 'climbing-wall'])
+  expect(needed('climber-6-day')).toEqual(['barbell', 'dumbbells', 'added-weight', 'pull-up-bar', 'dip-bars', 'bands', 'hangboard', 'climbing-wall'])
+  expect(needed('own')).toEqual([])
+})
+
+test('the calisthenics plan has the first step of the front lever and of the handstand push-up, twice a week, below its target', () => {
+  for (const id of ['front-lever', 'handstand-push-up']) {
+    const [first] = skillOf(id)!.steps
+    const planned = entriesOf('calisthenics').filter(({ exercise }) => byName.get(exercise)!.id === first.exercise)
+    expect(planned.map(({ sets, reps }) => [sets, Number(reps.match(/–(\d+)/)![1])])).toEqual([
+      [String(first.target.sets), first.target.amount],
+      [String(first.target.sets), first.target.amount],
+    ])
+  }
+})
+
+test('the climber’s six days: Saturday off, max hangs first and rested from climbing', () => {
+  expect(templateOf('climber-6-day').days.map(({ weekday }) => weekday)).toEqual([1, 2, 3, 4, 5, 7])
+  expect(templateOf('climber-6-day').days.find(({ weekday }) => weekday === 5)!.entries[0].exercise).toBe('Max hangs')
+})
+
+test('every bouldering session of a plan is 120 minutes', () => {
+  const climbed = (id: string) => entriesOf(id).filter(({ exercise }) => exercise === 'Bouldering')
+  expect(climbed('climber').map(({ weekday, reps, minutes }) => [weekday, reps, minutes])).toEqual([
+    [1, '120 min', 120],
+    [5, '120 min', 120],
+  ])
+  expect(climbed('climber-6-day').map(({ weekday, reps, minutes }) => [weekday, reps, minutes])).toEqual([
+    [2, '120 min', 120],
+    [4, '120 min', 120],
+    [7, '120 min', 120],
+  ])
 })
 
 test('held exercises are planned in seconds, the others in reps or minutes', () => {

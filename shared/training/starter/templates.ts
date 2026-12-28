@@ -2,9 +2,11 @@
 // mostly 2–3 sets in a range of reps, so most groups land near the low end of the 8–12 sets a week zone. Plain data,
 // also imported by the client (the template cards of the wizard and of an empty Plan); in other languages through
 // localStarter() (localized.ts).
-import type { StarterExerciseName } from './exercises.ts'
+import { type Equipment, equipment } from './equipment.ts'
+import { type StarterExerciseName, starterExercises } from './exercises.ts'
 
-export type StarterEntry = { exercise: string; sets: string; reps: string; notes?: string; optional?: boolean }
+/** minutes: a climbing session's, and only a climbing session has them (week.ts); else each set counts as the exercise's do. */
+export type StarterEntry = { exercise: string; sets: string; reps: string; notes?: string; optional?: boolean; minutes?: number }
 
 /** One training day: weekday 1 = Monday, a name for the preview ("Upper A"), its entries in order. */
 export type StarterDay = { weekday: number; name: string; entries: StarterEntry[] }
@@ -12,13 +14,13 @@ export type StarterDay = { weekday: number; name: string; entries: StarterEntry[
 export type StarterTemplate = {
   id: TemplateId
   name: string
-  /** One line for the card: what it needs and who it suits. */
+  /** One line for the card: what it is and who it suits. How many days and what it needs, the card says by itself. */
   description: string
   /** No days: only the groups (and, if wanted, the library), the plan stays empty. */
   days: StarterDay[]
 }
 
-export const templateIds = ['full-body', 'upper-lower', 'bodyweight', 'climber', 'own'] as const
+export const templateIds = ['full-body', 'upper-lower', 'bodyweight', 'calisthenics', 'climber', 'climber-6-day', 'own'] as const
 export type TemplateId = (typeof templateIds)[number]
 
 export const isTemplateId = (value: unknown): value is TemplateId => templateIds.includes(value as TemplateId)
@@ -32,18 +34,21 @@ function templates<Name extends string, Description extends string, Day extends 
     days: {
       weekday: number
       name: Day
-      entries: { exercise: StarterExerciseName; sets: string; reps: Reps; notes?: Note; optional?: boolean }[]
+      entries: { exercise: StarterExerciseName; sets: string; reps: Reps; notes?: Note; optional?: boolean; minutes?: number }[]
     }[]
   }[],
 ) {
   return list
 }
 
+/** A climbing session, the same in every plan; its days and its length are picked with the plan (week.ts). */
+const session = { exercise: 'Bouldering', sets: '1', reps: '120 min', notes: 'Warm up on easy problems first', minutes: 120 } as const
+
 const list = templates([
   {
     id: 'full-body',
     name: 'Full body',
-    description: '3 days a week in a gym. A good start: every group twice or three times a week.',
+    description: 'The whole body each time, in a gym. A good start if you are new to it.',
     days: [
       {
         weekday: 1,
@@ -74,9 +79,9 @@ const list = templates([
           { exercise: 'Leg press', sets: '3', reps: '8–12' },
           { exercise: 'Incline dumbbell press', sets: '3', reps: '8–12' },
           { exercise: 'Seated cable row', sets: '3', reps: '8–12' },
-          { exercise: 'Hip thrust', sets: '2', reps: '8–12' },
+          { exercise: 'Leg curl', sets: '3', reps: '10–15' },
           { exercise: 'Triceps pushdown', sets: '2', reps: '10–15' },
-          { exercise: 'Standing calf raise', sets: '2', reps: '10–15', optional: true },
+          { exercise: 'Standing calf raise', sets: '2', reps: '10–15' },
         ],
       },
     ],
@@ -84,7 +89,7 @@ const list = templates([
   {
     id: 'upper-lower',
     name: 'Upper / lower',
-    description: '4 days a week in a gym: upper body and legs on their own days, each twice a week.',
+    description: 'In a gym: upper body and legs on days of their own, each twice a week. For more sets than fit into three days.',
     days: [
       {
         weekday: 1,
@@ -137,7 +142,7 @@ const list = templates([
   {
     id: 'bodyweight',
     name: 'Bodyweight at home',
-    description: '3 days a week, only a pull-up bar. Too hard? Finish each set with the easier variation.',
+    description: 'The whole body with only a pull-up bar. Too hard? Finish each set with the easier variation.',
     days: [
       {
         weekday: 1,
@@ -168,6 +173,7 @@ const list = templates([
           { exercise: 'Split squat', sets: '3', reps: '8–12', notes: 'Per leg' },
           { exercise: 'Push-up', sets: '3', reps: '5–15' },
           { exercise: 'Pull-up', sets: '3', reps: '3–8' },
+          { exercise: 'Sliding leg curl', sets: '3', reps: '6–12' },
           { exercise: 'Dead bug', sets: '2', reps: '8–12', notes: 'Per side' },
           { exercise: 'Dead hang', sets: '2', reps: '20–40 s', optional: true },
         ],
@@ -175,14 +181,65 @@ const list = templates([
     ],
   },
   {
+    id: 'calisthenics',
+    name: 'Calisthenics',
+    description:
+      'Pull-ups, dips and the first steps to the front lever and the handstand push-up. For five clean pull-ups and dips or more; follow both skills under More → Skills.',
+    days: [
+      {
+        weekday: 1,
+        name: 'Push A',
+        entries: [
+          { exercise: 'Pike push-up', sets: '3', reps: '5–8' },
+          { exercise: 'Dip', sets: '3', reps: '5–10' },
+          { exercise: 'Narrow push-up', sets: '3', reps: '8–15' },
+          { exercise: 'Hollow hold', sets: '3', reps: '20–30 s' },
+        ],
+      },
+      {
+        weekday: 2,
+        name: 'Pull & legs A',
+        entries: [
+          { exercise: 'Tuck front lever', sets: '3', reps: '9–15 s' },
+          { exercise: 'Pull-up', sets: '3', reps: '4–8' },
+          { exercise: 'Table row', sets: '3', reps: '8–12', notes: 'Or an inverted row under a low bar' },
+          { exercise: 'Split squat', sets: '3', reps: '10–15', notes: 'Per leg' },
+          { exercise: 'Sliding leg curl', sets: '3', reps: '6–12' },
+        ],
+      },
+      {
+        weekday: 4,
+        name: 'Push B',
+        entries: [
+          { exercise: 'Wall walk', sets: '3', reps: '2–5', notes: 'Slowly, and only as close to the wall as feels safe', optional: true },
+          { exercise: 'Pike push-up', sets: '3', reps: '5–8' },
+          { exercise: 'Dip', sets: '3', reps: '5–10' },
+          { exercise: 'Push-up', sets: '2', reps: '10–20' },
+          { exercise: 'Tuck L-sit', sets: '3', reps: '10–20 s' },
+        ],
+      },
+      {
+        weekday: 5,
+        name: 'Pull & legs B',
+        entries: [
+          { exercise: 'Tuck front lever', sets: '3', reps: '9–15 s' },
+          { exercise: 'Chin-up', sets: '3', reps: '4–8' },
+          { exercise: 'Box pistol', sets: '3', reps: '6–10', notes: 'Per leg' },
+          { exercise: 'Single-leg glute bridge', sets: '2', reps: '8–15', notes: 'Per leg' },
+          { exercise: 'Single-leg calf raise', sets: '3', reps: '10–15', notes: 'Per leg' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'climber',
     name: 'Climber',
-    description: 'Bouldering twice a week, finger strength once, and the muscles climbing leaves out.',
+    description: 'Bouldering twice, finger strength once, and the muscles climbing leaves out.',
     days: [
       {
         weekday: 1,
         name: 'Bouldering',
-        entries: [{ exercise: 'Bouldering', sets: '1', reps: '60–90 min', notes: 'Warm up on easy problems first' }],
+        entries: [session],
       },
       {
         weekday: 3,
@@ -204,17 +261,94 @@ const list = templates([
       {
         weekday: 5,
         name: 'Bouldering',
-        entries: [{ exercise: 'Bouldering', sets: '1', reps: '60–90 min', notes: 'Warm up on easy problems first' }],
+        entries: [session],
       },
       {
         weekday: 6,
         name: 'Legs, push & core',
         entries: [
           { exercise: 'Goblet squat', sets: '3', reps: '8–12' },
+          { exercise: 'Dumbbell Romanian deadlift', sets: '3', reps: '8–12' },
           { exercise: 'Dumbbell shoulder press', sets: '3', reps: '8–12' },
-          { exercise: 'Face pull', sets: '2', reps: '12–15' },
+          { exercise: 'Band face pull', sets: '2', reps: '12–15' },
           { exercise: 'Side plank', sets: '2', reps: '20–40 s', notes: 'Per side' },
           { exercise: 'Dead bug', sets: '2', reps: '8–12', notes: 'Per side' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'climber-6-day',
+    name: 'Climber, 6 days',
+    description:
+      'Bouldering three times, with heavy strength in short blocks around it. For after some years of climbing: max hangs, pistol squats and weighted pull-ups.',
+    days: [
+      {
+        weekday: 1,
+        name: 'Push & legs',
+        entries: [
+          { exercise: 'Narrow push-up', sets: '4', reps: '10–15' },
+          { exercise: 'Bulgarian split squat', sets: '4', reps: '4–8', notes: 'Per leg' },
+          {
+            exercise: 'Light hangs',
+            sets: '1',
+            reps: '~10 min, 10 s on / 20 s off',
+            notes: 'Easy: the fingers should feel fresh afterwards',
+            optional: true,
+          },
+        ],
+      },
+      {
+        weekday: 2,
+        name: 'Shoulders & calves',
+        entries: [
+          { exercise: 'Pike push-up', sets: '4', reps: '4–8', notes: 'Alternate with the calf raises' },
+          { exercise: 'Single-leg calf raise', sets: '4', reps: '8–12', notes: 'Per leg' },
+          { exercise: 'Band external rotation', sets: '1–2', reps: '12–15', notes: 'Light: to warm up the shoulders, not to tire them' },
+          session,
+        ],
+      },
+      {
+        weekday: 3,
+        name: 'Dips & pistols',
+        entries: [
+          { exercise: 'Dip', sets: '4', reps: '4–8', notes: 'Alternate with the pistol squats' },
+          { exercise: 'Pistol squat', sets: '4', reps: '4–8', notes: 'Per leg' },
+          { exercise: 'Single-leg calf raise', sets: '3–4', reps: '8–12', notes: 'Per leg', optional: true },
+          { exercise: 'Light hangs', sets: '1', reps: '~10 min, 10 s on / 20 s off', notes: 'Easy: the fingers should feel fresh afterwards' },
+        ],
+      },
+      {
+        weekday: 4,
+        name: 'Core',
+        entries: [
+          { exercise: 'Hollow hold', sets: '4', reps: '20–40 s', notes: 'Stop 5–10 s before your form breaks' },
+          { exercise: 'Side plank hip dip', sets: '4', reps: '8–15', notes: 'Per side' },
+          { exercise: 'Band external rotation', sets: '1–2', reps: '12–15', notes: 'Light: to warm up the shoulders, not to tire them' },
+          session,
+        ],
+      },
+      {
+        weekday: 5,
+        name: 'Max hangs, pull & press',
+        entries: [
+          {
+            exercise: 'Max hangs',
+            sets: '5–6',
+            reps: '10 s, 3 min rest',
+            notes: 'First, after a warm-up: half crimp on a 20 mm edge, with a weight you could hold for about 13 s',
+          },
+          { exercise: 'Weighted pull-up', sets: '4', reps: '4–8', notes: 'Alternate with the press; 3 sets when the grip is tired' },
+          { exercise: 'Overhead press', sets: '4', reps: '5–8' },
+        ],
+      },
+      {
+        weekday: 7,
+        name: 'Hamstrings & rotator cuff',
+        entries: [
+          { exercise: 'Single-leg Romanian deadlift', sets: '4', reps: '6–8', notes: 'Per leg; alternate with the band rotations' },
+          { exercise: 'Band external rotation', sets: '4', reps: '12–15' },
+          session,
         ],
       },
     ],
@@ -235,3 +369,14 @@ export type StarterTemplateText = Template['name'] | Template['description'] | T
 export type StarterReps = Entry['reps']
 
 export const starterTemplates: StarterTemplate[] = list
+
+const needsOf = new Map<string, Equipment[]>(starterExercises.map(({ name, needs }) => [name, needs]))
+const equipmentById = new Map(
+  starterTemplates.map(({ id, days }) => {
+    const needed = new Set(days.flatMap((day) => day.entries.flatMap((entry) => needsOf.get(entry.exercise)!)))
+    return [id, equipment.filter((one) => needed.has(one))]
+  }),
+)
+
+/** All the equipment a template's exercises need, in the list's order; the same in every language. */
+export const equipmentOf = ({ id }: Pick<StarterTemplate, 'id'>): Equipment[] => equipmentById.get(id)!

@@ -33,12 +33,29 @@ hand:
   (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set = a 90 min session, own effort). 46 of
   them are the common ones (`common`), which the setup offers to add at once, and 21 are marked `demanding` (see Swaps
   in How it counts).
-- Five starter plans: **Full body** (Mon, Wed, Fri, gym), **Upper / lower** (Mon, Tue, Thu, Fri, gym),
-  **Bodyweight at home** (Mon, Wed, Fri, a pull-up bar), **Climber** (bouldering Mon and Fri, fingers and push on Wed,
-  legs, push and core on Sat) and **Build my own** (only the groups). Mostly 2–3 sets in a range of reps.
+- Six starter plans, and **Build my own** (only the groups). Mostly 2–3 sets in a range of reps:
+  - **Full body** (Mon, Wed, Fri, gym) and **Upper / lower** (Mon, Tue, Thu, Fri, gym);
+  - **Bodyweight at home** (Mon, Wed, Fri, a pull-up bar);
+  - **Calisthenics** (push on Mon and Thu, pull and legs on Tue and Fri; a pull-up bar and dip bars), for five clean
+    pull-ups and dips or more. The first step of the front lever and of the handstand push-up is in it twice a week, its
+    reps ending at the step's target, so following these skills (see How it counts, Skills) goes on from there; nobody
+    is made to follow one;
+  - **Climber** (bouldering Mon and Fri, fingers and push on Wed, legs, push and core on Sat);
+  - **Climber, 6 days** (all but Sat; bouldering Tue, Thu and Sun, max hangs rested on Fri), for after some years of
+    climbing: 4 sets, heavier.
+- A bouldering session is 120 minutes in each (`sets` 1, `reps` "120 min", the entry's `minutes` 120). Only a session
+  has `minutes`: that is how `week.ts` tells it from the workouts.
+- **On other days** (`shared/training/starter/week.ts`): a plan's workouts go in their order, from Monday on, on as many
+  training days as it has workouts; a session goes on each climbing day, picked apart from them: after the day's
+  workout, else alone.
+- Each plan trains chest, shoulders, back, quads, glutes, hamstrings and core every week with an exercise done for them,
+  not only as a help or an option (a climber's back by climbing). `starter.test.ts` checks it, and what each plan needs
+  (`equipmentOf` in `templates.ts`, from its exercises): only the two for a gym need a cable or a machine.
 
-`POST /api/setup/starter` adds them in one transaction: `{ template, library }` the 12 groups, the template's exercises
-(and the library's 46 common ones with `library: true`) and the template's days into the plan that applies today, but
+`POST /api/setup/starter` adds them in one transaction: `{ template, week, library }` the 12 groups, the template's exercises
+(and the library's 46 common ones with `library: true`) and the template's days into the plan that applies today (on `week`'s,
+`{ days: [2, 4], climbing: { days: [4, 6], minutes: 90 } }`, else its own; `climbing` for a plan that climbs, and only
+for one; a week that doesn't suit the plan is 400 and nothing is added), but
 only while that plan has no entries (else 409, and nothing is added); `{ exercises: [ids] }` those library exercises and
 the groups they train (their names in the language of the request too, as an app still open on a version before the ids
 sends them; anything else is 400); `{ groups: true }` the 12 groups. What you have already is left exactly as it is (its
@@ -68,8 +85,12 @@ progress dots at the top, every step can be skipped and "Skip setup" ends it (an
    picked). Saved through `PUT /api/profile` (from today) and `PUT /api/weights/:date` (the first weigh-in), then it
    shows the day's kcal target from `/api/energy/:date`. A profile there already fills the step in, and only what is
    answered here changes: its macros, goal weight, a pace in kcal or an accepted base stay, the height as it is stored.
-4. **Your training** (training): the starter plans with a preview of the picked one's week, and "Also add 46
-   common exercises" (off by default). A plan that has entries already is refused with the reason.
+4. **Your training** (training): the starter plans, each with its days a week, the picked one with its week and the
+   equipment it needs, and "Also add 46 common exercises" (off by default). Then **your days**
+   (`client/setup/StarterWeek.tsx`; not for Build my own): seven weekdays to tap for the training days and, for a plan
+   that climbs, for the climbing days, and the minutes a session (60, 90, 120, 150, 180), starting from the plan's own,
+   with the week that gives below. "Use this plan" waits for a day for every workout and one to climb; "Back" keeps
+   what was picked until another plan is. A plan that has entries already is refused with the reason.
 5. **Food data** (nutrition; the instance's step: only with `instanceSteps`): the state from `/api/foods/status` in plain words and, while it runs, the food import
    the server started at its first start (its progress, as in More → Data; see Food data), else "Build now".
 6. **All set**: marks the setup done on arrival; "Log your first set" (→ Training) and/or "Log your first meal" (→ Today).
@@ -78,8 +99,8 @@ Empty screens lead the way, with or without the setup: Training without any plan
 "Pick a starter plan" (→ Plan) and "Build your own" (→ Exercises while there are none, else Plan); a day without
 entries in a plan that has some is a **Rest day** with the next planned day ("Next: Wednesday, Romanian deadlift,
 Overhead press +3"; on a holiday of the holiday's week, see Holidays). An empty plan of today shows **Start from a
-template** (the five starter plans, the picked one
-with its week) instead of seven empty days, and "Add exercises first" while there are none. Exercises has **Add from
+template** (the starter plans, the picked one
+with its week and what it needs, then your days) instead of seven empty days, and "Add exercises first" while there are none. Exercises has **Add from
 library** (a centred sheet like "Add an extra": search (by the other names too, "military" finds the overhead press),
 group filter, one tap adds and the sheet stays open; one that looks like one of yours says "You have it as Dips", with
 **Link** and **Add anyway**, see How it counts; one you have already, added from here under whatever name or of the same

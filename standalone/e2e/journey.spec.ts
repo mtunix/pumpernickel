@@ -33,6 +33,7 @@ test('set the app up, log a set and a food, and find them again', async ({ page,
   await expect(page.getByRole('region', { name: 'Your target' })).toContainText('kcal')
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('radio', { name: /^Full body/ }).click()
+  await page.getByRole('button', { name: 'Next: your days' }).click()
   await page.getByRole('button', { name: 'Use this plan' }).click()
   await expect(page.getByText(/^Full body: 16 exercises/)).toBeVisible()
   await page.getByRole('button', { name: 'Next' }).click()

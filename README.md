@@ -43,7 +43,7 @@ their own data.
 
 ## What it does
 
-- **Training**: a weekly plan (starter plans included), sets logged as you go with last time's numbers and the next
+- **Training**: a weekly plan (starter plans for a gym, home, calisthenics and climbing), sets logged as you go with last time's numbers and the next
   step up, a rest timer after each set, sets per muscle group each week, records and each exercise's progress, with a
   hint when it stalls. Resistance bands, holidays with a plan of their own, and boulders counted by your gym's colours.
 - **Skills**: follow the front lever, the handstand push-up or the wall handstand step by step. Training says when the

@@ -45,6 +45,7 @@ test('the admin claims a fresh instance and walks the setup', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Your training' })).toBeVisible()
   await page.getByRole('radio', { name: /^Full body/ }).click()
   await expect(page.getByRole('list', { name: 'Full body week' })).toContainText('Back squat, Bench press, Barbell row, Lateral raise, Plank')
+  await page.getByRole('button', { name: 'Next: your days' }).click()
   await page.getByRole('button', { name: 'Use this plan' }).click()
   await expect(page.getByText('Full body: 16 exercises and 16 plan entries added, with 12 muscle groups.')).toBeVisible()
   await page.getByRole('button', { name: 'Next' }).click()

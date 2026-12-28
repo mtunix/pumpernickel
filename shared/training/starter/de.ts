@@ -422,39 +422,67 @@ export const de: StarterTranslation = {
   texts: {
     // Full body
     'Full body': 'Ganzkörper',
-    '3 days a week in a gym. A good start: every group twice or three times a week.':
-      '3 Tage pro Woche im Studio. Ein guter Start: jede Muskelgruppe zwei- bis dreimal pro Woche.',
+    'The whole body each time, in a gym. A good start if you are new to it.': 'Jedes Mal der ganze Körper, im Studio. Ein guter Start, wenn du neu anfängst.',
     'Full body A': 'Ganzkörper A',
     'Full body B': 'Ganzkörper B',
     'Full body C': 'Ganzkörper C',
     // Upper / lower
     'Upper / lower': 'Oberkörper / Unterkörper',
-    '4 days a week in a gym: upper body and legs on their own days, each twice a week.':
-      '4 Tage pro Woche im Studio: Oberkörper und Beine an eigenen Tagen, beide zweimal pro Woche.',
+    'In a gym: upper body and legs on days of their own, each twice a week. For more sets than fit into three days.':
+      'Im Studio: Oberkörper und Beine an eigenen Tagen, beide zweimal pro Woche. Für mehr Sätze, als in drei Tage passen.',
     'Upper A': 'Oberkörper A',
     'Lower A': 'Unterkörper A',
     'Upper B': 'Oberkörper B',
     'Lower B': 'Unterkörper B',
     // Bodyweight at home
     'Bodyweight at home': 'Körpergewicht zu Hause',
-    '3 days a week, only a pull-up bar. Too hard? Finish each set with the easier variation.':
-      '3 Tage pro Woche, nur eine Klimmzugstange. Zu schwer? Beende jeden Satz mit der leichteren Variante.',
+    'The whole body with only a pull-up bar. Too hard? Finish each set with the easier variation.':
+      'Der ganze Körper mit nur einer Klimmzugstange. Zu schwer? Beende jeden Satz mit der leichteren Variante.',
     'Home A': 'Zu Hause A',
     'Home B': 'Zu Hause B',
     'Home C': 'Zu Hause C',
+    // Calisthenics
+    Calisthenics: 'Calisthenics',
+    'Pull-ups, dips and the first steps to the front lever and the handstand push-up. For five clean pull-ups and dips or more; follow both skills under More → Skills.':
+      'Klimmzüge, Dips und die ersten Schritte zum Front Lever und zum Handstand-Liegestütz. Ab etwa fünf sauberen Klimmzügen und Dips; folge beiden Skills unter Mehr → Skills.',
+    'Push A': 'Drücken A',
+    'Pull & legs A': 'Ziehen & Beine A',
+    'Push B': 'Drücken B',
+    'Pull & legs B': 'Ziehen & Beine B',
     // Climber
     Climber: 'Klettern',
-    'Bouldering twice a week, finger strength once, and the muscles climbing leaves out.':
-      'Zweimal pro Woche Bouldern, einmal Fingerkraft und die Muskeln, die beim Klettern zu kurz kommen.',
+    'Bouldering twice, finger strength once, and the muscles climbing leaves out.':
+      'Zweimal Bouldern, einmal Fingerkraft und die Muskeln, die beim Klettern zu kurz kommen.',
     Bouldering: 'Bouldern',
     'Fingers & push': 'Finger & Drücken',
     'Legs, push & core': 'Beine, Drücken & Rumpf',
+    // Climber, 6 days
+    'Climber, 6 days': 'Klettern, 6 Tage',
+    'Bouldering three times, with heavy strength in short blocks around it. For after some years of climbing: max hangs, pistol squats and weighted pull-ups.':
+      'Dreimal Bouldern, dazu schwere Kraft in kurzen Blöcken. Für nach ein paar Kletterjahren: Max Hangs, Pistol Squats und Klimmzüge mit Gewicht.',
+    'Push & legs': 'Drücken & Beine',
+    'Shoulders & calves': 'Schultern & Waden',
+    'Dips & pistols': 'Dips & Pistols',
+    Core: 'Rumpf',
+    'Max hangs, pull & press': 'Max Hangs, Ziehen & Drücken',
+    'Hamstrings & rotator cuff': 'Beinbeuger & Rotatorenmanschette',
     // Build my own
     'Build my own': 'Selbst zusammenstellen',
     'Only the muscle groups: you add your exercises and days yourself.': 'Nur die Muskelgruppen: Übungen und Tage fügst du selbst hinzu.',
     // Notes of entries
     'Per leg': 'Pro Bein',
     'Per side': 'Pro Seite',
+    'Per leg; alternate with the band rotations': 'Pro Bein; im Wechsel mit den Bandrotationen',
+    'Or an inverted row under a low bar': 'Oder Rudern im Hang unter einer niedrigen Stange',
+    'Slowly, and only as close to the wall as feels safe': 'Langsam und nur so nah an die Wand, wie es sich sicher anfühlt',
+    'Alternate with the calf raises': 'Im Wechsel mit dem Wadenheben',
+    'Alternate with the pistol squats': 'Im Wechsel mit den Pistol Squats',
+    'Alternate with the press; 3 sets when the grip is tired': 'Im Wechsel mit dem Überkopfdrücken; 3 Sätze, wenn der Griff müde ist',
+    'Easy: the fingers should feel fresh afterwards': 'Leicht: Die Finger sollen sich danach frisch anfühlen',
+    'Light: to warm up the shoulders, not to tire them': 'Leicht: zum Aufwärmen der Schultern, nicht zum Ermüden',
+    'Stop 5–10 s before your form breaks': 'Hör 5–10 s auf, bevor die Haltung nachlässt',
+    'First, after a warm-up: half crimp on a 20 mm edge, with a weight you could hold for about 13 s':
+      'Zuerst, nach dem Aufwärmen: halb aufgestellt an einer 20-mm-Leiste, mit einem Gewicht, das du etwa 13 s halten könntest',
     'Warm up on easy problems first': 'Erst an leichten Bouldern aufwärmen',
     'After a warm-up, on an edge you could hold for about 13 s. Skip it in your first year of climbing.':
       'Nach dem Aufwärmen, an einer Leiste, an der du etwa 13 s hängen könntest. Lass es im ersten Kletterjahr weg.',
