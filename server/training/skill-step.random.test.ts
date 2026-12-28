@@ -79,7 +79,7 @@ async function daysBefore(call: Call, startsOn: string, first: string) {
   return days
 }
 
-/** A person with one to four plans over time, steps of two skills in them (some theirs twice, or only by name), sets and a holiday. */
+/** A person with one to four plans over time, steps of two skills in them (some theirs twice, or only by name), sets, a skip and a holiday. */
 async function makeWorld(random: (n: number) => number) {
   const { orm } = await testDatabase()
   const call = callsTo(appWithoutLogin(orm))
@@ -115,6 +115,7 @@ async function makeWorld(random: (n: number) => number) {
     await fill(((await call('post', '/api/plans', { startsOn, note: pick(['', 'Later']) })).body as { id: number }).id, random(3))
   }
   for (const date of ['2026-12-03', today]) if (random(2)) await logSets(call, date, pick(ids), [8, 8])
+  if (!random(3)) await call('put', `/api/days/${today}/exercises/${pick(ids)}/skip`)
   if (!random(3)) await call('post', '/api/holidays', { startsOn: pick([today, '2026-12-08']), endsOn: '2026-12-09' })
   if (!random(4)) {
     const archived = (await read<Own[]>(call, '/api/exercises')).find(({ id }) => id === pick(ids))

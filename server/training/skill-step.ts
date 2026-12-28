@@ -10,7 +10,7 @@ import type { Skill, SkillStep } from '../../shared/training/skills/skills.ts'
 import { plannedReps } from '../../shared/training/skills/standing.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { inTurn } from '../platform/owner.ts'
-import { Exercise, SetLog } from './entities.ts'
+import { Exercise, SetLog, SkippedExercise } from './entities.ts'
 import { linkExercise, restoreExercise } from './exercises.ts'
 import { addEntry, changeEntry, changePlan, deleteEntry, entriesOf, holidaysOf, type PlanEntryApart, type PlanRow, splitPlan, usualPlansFrom } from './plan.ts'
 import { addFromLibrary, libraryEntry, namedAs, type Own } from './starter.ts'
@@ -42,8 +42,10 @@ const idsOf = (rows: { id: number }[]) => rows.map(({ id }) => id)
 /** Whether a plan has any of these exercises. */
 const has = (exerciseIds: number[], { entries }: Week) => entries.some((entry) => exerciseIds.includes(entry.exerciseId))
 
-const wasDoneOn = async (em: EntityManager, exerciseIds: number[], date: string) =>
-  (await em.count(SetLog, { exerciseId: { $in: exerciseIds }, date, setsDone: { $gt: 0 } })) > 0
+/** Whether any of these exercises has sets on a date, or was left out on purpose then: skipped, or another done instead. */
+const isSettledOn = async (em: EntityManager, exerciseIds: number[], date: string) =>
+  (await em.count(SetLog, { exerciseId: { $in: exerciseIds }, date, setsDone: { $gt: 0 } })) > 0 ||
+  (await em.count(SkippedExercise, { exerciseId: { $in: exerciseIds }, date })) > 0
 
 /**
  * The person's exercise to move to: the one the skill's page shows (goOnWith), else an archived one, else one that only
@@ -94,11 +96,11 @@ const repsOf = ({ exercise, target }: SkillStep) => plannedReps(target, libraryE
 /**
  * What a move goes by, only read: from when it is in force, the plans from then on (the one in force and the later ones),
  * the exercises that are the old step and the new one, and whether the old one is planned, so that the new one can take
- * its place. Today's plan stays right when sets of the old step are logged today: then it is from tomorrow on.
+ * its place. Today's plan stays right when the old step is done today, skipped or swapped out: then it is from tomorrow on.
  */
 async function workOut(em: EntityManager, to: SkillStep, from: SkillStep | undefined, today: string) {
   const old = from ? idsOf(await linkedTo(em, from)) : []
-  const startsOn = (await wasDoneOn(em, old, today)) ? addDays(today, 1) : today
+  const startsOn = (await isSettledOn(em, old, today)) ? addDays(today, 1) : today
   const holidayUntil = holidayOn(await holidaysOf(em), startsOn)?.endsOn ?? null
   const weeks = await weeksFrom(em, startsOn)
   return { startsOn, holidayUntil, weeks, old, ...(await ownOf(em, to, weeks)), isPlanned: weeks.some((week) => has(old, week)) }
@@ -138,8 +140,8 @@ async function changeWeek(em: EntityManager, skill: Skill, move: StepMove, week:
 }
 
 /**
- * Moves the plan to a step, from today on; from tomorrow when sets of the old step are logged today, for which today's
- * plan then stays right. Past days are never planned anew: the usual plan in force on that day, when it started before
+ * Moves the plan to a step, from today on; from tomorrow when the old step is done today, skipped or swapped out, for which
+ * today's plan then stays right. Past days are never planned anew: the usual plan in force on that day, when it started before
  * it, is split there (splitPlan), and the copy changed, with a note. A plan that starts on that day itself is changed in
  * place, as is every later one (and the first of all, which applies to the days before it too). An
  * entry keeps its sets, notes, place and optional; its reps are the new step's (plannedReps), its minutes none. Holidays
@@ -157,9 +159,9 @@ export async function moveStep(em: EntityManager, skill: Skill, move: StepMove, 
     }
 
     if (from && !isPlanned) {
-      const linked = idsOf(await linkedTo(em, move.to))
-      const moved = weeks.flatMap(({ entries }) => entries).find((entry) => linked.includes(entry.exerciseId))
-      return moved ? movedTo(moved.exerciseId, weeks) : { refused: 'no step planned', from, to: move.to }
+      // Moved already? (One that only has the step's name is none a move left.)
+      const isMoved = own?.libraryId === move.to.exercise && weeks.some((week) => has([own.id], week))
+      return isMoved ? movedTo(own.id, weeks) : { refused: 'no step planned', from, to: move.to }
     }
 
     const exerciseId = await makeTheirs(em, move.to, own, today)

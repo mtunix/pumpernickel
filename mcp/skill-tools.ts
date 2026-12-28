@@ -93,7 +93,7 @@ export const skillTools = [
     name: 'move_step',
     description:
       'Moves the usual plan to another step of a skill, up or back: with from, the step to takes its place on every weekday it is planned (sets, notes and order stay, the reps become the new step’s); with weekdays, for a step that isn’t in the plan yet, it goes at the end of these days. ' +
-      'It starts today, or tomorrow when sets of the old step are logged today, in a new plan from that day until the next one starts (a plan that starts that very day is changed itself), so past days keep what they had; later plans are changed too. The step’s exercise is made yours if it isn’t. ' +
+      'It starts today, or tomorrow when the old step is done or skipped today, in a new plan from that day until the next one starts (a plan that starts that very day is changed itself), so past days keep what they had; later plans are changed too. The step’s exercise is made yours if it isn’t. ' +
       'Move only when the person says so: get_training_day’s skill says when it is time, they decide. A holiday’s own week stays (update_plan_entry changes it). Safe to repeat; moving the other way takes it back. ' +
       'Answers step (libraryId, name), exerciseId (yours for it), planId (the plan it is in now: get_plan), startsOn, and holidayUntil (the last day of the holiday it starts in; null: none).',
     inputSchema: z

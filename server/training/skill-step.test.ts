@@ -127,6 +127,23 @@ describe('when it starts', () => {
     expect(await move(call, { to: advanced, from: tuck })).toMatchObject({ startsOn: today })
   })
 
+  test('tomorrow too, when the old step is skipped today, or another is done instead of it; today again once that is taken back', async () => {
+    const { call, ids } = await setUp()
+    const day = `/api/days/${today}/exercises/${ids[tuck]}`
+    const query = `to=${advanced}&from=${tuck}`
+    const own = await addFromLibrary(call, 'pull-up')
+    for (const left of [`${day}/skip`, `${day}/instead/${own['pull-up']}`]) {
+      await call('put', left)
+      expect(await preview(call, query)).toMatchObject({ replaces: true, startsOn: '2026-12-08' })
+      await call('delete', left)
+      expect(await preview(call, query)).toMatchObject({ replaces: true, startsOn: today })
+    }
+    await call('put', `${day}/skip`)
+    const before = (await call('get', `/api/days/${today}`)).body
+    expect(await move(call, { to: advanced, from: tuck })).toMatchObject({ planId: 2, startsOn: '2026-12-08' })
+    expect((await call('get', `/api/days/${today}`)).body).toEqual(before)
+  })
+
   test('back on the day of a move that starts tomorrow: the plan from tomorrow is changed back, no other made', async () => {
     const { call, ids } = await setUp()
     await logSets(call, today, ids[tuck], [15, 15, 15])
@@ -188,6 +205,18 @@ describe('which plans change', () => {
     vi.setSystemTime(new Date('2026-12-09T12:00:00'))
     expect(await move(call, body)).toEqual({ ...moved, startsOn: '2026-12-09' })
     expect(await everything(call)).toBe(after)
+  })
+
+  test('the same request again names the same exercise, of two that are the step and planned', async () => {
+    const { call } = await setUp()
+    const own = await addFromLibrary(call, advanced)
+    const rings = (await call('post', `/api/exercises/${own[advanced]}/copy`, { name: 'Advanced tuck on rings' })).body as { id: number }
+    await planOn(call, 1, rings.id) // earlier in the week, but the later one of the two
+    await planOn(call, 5, own[advanced])
+    const body = { to: advanced, from: tuck }
+    const moved = await move(call, body)
+    expect(moved.exerciseId).toBe(own[advanced])
+    expect(await move(call, body)).toEqual(moved)
   })
 
   test('the same days again: nothing changed, no plan made on a later day either', async () => {
@@ -273,6 +302,19 @@ describe('which plans change', () => {
     await call('put', '/api/plans/1', { startsOn: today })
     expect(await move(call, { to: advanced, from: tuck })).toMatchObject({ planId: 1, startsOn: today })
     expect(await starts(call)).toEqual([[today, 'Winter']])
+  })
+
+  test('a plan the move changes nothing in keeps its note, also one another move gave it', async () => {
+    const { call, ids } = await setUp()
+    const note = 'Front lever: Tuck front lever'
+    await call('post', '/api/plans', { startsOn: '2027-01-04', note })
+    for (const { id, exerciseId } of await entries(call, 2)) if (exerciseId === ids[tuck]) await call('delete', `/api/plan/${id}`)
+    await move(call, { to: advanced, from: tuck })
+    expect(await starts(call)).toEqual([
+      ['2026-11-02', 'Winter'],
+      [today, 'Front lever: Advanced tuck front lever'],
+      ['2027-01-04', note],
+    ])
   })
 
   test('planned only in a later plan: only that one changes, from its start', async () => {

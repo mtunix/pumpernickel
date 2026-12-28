@@ -261,7 +261,8 @@
     library ids of two steps, puts `to` in the place of `from` in the usual plan; with `{ to, weekdays }` (1 Monday to 7,
     at least one) it puts `to` on these days. 200 `{ exerciseId, planId, startsOn, holidayUntil }`. All in one
     transaction: a refused or failed one leaves nothing behind.
-    - **From when**: today; tomorrow once sets of `from` are logged today, so today still shows what was planned.
+    - **From when**: today; tomorrow once sets of `from` are logged today, or it is skipped today or swapped
+      for another, so today still shows what was planned.
     - **Which plan**: past days are never planned anew. The usual plan in force on that first day, when it started before
       it, is split: a copy starts on that day, also before later plans, and is in force until the next one starts. Its
       note is "Front lever: Advanced tuck front lever", the goal's and the step's name (moved to the goal its name
@@ -282,7 +283,7 @@
       is added from the library; one that has only its name is linked to it, or the app would not know it for the step.
     - **Holidays** keep their own week; `holidayUntil` is the last day of the one it starts in, else null.
     - `planId` is the first plan with the step, `startsOn` the day from which that is in force. Asked again there is
-      nothing of `from` left (or each day has `to`): the same answer, nothing changed.
+      nothing of `from` left (or each day has `to`): the same answer with the same exercise, nothing changed.
     - **Asked before**: `GET /api/skills/:id/step?to=…&from=…` (`from` may be left out) answers what the move would do
       now and writes nothing: `{ replaces, startsOn, holidayUntil, days, taken }`, worked out by the functions the move
       itself uses (`workOut`, `changeOf`). `replaces`: `from` is planned from `startsOn` on, in the plan in force or a later
