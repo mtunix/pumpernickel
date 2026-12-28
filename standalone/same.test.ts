@@ -1,12 +1,20 @@
 // The app without a server answers as the server does: the same requests to both, one after the other, each answer the
 // same (status, body, the headers the client reads). The server (AUTH=none, testing/the-server.ts) is the measure. On
 // this side everything is as in the browser but the browser's file: SQLite as WebAssembly, the router (router.ts), the
-// stand-in for AsyncLocalStorage (turns.ts). Every route of the features has to be among the requests.
+// stand-in for AsyncLocalStorage (turns.ts). The reference foods are the importers' samples: imported there, filled in from food packs here. Every route of the
+// features has to be among the requests.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { foodCountry } from '../server/food-data/countries.ts'
+import { importFoods } from '../server/food-data/import.ts'
 import type { ApiAnswer } from './router.ts'
 import type { StandaloneApp } from './app.ts'
 import { now } from './testing/clock.ts'
 import { fakeOff } from './testing/fake-off.ts'
+import { FoodPacks } from './foods/packs.ts'
+import { samplePacks, samples, testTools } from './testing/food-packs.ts'
 import { openStandalone } from './testing/open.ts'
 
 type Row = Record<string, string>
@@ -15,22 +23,40 @@ type Options = { status?: number; headers?: Record<string, string>; text?: strin
 
 let server: Server
 let thread: Worker
+let dir: string
 let app: StandaloneApp
 let query: (sql: string) => Promise<Row[]>
 const answered = new Set<string>()
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now })
-  thread = new Worker(new URL('./testing/the-server.ts', import.meta.url))
+  dir = mkdtempSync(join(tmpdir(), 'same-'))
+  const foods = join(dir, 'foods.db')
+  await importFoods({ out: foods, bls: join(samples, 'bls-sample.zip'), off: join(samples, 'off-sample.csv.gz'), minRows: { bls: 1, off: 1 }, log: () => {} })
+  thread = new Worker(new URL('./testing/the-server.ts', import.meta.url), { workerData: { foods } })
   server = await new Promise<Server>((resolve, reject) => thread.once('message', resolve).once('error', reject))
-  const opened = await openStandalone({ fetch: fakeOff })
+  const opened = await openStandalone({ fetch: fakeOff, foods: await germanFoods() })
   query = (sql) => opened.orm.em.getConnection().execute<Row[]>(sql)
   app = opened.app
 })
 afterAll(async () => {
   vi.useRealTimers()
   await thread.terminate()
+  rmSync(dir, { recursive: true, force: true })
 })
+
+/** Germany's foods as the app without a server gets them: its generic ones, then its products too. */
+async function germanFoods() {
+  const { out, manifest, remove } = await samplePacks()
+  const { tools } = await testTools(out, manifest)
+  const packs = new FoodPacks(tools)
+  const germany = foodCountry('DE')
+  await packs.follow(germany)
+  packs.addProducts(germany)
+  await vi.waitFor(() => expect(packs.status(germany).products).not.toBeNull(), { timeout: 10_000 })
+  remove()
+  return packs
+}
 
 /** What differs from one database to the next: the person's id, the times things were made. */
 const plain = (text: string) =>
@@ -236,6 +262,12 @@ test('every route of the features answers as on the server', { timeout: 120_000 
     await put(`/api/days/${day(i)}/status`, { complete: true })
   }
   await put('/api/meals', [{ key: 'breakfast', name: 'morning' }])
+  for (const q of ['milch', 'Apfel', 'käse', 'müsli', 'haferflocken', 'ei', 'mozzarella', 'brot roh', 'a', 'nutella 400', 'skyr'])
+    await get(`/api/foods/search?q=${encodeURIComponent(q)}`)
+  await get('/api/foods/barcode/0021200001741')
+  await get('/api/foods/ref/bls:C133000')
+  await post(`/api/days/${monday}/diary`, { meal: 'lunch', refId: 'off:0021200001741', amount: 125 }) // (copied from the reference foods)
+  await post(`/api/days/${monday}/diary`, { meal: 'lunch', refId: 'bls:C133000', amount: 50 })
   // (Open Food Facts asked: testing/fake-off.ts)
   await get('/api/foods/barcode/4000000000010')
   await get('/api/foods/barcode/4000000000027', { status: 404 })

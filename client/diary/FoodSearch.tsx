@@ -4,9 +4,11 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
 import { Hint } from '../common/Hint.tsx'
+import { standalone } from '../common/standalone.ts'
 import { useDebounced } from '../common/use-debounced.ts'
 import type { Combo, FoodItem, FoodSearch as SearchResult, MealKey, OtherSearch, SuggestedFood, Suggestions, UsualFood } from './diary-types.ts'
 import { getLocale, type Messages, useT } from '../i18n/index.ts'
+import { ProductsNotHere } from '../food-data/FoodPacks.tsx'
 import { countryName, foodDataText, mismatchText } from '../food-data/food-data-text.ts'
 import { ComboGroup, FoodGroup, FoodList, SuggestionList } from './FoodLists.tsx'
 
@@ -144,6 +146,7 @@ export function FoodSearch(props: {
           {props.onPickCombo && <ComboGroup combos={shownCombos} onPick={props.onPickCombo} />}
           <FoodGroup title={generic?.title ?? texts.generic} foods={shown.generic} onPick={props.onPick} />
           <FoodGroup title={country ? texts.productsIn(country) : texts.products} foods={shown.products} onPick={props.onPick} />
+          {standalone && !shown.products.length && !shown.databaseMissing && <ProductsNotHere />}
           {empty && !shown.offline && !shown.databaseMissing && !mismatch && (
             <p className="text-sm text-muted-foreground">
               {country ? texts.nothingFoundIn(country) : texts.nothingFound} {texts.tryOther}

@@ -182,7 +182,7 @@ stored|env|default, countries }`; PUT `{ code }`, 400 for a code not in the tabl
 **Food packs** (`scripts/food-packs.ts`, `server/food-data/pack.ts`): the foods as files for an app without a server,
 which can't run the import (the export is 1.5 GB, to be read whole). One pack is one source's foods: the BLS, the USDA's,
 or the OFF products of one country. The app makes a `foods.db` of its own from a country's generic pack, and its OFF pack
-if wanted, with the import's own code (`createFoods` in `server/food-data/database-writer.ts`); so the search answers as
+if wanted ([Without a server](standalone.md), "The foods"), with the import's own code (`createFoods` in `server/food-data/database-writer.ts`); so the search answers as
 on a server (`server/food-data/pack.test.ts` compares them).
 
 - A pack is gzipped lines of JSON: what it is (format, source, country, date, the download's version, credit and
@@ -205,4 +205,4 @@ on a server (`server/food-data/pack.test.ts` compares them).
 More → Data → Food database: the food country picker (a new country is confirmed first, then the import starts),
 which country `foods.db` is for, when it was imported, its rows per source, the message when it is missing or for
 another country, and the import: its progress, the last failure with Retry, Rebuild now (`client/food-data/FoodDatabaseCard.tsx`,
-`client/food-data/FoodImport.tsx`).
+`client/food-data/FoodImport.tsx`). The app without a server has its packs there (`client/food-data/FoodPacks.tsx`).

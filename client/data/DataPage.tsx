@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { ErrorLine } from '../common/ErrorLine.tsx'
 import { standalone } from '../common/standalone.ts'
+import { FoodPacksCard } from '../food-data/FoodPacks.tsx'
 import { FoodDatabaseCard } from '../food-data/FoodDatabaseCard.tsx'
 import { useT } from '../i18n/index.ts'
 import { DeviceCard } from './DeviceCard.tsx'
@@ -21,7 +22,7 @@ export function DataPage() {
       <DownloadCard />
       {standalone && <DeviceCard />}
       {!standalone && <OntImportCard />}
-      {!standalone && <FoodDatabaseCard />}
+      {standalone ? <FoodPacksCard /> : <FoodDatabaseCard />}
     </div>
   )
 }

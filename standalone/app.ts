@@ -6,6 +6,7 @@ import { me } from '../server/auth/me.ts'
 import { requirePerson } from '../server/auth/guards.ts'
 import { completePastDays } from '../server/diary/diary.ts'
 import { registerFeatures } from '../server/features.ts'
+import { currentFoodCountry, envFoodCountry, foodCountryKey } from '../server/food-data/country.ts'
 import type { FoodOptions } from '../server/food-data/foods.routes.ts'
 import { answerErrors, noSuchApiRoute } from '../server/platform/errors.ts'
 import { idempotency, pruneIdempotencyKeys } from '../server/platform/idempotency.ts'
@@ -13,8 +14,11 @@ import type { Orm } from '../server/platform/orm.ts'
 import { asUser, userEm, userOf } from '../server/platform/owner.ts'
 import { requestEm } from '../server/platform/request-em.ts'
 import { firstUserId } from '../server/platform/users.ts'
+import { getInstanceSetting, setInstanceSetting } from '../server/settings/index.ts'
 import { localeOf, withLocale } from '../server/settings/request-locale.ts'
 import { jsonBody } from './body.ts'
+import type { FoodPacks } from './foods/packs.ts'
+import { registerFoodPackRoutes } from './foods/routes.ts'
 import { createRouter } from './router.ts'
 import { transactions } from './transaction.ts'
 import { Turns } from './turns.ts'
@@ -24,6 +28,10 @@ export type StandaloneOptions = {
   version: string
   /** The reference foods, as the server's foods.db (server/food-data/store.ts); without it there are none. */
   foods?: FoodOptions['store']
+  /** What fetches them (foods/packs.ts), and is then where they come from. */
+  foodPacks?: FoodPacks
+  /** The food country to begin with, a code: stored at the start while none is. */
+  suggestedCountry?: string
   /** Asks Open Food Facts; default the browser's. */
   fetch?: typeof fetch
   /** Hears a fault (server/platform/errors.ts); default console.error. */
@@ -38,7 +46,7 @@ export class ClosedError extends Error {
   }
 }
 
-export function standaloneApp(orm: Orm, { version, foods, fetch: ask = fetch, log }: StandaloneOptions) {
+export function standaloneApp(orm: Orm, { version, foodPacks, foods = foodPacks, suggestedCountry, fetch: ask = fetch, log }: StandaloneOptions) {
   const turns = new Turns()
   const { changing, apart } = transactions(orm)
   let closed = false
@@ -84,7 +92,8 @@ export function standaloneApp(orm: Orm, { version, foods, fetch: ask = fetch, lo
     res.json(await me(em, userOf(em), { mode: 'none' }))
   })
   app.use(idempotency())
-  registerFeatures(app, { foods: { store: foods, fetch: askOutside } })
+  const { country } = registerFeatures(app, { foods: { store: foods, fetch: askOutside } })
+  if (foodPacks) registerFoodPackRoutes(app, foodPacks, country)
 
   return {
     /** Answers a request to the API, once those before it are answered. */
@@ -101,12 +110,15 @@ export function standaloneApp(orm: Orm, { version, foods, fetch: ask = fetch, lo
         await release()
       }),
     /**
-     * What the server does by itself: past days with entries count as complete, old idempotency keys go. Not at the
-     * first time, the start: the page then sends the changes the one before left (unanswered.ts), perhaps weeks ago,
-     * and only their keys say which of them were made.
+     * What the server does by itself: past days with entries count as complete, the foods come, old idempotency keys go.
+     * Those not at the first time, the start: the page then sends the changes the one before left (unanswered.ts),
+     * perhaps weeks ago, and only their keys say which of them were made.
      */
     housekeeping: () =>
       inTurn(async () => {
+        const em = orm.em.fork()
+        if (suggestedCountry && !(await getInstanceSetting(em, foodCountryKey))) await setInstanceSetting(em, foodCountryKey, suggestedCountry)
+        await foodPacks?.follow((await currentFoodCountry(em, envFoodCountry(undefined))).country)
         await completePastDays(userEm(orm, await firstUserId(orm.em.fork())))
         if (housekept) await pruneIdempotencyKeys(orm)
         housekept = true

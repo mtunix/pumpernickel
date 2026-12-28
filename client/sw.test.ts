@@ -102,6 +102,15 @@ test("in a folder (Vite's base) every file is cached there, and its pages are se
     expect(await (await worker.request(page, { mode: 'navigate' }))!.text(), page).toBe('cached /pumpernickel/index.html')
 })
 
+test('the food packs beside the app are left to the web server, but those saved with it', async () => {
+  const code = build({ ...files, 'foods/bls-1.jsonl.gz': 'generic foods' }, { base: '/pumpernickel/' })
+  const worker = runWorker(code, fakeCaches(), online)
+  await worker.waitUntil('install')
+  expect(await (await worker.request('/pumpernickel/foods/bls-1.jsonl.gz'))!.text()).toBe('cached /pumpernickel/foods/bls-1.jsonl.gz')
+  expect(await worker.request('/pumpernickel/foods/off-de-1.jsonl.gz', { mode: 'navigate' })).toBeUndefined()
+  expect(await worker.request('/pumpernickel/foods/foods.json')).toBeUndefined()
+})
+
 test('API reads: network first and saved; offline the saved answer, marked; writes and searches are left alone', async () => {
   const caches = fakeCaches()
   let network = online

@@ -33,7 +33,7 @@ them (units, language & format, adding a theme, the tests).
     combos are matched and ordered in a search;
   - `supplements.ts`: the units, times of day and schedules a supplement can have, and whether a day's amount is
     complete, partial or above its dose;
-  - `food-data/`: `item.ts`, a food item and its nutrients; `normalize.ts`, the folding for search;
+  - `food-data/`: `item.ts`, a food item and its nutrients; `packs.ts`, the state of the food packs without a server; `normalize.ts`, the folding for search;
   - `activities/from-training.ts`: From training (done sets → minutes → kcal), also run offline by the client.
   - `day-energy.ts`: everything the app says about a day's energy from its inputs (`dayEnergy`), and the weekly line,
     also run offline by the client.
@@ -286,6 +286,7 @@ them (units, language & format, adding a theme, the tests).
   - `barcode/`: `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector, twice-in-a-row, what to do with
     a lookup), `zxing-detector.ts` (the lazily loaded fallback).
 - `client/food-data/` — `FoodDatabaseCard` (More → Data → Food database), `FoodImport` (the import run by the server),
+  `FoodCountrySelect` (the country picker), `FoodPacks` (the same card in the app without a server, and the setup's step),
   `food-data-text.ts` (what the app says about the food data, also in the food search and the setup).
 - `client/body/` — `ProfilePage` (`form-fields.tsx`: the parts of its form, also for the setup's About you;
   `profile-form.ts`: what the form shows and saves of the settings; `profile-draft.ts`: what is typed there and not
@@ -461,8 +462,10 @@ them (units, language & format, adding a theme, the tests).
   `calls.ts` what page and worker say to each other;
   `worker.ts` and `serve.ts` the worker, `app.ts` the features' routes in it, `router.ts` and `body.ts` in place of
   Express, `turns.ts` and `node-globals.ts` in place of Node's, `transaction.ts` a change and its key at once, `open.ts`, `wasm-sqlite.ts` and `database.ts` the
-  database; `Cover.tsx` what is shown while its data can't be had; `vite.config.ts` its build, `static-host.ts` what a
-  web server would add to it.
+  database; `foods/` the reference foods from their packs (`packs.ts` which are here and the work, `fill-worker.ts` and
+  `fill.ts` the work itself, `sqlite.ts` their databases, `store.ts` the downloads, `routes.ts`, `browser.ts` and `site.ts`
+  what they need of the browser and the site, `vite-plugin.ts` the packs beside the build); `Cover.tsx` what is shown while
+  its data can't be had; `vite.config.ts` its build, `static-host.ts` what a web server would add to it.
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

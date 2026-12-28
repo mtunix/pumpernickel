@@ -4,7 +4,7 @@
 someone who has none to run Pumpernickel on. The browser does the server's work and keeps the data; nothing is sent
 anywhere but the questions to Open Food Facts. It is one person's, without signing in, as a server with `AUTH=none`.
 
-It is under way: the reference foods and the backup and restore are not there yet.
+It is under way: the backup and restore are not there yet.
 
 ## How it works
 
@@ -63,7 +63,7 @@ soon as that tab is gone.
 ## What is not there
 
 What only a server has is not shown (the constant `standalone`): signing in, the account, people and tokens, the
-reminders (a server sends them), the food import and its step in the setup, and the import from OpenNutriTracker: its
+reminders (a server sends them), the food import (the food packs are in its place), and the import from OpenNutriTracker: its
 zip is read with Node's files and zlib, so it would need a reader of its own first. The texts say nothing of a server.
 
 ## On the device
@@ -102,6 +102,53 @@ start does what a server's start does (`server/start.ts`).
 
 It needs Chrome 108, Firefox 114 or Safari 16.4.
 
+## The foods
+
+The reference foods come as food packs (Food data, "Food packs"), files beside the app in `foods/`. `standalone/foods/`
+makes a `foods.db` of them on the device, and the features' code searches it as a server's: `same.test.ts` compares the
+answers.
+
+- **The food country** is the first of the browser's languages that has foods ("en-GB": the United Kingdom), until the
+  person picks one.
+- **Its generic foods** (BLS or USDA) come without asking, at the first start with a connection; after that they are
+  there offline. Their packs are among the files the service worker saves with the app (0.5 MB), so another country's come
+  offline too. For a country with neither, the page says so.
+- **Its products** come when the person says so, in the setup's food step or More → Data (`client/food-data/FoodPacks.tsx`),
+  which name the size, the number of products and the room they take (520 bytes a product, measured). A newer pack is
+  offered, never fetched by itself; the site's list is read once an hour. The products can be removed, and picking
+  another country removes them after asking.
+- **A worker of its own** (`fill-worker.ts`, `fill.ts`) downloads and fills, started by the worker that answers, so
+  requests never wait for it. Each database is a folder of its own in the browser's storage, `pumpernickel-foods/<id>`,
+  with its own SQLite pool; the app's `training.db` isn't touched. The new database is made beside the one in use, and
+  the answering worker changes to it between two requests (`packs.ts`): no reload, whichever tab asked.
+- **Several tabs**: the tab that has the app's database has the foods and their work, and one fill runs at a time (a Web
+  Lock, `pumpernickel-foods`). When it closes, the next owner takes the work up from what was downloaded.
+- **Whatever goes wrong leaves the foods from before**: no connection, a file that is gone, a download cut off (nothing
+  for 30 s) or not as the list says (size, SHA-256), no room left. The page says which, and the button tries again.
+- **A page closed meanwhile**: what is downloaded is kept (Cache Storage, `food-packs`) until its database is in use. A
+  fill that was cut off goes on at the next start, three times at most if the app crashed each time; then, as after a download that was cut off, the
+  page says so. Cancel throws the download away.
+- **The routes**, which a server doesn't have: `GET /api/foods/packs` (`FoodPacksStatus` in `shared/food-data/packs.ts`),
+  `POST` (fetch the products or their newer pack), `DELETE` (remove them) and `POST …/stop`. None waits for the work.
+- **No part of a backup**: the foods are the site's, and a logged food is copied into the diary, as on a server.
+- **Looking foods up at Open Food Facts** works from the worker: its answers allow any site, and no header is sent that
+  would make the browser ask first. The browser sends its own User-Agent.
+
+Germany's 252,325 products take 29 s of processor time on a laptop (62 s before the names were bound straight into
+SQLite's memory and the search index was built before the other indexes); a slow phone takes minutes.
+
+`npm run build:standalone` copies the packs from `food-packs/` (or `FOOD_PACKS`), and `dev:standalone` serves them from
+there; without them the app has no foods to offer. A site is published whole, so each build needs them:
+
+```sh
+# Once a month: new packs (the first time without --previous)
+node scripts/food-packs.ts --out food-packs --previous https://<site>/foods/foods.json
+# For a new version of the app: the packs in use, as they are
+node scripts/food-packs.ts --out food-packs --copy https://<site>/foods/foods.json
+```
+
+The web server has to send the `.gz` files as they are, without `Content-Encoding`. The service worker saves none of the products' packs.
+
 ## The address
 
 `--base /pumpernickel/` builds it for a folder of an address; without it, for the root. The client's addresses go through
@@ -121,5 +168,6 @@ E2E_BROWSERS=firefox,webkit npm run e2e:standalone  # and in these (WEBKIT_PATH:
 `standalone/same.test.ts` sends the same requests to the server (`AUTH=none`) and to the app without one, and expects the
 same answers: status, body and the headers the client reads. It fails when a route of the features gets no request, so
 a new route needs one there. `standalone/router.test.ts` does the same with small routes on Express and on the router.
-The journeys (`standalone/e2e/`): the setup, a set, a food, a reload and a download; no connection; two tabs, the one with
-the database closing; two versions. `standalone/testing/fake-browser.ts` is a browser with several tabs for the rest.
+The journeys (`standalone/e2e/`): the setup with the products of a small pack, a search among them, a set, a food, a reload
+and a download; no connection; two tabs, the one with the database closing; two versions.
+`standalone/testing/fake-browser.ts` is a browser with several tabs for the rest.

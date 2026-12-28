@@ -1,5 +1,6 @@
-// A person's first minutes with the app without a server (docs/reference/standalone.md): the setup, a set and a food
-// logged, their file saved; then everything is still there after a reload.
+// A person's first minutes with the app without a server (docs/reference/standalone.md): the setup, the country's foods
+// downloaded, a set and a food logged, one of those foods found, their file saved; then everything is still there after
+// a reload.
 import { expect, test } from './browsers.ts'
 import { readFile } from 'node:fs/promises'
 
@@ -35,6 +36,11 @@ test('set the app up, log a set and a food, and find them again', async ({ page,
   await page.getByRole('button', { name: 'Use this plan' }).click()
   await expect(page.getByText(/^Full body: 16 exercises/)).toBeVisible()
   await page.getByRole('button', { name: 'Next' }).click()
+  // The country's generic foods come by themselves, its products when asked for (a database filled in a worker of its own).
+  await expect(page.getByText(/^27 foods without a brand, from USDA/)).toBeVisible()
+  await page.getByRole('button', { name: /^Download/ }).click()
+  await expect(page.getByText(/^1 products? from Open Food Facts, as of/)).toBeVisible()
+  await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Log your first meal' }).click()
   await expect(page).toHaveURL('./')
 
@@ -50,6 +56,10 @@ test('set the app up, log a set and a food, and find them again', async ({ page,
   await sheet.getByRole('textbox', { name: 'kcal' }).fill('380')
   await sheet.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(lunch.getByRole('button', { name: /^Lentil soup.*380 kcal/ })).toBeVisible()
+  await lunch.getByRole('button', { name: 'Add to Lunch' }).click()
+  await sheet.getByRole('searchbox').fill('apple raw')
+  await expect(sheet.getByRole('region', { name: 'Generic (USDA)' }).getByRole('button').first()).toContainText('Apples, raw, with skin')
+  await page.keyboard.press('Escape')
 
   // A set, on a Monday: a day of the plan just made
   const monday = await page.evaluate(() => {

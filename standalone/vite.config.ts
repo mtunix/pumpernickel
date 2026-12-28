@@ -11,6 +11,7 @@ import pkg from '../package.json' with { type: 'json' }
 import { appVersion } from '../server/platform/version.ts'
 import { serviceWorker } from '../sw-plugin.ts'
 import { staticHost } from './static-host.ts'
+import { foodPacksBeside } from './foods/vite-plugin.ts'
 import { withoutFiles } from './without-files.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -35,6 +36,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    foodPacksBeside(process.env.FOOD_PACKS ?? path.join(root, 'food-packs')),
     thirdPartyLicenses({
       root,
       packages: ['@fontsource-variable/geist'],

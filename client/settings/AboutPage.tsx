@@ -69,7 +69,8 @@ function Source({ title, children }: { title: string; children: React.ReactNode 
 
 /** More → About: version, licence, source code, open-source software and the credits for the data. */
 export function AboutPage() {
-  const t = useT().about
+  const all = useT()
+  const t = all.about
   const s = t.sources
   const version = useAppVersion()
   return (
@@ -122,10 +123,13 @@ export function AboutPage() {
               </p>
             </Source>
             <Source title={s.products('Open Food Facts')}>
-              <p>{s.off}</p>
+              <p>
+                {s.off} {standalone && all.standalone.packs}
+              </p>
               <p className="flex flex-wrap gap-x-4">
                 <Link href="https://world.openfoodfacts.org">openfoodfacts.org</Link>
                 <Link href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</Link>
+                {standalone && <Link href={fileUrl('foods/README.txt')}>{all.standalone.packFiles}</Link>}
               </p>
             </Source>
             <Source title={s.activities('Compendium of Physical Activities')}>

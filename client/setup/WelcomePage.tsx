@@ -16,7 +16,7 @@ import { ChoiceRow, StepCard } from './steps/step-parts.tsx'
 import { WelcomeStep } from './steps/WelcomeStep.tsx'
 import { YouStep } from './steps/YouStep.tsx'
 import { TrainingStep } from './steps/TrainingStep.tsx'
-import { FoodStep } from './steps/FoodStep.tsx'
+import { FoodPacksStep, FoodStep } from './steps/FoodStep.tsx'
 import { DoneStep } from './steps/DoneStep.tsx'
 import { fileUrl } from '../common/base.ts'
 import { standalone } from '../common/standalone.ts'
@@ -52,8 +52,8 @@ export function WelcomePage({ today }: { today: string }) {
   const setupRead = usePageData<Setup>('/api/setup')
   const setup = setupRead.data
   const uses = picked ?? setup?.uses ?? { training: true, nutrition: true } // as chosen here, else in an earlier try
-  // (not known yet: none; the food step comes after the others. Without a server there is no import to show.)
-  const instanceSteps = !standalone && setup?.instanceSteps === true
+  // (not known yet: none; the food step comes after the others)
+  const instanceSteps = setup?.instanceSteps === true
   const steps = stepsFor(uses, instanceSteps)
   const index = steps.indexOf(step)
 
@@ -111,7 +111,7 @@ export function WelcomePage({ today }: { today: string }) {
         )}
         {step === 'you' && <YouStep today={today} onNext={next} />}
         {step === 'training' && <TrainingStep onNext={next} />}
-        {step === 'food' && <FoodStep setup={setup} onNext={next} onImported={setupRead.reload} />}
+        {step === 'food' && (standalone ? <FoodPacksStep onNext={next} /> : <FoodStep setup={setup} onNext={next} onImported={setupRead.reload} />)}
         {step === 'done' && <DoneStep uses={uses} onDone={finish} />}
       </main>
     </div>

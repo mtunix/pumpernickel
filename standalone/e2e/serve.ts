@@ -1,12 +1,13 @@
 // The web server of the browser journey (playwright.config.ts): builds the app without a server for the root of an
 // address and for two folders, and serves them as files, on one port. As GitHub Pages does, it answers an address that is
 // no file with 404.html and that status. The second folder, /older/, has the build an older version would be (tabs.ts):
-// on the same address the browser gives it the same storage.
+// on the same address the browser gives it the same storage. The foods it offers are the samples' packs.
 import { createServer } from 'node:http'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { build } from 'vite'
+import { samplePacks } from '../testing/food-packs.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-standalone-'))
 const places = [
@@ -23,12 +24,15 @@ const types: Record<string, string> = {
   '.png': 'image/png',
   '.webmanifest': 'application/manifest+json',
 }
+const packs = await samplePacks()
+process.env.FOOD_PACKS = packs.out // (vite.config.ts)
 const configFile = join(import.meta.dirname, '../vite.config.ts')
 for (const { base, files, madeAt } of places) {
   if (madeAt) process.env.SOURCE_DATE_EPOCH = madeAt
   else delete process.env.SOURCE_DATE_EPOCH
   await build({ configFile, base, logLevel: 'warn', build: { outDir: files, emptyOutDir: true } })
 }
+packs.remove()
 
 const server = createServer((request, response) => {
   const { pathname } = new URL(request.url!, 'http://localhost')

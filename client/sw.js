@@ -75,6 +75,8 @@ self.addEventListener('fetch', (event) => {
     if (cache && savable(url)) event.respondWith(networkFirst(request, cache))
     return
   }
+  // The food packs of the app without a server (standalone/foods/): the products' are the site's to hand out.
+  if (url.pathname.startsWith(`${BASE}foods/`) && !PRECACHE.includes(url.pathname)) return
   // Every page's address (/, /training, /more/profile, see app/router.ts) is the app: index.html, offline too.
   if (request.mode === 'navigate' && !PRECACHE.includes(url.pathname) && !LAZY.includes(url.pathname))
     event.respondWith(fromShell(`${BASE}index.html`, request))

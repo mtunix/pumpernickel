@@ -46,4 +46,51 @@ export const standalone = {
     text: 'A newer version is already in use in this browser. Reload this page to go on with it. Nothing is lost.',
     reload: 'Reload',
   },
+  /** The food packs (food-data/FoodPacks.tsx): in More → Data, the setup and the food search. */
+  foods: {
+    description: 'What the food search finds besides your own foods, for one country. It is all kept on this device.',
+    step: 'What the food search finds besides your own foods. You can go on while it downloads, and change all of it later under More → Data.',
+    generic: 'Generic foods',
+    /** "7,140 foods from BLS 4.0, raw and cooked." */
+    genericHere: (source: string, count: string) => `${count} foods without a brand, from ${source}.`,
+    genericComing: 'The generic foods are on their way.',
+    noGeneric: (country: string) => `There are none for ${country}: only Germany and some English-speaking countries have them.`,
+    products: (country: string) => `Products in ${country}`,
+    productsHere: (count: string, date: string) => `${count} products from Open Food Facts, as of ${date}.`,
+    /** size: of the download; room: what it takes on the device ("11 MB", "131 MB"). */
+    offer: (count: string, size: string, room: string) =>
+      `${count} products from Open Food Facts, to search and scan without a connection: ${size} to download, about ${room} on this device. Making them searchable takes a few minutes.`,
+    noProducts: (country: string) => `There are none to download for ${country}. Scanned barcodes are looked up online.`,
+    reading: 'Looking for what there is to download…',
+    download: (size: string) => `Download ${size}`,
+    update: (size: string) => `Update, ${size}`,
+    newer: (date: string) => `There is a newer version, as of ${date}.`,
+    remove: 'Remove products',
+    confirmRemove: (country: string) => `Remove the products in ${country} from this device? What you logged stays, and you can download them again.`,
+    confirmSwitch: (to: string, from: string) => `Switch to ${to}? The products in ${from} are removed from this device. What you logged stays.`,
+    working: 'Food download',
+    steps: { download: 'Downloading', fill: 'Reading the products', index: 'Making them searchable' },
+    removing: 'Removing the products',
+    meanwhile: 'You can use the app meanwhile, but keep it open.',
+    /** Why the last try ended. */
+    problems: {
+      offline: 'The download could not start: there seems to be no connection.',
+      gone: 'The file is not there any more, or not yet. Try again later.',
+      cutOff: 'The download was cut off.',
+      damaged: 'The download arrived damaged and was thrown away.',
+      noRoom: 'There is not enough room on this device for the products.',
+      interrupted: 'The app was closed before the products were ready.',
+      newer: 'These foods are for a newer version of the app. Reload it, then try again.',
+      other: 'Something went wrong while the foods were made ready.',
+    },
+    stillHere: 'The products from before are still here.',
+    /** In the food search. */
+    missing:
+      'There are no foods for your country on this device. You can download products under More → Data → Food database. Your own foods, barcodes (looked up online) and quick add work without them.',
+    notHere: (country: string) => `The products in ${country} are not on this device. Download them under More → Data → Food database.`,
+    productsComing: 'The products are being downloaded. You will find them here once they are ready.',
+  },
+  /** More → About: the packs' own licence. */
+  packs: 'The product files this site offers are databases made from it, under the same licence: free to download, use and share.',
+  packFiles: 'Files and licences',
 }

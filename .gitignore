@@ -11,3 +11,5 @@ docker-compose.override.yml
 test-results/
 playwright-report/
 blob-report/
+# The food packs a build of the app without a server takes along (scripts/food-packs.ts).
+/food-packs

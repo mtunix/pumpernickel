@@ -2,6 +2,7 @@
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FoodImportPanel, useFoodImport } from '../../food-data/FoodImport.tsx'
+import { FoodPacksPanel } from '../../food-data/FoodPacks.tsx'
 import { useT } from '../../i18n/index.ts'
 import { formatNumber } from '../../common/units.ts'
 import { foodDataText } from '../../food-data/food-data-text.ts'
@@ -29,6 +30,26 @@ export function FoodStep({ setup, onNext, onImported }: { setup?: Setup; onNext:
       {(setup?.foods.databaseMissing || (imports.status && imports.status.state !== 'idle')) && (
         <FoodImportPanel imports={imports} databaseMissing={setup?.foods.databaseMissing} />
       )}
+    </StepCard>
+  )
+}
+
+/** The same step in the app without a server: the food country and its products to download; the setup goes on meanwhile. */
+export function FoodPacksStep({ onNext }: { onNext: () => void }) {
+  const all = useT()
+  return (
+    <StepCard
+      title={all.setup.food.title}
+      description={all.standalone.foods.step}
+      action={
+        <Button className="h-11" onClick={onNext}>
+          {all.common.next} <ChevronRight />
+        </Button>
+      }
+    >
+      <div className="text-sm">
+        <FoodPacksPanel />
+      </div>
     </StepCard>
   )
 }
