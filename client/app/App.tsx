@@ -114,7 +114,7 @@ export function App() {
           {tab === 'history' && <HistoryPage today={today} />}
           {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
           {tab === 'more' && morePage === 'plan' && <PlanPage />}
-          {tab === 'more' && morePage === 'skills' && <SkillsPage skill={route.skill} />}
+          {tab === 'more' && morePage === 'skills' && <SkillsPage skill={route.skill} today={today} />}
           {tab === 'more' && morePage === 'exercises' && (
             <ExercisesPage
               tab={route.exercisesTab ?? 'exercises'}

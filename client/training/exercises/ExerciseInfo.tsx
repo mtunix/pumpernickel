@@ -2,14 +2,18 @@
 // variation, to open or to add with a tap. Opened from Add from library and Add an extra, and for an exercise of yours
 // linked to the library from Exercises and from its card on Training.
 import { useRef, useState } from 'react'
-import { ArchiveRestore, Check, ChevronLeft, Plus, RotateCcw } from 'lucide-react'
+import { ArchiveRestore, Check, ChevronLeft, ChevronRight, Plus, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { variationsOf } from '../../../shared/training/library/families.ts'
+import { stepOf } from '../../../shared/training/skills/graph.ts'
 import type { LocalStarterExercise } from '../../../shared/training/starter/localized.ts'
+import { useRoute } from '../../app/router.ts'
 import { focusAfter } from '../../common/focus.ts'
 import { useT } from '../../i18n/index.ts'
 import { Figure } from '../figure/Figure.tsx'
+import { openSkill } from '../skills/open-skill.ts'
+import { skillName } from '../skills/skill-text.ts'
 import { useHowTo } from './how-to.ts'
 import { isNamedAsLibrary, libraryExercise, sameName, yoursOf } from './library.ts'
 import { useMakeYours } from './yours.ts'
@@ -87,6 +91,7 @@ function InfoContent(props: Info) {
             </div>
           ))}
         </dl>
+        <SkillLink libraryId={libraryId} />
         {!inUse && (
           <Button
             variant="outline"
@@ -114,6 +119,19 @@ function InfoContent(props: Info) {
         )}
       </div>
     </div>
+  )
+}
+
+/** The skill it is a step of, to open; not on that skill's own page, nor in the first-run setup, which would end there. */
+function SkillLink({ libraryId }: { libraryId: string }) {
+  const t = useT().exercises.info
+  const route = useRoute()
+  const id = stepOf(libraryId)?.skill.id
+  if (!id || route.skill === id || route.tab === 'welcome') return null
+  return (
+    <Button variant="outline" className="h-11 shrink-0 justify-between" onClick={() => openSkill(id)}>
+      {t.partOf(skillName(id))} <ChevronRight className="text-muted-foreground" />
+    </Button>
   )
 }
 

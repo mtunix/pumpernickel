@@ -2,10 +2,11 @@
 // level, with a marker each (reached, where one is, still ahead) on a line that is solid as far as one has come. The step
 // one is on stands out as a card with its target and best session; two to choose from stand side by side.
 import { Check, ChevronRight, Circle, CircleCheck, Flag, Info, ListChecks, Trophy } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { NeedAnswer, SkillDetail, StepAnswer } from '../../../shared/training/skills/answers.ts'
-import { skillOf } from '../../../shared/training/skills/graph.ts'
+import { nextOf, previousOf, skillOf, stepOf } from '../../../shared/training/skills/graph.ts'
 import { formatWeekdayShort } from '../../common/dates.ts'
 import { useT } from '../../i18n/index.ts'
 import type { Exercise } from '../types.ts'
@@ -14,7 +15,14 @@ import { amountText, countsSeconds, exerciseName, targetText, weekdaysText } fro
 /** What the marker of a level shows: the goal once reached, a level behind one, the one in hand, one ahead. */
 type Mark = 'won' | 'behind' | 'here' | 'ahead'
 
-export function SkillPath({ skill, exercises, onOpen }: { skill: SkillDetail; exercises: Exercise[]; onOpen: (exercise: string) => void }) {
+export function SkillPath(props: {
+  skill: SkillDetail
+  exercises: Exercise[]
+  onInfo: (exercise: string) => void // how one is done
+  onOpen: (step: StepAnswer) => void // a step one is not on
+  onMove?: (to: string[], from?: string) => void // from the step one is on; missing while the skill isn't followed
+}) {
+  const { skill, exercises, onInfo, onOpen, onMove } = props
   const t = useT().skills
   const goal = skillOf(skill.id)?.goal
   const needsOf = (before: string | null) => skill.needs.filter((need) => need.before === before)
@@ -48,7 +56,7 @@ export function SkillPath({ skill, exercises, onOpen }: { skill: SkillDetail; ex
               <h3 className="flex min-h-7 items-center text-sm font-medium text-muted-foreground">{t.needs.title}</h3>
               <ul className="flex flex-col">
                 {first.map((need) => (
-                  <NeedRow key={need.exercise} need={need} onOpen={() => onOpen(need.exercise)} />
+                  <NeedRow key={need.exercise} need={need} onOpen={() => onInfo(need.exercise)} />
                 ))}
               </ul>
             </Level>
@@ -74,12 +82,13 @@ export function SkillPath({ skill, exercises, onOpen }: { skill: SkillDetail; ex
                     goal={current.exercise === goal}
                     needs={needsOf(current.exercise)}
                     name={exercises.find((exercise) => exercise.id === current.exerciseId)?.name}
-                    onOpen={() => onOpen(current.exercise)}
+                    onOpen={() => onInfo(current.exercise)}
+                    onMove={onMove}
                   />
                 )}
                 <div className={cn(others.length > 1 && 'grid grid-cols-2 gap-2', current && others.length > 0 && 'mt-2')}>
                   {others.map((step) => (
-                    <OtherStep key={step.exercise} step={step} needs={needsOf(step.exercise)} tile={steps.length > 1} onOpen={() => onOpen(step.exercise)} />
+                    <OtherStep key={step.exercise} step={step} needs={needsOf(step.exercise)} tile={steps.length > 1} onOpen={() => onOpen(step)} />
                   ))}
                 </div>
               </Level>
@@ -180,6 +189,7 @@ function CurrentStep(props: {
   needs: NeedAnswer[]
   name?: string // what the person calls theirs
   onOpen: () => void
+  onMove?: (to: string[], from?: string) => void
 }) {
   const { step, eyebrow, won, goal, needs, onOpen } = props
   const all = useT()
@@ -228,6 +238,7 @@ function CurrentStep(props: {
       )}
       {needs.length > 0 && <p className="text-xs text-muted-foreground">{t.needs.ofStep(needsText(needs, t))}</p>}
       <p className="text-xs text-muted-foreground">{step.planned.length ? t.planned(weekdaysText(step.planned)) : t.notPlanned}</p>
+      {props.onMove && <Moves step={step} onMove={props.onMove} />}
     </div>
   )
 }
@@ -261,5 +272,35 @@ function SetAgainstTarget({ amount, step }: { amount: number; step: StepAnswer }
         />
       </span>
     </li>
+  )
+}
+
+/** Where one can go from the step one is on: into the plan with it first, then to the next one or one back. */
+function Moves({ step, onMove }: { step: StepAnswer; onMove: (to: string[], from?: string) => void }) {
+  const t = useT().skills.actions
+  const { skill } = stepOf(step.exercise)!
+  if (!step.planned.length)
+    return (
+      <Button className="h-11" onClick={() => onMove([step.exercise])}>
+        {t.putInPlan}
+      </Button>
+    )
+  const next = nextOf(skill, step.exercise)
+  const previous = previousOf(skill, step.exercise)
+  if (!next.length && !previous.length) return null
+  return (
+    <div className="flex flex-wrap gap-2">
+      {next.length > 0 && (
+        // It stands out once the target is reached, and where only the person can tell.
+        <Button variant={step.state === 'reached' || !step.tracked ? 'default' : 'outline'} className="h-11 flex-1" onClick={() => onMove(next, step.exercise)}>
+          {t.next}
+        </Button>
+      )}
+      {previous.length > 0 && (
+        <Button variant="ghost" className="h-11 flex-1 text-muted-foreground" onClick={() => onMove(previous, step.exercise)}>
+          {t.back}
+        </Button>
+      )}
+    </div>
   )
 }

@@ -72,6 +72,12 @@ a flag, then a cup: the goal), each state in words too. The step one is on is a 
 against it and its days in the plan; two steps to choose from stand side by side ("One of these is enough"). An exercise that logs
 no amount per set says that the page can't tell when its target is reached. Following a skill held with straight arms shows the
 caution about elbows and shoulders first. Following needs a connection; the page itself shows what was loaded last.
+While a skill is followed, the card of the step one is on has "Next step" and "Back a step" (or "Put it in my plan" while it isn't planned),
+and a tap on another step opens the same **step sheet** (before that, a tap says how the step is done). The sheet shows the
+target, or two steps to choose from with none picked, the needs still open (one can start anyway), and what the plan gets: the days on
+which the step takes the place of the old one with their sets and reps, or seven weekdays to pick from when there is none to take the
+place of. "Put it in my plan" does it, and the sheet then says from when: today, tomorrow (sets of the old step are logged today), or
+after the holiday. The info of an exercise that is a step has a button to its skill ("Part of: Front lever").
 
 **Rest timer** (More → Settings, below Theme): Off, Silent (default) or With sound, see How it counts, "Rest timer".
 

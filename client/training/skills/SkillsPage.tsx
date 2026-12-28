@@ -5,16 +5,17 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { SkillSummary } from '../../../shared/training/skills/answers.ts'
 import { skillOf } from '../../../shared/training/skills/graph.ts'
-import { navigate } from '../../app/router.ts'
+import { localToday } from '../../common/dates.ts'
 import { NotLoaded } from '../../common/NotLoaded.tsx'
 import { usePageData } from '../../common/page-data.ts'
 import { useT } from '../../i18n/index.ts'
+import { openSkill } from './open-skill.ts'
 import { SkillPage } from './SkillPage.tsx'
 import { exerciseName, skillName } from './skill-text.ts'
 
 /** skill: the one shown (the app keeps it in the URL); none: the list. */
-export function SkillsPage({ skill }: { skill?: string }) {
-  return skill ? <SkillPage key={skill} id={skill} /> : <SkillsList />
+export function SkillsPage({ skill, today = localToday() }: { skill?: string; today?: string }) {
+  return skill ? <SkillPage key={skill} id={skill} today={today} /> : <SkillsList />
 }
 
 function SkillsList() {
@@ -75,14 +76,7 @@ function Group({ title, children }: { title?: string; children: React.ReactNode 
 function SkillRow({ id, children }: { id: string; children: React.ReactNode }) {
   return (
     <li>
-      <button
-        type="button"
-        className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-muted"
-        onClick={() => {
-          navigate({ tab: 'more', page: 'skills', skill: id })
-          window.scrollTo?.({ top: 0 })
-        }}
-      >
+      <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => openSkill(id)}>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">{skillName(id)}</span>
           {children}

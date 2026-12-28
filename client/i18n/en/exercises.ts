@@ -60,6 +60,8 @@ export const exercises = {
     noEquipment: 'none',
     /** Before "per side": what its number (reps or seconds) is for. */
     counted: 'Counted',
+    /** The skill it is a step of (More → Skills), as a button to it. */
+    partOf: (skill: string) => `Part of: ${skill}`,
     /** The next easier and harder exercise of its family. */
     variations: 'Variations',
     easier: 'Easier',

@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
-import type { SkillDetail } from '../../../shared/training/skills/answers.ts'
+import type { SkillDetail, StepAnswer } from '../../../shared/training/skills/answers.ts'
 import { skillOf } from '../../../shared/training/skills/graph.ts'
 import { api } from '../../common/api.ts'
 import { ConfirmDialog } from '../../common/ConfirmDialog.tsx'
@@ -18,14 +18,16 @@ import { ExerciseInfo } from '../exercises/ExerciseInfo.tsx'
 import type { Exercise } from '../types.ts'
 import { SkillPath } from './SkillPath.tsx'
 import { skillName } from './skill-text.ts'
+import { type StepMove, StepSheet } from './StepSheet.tsx'
 
 const noExercises: Exercise[] = []
 
-export function SkillPage({ id }: { id: string }) {
+export function SkillPage({ id, today }: { id: string; today: string }) {
   const t = useT().skills
   const { data: skill, failed, error, save, reload } = usePageData<SkillDetail>(`/api/skills/${id}`)
   const exercisesRead = usePageData<Exercise[]>('/api/exercises')
   const exercises = exercisesRead.data ?? noExercises
+  const [move, setMove] = useState<StepMove>()
   const [info, setInfo] = useState<{ libraryId: string; open: boolean }>()
   const page = useRef<HTMLDivElement>(null)
   const whenFocusLost = useFocusWhenLost()
@@ -36,6 +38,16 @@ export function SkillPage({ id }: { id: string }) {
   function follow(followed: boolean) {
     whenFocusLost(() => page.current?.querySelector<HTMLElement>('[data-follow]'))
     return save(followed ? api.put(`/api/skills/${id}/followed`, {}) : api.delete(`/api/skills/${id}/followed`))
+  }
+
+  /**
+   * A tap on a step: how it is done, or the sheet that puts it into the plan, once the skill is followed and for one not
+   * planned yet. It takes the place of the planned step one is on, if any.
+   */
+  function open({ exercise, planned }: StepAnswer) {
+    if (!skill!.followed || planned.length) return setInfo({ libraryId: exercise, open: true })
+    const from = skill!.steps.find((step) => step.exercise === skill!.step && step.planned.length)
+    setMove({ skill: id, to: [exercise], from: from?.exercise })
   }
 
   const yours = exercises.find((exercise) => exercise.id === skill.steps.find((step) => step.exercise === info?.libraryId)?.exerciseId)
@@ -51,7 +63,20 @@ export function SkillPage({ id }: { id: string }) {
           <Follow key={String(skill.followed)} id={id} followed={skill.followed} onFollow={follow} />
         </CardContent>
       </Card>
-      <SkillPath skill={skill} exercises={exercises} onOpen={(libraryId) => setInfo({ libraryId, open: true })} />
+      <SkillPath
+        skill={skill}
+        exercises={exercises}
+        onInfo={(libraryId) => setInfo({ libraryId, open: true })}
+        onOpen={open}
+        onMove={skill.followed ? (to, from) => setMove({ skill: id, to, from }) : undefined}
+      />
+      <StepSheet
+        move={move}
+        today={today}
+        onMoved={reload}
+        onClose={() => setMove(undefined)}
+        focusAfter={() => page.current?.querySelector<HTMLElement>('[aria-current="step"] button')?.focus()}
+      />
       {info && (
         <ExerciseInfo
           key={info.libraryId}

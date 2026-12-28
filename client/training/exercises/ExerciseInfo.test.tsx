@@ -34,6 +34,23 @@ test('Add from library: the i of an exercise says how it is done, its muscles, i
   expect(within(library).getByRole('button', { name: 'About Pistol squat' })).toHaveFocus()
 })
 
+test('a step of a skill leads to that skill; not from its own page, nor out of the first-run setup', async () => {
+  startTestApi()
+  const info = <LibrarySheet open onOpenChange={() => {}} have={[]} onAdded={() => {}} />
+  const page = render(info)
+  await userEvent.click(await screen.findByRole('button', { name: 'About Tuck front lever' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Part of: Front lever' }))
+  expect(window.location.pathname).toBe('/more/skills/front-lever')
+  expect(screen.queryByRole('button', { name: /^Part of/ })).not.toBeInTheDocument()
+  page.unmount()
+
+  window.history.replaceState(null, '', '/welcome')
+  render(info)
+  await userEvent.click(await screen.findByRole('button', { name: 'About Tuck front lever' }))
+  expect(await screen.findByRole('dialog', { name: 'Tuck front lever' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Part of/ })).not.toBeInTheDocument()
+})
+
 test('in German: the German text', async () => {
   startTestApi()
   setLanguage('de-DE')

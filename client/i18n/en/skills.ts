@@ -1,6 +1,11 @@
 // More → Skills (training/skills/): the skills to follow, and one with the steps on the way to it. Exercises go by their
 // names in the library, and so does a skill (its goal's) unless it has a name here.
 
+/** What the sheet says of the days of a holiday: "holiday" (en-GB) or "vacation" (en-US, en/us.ts). */
+export const afterHolidayText = (holiday: 'holiday' | 'vacation') => ({
+  afterHoliday: (name: string, until: string) => `Your ${holiday} keeps its own week until ${until}. After that, ${name} is in your plan.`,
+})
+
 export const skills = {
   /** For NotLoaded: "… hasn't been loaded on this phone yet" */
   notLoaded: 'This page',
@@ -62,5 +67,30 @@ export const skills = {
     `Your “${name}” doesn’t log ${seconds ? 'seconds' : 'reps'} per set, so nothing here can tell when you have reached the target: you decide. To change that, set what it logs under More → Exercises.`,
   planned: (days: string) => `In your plan: ${days}`,
   notPlanned: 'Not in your plan yet',
+  /** On the step one is on; each opens the sheet. */
+  actions: { putInPlan: 'Put it in my plan', next: 'Next step', back: 'Back a step' },
+  /** The sheet that puts a step into the plan. */
+  sheet: {
+    description: 'What the step asks for, and what changes in your plan',
+    next: 'Next step',
+    back: 'A step back',
+    choose: 'Which one next?',
+    chooseBack: 'Back to which one?',
+    openNeeds: (needs: string) => `Usually comes first and is still open: ${needs}. You can start anyway.`,
+    howTo: (name: string) => `How it’s done: ${name}`,
+    inPlaceOf: (name: string) => `In your plan, in place of ${name}`,
+    /** Of a day the step is planned on already: the other one goes. */
+    already: 'Already planned',
+    fromToday: 'From today.',
+    fromTomorrow: (name: string) => `From tomorrow, as you have done ${name} today.`,
+    whichDays: 'On which days?',
+    eachTime: (sets: string) => `To start with, ${sets} each time. You can change that in your plan.`,
+    putInPlan: 'Put it in my plan',
+    moved: 'Your plan is changed',
+    counts: (name: string, from: string) => `${name} is in your plan from ${from}.`,
+    today: 'today',
+    tomorrow: 'tomorrow',
+    ...afterHolidayText('holiday'),
+  },
   targetsNote: 'The targets are usual values from coaching, not measurements. When in doubt, go by how it feels.',
 }

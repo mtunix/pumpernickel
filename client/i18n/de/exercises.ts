@@ -31,6 +31,7 @@ export const exercises: Messages['exercises'] = {
     needs: 'Ausrüstung',
     noEquipment: 'keine',
     counted: 'Gezählt',
+    partOf: (skill) => `Teil von: ${skill}`,
     variations: 'Varianten',
     easier: 'Leichter',
     harder: 'Schwerer',
