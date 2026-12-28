@@ -162,7 +162,9 @@ with Chromium's virtual authenticator; on devices of their own), `body`, `diary`
 `training`. Locators are what a person sees (roles, labels, the English texts); waits are on what the page shows or on
 the server's answer, never a fixed time. Not covered: the camera (barcode scanning) and the food import (1.5 GB). CI
 runs them too, as the job `e2e` (`.github/workflows/ci.yml`; on a failure the report with each failed test's trace is
-kept as the artifact `playwright-report`).
+kept as the artifact `playwright-report`). The app without a server has journeys of its own, which CI runs as the jobs
+`e2e without a server` in Chromium (at the root of an address and in a folder), Firefox and WebKit, each on a machine of its own;
+one that fails is tried once more and listed as flaky if it passes then, with the trace of the first try as an artifact.
 
 **Licence check** (`scripts/check-licenses.ts`): reads only `package-lock.json` (no `node_modules` needed) and checks
 every package not marked `dev`, which is what ships (the server's dependencies and the client's, bundled by Vite; all
