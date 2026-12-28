@@ -247,6 +247,7 @@ export const en = {
     noSuchPlan: 'There is no such plan.',
     noSuchEntry: 'There is no such plan entry.',
     noSuchMilestone: 'There is no such milestone.',
+    noSuchSkill: 'There is no such skill.',
     exerciseName: 'Give the exercise a name.',
     copyName: 'Give the copy a name.',
     /** max: 80 */

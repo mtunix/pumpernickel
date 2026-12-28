@@ -2,7 +2,7 @@
 // - A person's (user_settings): whether their first-run setup is done and what they use the app for (setup/setup.ts),
 //   their unit system, language & format, colour theme and rest timer (GET/PUT /api/settings, More → Settings) and how
 //   the sets of secondary muscle groups count and what equipment they usually have (the same route, More → Plan and
-//   Exercises). Every key not listed in instanceKeys is a person's.
+//   Exercises); and the skills they follow (training/skills.ts). Every key not listed in instanceKeys is a person's.
 // - The instance's (instance_settings), the same for everyone: the food country (food-data/country.ts, one food import
 //   for all), setup_checked (db.ts: the one-time check of the data from before the setup wizard) and
 //   instance_setup_done (setup/setup.ts: an admin finished the wizard, its instance's steps included),

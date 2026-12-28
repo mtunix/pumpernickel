@@ -83,10 +83,11 @@ them (units, language & format, adding a theme, the tests).
 - `server/testing/` — the tests' helpers: `test-databases.ts`, `test-pglite.ts`, `test-setup.ts` (see Database), and
   `requests.ts` (`send`: a request as the client sends it, `Content-Type: application/json` with a body or without,
   that fails the test on any answer but 2xx or the status it names; `expectStatus`: the same check, for a helper
-  that sends its own way).
+  that sends its own way), and `training.ts` (for the skills' tests: library exercises added, sets logged and planned
+  through the routes).
 - `server/settings/` — key/value settings as JSON (`settings.ts`): a person's in `user_settings`, the units, the
-  language, the theme, the rest timer, how secondary muscle groups count and the equipment they have; the instance's in
-  `instance_settings`, the food country, `setup_checked`, `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`,
+  language, the theme, the rest timer, how secondary muscle groups count, the equipment they have and the skills
+  they follow; the instance's in `instance_settings`, the food country, `setup_checked`, `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`,
   `GET/PUT /api/settings` in `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
@@ -142,13 +143,14 @@ them (units, language & format, adding a theme, the tests).
   `records.ts` (personal records), `stall.ts` (an exercise's sessions, for whether it is in a stall), `review.ts` (a
   week in short, for the check-in), `setting.ts` (an exercise's setting over time and its level-ups), `bands.ts` (the
   bands you own), `gyms.ts` (the gyms you boulder in and their colours), `climbs.ts` (the boulders of a session),
+  `skills.ts` (the skills a person follows, and what is read to say how far they are),
   `starter.ts` (adds the starter content as ordinary rows); their rules are `shared/training/rules.ts`, `bands.ts`,
   `climbs.ts` and `stall.ts` there. Each topic's routes are in its `.routes.ts`:
   `plan.routes.ts` (`/api/groups`, `/api/plans`, `/api/holidays`, `/api/plan`), `exercises.routes.ts`
   (`/api/exercises`), `log.routes.ts` (the Training day `/api/days/:date`, the week `/api/weeks/:date`,
   `/api/history/:date`, an exercise's sessions, `/api/climbs`,
   `/api/export.csv`),
-  `records.routes.ts` (`/api/milestones`, `/api/records`), `setting.routes.ts` (a day's setting),
+  `records.routes.ts` (`/api/milestones`, `/api/records`), `setting.routes.ts` (a day's setting), `skills.routes.ts` (`/api/skills`),
   `bands.routes.ts` (`/api/bands`) and `gyms.routes.ts` (`/api/gyms`). The plans over time are `plan.ts`'s,
   on the em they are given, and the routes keep the parsing: `addPlan` (after the last plan, as a copy of its
   entries), `changePlan` (a start date between its neighbours, a note) and `deletePlan` (the last plan, never the only

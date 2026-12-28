@@ -138,6 +138,8 @@ async function seed(as: Client, who: 'A' | 'B') {
   await ok(call('put', '/api/days/2026-11-30/note', { note: `${M} felt strong` }))
   await ok(call('put', '/api/days/2026-11-30/efforts/0', { rpe: 7 }))
   await ok(call('put', `/api/days/2026-12-07/exercises/${pull}/setting`, { value: 30 + n, before: 40 + n })) // a level-up
+  await ok(call('put', `/api/exercises/${pull}/library`, { libraryId: 'pull-up' })) // a need of the skill followed
+  await ok(call('put', `/api/skills/${who === 'A' ? 'front-lever' : 'wall-handstand'}/followed`))
   const milestone = (await ok(call('post', '/api/milestones', { date: '2026-12-01', exerciseId: pull, reps: 1, weightKg: 30 + n, note: `${M} max` }))).id
   await ok(call('post', '/api/milestones', { date: '2026-11-01', note: `${M} first climb` }))
   const band = (await ok(call('post', '/api/bands', { name: `${M} Red`, colour: 'red', minKg: 7 + n, maxKg: 16 + n, owned: 2 }))).id
@@ -302,6 +304,8 @@ function reads(ids: Ids, afterSameKeys = false): Call[] {
     '/api/history/2026-12-07?weeks=8',
     '/api/milestones',
     '/api/records',
+    '/api/skills',
+    '/api/skills/front-lever',
     '/api/bands',
     '/api/gyms',
     '/api/climbs',
@@ -501,6 +505,8 @@ function sameKeys(a: Ids, b: Ids): Call[] {
     call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 38 }),
     call('delete', '/api/days/2026-11-30/training-minutes/02054'),
     call('post', '/api/milestones', { date: '2026-11-01', note: 'Ann first climb' }),
+    call('put', '/api/skills/front-lever/followed'), // A follows it too
+    call('delete', '/api/skills/wall-handstand/followed'),
     call('post', '/api/bands', { name: 'Ann Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1 }),
     call('post', '/api/gyms', { name: 'Ann hall', colours: [{ name: 'Ann yellow', swatch: 'yellow' }] }),
     call('put', `/api/bands/${b.band}`, { name: 'Ann Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1, archived: false }),
@@ -824,8 +830,12 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
   const withIds = new Set(foreignIds(ids, ids).map((c) => routes.find((r) => r.method === c.method && r.pattern.test(c.path.split('?')[0]) && !r.regexp)!.name))
   // A reference food's id ("bls:C133000"): foods.db, nobody's. A session's id: auth/routes.test.ts tries another's;
   // an identity's: auth/oidc.test.ts; a passkey's: auth/passkeys.test.ts; an API token's: auth/api-tokens.test.ts.
+  // A skill's id: the app's own list (shared/training/skills/skills.ts), nobody's.
   const notRows = [
     'GET /api/foods/ref/:id',
+    'GET /api/skills/:id',
+    'PUT /api/skills/:id/followed',
+    'DELETE /api/skills/:id/followed',
     'DELETE /api/auth/sessions/:id',
     'DELETE /api/auth/identities/:id',
     'PUT /api/auth/passkeys/:id',

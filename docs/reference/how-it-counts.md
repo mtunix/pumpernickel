@@ -185,6 +185,15 @@
   - The **needs** are what usually comes first. They block nothing.
   - The targets are coaching conventions, not measured values. An id is permanent. An exercise is a step of at most one
     skill, every step leads to its goal, and no order goes against a family's (`skills.test.ts`).
+  - **Following**: `PUT` + `DELETE /api/skills/:id/followed` (204, also when asked again). It changes neither the plan nor
+    the log. The person's setting `skills` holds the ids; one this version doesn't know is not shown and stays stored.
+    Nothing else about a skill is stored: how far one is, is worked out from the sets, the milestones and the plan each
+    time (`server/training/skills.ts`), so a set corrected later is right here too.
+  - **The answers**: `GET /api/skills`, every skill there is, `[{ id, followed, step, level, levels, done }]` (`step`: the
+    library id of the step you are on; `done`: the goal is reached), and `GET /api/skills/:id`, the same with `needs`,
+    `steps` and `line`; followed or not alike, an unknown skill 404. They go by what was logged up to and with today, and
+    by the usual plan in force tomorrow (never a holiday's), so a step that starts tomorrow counts as planned already.
+    What a holiday keeps apart is left out, sets and days: it is no part of the usual progression (see Holidays).
   - **Reaching a target** (`sessions.ts`), from the sessions the stall goes by (a date's sets with something noted): a
     session reaches it when enough of its sets without help are at least the amount.
     - Enough sets: as many as planned (the lower end of "2–3") or as noted that day, whichever is more, but at least 2
@@ -220,7 +229,7 @@
     plan says nothing of the number of sets (two at 15 s reach the tuck's, however many are planned):
     - *reached*: two sessions in a row at some time; the goal: one session, or a milestone of as many reps or seconds
       without help;
-    - *training*: in the usual plan in force; only when none of the skill's steps is, done in the last 21 days;
+    - *training*: in the usual plan in force tomorrow; only when none of the skill's steps is, done in the last 21 days;
     - *passed*: a step after it is reached, in training or was ever done (the straddle passes both tucks, not the one leg);
     - *open*.
     - A day that was too hard is only a try: it is no training and passes nothing. So 1 s of a front lever for fun leaves

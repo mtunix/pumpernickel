@@ -51,6 +51,7 @@ import { trainingDates } from './training/index.ts'
 import { registerPlanRoutes } from './training/plan.routes.ts'
 import { registerRecordRoutes } from './training/records.routes.ts'
 import { registerSettingRoutes } from './training/setting.routes.ts'
+import { registerSkillRoutes } from './training/skills.routes.ts'
 import { appVersion } from './platform/version.ts'
 import { registerWaistRoutes } from './body/waist.routes.ts'
 import { t } from '../shared/i18n/index.ts'
@@ -165,6 +166,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   registerLogRoutes(app)
   registerRecordRoutes(app)
   registerSettingRoutes(app)
+  registerSkillRoutes(app)
   registerBandRoutes(app)
   registerGymRoutes(app)
   registerBodyRoutes(app)
