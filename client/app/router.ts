@@ -1,5 +1,6 @@
 // The open page lives in the URL, so a reload (or a link, or the phone's back button) shows the same page.
-//   /                     Today            ?date=2026-12-14 for another day than today
+//   /                     Today            ?date=2026-12-14 for another day than today; ?add=1 with the add sheet open (App
+//                                          takes it off the URL at once)
 //   /training             Training         ?date= as above
 //   /history              History
 //   /more                 More
@@ -38,6 +39,8 @@ export type Route = {
   tab: Tab | 'welcome'
   /** The day shown on Today or Training; none: today. */
   date?: string
+  /** On Today: with the sheet to add food open, for the meal of the hour. */
+  addFood?: boolean
   /** The page behind More. */
   page?: MorePageName
   /** The skill shown on More → Skills (its id); none: the list of them. */
@@ -55,8 +58,9 @@ const oneOf = <T extends string>(names: readonly T[], value: string | undefined)
 /** The route of a URL; an unknown path is Today. */
 export function parseRoute(url: { pathname: string; search: string }): Route {
   const [first, second, third] = pathOf(url.pathname).split('/').filter(Boolean)
-  const date = new URLSearchParams(url.search).get('date')
-  if (!first || first === 'today' || first === 'index.html') return isDate(date) ? { tab: 'today', date } : { tab: 'today' }
+  const query = new URLSearchParams(url.search)
+  const date = query.get('date')
+  if (!first || first === 'today' || first === 'index.html') return { tab: 'today', ...(isDate(date) && { date }), ...(query.has('add') && { addFood: true }) }
   if (first === 'training') return isDate(date) ? { tab: 'training', date } : { tab: 'training' }
   if (first === 'history') return { tab: 'history' }
   if (first === 'welcome') return { tab: 'welcome' }
@@ -67,7 +71,7 @@ export function parseRoute(url: { pathname: string; search: string }): Route {
   if (page === 'exercises') {
     const exercisesTab = oneOf(exercisesTabNames, third)
     if (!exercisesTab || exercisesTab === 'exercises') return { tab: 'more', page }
-    const addGym = exercisesTab === 'gyms' && new URLSearchParams(url.search).has('add')
+    const addGym = exercisesTab === 'gyms' && query.has('add')
     return { tab: 'more', page, exercisesTab, ...(addGym && { addGym }) }
   }
   const foodsTab = page === 'foods' ? oneOf(foodsTabNames, third) : undefined
@@ -79,7 +83,7 @@ export const routeUrl = (route: Route) => addressOf(routePath(route))
 
 function routePath(route: Route): string {
   const query = route.date && (route.tab === 'today' || route.tab === 'training') ? `?date=${route.date}` : ''
-  if (route.tab === 'today') return `/${query}`
+  if (route.tab === 'today') return `/${query}${route.addFood ? `${query ? '&' : '?'}add=1` : ''}`
   if (route.tab !== 'more') return `/${route.tab}${query}`
   if (!route.page) return '/more'
   if (route.page === 'skills' && route.skill) return `/more/skills/${route.skill}`

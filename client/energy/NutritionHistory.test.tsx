@@ -147,7 +147,9 @@ test("Today shows the weekly check-in on Mondays until it is closed (the person'
 
 test('the check-in closed on one Monday is there on the next, with the app open all week', async () => {
   localStorage.clear()
-  startTestApi()
+  const api = startTestApi()
+  for (const date of ['2026-11-10', '2026-11-17'])
+    await api.post(`/api/days/${date}/diary`).send({ meal: 'lunch', quick: { name: 'Soup', nutrients: { kcal: 300 } } })
   const on = (today: string) => <TodayOverview today={today} onOpenProfile={() => {}} onOpenTraining={() => {}} date={today} />
   const { rerender } = render(on('2026-11-16'))
   await userEvent.click(await screen.findByRole('button', { name: 'Close check-in' }))
@@ -171,6 +173,16 @@ test("the estimate accepted in the check-in: the day's target follows, on Today 
   await userEvent.click(await screen.findByRole('button', { name: 'Use this estimate' }))
   const today = () => within(screen.getByRole('table', { name: 'Days' })).getAllByRole('row')[1]
   await waitFor(() => expect(today()).toHaveTextContent('Mon 16 Nov–2,985'))
+})
+
+test('no check-in on Today about a week with nothing in it, as on the first Monday with the app', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-16', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  await api.put('/api/weights/2026-11-16').send({ kg: 80 })
+  await api.post('/api/setup/starter').send({ template: 'full-body' })
+  render(<TodayOverview today="2026-11-16" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  expect(await screen.findByText('kcal left today')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Weekly check-in' })).not.toBeInTheDocument()
 })
 
 test('no check-in on other days', async () => {

@@ -19,6 +19,7 @@ export const standalone: Messages['standalone'] = {
     ],
   },
   done: 'Was du eingibst, bleibt in diesem Browser auf diesem Gerät, und nur dort. Sichere ab und zu ein Backup unter Mehr → Daten. In einem privaten Fenster ist alles weg, sobald du es schließt.',
+  installWhy: 'Installiert öffnest du Pumpernickel wie jede andere App auf diesem Gerät, auch ohne Verbindung. Was du eingegeben hast, ist auch dort da.',
   device: {
     title: 'Auf diesem Gerät',
     description:
@@ -80,6 +81,9 @@ export const standalone: Messages['standalone'] = {
     noProducts: (country) => `Für ${country} gibt es keine zum Herunterladen. Gescannte Barcodes werden online nachgeschlagen.`,
     reading: 'Es wird nachgesehen, was es zum Herunterladen gibt…',
     download: (size) => `${size} herunterladen`,
+    goOnWithout: 'Ohne Produkte weiter',
+    withoutThem:
+      'Ohne sie findet die Suche keine verpackten Produkte. Barcodes kannst du mit Verbindung trotzdem scannen, und die Produkte später unter Mehr → Daten herunterladen.',
     update: (size) => `Aktualisieren, ${size}`,
     newer: (date) => `Es gibt eine neuere Version, Stand ${date}.`,
     remove: 'Produkte entfernen',

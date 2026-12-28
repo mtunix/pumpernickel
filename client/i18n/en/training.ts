@@ -67,6 +67,8 @@ export const training = {
   /** "Each set: Pull-up + Negative" (the exercise and its easier variation) */
   eachSetEasier: (name: string, easier: string) => `Each set: ${name} + ${easier}`,
   eachSetTimed: 'Each set: seconds held, reps in that time',
+  /** On an exercise with weights that was never logged. */
+  firstWeight: 'First time? Take a weight you could lift about two more times than planned. If unsure, start light.',
   /** "Log set 3" and with the set as it stands: "Log set 3 · 8 × 47.5 kg" */
   logSet: (n: number, set: string) => (set ? `Log set ${n} · ${set}` : `Log set ${n}`),
   undoSet: (n: number) => `Undo set ${n}`,

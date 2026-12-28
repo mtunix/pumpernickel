@@ -61,6 +61,26 @@ test('Log and Undo count done sets and save them', async () => {
   await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].setsDone).toBe(1))
 })
 
+test('the first set ever with a weight says how to choose it; none without a weight, nor once there is a set to go by', async () => {
+  const api = startTestApi()
+  await api.post('/api/groups').send({ name: 'Quads' })
+  await api.post('/api/exercises').send({ name: 'Back squat', groupIds: [1] })
+  await api.put('/api/exercises/1').send({ name: 'Back squat', groupIds: [1], measure: 'reps', track: 'weighted', archived: false })
+  await api.post('/api/exercises').send({ name: 'Push-ups', groupIds: [1] })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '3', reps: '6–10', notes: '', optional: false })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 2, sets: '3', reps: '6–10', notes: '', optional: false })
+  render(<TrainingPage today="2026-11-02" />)
+  const advice = /^First time\? Take a weight you could lift about two more times than planned/
+  const squat = within(await screen.findByRole('listitem', { name: 'Back squat' }))
+  expect(await squat.findByText(advice)).toBeInTheDocument()
+  await userEvent.type(squat.getByLabelText('Reps of next set'), '8')
+  await userEvent.type(squat.getByLabelText('kg of next set'), '40')
+  expect(squat.getByText(advice)).toBeInTheDocument()
+  await userEvent.click(squat.getByRole('button', { name: logSet }))
+  expect(squat.queryByText(advice)).not.toBeInTheDocument()
+  expect((await bringUp('Push-ups')).queryByText(advice)).not.toBeInTheDocument()
+})
+
 test('an exercise is done once the lower end of its sets is reached', async () => {
   await seedMondayPlan()
   render(<TrainingPage today="2026-11-02" />)

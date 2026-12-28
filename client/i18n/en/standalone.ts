@@ -23,6 +23,8 @@ export const standalone = {
   },
   /** The setup's last step. */
   done: 'What you enter stays in this browser on this device, and nowhere else. Save a backup now and then under More → Data. In a private window, everything is gone once you close it.',
+  /** Below that, over the button to install the app. */
+  installWhy: 'Installed, Pumpernickel opens like any other app on this device, also without a connection. What you have entered is there too.',
   /** More → Data: where the data is. */
   device: {
     title: 'On this device',
@@ -95,6 +97,10 @@ export const standalone = {
     noProducts: (country: string) => `There are none to download for ${country}. Scanned barcodes are looked up online.`,
     reading: 'Looking for what there is to download…',
     download: (size: string) => `Download ${size}`,
+    /** In the setup, in place of Next, and below it. */
+    goOnWithout: 'Go on without products',
+    withoutThem:
+      'Without them, the search finds no packaged products. You can still scan barcodes with a connection, and download the products later under More → Data.',
     update: (size: string) => `Update, ${size}`,
     newer: (date: string) => `There is a newer version, as of ${date}.`,
     remove: 'Remove products',

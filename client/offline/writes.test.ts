@@ -66,6 +66,18 @@ describe('diary', () => {
     expect(result.complete).toBe(true)
   })
 
+  test('what is logged offline can be copied on the day after, meal by meal; a copy an older version saved says nothing of it', () => {
+    const after = (copyable: DiaryDay['copyable'], url: string, optimistic: unknown) =>
+      (applyPending('/api/days/2026-11-11/diary', { ...day([]), date: '2026-11-11', copyable }, [{ method: 'POST', url, optimistic }], context()) as DiaryDay)
+        .copyable
+    const lunch = entry(-5, 'lunch', 300)
+    expect(after(['breakfast', 'dinner'], diaryUrl, lunch)).toEqual(['breakfast', 'lunch', 'dinner'])
+    expect(after(['lunch'], diaryUrl, lunch)).toEqual(['lunch'])
+    expect(after([], `${diaryUrl}/combo`, { entries: [lunch, entry(-6, 'lunch', 50)] })).toEqual(['lunch'])
+    expect(after([], '/api/days/2026-11-09/diary', lunch)).toEqual([]) // two days before
+    expect(after(undefined, diaryUrl, lunch)).toBeUndefined()
+  })
+
   test('a change to an entry created offline still applies once the real id is known; nothing is added twice', () => {
     const writes: PendingWrite[] = [
       { method: 'POST', url: diaryUrl, optimistic: entry(-5, 'breakfast', 200) },

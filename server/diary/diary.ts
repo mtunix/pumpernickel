@@ -11,7 +11,7 @@ import { nutrientKeys, nutrientsOf, round, type FoodItem, type Nutrients, type P
 import type { Orm } from '../platform/orm.ts'
 import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
-import { meals, type MealKey } from './meals.ts'
+import { mealKeys, meals, type MealKey } from './meals.ts'
 import { copyOfRef, foodById } from './your-foods.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
 import { batches, compareText, groupBy, plainRows, rowId, sqliteSum } from '../platform/orm-types.ts'
@@ -145,7 +145,7 @@ export async function isComplete(em: EntityManager, date: string) {
   return status?.complete === 1
 }
 
-/** The date's meals with their entries and totals, the day's totals and whether it is marked complete. */
+/** The date's meals with their entries and totals, the day's totals, whether it is marked complete, and the meals the day before has entries in. */
 export async function diaryDay(em: EntityManager, date: string) {
   const rows = isDate(date) ? await plainRows(em, DiaryEntry, { date }, { orderBy: { sort: 'asc', id: 'asc' } }) : []
   const entries = await toEntries(em, rows)
@@ -154,7 +154,9 @@ export async function diaryDay(em: EntityManager, date: string) {
     const inMeal = entries.filter((entry) => entry.meal === meal.key)
     return { ...meal, entries: inMeal, totals: totals(inMeal) }
   })
-  return { date, complete, meals: dayMeals, totals: totals(entries) }
+  const before = isDate(date) ? await plainRows(em, DiaryEntry, { date: addDays(date, -1) }, { fields: ['meal'] }) : []
+  const copyable = mealKeys.filter((key) => before.some(({ meal }) => meal === key))
+  return { date, complete, meals: dayMeals, totals: totals(entries), copyable }
 }
 
 /** The sort of a new entry at the end of the date's meal. */

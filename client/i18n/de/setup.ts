@@ -63,6 +63,8 @@ export const setup: Messages['setup'] = {
     addedTitle: 'Dein Plan',
     added: (name, exercises, entries, groups) =>
       `${name}: ${exercises} Übungen und ${entries} Plan-Einträge hinzugefügt${groups > 0 ? `, dazu ${groups} Muskelgruppen` : ''}. Ändern kannst du ihn unter Mehr → Trainingsplan, Übungen hinzufügen unter Mehr → Übungen.`,
+    targetToday: (target, without) => `Heute ist ein Trainingstag: Dein Ziel sind heute ${target} kcal, ohne das Training wären es ${without} kcal.`,
+    targetOnTrainingDays: (without) => `An einem Trainingstag liegt dein Ziel über ${without} kcal: Das Training kommt dazu.`,
   },
   food: {
     title: 'Lebensmitteldaten',

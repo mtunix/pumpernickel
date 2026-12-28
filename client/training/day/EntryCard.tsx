@@ -135,6 +135,10 @@ export function EntryCard({
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
   const record = recordOf(entry, exercise, bands)
   const newBest = !!record || !!newBestOf(gyms ?? [], climbs, climbedBefore)
+  // A weight to choose with nothing to go by: no set of it, ever, and none today. (Of one whose kg are added to the body's
+  // own weight, none is a choice too.)
+  const firstWeight =
+    !done && !entry.setsDone && !entry.previous && !entry.best && tracked && fields.kg && !fields.seconds && !fields.bands && !!exercise && !exercise.bodyweight
   const canLog = !loading && (!tracked || next.values !== undefined)
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
@@ -295,6 +299,7 @@ export function EntryCard({
             />
           )}
 
+          {firstWeight && <p className="text-[13px] text-muted-foreground">{tt.firstWeight}</p>}
           {easier && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetEasier(entry.name, easier)}</div>}
           {fields.timed && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetTimed}</div>}
           {!beside && steppers && <div className="@container grid grid-cols-2 gap-2">{steppers}</div>}

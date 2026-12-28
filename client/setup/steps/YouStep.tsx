@@ -1,6 +1,6 @@
 // The setup's step about you, with nutrition (WelcomePage.tsx): the profile and the first weigh-in, then the target
 // they give.
-import { useState } from 'react'
+import { type Dispatch, type SetStateAction, useState } from 'react'
 import { ChevronRight, CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -37,7 +37,7 @@ const paces = {
 } as const
 
 // as typed, in the units shown: with imperial the height in feet and inches, the weight in lb
-type You = {
+export type You = {
   sex: string
   birthDate: string
   heightCm: string
@@ -67,15 +67,24 @@ function fromProfile(profile: Profile): You {
   }
 }
 
-/** Sex, birth date, height, today's weight, activity and goal: the profile and the first weigh-in, then the target. */
-export function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
+/**
+ * Sex, birth date, height, today's weight, activity and goal: the profile and the first weigh-in, then the target.
+ * answers: what was answered so far, the wizard's, so that it is there on a way back to the step.
+ */
+export function YouStep(props: {
+  today: string
+  answers: Partial<You>
+  onAnswers: Dispatch<SetStateAction<Partial<You>>>
+  onNext: () => void
+  onBack: () => void
+}) {
+  const { today, answers, onAnswers: setAnswers, onNext, onBack } = props
   const all = useT()
   const t = all.setup.you
   const units = useUnits()
   const imperial = units === 'imperial'
   const profile = usePageData<Profile | null>('/api/profile').data
   // What is answered here, over the profile there already: it may be read after the first answers.
-  const [answers, setAnswers] = useState<Partial<You>>({})
   const you: You = { ...(profile ? fromProfile(profile) : nothing), ...answers }
   const answer = (fields: Partial<You>) => setAnswers((last) => ({ ...last, ...fields }))
   const [error, setError] = useState('')
@@ -129,6 +138,7 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
             {all.common.next} <ChevronRight />
           </Button>
         }
+        onBack={() => setTarget(undefined)}
       >
         <p className="text-sm text-muted-foreground">
           {target === null ? (
@@ -154,6 +164,7 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
             {all.common.save} <ChevronRight />
           </Button>
         }
+        onBack={onBack}
         onSkip={onNext}
       >
         <Segmented

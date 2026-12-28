@@ -14,8 +14,8 @@ import { formatHeight, formatWeight, getUnits, setUnits, type UnitSystem, useUni
 import type { Setup, Uses } from './setup-types.ts'
 import { ChoiceRow, StepCard } from './steps/step-parts.tsx'
 import { WelcomeStep } from './steps/WelcomeStep.tsx'
-import { YouStep } from './steps/YouStep.tsx'
-import { TrainingStep } from './steps/TrainingStep.tsx'
+import { type You, YouStep } from './steps/YouStep.tsx'
+import { type AddedPlan, TrainingStep } from './steps/TrainingStep.tsx'
 import { FoodPacksStep, FoodStep } from './steps/FoodStep.tsx'
 import { DoneStep } from './steps/DoneStep.tsx'
 import { fileUrl } from '../common/base.ts'
@@ -40,14 +40,17 @@ export function stepsFor(uses: Uses, instanceSteps = true): Step[] {
 }
 
 /**
- * The first-run setup at /welcome, one question per screen. Every step can be skipped, and "Skip setup" ends it; it
- * counts as done (PUT /api/setup) once skipped or its last screen is reached. What it saves goes through the app's
- * usual endpoints, so everything can be changed later under More.
+ * The first-run setup at /welcome, one question per screen, with a way back to the one before. Every step can be
+ * skipped, and "Skip setup" ends it; it counts as done (PUT /api/setup) once skipped or its last screen is reached. What
+ * it saves goes through the app's usual endpoints, so everything can be changed later under More.
  */
 export function WelcomePage({ today }: { today: string }) {
   const t = useT().setup
   const [picked, setPicked] = useState<Uses>()
   const [step, setStep] = useState<Step>('welcome')
+  // What the steps left behind keep for a way back to them.
+  const [you, setYou] = useState<Partial<You>>({})
+  const [addedPlan, setAddedPlan] = useState<AddedPlan>()
   // reloaded when the food import finishes (the food step then says what the food data holds)
   const setupRead = usePageData<Setup>('/api/setup')
   const setup = setupRead.data
@@ -57,10 +60,12 @@ export function WelcomePage({ today }: { today: string }) {
   const steps = stepsFor(uses, instanceSteps)
   const index = steps.indexOf(step)
 
-  const next = () => {
-    setStep(steps[index + 1])
+  function go(to: Step) {
+    setStep(to)
     window.scrollTo?.({ top: 0 })
   }
+  const next = () => go(steps[index + 1])
+  const back = () => go(steps[index - 1])
 
   /** Ends the setup and opens the app; not being able to save it only means it comes up again next time. */
   async function finish(route: Route) {
@@ -94,6 +99,7 @@ export function WelcomePage({ today }: { today: string }) {
         {step === 'uses' && (
           <UsesStep
             uses={uses}
+            onBack={back}
             onSkip={() => {
               setPicked(uses) // as shown: a choice of an earlier try, read later, doesn't change the steps under the way
               next()
@@ -103,16 +109,17 @@ export function WelcomePage({ today }: { today: string }) {
               api.put('/api/setup', { uses: picked }).catch(() => {}) // only decides the steps and the first tab
               if (units !== getUnits()) {
                 setUnits(units) // the next steps ask in these units already
+                setYou(({ heightCm: _cm, heightFt: _ft, heightIn: _in, kg: _kg, ...rest }) => rest) // (those were typed in the other units)
                 api.put<AppSettings>('/api/settings', { units }).catch(() => {}) // else it can be set under More → Settings
               }
-              setStep(stepsFor(picked, instanceSteps)[2])
-              window.scrollTo?.({ top: 0 })
+              go(stepsFor(picked, instanceSteps)[2])
             }}
           />
         )}
-        {step === 'you' && <YouStep today={today} onNext={next} />}
-        {step === 'training' && <TrainingStep onNext={next} />}
-        {step === 'food' && (standalone ? <FoodPacksStep onNext={next} /> : <FoodStep setup={setup} onNext={next} onImported={setupRead.reload} />)}
+        {step === 'you' && <YouStep today={today} answers={you} onAnswers={setYou} onNext={next} onBack={back} />}
+        {step === 'training' && <TrainingStep today={today} nutrition={uses.nutrition} added={addedPlan} onAdded={setAddedPlan} onNext={next} onBack={back} />}
+        {step === 'food' &&
+          (standalone ? <FoodPacksStep onNext={next} onBack={back} /> : <FoodStep setup={setup} onNext={next} onBack={back} onImported={setupRead.reload} />)}
         {step === 'done' && <DoneStep uses={uses} onDone={finish} />}
       </main>
     </div>
@@ -122,7 +129,7 @@ export function WelcomePage({ today }: { today: string }) {
 /** How a unit system looks: "70 kg · 175 cm", "154 lb · 5′ 9″". */
 export const unitsExample = (units: UnitSystem) => `${formatWeight(70, units, { digits: 0 })} · ${formatHeight(175, units)}`
 
-function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units: UnitSystem) => void; onSkip: () => void }) {
+function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units: UnitSystem) => void; onBack: () => void; onSkip: () => void }) {
   const all = useT()
   const t = all.setup.uses
   // Until something is ticked here, as the server has it: its answer may come after the step.
@@ -140,6 +147,7 @@ function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units: UnitSystem) =
           {all.common.next} <ChevronRight />
         </Button>
       }
+      onBack={props.onBack}
       onSkip={props.onSkip}
     >
       <div className="flex flex-col gap-2">

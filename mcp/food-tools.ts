@@ -191,7 +191,7 @@ export const foodTools: Tool[] = [
   tool({
     name: 'get_day',
     description:
-      'A day’s food diary: its meals (breakfast, lunch, dinner, snacks) with their entries (id, name, amount and unit or portionName + portionCount, the snapshot of the nutrients) and totals, the day’s totals, and whether it is marked complete. Unknown nutrients count as 0 in the totals.',
+      'A day’s food diary: its meals (breakfast, lunch, dinner, snacks) with their entries (id, name, amount and unit or portionName + portionCount, the snapshot of the nutrients) and totals, the day’s totals, whether it is marked complete, and copyable: the meals that have entries the day before. Unknown nutrients count as 0 in the totals.',
     inputSchema: z.strictObject({ date }),
     annotations: reads,
     run: ({ date }, api) => api.get(`/api/days/${encodeURIComponent(date)}/diary`),

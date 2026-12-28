@@ -51,7 +51,7 @@
   still completed after midnight. Days with nothing logged stay "nothing logged".
 - Today: each meal with its entries (amount, kcal, "P · C · F g"), meal kcal and macros and "+" (opens the add sheet), tap an entry to
   change amount/portion/meal or delete it, "Copy from yesterday" on an empty meal, "Copy whole day from yesterday" on an
-  empty day, the "Day complete" switch. The numbers above reload after every change.
+  empty day (each only when yesterday has something to copy: `copyable` in the day's answer, its meals' keys), the "Day complete" switch. The numbers above reload after every change.
 - The add sheet (full screen): search (250 ms debounce) with Yours, Generic (BLS) in Germany or Generic (USDA) in its six countries, Products in <food
   country> (e.g. "Products in Germany"), and a collapsed
   "Other countries" list that asks the live OFF search only when opened; then the amount (g/ml or a portion, live kcal

@@ -1,5 +1,6 @@
 // The arithmetic of the waiting changes (writes.ts) in the day's diary and its energy: entries added, changed and moved,
 // and every sum that follows from them, by the server's own rules (shared/).
+import { addDays } from '../../shared/dates.ts'
 import { dayActivities, dayEnergy, rounded, weekLine } from '../../shared/day-energy.ts'
 import { changedEntry as changeOf, InputError, noNutrients, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
 import { roundEaten } from '../../shared/energy.ts'
@@ -25,9 +26,16 @@ export function changedEntry(entry: DiaryEntry, body: Record<string, unknown>): 
 const allEntries = (day: DiaryDay) => day.meals.flatMap((meal) => meal.entries)
 
 /** Adds an entry to its meal, unless the day has it already. */
-export function addEntry(day: DiaryDay, entry: DiaryEntry | undefined, realId: RealId) {
-  if (!entry || allEntries(day).some((e) => realId(e.id) === realId(entry.id))) return // already on the server (sent while this loaded)
+function addEntry(day: DiaryDay, entry: DiaryEntry, realId: RealId) {
+  if (allEntries(day).some((e) => realId(e.id) === realId(entry.id))) return // already on the server (sent while this loaded)
   day.meals.find((meal) => meal.key === entry.meal)?.entries.push(entry)
+}
+
+/** Lays entries logged on a date over a day's diary: that day has them, the day after can copy their meals. */
+export function logEntries(day: DiaryDay, date: string, logged: string, entries: DiaryEntry[], realId: RealId) {
+  if (logged === date) for (const entry of entries) addEntry(day, entry, realId)
+  if (addDays(logged, 1) === date && day.copyable)
+    day.copyable = day.meals.map(({ key }) => key).filter((key) => day.copyable!.includes(key) || entries.some(({ meal }) => meal === key))
 }
 
 /** Replaces the entry with what change makes of it (undefined deletes it); a changed meal moves it to the end of that meal. */

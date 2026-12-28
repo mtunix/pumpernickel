@@ -108,6 +108,8 @@ export function App() {
               today={today}
               date={route.date ?? today}
               onDateChange={changeDate}
+              addFood={route.addFood}
+              onAddOpened={() => change({ addFood: undefined })}
               onOpenProfile={() => open('more', 'profile')}
               onOpenSupplements={() => open('more', 'supplements')}
               onOpenTraining={() => open('training')}

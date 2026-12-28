@@ -57,7 +57,9 @@ test('the admin claims a fresh instance and walks the setup', async ({ page }) =
 
   await expect(page.getByRole('heading', { name: 'All set' })).toBeVisible()
   await page.getByRole('button', { name: 'Log your first meal' }).click()
+  await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible() // (for the meal of the hour)
   await expect(page).toHaveURL('/')
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Weigh-in (kg)' })).toHaveValue('64.5')
 

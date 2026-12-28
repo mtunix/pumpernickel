@@ -43,7 +43,9 @@ test('set the app up, log a set and a food, and find them again', async ({ page,
   await expect(page.getByText(/^1 products? from Open Food Facts, as of/)).toBeVisible()
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Log your first meal' }).click()
+  await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible() // (for the meal of the hour)
   await expect(page).toHaveURL('./')
+  await page.keyboard.press('Escape')
 
   // (Styled: Tailwind finds the client's classes from this build's root too.)
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCSS('position', 'fixed')

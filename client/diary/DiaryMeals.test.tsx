@@ -5,6 +5,7 @@ import { buildTestFoodsDb } from '../testing/test-foods.ts'
 import { startTestApi } from '../testing/test-api.ts'
 import { holdRequests } from '../testing/test-requests.ts'
 import { TodayOverview } from '../today/TodayOverview.tsx'
+import { mealAt } from './meal-at.ts'
 
 let dbPath: string
 beforeAll(async () => {
@@ -380,14 +381,49 @@ test('Create food left with Back before it is saved: the food is there, and what
   expect((await api.get('/api/your-foods?q=Protein')).body).toHaveLength(1)
 })
 
-test('copies a meal or the whole day from yesterday; says when there is nothing', async () => {
+test('opened to add food, the sheet is open for the meal of the hour', async () => {
+  await seed()
+  const onAddOpened = vi.fn()
+  render(<TodayOverview today="2026-11-10" addFood onAddOpened={onAddOpened} onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  const names = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snacks: 'Snacks' }
+  const name = names[mealAt(new Date().getHours())]
+  expect(await screen.findByRole('dialog', { name: `Add to ${name}` })).toBeInTheDocument()
+  expect(onAddOpened).toHaveBeenCalled()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test.each([
+  [3, 'snacks'],
+  [4, 'breakfast'],
+  [10, 'breakfast'],
+  [11, 'lunch'],
+  [14, 'lunch'],
+  [15, 'snacks'],
+  [17, 'dinner'],
+  [21, 'dinner'],
+  [22, 'snacks'],
+])('at %i:00 the meal is %s', (hour, meal) => expect(mealAt(hour)).toBe(meal))
+
+test('nothing is offered to copy while yesterday has nothing', async () => {
+  await seed()
+  renderToday()
+  expect(await (await inMeal('Lunch')).findByRole('button', { name: 'Add to Lunch' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /from yesterday$/ })).not.toBeInTheDocument()
+})
+
+test('copies a meal or the whole day from yesterday; says when there is nothing any more', async () => {
   const api = await seed()
   await api.post('/api/days/2026-11-09/diary').send({ meal: 'breakfast', quick: { name: 'Müsli', nutrients: { kcal: 400 } } })
   await api.post('/api/days/2026-11-10/diary').send({ meal: 'dinner', quick: { name: 'Pasta', nutrients: { kcal: 700 } } })
+  const soup = await api.post('/api/days/2026-11-09/diary').send({ meal: 'lunch', quick: { name: 'Soup', nutrients: { kcal: 300 } } })
   renderToday()
+  await (await inMeal('Lunch')).findByRole('button', { name: 'Copy from yesterday' })
+  await api.delete(`/api/diary/${soup.body.id}`).send({}) // (on another device meanwhile)
 
   await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: 'Copy from yesterday' }))
   expect(await screen.findByText('Nothing was logged in Lunch yesterday.')).toBeInTheDocument()
+  expect(meal('Snacks').queryByRole('button', { name: 'Copy from yesterday' })).not.toBeInTheDocument() // (never had anything)
 
   await userEvent.click(meal('Breakfast').getByRole('button', { name: 'Copy from yesterday' }))
   expect(await (await inMeal('Breakfast')).findByText('Müsli')).toBeInTheDocument()

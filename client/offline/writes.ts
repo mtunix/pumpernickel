@@ -18,7 +18,7 @@ import { getT, type Messages } from '../i18n/index.ts'
 import type { DayActivity, Energy, Weights } from '../energy/nutrition-types.ts'
 import type { SupplementDay } from '../supplements/supplement-types.ts'
 import type { Day, Week } from '../training/types.ts'
-import { addEntry, changedEntry, replaceEntry, withDiaryChanges, withEnergyChanges } from './diary-overlay.ts'
+import { changedEntry, logEntries, replaceEntry, withDiaryChanges, withEnergyChanges } from './diary-overlay.ts'
 import { nothingAsked, type OnDay, onEnergyDay, onTrainingDay, onWeekDay } from './training-overlay.ts'
 
 export type Method = 'POST' | 'PUT' | 'DELETE'
@@ -115,7 +115,9 @@ const kinds = {
     methods: ['POST'],
     path: 'days/:date/diary',
     onServer: { week: ['energy/:date'] }, // the week's kcal
-    effects: { diary: (day, write, date, context) => write.params.date === date && addEntry(day, write.optimistic as DiaryEntry, context.realId) },
+    effects: {
+      diary: (day, write, date, { realId }) => logEntries(day, date, write.params.date, write.optimistic ? [write.optimistic as DiaryEntry] : [], realId),
+    },
   },
   logCombo: {
     label: 'logCombo',
@@ -123,17 +125,15 @@ const kinds = {
     path: 'days/:date/diary/combo',
     onServer: { week: ['energy/:date'] },
     effects: {
-      diary(day, write, date, context) {
-        if (write.params.date !== date) return
-        for (const entry of (write.optimistic as { entries?: DiaryEntry[] } | undefined)?.entries ?? []) addEntry(day, entry, context.realId)
-      },
+      diary: (day, write, date, { realId }) =>
+        logEntries(day, date, write.params.date, (write.optimistic as { entries?: DiaryEntry[] } | undefined)?.entries ?? [], realId),
     },
   },
   changeEntry: {
     label: 'changeEntry',
     methods: ['PUT'],
     path: 'diary/:id',
-    onServer: null, // (it does show in the energy of its week, but names no day)
+    onServer: null, // (it does show in the energy of its week and in what the day after can copy, but names no day)
     effects: { diary: (day, write, _date, context) => replaceEntry(day, Number(write.params.id), context.realId, (entry) => changedEntry(entry, write.body)) },
   },
   deleteEntry: {

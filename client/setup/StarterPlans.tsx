@@ -15,12 +15,17 @@ import { StarterWeekStep, WeekPreview } from './StarterWeek.tsx'
 /**
  * The starter plans (shared/training/starter/templates.ts) to pick one from, with a preview of the picked one's week,
  * then the days it goes on (StarterWeek.tsx; not for a plan without days). Using it adds the muscle groups, its exercises and its days to the current plan (POST /api/setup/starter);
- * withLibrary offers the library's common exercises too (the setup). onAdded gets what was added.
+ * withLibrary offers the library's common exercises too (the setup). onAdded gets what was added,
+ * onPickingDays whether the second step shows.
  */
-export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: StarterResult, template: StarterTemplate) => void }) {
+export function StarterPlans(props: {
+  withLibrary?: boolean
+  onPickingDays?: (picking: boolean) => void
+  onAdded: (result: StarterResult, template: StarterTemplate) => void
+}) {
   const [picked, setPicked] = useState<TemplateId>()
   const [week, setWeek] = useState<StarterWeek>()
-  const [step, setStep] = useState<'plan' | 'days'>('plan')
+  const [step, setStepOnly] = useState<'plan' | 'days'>('plan')
   const [library, setLibrary] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -30,6 +35,11 @@ export function StarterPlans(props: { withLibrary?: boolean; onAdded: (result: S
   const starter = localStarter() // in the language shown
   const commonCount = starter.exercises.filter((exercise) => exercise.common).length
   const template = starter.templates.find((t) => t.id === picked)
+
+  function setStep(next: 'plan' | 'days') {
+    setStepOnly(next)
+    props.onPickingDays?.(next === 'days')
+  }
 
   async function use() {
     if (!template) return

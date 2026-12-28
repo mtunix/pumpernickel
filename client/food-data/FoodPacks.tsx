@@ -23,11 +23,12 @@ const url = '/api/foods/packs'
 const sources = { bls: 'BLS 4.0', usda: 'USDA FoodData Central', off: 'Open Food Facts' }
 
 /** The packs' state, asked again every second while there is something to wait for. */
-const useFoodPacks = () => usePageData<FoodPacksStatus>(url, { pollMs: ({ running, list }) => (running || list === 'reading' ? 1000 : undefined) })
+export const useFoodPacks = () => usePageData<FoodPacksStatus>(url, { pollMs: ({ running, list }) => (running || list === 'reading' ? 1000 : undefined) })
 
 /** More → Data → Food database, in the app without a server. */
 export function FoodPacksCard() {
   const t = useT()
+  const packs = useFoodPacks()
   return (
     <Card role="region" aria-label={t.data.foodDatabase.title}>
       <CardHeader>
@@ -35,17 +36,16 @@ export function FoodPacksCard() {
         <CardDescription>{t.standalone.foods.description}</CardDescription>
       </CardHeader>
       <CardContent className="text-sm">
-        <FoodPacksPanel />
+        <FoodPacksPanel packs={packs} />
       </CardContent>
     </Card>
   )
 }
 
 /** The food country, what is here of its foods, and the products to download, update or remove. */
-export function FoodPacksPanel() {
+export function FoodPacksPanel({ packs }: { packs: ReturnType<typeof useFoodPacks> }) {
   const all = useT()
   const t = all.standalone.foods
-  const packs = useFoodPacks()
   const setting = usePageData<FoodCountrySetting>('/api/foods/country')
   const [asking, setAsking] = useState<{ country?: { code: string; name: string } }>() // before the products go: for a country, or altogether
   const status = packs.data

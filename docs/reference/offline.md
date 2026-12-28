@@ -21,6 +21,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   phone is read again too, 30 s later and once the connection is back. That covers the days read since the app started
   and the changes' own days. The others wait until their page is opened: other days and lists over a time saved before,
   the week's kcal of other days after an entry or activity of one was changed or deleted (such a change names no day),
+  what the day after a changed or deleted entry can copy (tapping it says that there is nothing),
   other pages than the one a plan entry, a food or the profile was changed on, and changes made on another device.
   Searches, exports and `/api/foods/*` are not saved.
   With no room left on the phone an answer isn't either, and the page still gets it.

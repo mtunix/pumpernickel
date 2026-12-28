@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, CloudUpload, Copy, Layers, Plus } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -18,18 +18,23 @@ import { usePageData } from '../common/page-data.ts'
 import { useBusyEach } from '../common/use-busy.ts'
 import { getT, useT } from '../i18n/index.ts'
 import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey } from './diary-types.ts'
+import { mealAt } from './meal-at.ts'
 
 /**
- * The date's meals on the Today screen: each meal's kcal and macros, entries with amount, kcal and macros, "+" to add, tap to change,
- * "Copy from yesterday" for an empty meal, "Save as combo" for a meal with foods, and the "Day complete" switch. onChange runs after every change
- * (the energy numbers above depend on it).
+ * The date's meals on the Today screen: each meal's kcal and macros, entries with amount, kcal and macros, "+" to add,
+ * tap to change, "Copy from yesterday" for an empty meal that had something then, "Save as combo" for a meal with
+ * foods, and the "Day complete" switch. onChange runs after every change (the energy numbers above depend on it).
+ * addNow: starts with the add sheet open, for the meal of the hour, and says so (onAddOpened).
  */
-export function DiaryMeals(props: { date: string; onChange: () => void }) {
+export function DiaryMeals(props: { date: string; onChange: () => void; addNow?: boolean; onAddOpened?: () => void }) {
   const t = useT()
   const m = t.diary.meals
   const diary = usePageData<DiaryDay>(`/api/days/${props.date}/diary`)
   const shown = diary.data
-  const [adding, setAdding] = useState<MealKey>()
+  const [adding, setAdding] = useState<MealKey | undefined>(() => (props.addNow ? mealAt(new Date().getHours()) : undefined))
+  useEffect(() => {
+    if (props.addNow) props.onAddOpened?.()
+  }, [])
   const [editing, openEntry, closeEntry] = useOpened<DiaryEntry>()
   const [savingCombo, openCombo, closeCombo] = useOpened<Meal>()
   const [notice, setNotice] = useState('')
@@ -63,6 +68,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
 
   const meals: Meal[] = shown?.meals.map(({ key, name }) => ({ key, name })) ?? []
   const dayEmpty = shown?.meals.every((meal) => meal.entries.length === 0)
+  const hadYesterday = (meal: Meal) => shown?.copyable?.includes(meal.key) ?? true // (not known: offered)
 
   return (
     <section aria-label={m.label}>
@@ -122,7 +128,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                   ))}
                 </ul>
               )}
-              {meal.entries.length === 0 && (
+              {meal.entries.length === 0 && hadYesterday(meal) && (
                 <Button
                   variant="link"
                   size="sm"
@@ -155,7 +161,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                 {props.date >= localToday() && <span className="block text-xs font-normal text-muted-foreground">{m.dayCompleteAutomatic}</span>}
               </span>
             </label>
-            {dayEmpty && (
+            {dayEmpty && meals.some(hadYesterday) && (
               <Button variant="outline" size="sm" disabled={copyingDay || copyingMeal} onClick={() => copyFromYesterday()}>
                 <Copy /> {m.copyDayFromYesterday}
               </Button>
@@ -165,7 +171,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
       </Card>
 
       <AddFoodSheet
-        open={adding !== undefined}
+        open={adding !== undefined && !!shown}
         onOpenChange={(open) => !open && setAdding(undefined)}
         date={props.date}
         meal={adding ?? 'breakfast'}

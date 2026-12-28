@@ -70,6 +70,9 @@ export const setup = {
     addedTitle: 'Your plan',
     added: (name: string, exercises: number, entries: number, groups: number) =>
       `${name}: ${exercises} exercises and ${entries} plan entries added${groups > 0 ? `, with ${groups} muscle groups` : ''}. Change it under More → Plan; add exercises under More → Exercises.`,
+    /** Under it, with nutrition: "2,113" and "2,041" kcal. */
+    targetToday: (target: string, without: string) => `Today is a training day: your target is ${target} kcal today, ${without} kcal without the training.`,
+    targetOnTrainingDays: (without: string) => `On a training day your target is higher than ${without} kcal: the training is added.`,
   },
   food: {
     title: 'Food data',

@@ -48,6 +48,7 @@ export const training: Messages['training'] = {
   use: (value) => `${value} nehmen`,
   eachSetEasier: (name, easier) => `Jeder Satz: ${name} + ${easier}`,
   eachSetTimed: 'Jeder Satz: gehaltene Sekunden, Wiederholungen in dieser Zeit',
+  firstWeight: 'Zum ersten Mal? Nimm ein Gewicht, mit dem du etwa zwei Wiederholungen mehr schaffen würdest als geplant. Im Zweifel fang leicht an.',
   logSet: (n, set) => (set ? `Satz ${n} eintragen · ${set}` : `Satz ${n} eintragen`),
   undoSet: (n) => `Satz ${n} rückgängig`,
   details: 'Details',

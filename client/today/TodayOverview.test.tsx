@@ -576,7 +576,8 @@ test.each(['the numbers', 'the supplements', 'the check-in', 'the waist', 'the m
       'the waist': '/waist/',
       'the meals': '/diary',
     }
-    await seed()
+    const api = await seed()
+    await api.post('/api/days/2026-11-05/diary').send({ meal: 'lunch', quick: { name: 'Soup', nutrients: { kcal: 300 } } }) // (for the check-in)
     const held = holdRequests((request) => request.startsWith('GET /api/') && request.includes(paths[last as keyof typeof paths]))
     render(<TodayOverview today="2026-11-09" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
     await held.sent(1)

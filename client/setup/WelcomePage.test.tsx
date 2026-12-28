@@ -1,3 +1,4 @@
+import { useState } from 'react'
 // The first-run setup, step by step: what each step saves, which steps follow from "What is it for?", skipping.
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -5,11 +6,17 @@ import { resetAccount, signIn, startAccount } from '../accounts/account.ts'
 import { startAccountsTestApi, startTestApi } from '../testing/test-api.ts'
 import { holdRequests, settleRequests } from '../testing/test-requests.ts'
 import { setUnits } from '../common/units.ts'
-import { YouStep } from './steps/YouStep.tsx'
+import { type You, YouStep } from './steps/YouStep.tsx'
 import { stepsFor, WelcomePage } from './WelcomePage.tsx'
 
 const step = (title: string) => screen.findByRole('region', { name: title })
 const click = async (scope: HTMLElement, name: string | RegExp) => userEvent.click(within(scope).getByRole('button', { name }))
+
+/** The step without the wizard, which holds its answers. */
+function YouStepAlone() {
+  const [answers, setAnswers] = useState<Partial<You>>({})
+  return <YouStep today="2026-12-16" answers={answers} onAnswers={setAnswers} onNext={() => {}} onBack={() => {}} />
+}
 
 test('the steps follow what the app is used for', () => {
   expect(stepsFor({ training: true, nutrition: true })).toEqual(['welcome', 'uses', 'you', 'training', 'food', 'done'])
@@ -75,6 +82,95 @@ test('both: profile and first weigh-in with the target, a starter plan, the food
   await waitFor(() => expect(window.location.pathname).toBe('/training'))
 })
 
+test('Back goes a step back, with what was typed and picked still there; nothing is asked twice', async () => {
+  const api = startTestApi()
+  render(<WelcomePage today="2026-12-16" />)
+  const welcome = await step('Welcome')
+  expect(within(welcome).queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+  await click(welcome, /Get started/)
+  await click(await step('What is it for?'), 'Back')
+  await click(await step('Welcome'), /Get started/)
+  await click(await step('What is it for?'), /Next/)
+
+  const you = await step('About you')
+  await userEvent.click(within(you).getByRole('radio', { name: 'Male' }))
+  await userEvent.type(within(you).getByLabelText('Birth date'), '1990-01-01')
+  await userEvent.type(within(you).getByRole('textbox', { name: 'Height (cm)' }), '180')
+  await userEvent.type(within(you).getByRole('textbox', { name: 'Weight today (kg)' }), '82')
+  await userEvent.click(within(you).getByRole('radio', { name: /Mostly sitting/ }))
+  await click(you, 'Back')
+  await click(await step('What is it for?'), /Next/)
+  const again = await step('About you') // not saved yet, and still filled in
+  expect(within(again).getByRole('textbox', { name: 'Weight today (kg)' })).toHaveValue('82')
+  await userEvent.click(within(again).getByRole('radio', { name: 'Keep' }))
+  await click(again, /Save/)
+  await click(await step('Your target'), 'Back')
+  expect(within(await step('About you')).getByRole('radio', { name: 'Keep' })).toBeChecked()
+  await click(await step('About you'), /Save/)
+  await click(await step('Your target'), /Next/)
+
+  const training = await step('Your training')
+  await userEvent.click(within(training).getByRole('radio', { name: /^Full body/ }))
+  await click(training, 'Next: your days')
+  await click(training, 'Back') // (only one: to the plans)
+  await click(training, 'Next: your days')
+  await click(training, 'Use this plan')
+  await click(await step('Your plan'), /Next/)
+  await click(await step('Food data'), 'Back')
+  await click(await step('Your plan'), /Next/) // the plan is in already: not offered again
+  await click(await step('Food data'), /Next/)
+  expect(within(await step('All set')).queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+  expect((await api.get('/api/exercises')).body).toHaveLength(16)
+})
+
+test('Back to the units: another unit empties the height and weight typed in the one before', async () => {
+  startTestApi()
+  onTestFinished(() => setUnits('metric'))
+  render(<WelcomePage today="2026-12-16" />)
+  await click(await step('Welcome'), /Get started/)
+  await click(await step('What is it for?'), /Next/)
+  const you = await step('About you')
+  await userEvent.click(within(you).getByRole('radio', { name: 'Male' }))
+  await userEvent.type(within(you).getByRole('textbox', { name: 'Weight today (kg)' }), '82')
+  await click(you, 'Back')
+  const uses = await step('What is it for?')
+  await userEvent.click(within(uses).getByRole('radio', { name: /^Imperial/ }))
+  await click(uses, /Next/)
+  expect(within(await step('About you')).getByRole('textbox', { name: 'Weight today (lb)' })).toHaveValue('')
+  expect(within(await step('About you')).getByRole('radio', { name: 'Male' })).toBeChecked()
+})
+
+describe('the plan just added raises the target of a day it trains', () => {
+  // 80 kg, 180 cm, 36 years: BMR 1,750 × 1.4 = 2,450 kcal, kept (server/energy/energy-api.test.ts).
+  async function addFullBody(today: string) {
+    vi.useFakeTimers({ toFake: ['Date'] }) // (the plan counts on the server's today only)
+    onTestFinished(() => void vi.useRealTimers())
+    vi.setSystemTime(new Date(`${today}T12:00:00`))
+    const api = startTestApi()
+    await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180, pal: 1.4, goal: 'maintain' })
+    await api.put(`/api/weights/${today}`).send({ kg: 80 })
+    render(<WelcomePage today={today} />)
+    await click(await step('Welcome'), /Get started/)
+    await click(await step('What is it for?'), /Next/)
+    await click(await step('About you'), 'Skip this step')
+    const training = await step('Your training')
+    await userEvent.click(within(training).getByRole('radio', { name: /^Full body/ }))
+    await click(training, 'Next: your days')
+    await click(training, 'Use this plan')
+    return step('Your plan')
+  }
+
+  test('a training day: both numbers', async () => {
+    const plan = await addFullBody('2026-12-14') // a Monday
+    expect(await within(plan).findByText(/^Today is a training day: your target is 2,\d{3} kcal today, 2,450 kcal without the training\.$/)).toBeInTheDocument()
+  })
+
+  test('another day: that it will', async () => {
+    const plan = await addFullBody('2026-12-15')
+    expect(await within(plan).findByText('On a training day your target is higher than 2,450 kcal: the training is added.')).toBeInTheDocument()
+  })
+})
+
 test('nutrition only: no training step; every step can be skipped', async () => {
   const api = startTestApi()
   render(<WelcomePage today="2026-12-16" />)
@@ -138,7 +234,7 @@ describe('About you with a profile there already', () => {
     const api = startTestApi()
     await api.put('/api/profile').send({ ...profile, goal: 'cut', goalMode: 'kcal', fixedKcal: 300, proteinPerKg: 2.4, goalWeightKg: 70 })
     setUnits('imperial')
-    render(<YouStep today="2026-12-16" onNext={() => {}} />)
+    render(<YouStepAlone />)
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Height (in)' })).toHaveValue('8.9')) // read back: 174.99 cm
     await userEvent.type(screen.getByRole('textbox', { name: 'Weight today (lb)' }), '180')
     await userEvent.click(screen.getByRole('radio', { name: /On your feet a fair bit/ }))
@@ -152,7 +248,7 @@ describe('About you with a profile there already', () => {
     const api = startTestApi()
     await api.put('/api/profile').send(profile)
     const reading = holdRequests((request) => request === 'GET /api/profile')
-    render(<YouStep today="2026-12-16" onNext={() => {}} />)
+    render(<YouStepAlone />)
     await userEvent.type(screen.getByRole('textbox', { name: 'Height (cm)' }), '181')
     await reading.release()
     expect(screen.getByRole('radio', { name: 'Male' })).toBeChecked()

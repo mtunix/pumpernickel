@@ -102,6 +102,12 @@ test('every kind of change: the answers it changes on the server are found, but 
     }
   expect([...missed]).toEqual([
     // the week's kcal: these changes name no day (docs/reference/offline.md)
-    ...['changeEntry', 'deleteEntry', 'deleteActivity'].flatMap((kind) => [`${kind}: energy, day before`, `${kind}: energy, day after`]),
+    'changeEntry: energy, day before',
+    'changeEntry: energy, day after',
+    'deleteEntry: energy, day before',
+    'deleteEntry: diary, day after', // (what can be copied from yesterday)
+    'deleteEntry: energy, day after',
+    'deleteActivity: energy, day before',
+    'deleteActivity: energy, day after',
   ])
 }, 60_000) // (some 35 changes, 27 answers read after each: 10 s on a laptop at a load of 20)

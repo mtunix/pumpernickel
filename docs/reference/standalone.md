@@ -99,7 +99,8 @@ zip is read with Node's files and zlib, so it would need a reader of its own fir
   before is still noted there. The setup's first step then says that the data is no longer here, and that a backup
   brings it back (`client/setup/DataGone.tsx`). Where all of a site goes at once (Firefox, Safari, and a person who clears
   it) nothing is left to tell it by, and it is a first start.
-- **More → Data** says where the data is, asks the browser to keep it and installs the app where the browser offers it.
+- **More → Data** says where the data is, asks the browser to keep it and installs the app where the browser offers it. The
+  setup's last step has that button too, as the browser's own banner is held back (`client/common/install.ts`).
 - **The internet** is needed for what Open Food Facts is asked only, and that says so itself: out of reach, it names this
   device's connection first (a server's app can't know whose it is).
 
@@ -152,7 +153,8 @@ answers.
   offline too. For a country with neither, the page says so.
 - **Its products** come when the person says so, in the setup's food step or More → Data (`client/food-data/FoodPacks.tsx`),
   which name the size, the number of products and the room they take (520 bytes a product, measured). Cancel isn't
-  where Download was, for a second tap. A newer pack is
+  where Download was, for a second tap. While they are neither here nor on their way, the setup's button to go on is
+  "Go on without products", with what is missing then. A newer pack is
   offered, never fetched by itself; the site's list is read once an hour. The products can be removed, and picking
   another country removes them after asking.
 - **A worker of its own** (`fill-worker.ts`, `fill.ts`) downloads and fills, started by the worker that answers, so

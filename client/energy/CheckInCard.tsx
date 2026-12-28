@@ -17,13 +17,14 @@ const dismissedKey = 'check-in-dismissed' // the Monday whose check-in was close
 const readDismissed = () => getPersonal(dismissedKey)
 const writeDismissed = (value: string | null) => setPersonal(dismissedKey, value)
 
-/** On Today: the check-in on Mondays until it is closed. onChange: a base was accepted there, so the day's target is another. */
+/** On Today: the check-in on Mondays until it is closed, unless its week has nothing in it (the first one with the app). onChange: a base was accepted there, so the day's target is another. */
 export function MondayCheckIn({ today, onChange }: { today: string; onChange: () => void }) {
   const [dismissed, setDismissed] = useState(readDismissed) // (the app may stay open until the next Monday)
   if (weekdayOf(today) !== 1 || dismissed === today) return null
   return (
     <CheckInCard
       today={today}
+      unlessEmpty
       onChange={onChange}
       onDismiss={() => {
         writeDismissed(today)
@@ -38,8 +39,18 @@ export function reopenCheckIn() {
   writeDismissed(null)
 }
 
+/** Nothing was logged, trained or taken in its week, and there is no weight change nor another estimate to tell. */
+const saysNothing = ({ week, weight, training, supplements, adaptive }: CheckIn) =>
+  !week.loggedDays &&
+  !week.completeDays &&
+  !training &&
+  !supplements?.some(({ full, partial }) => full + partial > 0) &&
+  weight?.changeKg == null &&
+  !adaptive.differs
+
 /** Last week (Mon–Sun before today's week): weight vs goal, intake vs target, protein, logging, training, adaptive suggestion. */
-export function CheckInCard({ today, onChange, onDismiss }: { today: string; onChange?: () => void; onDismiss?: () => void }) {
+export function CheckInCard(props: { today: string; unlessEmpty?: boolean; onChange?: () => void; onDismiss?: () => void }) {
+  const { today, onChange, onDismiss } = props
   const read = usePageData<CheckIn>(`/api/check-in/${today}`)
   // The suggestion as the server answered a tap on it, until the check-in is read again.
   const [answered, setAnswered] = useState<{ base: CheckIn; adaptive: CheckIn['adaptive'] }>()
@@ -49,7 +60,7 @@ export function CheckInCard({ today, onChange, onDismiss }: { today: string; onC
   const units = useUnits()
   const change = (kg: number) => formatWeight(kg, units, { digits: 2, fixed: true, signed: true })
 
-  if (!checkIn) return null
+  if (!checkIn || (props.unlessEmpty && saysNothing(checkIn))) return null
   const { week, weight, goal, goalWeight, adaptive } = checkIn
   return (
     <Card role="region" aria-label={c.title}>

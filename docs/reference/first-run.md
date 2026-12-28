@@ -70,7 +70,8 @@ keeps it) it is one not archived, of these the one with the library's name, else
 says `needed`, opens `/welcome` in place of the page (full screen, no bottom bar). Only a fresh answer of the server
 counts: offline, with the service worker's saved copy (`X-Served-From: cache`) or on any error the app opens as usual,
 so there is no loop back to the setup without a connection (`client/setup/setup-check.ts`). One question per screen,
-progress dots at the top, every step can be skipped and "Skip setup" ends it (and opens Today):
+progress dots at the top, every step can be skipped and "Skip setup" ends it (and opens Today). "Back" goes to the step
+before, where what was typed and picked is still there; but for the height and weight once other units are picked:
 
 1. **Welcome**: the language & format first (English (UK), English (US), Deutsch; preselected from the browser, a tap
    switches at once and saves it, see Screens), what the app does, "Get started", and "I have OpenNutriTracker data"
@@ -83,17 +84,25 @@ progress dots at the top, every step can be skipped and "Skip setup" ends it (an
    four plain choices (mostly sitting 1.4, on your feet 1.6, physical job 1.8, very physical 2.0) and the goal (lose,
    keep, gain) with the pace as presets (lose 0.25 / 0.5 / 0.75 %, gain 0.1 / 0.25 % of body weight a week; steady
    picked). Saved through `PUT /api/profile` (from today) and `PUT /api/weights/:date` (the first weigh-in), then it
-   shows the day's kcal target from `/api/energy/:date`. A profile there already fills the step in, and only what is
+   shows the day's kcal target from `/api/energy/:date` (before training: there is no plan yet). A profile there already fills the step in, and only what is
    answered here changes: its macros, goal weight, a pace in kcal or an accepted base stay, the height as it is stored.
 4. **Your training** (training): the starter plans, each with its days a week, the picked one with its week and the
    equipment it needs, and "Also add 46 common exercises" (off by default). Then **your days**
    (`client/setup/StarterWeek.tsx`; not for Build my own): seven weekdays to tap for the training days and, for a plan
    that climbs, for the climbing days, and the minutes a session (60, 90, 120, 150, 180), starting from the plan's own,
    with the week that gives below. "Use this plan" waits for a day for every workout and one to climb; "Back" keeps
-   what was picked until another plan is. A plan that has entries already is refused with the reason.
+   what was picked until another plan is. A plan that has entries already is refused with the reason. Then what was added
+   (a way back leads there, not to the plans) and, with nutrition, what training does to the target: today's with and
+   without it on a training day (Today shows the one with it), else that it is higher on one.
 5. **Food data** (nutrition; the instance's step: only with `instanceSteps`): the state from `/api/foods/status` in plain words and, while it runs, the food import
    the server started at its first start (its progress, as in More → Data; see Food data), else "Build now".
-6. **All set**: marks the setup done on arrival; "Log your first set" (→ Training) and/or "Log your first meal" (→ Today).
+6. **All set**: marks the setup done on arrival; "Log your first set" (→ Training) and/or "Log your first meal" (→ Today
+   with the add sheet open for the meal of the hour, `client/diary/meal-at.ts`: breakfast from 4, lunch from 11, snacks
+   from 15, dinner from 17, snacks from 22).
+
+The first days show nothing there is nothing for: no weekly check-in on Today for a week without anything in it, no "Copy
+from yesterday" while yesterday has nothing. An exercise with weights that was never logged says how to choose the first
+one (about two reps in reserve).
 
 Empty screens lead the way, with or without the setup: Training without any plan entries shows **No plan yet** with
 "Pick a starter plan" (→ Plan) and "Build your own" (→ Exercises while there are none, else Plan); a day without

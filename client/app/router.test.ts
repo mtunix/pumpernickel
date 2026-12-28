@@ -23,6 +23,7 @@ test('every route has its own URL and comes back from it', () => {
     [{ tab: 'more', page: 'exercises', exercisesTab: 'bands' }, '/more/exercises/bands'],
     [{ tab: 'more', page: 'exercises', exercisesTab: 'gyms' }, '/more/exercises/gyms'],
     [{ tab: 'more', page: 'exercises', exercisesTab: 'gyms', addGym: true }, '/more/exercises/gyms?add=1'],
+    [{ tab: 'today', addFood: true }, '/?add=1'],
     [{ tab: 'more', page: 'exercises', exercisesTab: 'equipment' }, '/more/exercises/equipment'],
   ]
   for (const [route, url] of routes) {

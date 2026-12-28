@@ -144,6 +144,7 @@ export type DiaryDay = {
   complete: boolean
   meals: (Meal & { entries: DiaryEntry[]; totals: Totals })[]
   totals: Totals
+  copyable?: MealKey[] // the meals that had something the day before (missing in copies saved by older versions)
 }
 
 /** How much of a food: grams/ml, or a number of one of its portions. */

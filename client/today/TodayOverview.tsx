@@ -28,12 +28,15 @@ export { formatKcal }
 
 /**
  * The Today screen: kcal left with macros and week, supplements, weight, meals, activities and a link to the training.
- * The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at today.
+ * The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at today. addFood: opened
+ * with the add sheet open, which onAddOpened hears of.
  */
 export function TodayOverview(props: {
   today: string
   date?: string
   onDateChange?: (date: string) => void
+  addFood?: boolean
+  onAddOpened?: () => void
   onOpenProfile: () => void
   onOpenSupplements?: () => void
   onOpenTraining: () => void
@@ -130,7 +133,7 @@ export function TodayOverview(props: {
           </WeightCard>
         )}
 
-        <DiaryMeals date={date} onChange={reload} />
+        <DiaryMeals date={date} onChange={reload} addNow={props.addFood} onAddOpened={props.onAddOpened} />
 
         {shown && <ActivitiesCard date={date} activities={shown.activities} planned={shown.planned ?? []} save={save} />}
 

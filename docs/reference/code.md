@@ -291,7 +291,7 @@ them (units, language & format, adding a theme, the tests).
     is spread over its time), `skeleton.ts`, `muscles.ts`, `mesh.ts` (the body's surface), `gear.ts` and `stance.ts`
     (`scripts/architecture.test.ts` checks it).
     `check.ts` finds what couldn't be done for real; `muscle-names.ts` the muscles' names per language.
-- `client/diary/` — `DiaryMeals` (meals on Today) with `EditEntrySheet` and `SaveComboSheet`, `AddFoodSheet` (the add
+- `client/diary/` — `DiaryMeals` (meals on Today; `meal-at.ts`: the meal of the hour) with `EditEntrySheet` and `SaveComboSheet`, `AddFoodSheet` (the add
   sheet; its `toolbar` holds the Scan button), `QuickAddForm`, `FoodSearch` (its lists in `FoodLists`), `UsualCard`,
   `AmountStep` (amount, portion, meal, preview), `ComboStep` (logging a combo), `FoodForm` (own food / correction),
   `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
