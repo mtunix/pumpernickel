@@ -88,6 +88,13 @@ export const sets = {
     targetOnce: 'Target reached: do that once more, then the next step is yours.',
     /** target: "15 s", above what is planned */
     upToTarget: (planned: string, target: string) => `Every set reached ${planned} last time: now go up to ${target}, the target of this step.`,
+    /** amount: what is asked before the next step, more than this one's target */
+    upToNext: (planned: string, amount: string) => `Every set reached ${planned} last time: now go up to ${amount} before the next step.`,
+    /** With no next step due (it is planned already, say). target: "3 × 15 s" */
+    atTarget: (target: string) => `This step’s target is ${target}: stay with it.`,
+    targetLongAgo: 'You reached the target, but three weeks ago or more: see if it still goes.',
+    /** skill: "Front lever" */
+    goalReached: (skill: string) => `Goal reached: ${skill}. Keep it up.`,
     more: (planned: string, seconds: boolean) => `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
   },
 }

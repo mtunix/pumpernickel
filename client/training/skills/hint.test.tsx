@@ -73,6 +73,11 @@ test('on another day than today the hint has no button', async () => {
   expect(within(hint).queryByRole('button', { name: 'Next step' })).not.toBeInTheDocument()
 })
 
+test('at the target with no step due: to stay with it, no harder variation', async () => {
+  await openTraining({ ...ready, standing: null, to: [] })
+  expect(screen.getByLabelText('Next step')).toHaveTextContent('This step’s target is 3 × 15 s: stay with it.')
+})
+
 test('better a step back: its button says so; a day saved on the phone before skills has the hint as before', async () => {
   await openTraining({ ...ready, standing: 'back' })
   expect(screen.getByLabelText('Next step')).toHaveTextContent('Maybe a step back')

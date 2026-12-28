@@ -112,9 +112,17 @@
   - **A step of a skill followed** (see Skills): **ready** → "Ready for the next step: Advanced tuck front lever", **back** → "Maybe a step
     back: …", each with a button that opens the step sheet (see Screens, "Skills"), on today only, as the plan changes from today
     on. They come after a harder setting and the lighter week, before a stall and everything else, and without a planned range
-    too (an extra). With every set at the top, kg, bands and the setting go up as always; only where a harder variation would be
-    named, the step's target comes first: **once** → "do that once more, then the next step is yours", or with the target above
-    the planned range and not reached → "now go up to 15 s".
+    too (an extra). With every set at the top, kg, bands and the setting go up as always. Where a harder variation would be named,
+    a step says the first of these that applies instead:
+    - **once** → "do that once more, then the next step is yours";
+    - below what is asked (`upTo`) → "now go up to 15 s, the target of this step"; when more than the target is asked, "now go
+      up to 18 s before the next step";
+    - with a setting that has no next step of its own (feet height without one), the way to a harder one in words, as always;
+    - the goal, its target reached last time → "Goal reached: Front lever";
+    - the target reached, but 21 days ago or longer → "see if it still goes" (before the setting's way);
+    - else (the next step is planned already, or too few sets) → "This step's target is 3 × 15 s: stay with it".
+
+    Reached here means as many sets as the target asks for, all without help.
 - **Stall** (`shared/training/stall.ts`, `stallOf`): 4 sessions in a row without progress. `GET /api/days/:date` sends
   it with each entry as `stall`, `{ sessions, since, hard, holding }` or null: how many in a row, the date of the last
   progress (or of the session the run started with), whether they were hard, RPE 9+ in at least half of them (a session

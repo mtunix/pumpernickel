@@ -370,7 +370,9 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
     skill: step,
     ...more,
   })
-  const hint = (day: Entry, setting: Exercise['setting'] = null) => progressionHint(day, 'seconds', 'amount', setting)
+  /** On 27 November, a week after last time. */
+  const hint = (day: Entry, setting: Exercise['setting'] = null, exercise = 'tuck-front-lever', date = '2026-11-27') =>
+    progressionHint(day, 'seconds', 'amount', setting, 'metric', [], false, 'Straddle front lever', null, { exercise, date })
   const stall = { sessions: 4, since: '2026-11-01', hard: false }
   const height = { name: 'Feet height', unit: 'cm', harder: 'less' as const, step: 5 }
   const nextStep = {
@@ -430,10 +432,56 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
   test('the top of the plan below the target: up to the target first, instead of a harder variation', () => {
     const upTo = { kind: 'more', text: 'Every set reached 5–8 s last time: now go up to 15 s, the target of this step.' }
     expect(hint(held('5–8 s', [8, 8, 9], skill(null)))).toEqual(upTo)
-    // Held past the target already (its next step may be planned): as without a skill.
-    expect(hint(held('5–8 s', [15, 15, 15], skill(null)))).toMatchObject({ kind: 'harder' })
-    // The goal, reached or not, leads to no next step.
-    expect(hint(held('3–5 s', [5], skill(null, 5)))).toMatchObject({ kind: 'harder' })
+  })
+
+  test('more is asked than the target (a wider plan, or the next step was too hard before): up to that, not called the target', () => {
+    const upTo = { kind: 'more', text: 'Every set reached 9–15 s last time: now go up to 18 s before the next step.' }
+    expect(hint(held('9–15 s', [15, 15, 15], skill(null, 18)))).toEqual(upTo)
+  })
+
+  test('at the target with no next step due (it is planned, or was left again): to stay with it, never a harder variation', () => {
+    const stay = { kind: 'stay', text: 'This step’s target is 3 × 15 s: stay with it.' }
+    for (const seconds of [
+      [15, 15, 15],
+      [20, 19, 19],
+      [15], // too few sets to have reached it
+    ]) {
+      expect(hint(held('9–15 s', seconds, skill(null)))).toEqual(stay)
+      expect(hint(held('9–15 s', seconds, skill(null), { stall }))).toEqual(stay)
+    }
+    // The way of its own setting stays.
+    expect(hint(held('9–15 s', [15, 15, 15], skill(null), { setting: { value: 60, since: '2026-11-01' } }), height)).toMatchObject({
+      kind: 'setting',
+      value: 55,
+    })
+    expect(hint(held('9–15 s', [15, 15, 15], skill(null)), height)?.text).toBe(
+      'Every set reached 9–15 s last time: make it harder (feet height: less is harder).',
+    )
+  })
+
+  test('at the target three weeks ago or longer: to see whether it still goes', () => {
+    const longAgo = { kind: 'repeat', text: 'You reached the target, but three weeks ago or more: see if it still goes.' }
+    const day = held('9–15 s', [15, 15, 15], skill(null)) // (on 20 November)
+    expect(hint(day, null, 'tuck-front-lever', '2026-12-11')).toEqual(longAgo)
+    expect(hint(day, null, 'tuck-front-lever', '2026-12-10')).toMatchObject({ kind: 'stay' })
+    // Not reached with too few sets, or with help.
+    expect(hint(held('9–15 s', [15], skill(null)), null, 'tuck-front-lever', '2026-12-11')).toMatchObject({ kind: 'stay' })
+    const helped = { ...day, previous: { ...day.previous!, details: sets([15, -10], [15, -10], [15, -10]) } }
+    expect(hint(helped, null, 'tuck-front-lever', '2026-12-11')).toMatchObject({ kind: 'stay' })
+  })
+
+  test('at the goal: that it is reached, also after a break; with too few sets its target', () => {
+    const reached = { kind: 'stay', text: 'Goal reached: Front lever. Keep it up.' }
+    expect(hint(held('3–5 s', [5], skill(null, 5)), null, 'front-lever')).toEqual(reached)
+    expect(hint(held('3–5 s', [6], skill(null, 5)), null, 'front-lever', '2027-01-20')).toEqual(reached)
+    const pushUp = { ...skill(null, 5), id: 'handstand-push-up' }
+    const last = (sets: number) =>
+      progressionHint(held('3–5', Array(sets).fill(5), pushUp), 'reps', 'amount', null, 'metric', [], false, undefined, null, {
+        exercise: 'handstand-push-up',
+        date: '2026-11-27',
+      })
+    expect(last(3)?.text).toBe('Goal reached: Handstand push-up. Keep it up.')
+    expect(last(1)?.text).toBe('This step’s target is 3 × 5: stay with it.')
   })
 
   test('the target reached once: once more, also with one more set that wasn’t', () => {
@@ -464,8 +512,16 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
   test('in German', () => {
     setLanguage('de-DE')
     expect(hint(held('9–15 s', [15], skill('ready')))?.text).toBe(
-      'Bereit für den nächsten Schritt: Advanced Tuck Front Lever. Du hast das Ziel zweimal hintereinander erreicht.',
+      'Bereit für den nächsten Schritt: Advanced Tuck Front Lever. Du hast den Zielwert zweimal hintereinander erreicht.',
     )
-    expect(hint(held('5–8 s', [8], skill(null)))?.text).toBe('Letztes Mal hat jeder Satz 5–8 s geschafft: steigere dich auf 15 s, das Ziel dieses Schritts.')
+    expect(hint(held('5–8 s', [8], skill(null)))?.text).toBe(
+      'Letztes Mal hat jeder Satz 5–8 s geschafft: steigere dich auf 15 s, den Zielwert dieses Schritts.',
+    )
+    expect(hint(held('5–8 s', [8], skill(null, 18)))?.text).toBe(
+      'Letztes Mal hat jeder Satz 5–8 s geschafft: steigere dich vor dem nächsten Schritt noch auf 18 s.',
+    )
+    expect(hint(held('9–15 s', [15, 15, 15], skill('once')))?.text).toBe('Zielwert erreicht: Schaff das noch einmal, dann ist der nächste Schritt dran.')
+    expect(hint(held('9–15 s', [15, 15, 15], skill(null)))?.text).toBe('Der Zielwert dieses Schritts ist 3 × 15 s: Bleib dabei.')
+    expect(hint(held('3–5 s', [5], skill(null, 5)), null, 'front-lever')?.text).toBe('Ziel erreicht: Front Lever. Bleib dran.')
   })
 })

@@ -103,7 +103,7 @@ export function EntryCard({
   const tracked = notesSets(track)
   const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
   const body = exercise?.bodyweight ? { kg: bodyKg } : null
-  const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands, assisted, harder, body)
+  const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands, assisted, harder, body, { exercise: exercise?.libraryId, date })
   const next = useNextSet(entry, exercise, bands, hint)
   const { fields } = next
   const { easier } = fields
