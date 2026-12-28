@@ -50,6 +50,7 @@ export function WelcomeStep({ empty, onNext }: { empty: boolean; onNext: () => v
       {standalone && empty && <DataGone />}
       {standalone && <HomeScreenFirst />}
       <StepCard
+        first
         title={t.title}
         description={t.description}
         action={
@@ -59,18 +60,19 @@ export function WelcomeStep({ empty, onNext }: { empty: boolean; onNext: () => v
         }
       >
         <LanguageChoice />
-        {standalone && !backup && (
-          <Button variant="outline" className="h-11" onClick={() => setBackup(true)}>
+        {standalone && (
+          <Button variant="outline" className="h-11" aria-expanded={backup} onClick={() => setBackup(true)}>
             <History /> {all.standalone.backup.restore.haveOne}
           </Button>
         )}
-        {!ont && !standalone && (
-          <Button variant="outline" className="h-11" onClick={() => setOnt(true)}>
+        {!standalone && (
+          <Button variant="outline" className="h-11" aria-expanded={ont} onClick={() => setOnt(true)}>
             <Upload /> {t.ont}
           </Button>
         )}
+        {/* (Right below its button, which stays: "Get started" goes down, not under the finger.) */}
+        {backup && <RestoreCard />}
       </StepCard>
-      {backup && <RestoreCard />}
       {ont && <OntImportCard />}
     </>
   )

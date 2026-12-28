@@ -106,6 +106,16 @@ describe('the setup', () => {
     await vi.waitFor(() => expect(screen.getByRole('list', { name: /^Step 1 of/ }).children).toHaveLength(5))
   })
 
+  test('a backup is asked for below, and its button stays: Get started would come under the finger', async () => {
+    startTestApi()
+    render(<WelcomePage today="2026-12-16" />)
+    const button = await screen.findByRole('button', { name: 'I have a backup' })
+    await userEvent.click(button)
+    expect(screen.getByRole('region', { name: 'Restore a backup' })).toBeVisible()
+    expect(button).toBeVisible()
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+  })
+
   test('in Safari on an iPhone, says first to add the app to the home screen, and why; opened from there it does not', async () => {
     startTestApi()
     withNavigator({ userAgent: iPhone })

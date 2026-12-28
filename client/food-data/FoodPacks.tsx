@@ -148,22 +148,29 @@ export function FoodPacksPanel() {
   )
 }
 
-/** The work under way: what it is at, how far, and a way to stop it. */
+/**
+ * The work under way: what it is at (read out; not each per cent), how far, and a way to stop it, away from where the
+ * download's button was: a second tap would stop what the first began.
+ */
 function Work({ work, onStop }: { work: PackWork; onStop: () => void }) {
   const all = useT()
   const t = all.standalone.foods
   const percent = work.total ? Math.min(100, Math.floor((work.done / work.total) * 100)) : null
   return (
-    <div role="status" aria-label={t.working} className="flex flex-col gap-2 rounded-lg bg-muted p-2.5">
+    <div role="group" aria-label={t.working} className="flex flex-col gap-2 rounded-lg bg-muted p-2.5">
       <p>
-        {work.what === 'removal' ? t.removing : t.steps[work.step]}
+        <span role="status">{work.what === 'removal' ? t.removing : t.steps[work.step]}</span>
         {percent !== null && work.what !== 'removal' ? `: ${formatNumber(percent, { digits: 0 })} %` : '…'}
       </p>
-      {percent !== null && <Progress value={percent} aria-label={t.working} className="h-1.5 bg-primary/15" />}
+      {percent !== null ? (
+        <Progress value={percent} aria-label={t.working} className="h-1.5 bg-primary/15" />
+      ) : (
+        <div aria-hidden className="h-1.5 animate-pulse rounded-full bg-primary/40 motion-reduce:animate-none" />
+      )}
       {work.what === 'products' && (
         <>
           <p className="text-muted-foreground">{t.meanwhile}</p>
-          <Button variant="outline" className="h-11 self-start" onClick={onStop}>
+          <Button variant="outline" className="h-11 self-end" onClick={onStop}>
             {all.common.cancel}
           </Button>
         </>

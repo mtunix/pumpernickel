@@ -59,7 +59,11 @@ test('the generic foods are there; the products are offered with their size and 
   state.now = status({ running: { what: 'products', step: 'fill', done: 63_081, total: 252_325 } })
   await userEvent.click(button('Download 11 MB'))
   expect(state.asked).toEqual(['POST /api/foods/packs'])
-  expect(await screen.findByText('Reading the products: 24 %')).toBeVisible()
+  // Read out is only what it is at, not each per cent.
+  const at = await screen.findByText('Reading the products')
+  expect(at).toHaveRole('status')
+  expect(at.parentElement).toHaveTextContent('Reading the products: 24 %')
+  expect(screen.getByText(/^This can take a few minutes\./)).toBeVisible()
   expect(screen.queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument()
 
   state.now = status()

@@ -15,7 +15,7 @@ export function HomeScreenFirst() {
         <h2 className="flex items-center gap-2 font-heading text-base font-semibold">
           <Share className="size-5 shrink-0 text-primary" aria-hidden /> {t.title}
         </h2>
-        <CardDescription>{t.why}</CardDescription>
+        <CardDescription className="text-foreground">{t.why}</CardDescription>
       </CardHeader>
       <CardContent>
         <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">

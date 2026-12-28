@@ -47,7 +47,8 @@ export function FoodPacksStep({ onNext }: { onNext: () => void }) {
         </Button>
       }
     >
-      <div className="text-sm">
+      {/* (As high as its longest state, the offer: Next doesn't move while the foods come.) */}
+      <div className="min-h-[21rem] text-sm">
         <FoodPacksPanel />
       </div>
     </StepCard>

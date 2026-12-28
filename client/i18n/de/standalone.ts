@@ -89,7 +89,7 @@ export const standalone: Messages['standalone'] = {
     working: 'Lebensmittel-Download',
     steps: { download: 'Wird heruntergeladen', fill: 'Produkte werden eingelesen', index: 'Wird durchsuchbar gemacht' },
     removing: 'Produkte werden entfernt',
-    meanwhile: 'Du kannst die App solange benutzen, aber lass sie offen.',
+    meanwhile: 'Das kann ein paar Minuten dauern. Du kannst die App solange benutzen, aber lass sie offen.',
     problems: {
       offline: 'Der Download konnte nicht beginnen: Es scheint keine Verbindung zu geben.',
       gone: 'Die Datei ist nicht mehr oder noch nicht da. Versuche es später noch einmal.',

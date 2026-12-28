@@ -149,7 +149,8 @@ answers.
   there offline. Their packs are among the files the service worker saves with the app (0.5 MB), so another country's come
   offline too. For a country with neither, the page says so.
 - **Its products** come when the person says so, in the setup's food step or More → Data (`client/food-data/FoodPacks.tsx`),
-  which name the size, the number of products and the room they take (520 bytes a product, measured). A newer pack is
+  which name the size, the number of products and the room they take (520 bytes a product, measured). Cancel isn't
+  where Download was, for a second tap. A newer pack is
   offered, never fetched by itself; the site's list is read once an hour. The products can be removed, and picking
   another country removes them after asking.
 - **A worker of its own** (`fill-worker.ts`, `fill.ts`) downloads and fills, started by the worker that answers, so

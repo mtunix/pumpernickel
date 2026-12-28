@@ -103,7 +103,7 @@ export const standalone = {
     working: 'Food download',
     steps: { download: 'Downloading', fill: 'Reading the products', index: 'Making them searchable' },
     removing: 'Removing the products',
-    meanwhile: 'You can use the app meanwhile, but keep it open.',
+    meanwhile: 'This can take a few minutes. You can use the app meanwhile, but keep it open.',
     /** Why the last try ended. */
     problems: {
       offline: 'The download could not start: there seems to be no connection.',
