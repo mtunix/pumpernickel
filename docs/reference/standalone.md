@@ -261,7 +261,7 @@ accounts are strangers to a browser) would share nothing.
 
 | Started by | Foods | The app |
 |---|---|---|
-| a release (the last job of the Image workflow) | `keep`: the site's packs, copied and checked by their SHA-256 | that release |
+| a release (the last job of the Image workflow) | `keep`: the site's packs, copied and checked by their SHA-256 | the newest release |
 | the 4th of each month (`foods.yml`) | `renew`: new packs, refused when a country lost its pack or over a fifth of its products | the newest release |
 | by hand (Actions → Site → Run workflow) | `keep`, `renew` or `first` | the newest release |
 
@@ -272,6 +272,10 @@ accounts are strangers to a browser) would share nothing.
 - **The built site is tried** before it is published (`standalone/check-site.ts`): each pack is there with the size the
   list says, and in Chromium an address inside the app opens, New Zealand's products (the smallest pack in English) are
   downloaded, and foods are found without a connection. With an address in place of the folder it tries a site that is out there.
+- **Always the newest release**, so a run of an older one that is started again, or waited behind a newer one's, doesn't bring
+  an older app back: it couldn't open a database the newer one has brought up to date. Runs wait for each other, all of them.
+- **To repeat a run**, start a new one by hand. GitHub's "Re-run" may fail, as Pages takes one built site per run and that
+  is kept for a day.
 - **A run that fails leaves the site as it is**: publishing is the last step, in a job of its own, and takes the whole site's
   place at once. A country whose pack is refused stops all of them.
 - **A release that reads another format of packs** (`packFormat`) can't copy the site's: its run fails, and one by hand with

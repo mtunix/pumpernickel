@@ -34,15 +34,17 @@ on:
         type: string
         required: true
       release:
-        description: The release's tag, by default the newest one's
+        description: The tag of the release just made, which the newest one must not be older than
         type: string
 
 permissions: {}
 
-# One at a time: a release's run waits for the month's, then puts the new app on the site with its foods.
+# One at a time: a release's run waits for the month's, then puts the new app on the site with its foods. All of them wait
+# (queue), as only the last would by default, and the month's foods would be left out.
 concurrency:
   group: site
   cancel-in-progress: false
+  queue: max
 
 jobs:
   build:
@@ -80,16 +82,16 @@ jobs:
             exit 1
           fi
 
-      # One the Image workflow made: a release written by hand may be of a commit CI never passed on.
+      # The newest one, also when an older release's run is started again or waited behind a newer one's: an older app
+      # can't open what a newer one has brought up to date. And one the Image workflow made: a release written by hand
+      # may be of a commit CI never passed on.
       - name: Find the release
         id: release
         env:
           RELEASE: ${{ inputs.release }}
         run: |
           set -euo pipefail
-          path=latest
-          if [[ -n "$RELEASE" ]]; then path="tags/$RELEASE"; fi
-          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/$path")"
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
           tag="$(jq -r .tag_name <<<"$release")"
           if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Unexpected release \"$tag\""
@@ -97,6 +99,10 @@ jobs:
           fi
           if [[ "$(jq -r .author.login <<<"$release")" != "github-actions[bot]" ]]; then
             echo "::error::$tag was not released by the Image workflow, so nothing says that CI passed on it"
+            exit 1
+          fi
+          if [[ -n "$RELEASE" && "$(printf '%s\n' "$RELEASE" "$tag" | sort -V | tail -1)" != "$tag" ]]; then
+            echo "::error::GitHub's newest release is $tag, older than $RELEASE: run it again in a few minutes"
             exit 1
           fi
           echo "Publishing $tag"
