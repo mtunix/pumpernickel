@@ -240,7 +240,10 @@
       say that one moved up, together as long as the plans have the step without a break: **a stay**. So the tuck done in
       full every Monday and Thursday is ready, whatever is tried of the advanced tuck on Saturday and Sunday, and back
       counts no try from before the move. In a holiday's plan only, a step is tried too.
-    - After a stay at the next step the count starts anew: the sessions before it make nobody ready.
+    - Of two next steps each day goes by its own: with the one leg planned, the straddle is only tried. Planned one right
+      after the other they are one stay, and a hard day at each makes it a failed move.
+    - After a stay at the next step the count starts anew: the sessions before it make nobody ready. One on
+      the stay's last day still counts.
     - **A failed move** is a stay whose last two days were both too hard, fewer than 21 days apart. After it the target
       alone is not enough: `upTo` is a fifth more than was reached before that stay, rounded up. The tuck at 15, 15, 15,
       the advanced tuck in its place too hard on 12 and 15 October: back at the tuck it asks for 18 s, and after failing

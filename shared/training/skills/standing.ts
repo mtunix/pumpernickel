@@ -63,7 +63,11 @@ export function daySkill(
   const sessions = stepSessions([{ ...exercise, sessions: day.sessions }])
   const [next, previous] = [nextOf(skill, step.exercise), previousOf(skill, step.exercise)]
   const nextDays = daysOf(next, day)
-  const stays = staysAmong(nextDays, next, day.plans)
+  const stays = staysAmong(
+    daysOf(next, day, (id, date) => plannedSince([id], day.plans, date) !== null),
+    next,
+    day.plans,
+  )
 
   const upTo = Math.max(step.target.amount, repRange(day.reps)?.max ?? 0, amountAfterFailing(step.target, sessions, failedStay(nextDays, stays), day.date))
   const none: DaySkill = { id: skill.id, standing: null, to: [], upTo }
@@ -95,14 +99,18 @@ export function daySkill(
 /** A day at a step. tooHard: the step was; reached: its target was. */
 type StepDay = { date: string; tooHard: boolean; reached: boolean }
 
-/** The days one of these steps was done on before the day, oldest first; of two on a day the better. */
-function daysOf(steps: string[], { own, date: on }: { own: readonly LoggedExercise[]; date: string }): StepDay[] {
+/** The days one of these steps was done on before the day, those that count of each, oldest first; of two on a day the better. */
+function daysOf(
+  steps: string[],
+  { own, date: on }: { own: readonly LoggedExercise[]; date: string },
+  counts: (step: string, date: string) => boolean = () => true,
+): StepDay[] {
   const byDate = new Map<string, StepDay>()
   for (const id of steps) {
     const { target } = stepOf(id)!.step
     const mine = own.filter(({ libraryId }) => libraryId === id)
     const sessions = new Map(stepSessions(mine).map((session) => [session.date, session]))
-    for (const date of mine.flatMap(({ doneOn }) => doneOn).filter((date) => date < on)) {
+    for (const date of mine.flatMap(({ doneOn }) => doneOn).filter((date) => date < on && counts(id, date))) {
       const session = sessions.get(date) // (none: nothing noted, or it can't be judged)
       const that = byDate.get(date)
       const tooHard = !!session && isTooHard(session, target) && that?.tooHard !== false
@@ -121,12 +129,15 @@ const plannedSince = (steps: string[], plans: readonly StepPlan[], date: string)
     .filter(({ startsOn }, i) => i === 0 || startsOn <= date)
     .reduce<string | null>((since, plan) => (steps.some((id) => plan.exercises.includes(id)) ? (since ?? plan.startsOn) : null), null)
 
-/** The stays at a step: its days while it was in the usual plan, together until that had it no more. Any other is a try. */
-function staysAmong(days: StepDay[], steps: string[], plans: readonly StepPlan[]): StepDay[][] {
+/**
+ * The stays at these steps among the days one of them was done as planned: together until the usual plan had none of them
+ * any more. Any other day is a try, also at one of two steps while the other is planned.
+ */
+function staysAmong(planned: StepDay[], steps: string[], plans: readonly StepPlan[]): StepDay[][] {
   const stays = new Map<string, StepDay[]>()
-  for (const day of days) {
-    const since = plannedSince(steps, plans, day.date)
-    if (since !== null) stays.set(since, [...(stays.get(since) ?? []), day])
+  for (const day of planned) {
+    const since = plannedSince(steps, plans, day.date)!
+    stays.set(since, [...(stays.get(since) ?? []), day])
   }
   return [...stays.values()]
 }

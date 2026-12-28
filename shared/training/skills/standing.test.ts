@@ -250,6 +250,44 @@ describe('the next step beside this one', () => {
     expect(tuck(sessions(full, full), { others: { [next]: ['2026-10-19'] }, plans: upAndBack })?.standing).toBe('ready') // (the day shown)
   })
 
+  describe('of two next steps', () => {
+    const twelve = [12, 12, 12]
+    const [adv, oneLeg, straddle] = ['advanced-tuck-front-lever', 'one-leg-front-lever', 'straddle-front-lever']
+    /** The advanced tuck at 12 s, one leg in its place from 12 January, and back on the 26th. */
+    const back: Plans = [
+      ['2026-01-01', adv],
+      ['2026-01-12', oneLeg],
+      ['2026-01-26', adv],
+    ]
+    const before = [at('2026-01-05', ...twelve), at('2026-01-08', ...twelve)]
+    const stay = (date: string, others: Others, after: Given[] = [], plans = back) =>
+      advanced(sessions(...before, ...after), { reps: '8–12 s', date, planned: [adv], plans, others })
+
+    test('tries of the one that is not planned make no failed move of a good stay at the other', () => {
+      const good = sessions(at('2026-01-12', 7, 7, 7), at('2026-01-15', 8, 8, 8), at('2026-01-19', 8, 8, 8), at('2026-01-22', 8, 8, 8))
+      const tries = sessions(at('2026-01-24', 1, 1), at('2026-01-25', 1, 1))
+      expect(stay('2026-01-26', { [oneLeg]: good, [straddle]: tries })).toMatchObject({ standing: null, upTo: 12 })
+    })
+
+    test('nor does a better try of it hide a failed move, also on the same day', () => {
+      const hard = sessions(at('2026-01-12', 2, 2), at('2026-01-15', 2, 1))
+      const after = [at('2026-01-26', ...twelve), at('2026-01-29', ...twelve)]
+      for (const date of ['2026-01-15', '2026-01-17'])
+        expect(stay('2026-02-02', { [oneLeg]: hard, [straddle]: sessions(at(date, 3)) }, after)).toMatchObject({ standing: null, upTo: 15 })
+    })
+
+    test('one planned right after the other: one stay, a hard day at each is a failed move', () => {
+      const plans: Plans = [
+        ['2026-01-01', adv],
+        ['2026-01-12', oneLeg],
+        ['2026-01-15', straddle],
+        ['2026-01-26', adv],
+      ]
+      const others = { [oneLeg]: sessions(at('2026-01-12', 2, 2)), [straddle]: sessions(at('2026-01-15', 2, 1)) }
+      expect(stay('2026-01-26', others, [], plans)).toMatchObject({ standing: null, upTo: 15 })
+    })
+  })
+
   test('both done on the same days, and the next step taken out of the plan again: these days count', () => {
     const plans: Plans = [
       ['2026-01-05', here, next],
@@ -257,6 +295,17 @@ describe('the next step beside this one', () => {
     ]
     const both = elsewhere(next, at('2026-10-05', 6, 6), at('2026-10-08', 6, 6))
     expect(tuck(sessions(full, full), { ...both, plans, date: '2026-10-12' })).toMatchObject({ standing: 'ready', upTo: 15 })
+  })
+
+  test('a session on the last day of a stay still counts, one on an earlier day of it does not', () => {
+    const plans: Plans = [
+      ['2026-01-05', here, next],
+      ['2026-10-13', here],
+    ]
+    const stay = elsewhere(next, at('2026-10-08', 6, 6), at('2026-10-12', 6, 6))
+    const ends = (first: string) => tuck(sessions(at(first, ...full), at('2026-10-15', ...full)), { ...stay, plans })
+    expect(ends('2026-10-12')).toMatchObject({ standing: 'ready', upTo: 15 })
+    expect(ends('2026-10-08')).toMatchObject({ standing: 'once', upTo: 15 })
   })
 
   test('up again: not back from the sessions of last time', () => {
