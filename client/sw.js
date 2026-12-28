@@ -44,7 +44,14 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data === 'skipWaiting') self.skipWaiting()
+  if (event.data === 'skipWaitingUnseen') event.waitUntil(skipWaitingUnseen(event.source))
 })
+
+/** Takes over, which loads every open page of the app anew, unless someone may be looking at another one than asking. */
+async function skipWaitingUnseen(asking) {
+  const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  if (!pages.some((page) => page.visibilityState === 'visible' && page.id !== asking?.id)) await self.skipWaiting()
+}
 
 /** API answers worth keeping for offline: not downloads, not searches (the page searches its saved foods), not signing in. */
 function savable(url) {

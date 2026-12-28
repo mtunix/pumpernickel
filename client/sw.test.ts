@@ -149,6 +149,18 @@ test('a new version takes over only when the page says so', () => {
   expect(worker.self.skipWaiting).toHaveBeenCalled()
 })
 
+test('a new version found by a page nobody sees waits while another page of the app is in view', async () => {
+  const worker = runWorker(build(files), fakeCaches(), online)
+  const asking = { id: 'a', visibilityState: 'visible' }
+  let pages = [asking, { id: 'b', visibilityState: 'visible' }]
+  Object.assign(worker.self.clients, { matchAll: async () => pages })
+  await worker.waitUntil('message', { data: 'skipWaitingUnseen', source: asking })
+  expect(worker.self.skipWaiting).not.toHaveBeenCalled()
+  pages = [asking, { id: 'b', visibilityState: 'hidden' }]
+  await worker.waitUntil('message', { data: 'skipWaitingUnseen', source: asking })
+  expect(worker.self.skipWaiting).toHaveBeenCalled()
+})
+
 test('a 502 of the proxy (the server restarting) answers the saved copy; a JSON error of the app is passed on', async () => {
   const caches = fakeCaches()
   let network = online
