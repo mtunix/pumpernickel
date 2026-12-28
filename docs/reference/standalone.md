@@ -83,12 +83,15 @@ zip is read with Node's files and zlib, so it would need a reader of its own fir
 - **On an iPhone or iPad, in Safari**, the setup's first step asks to add the app to the home screen before anything is
   entered: Safari deletes a site's data after seven days without a visit, an app on the home screen keeps it, and that
   app starts empty (`client/setup/HomeScreenFirst.tsx`). Nowhere else, and not once there is data.
-- **More → Data** says where the data is, asks the browser to keep it (`navigator.storage.persist()`, only by a tap: Firefox
-  asks the person) and installs the app where the browser offers it. Nothing depends on the answer.
+- **Keeping the data**: a browser may delete a site's data when the device runs out of room, unless it was asked to
+  keep it (`navigator.storage.persist()`). After the first change that is saved the app asks by itself where the browser decides
+  without a question to the person (Chromium, Safari; `keep-data.ts`). Firefox puts the question to them, so there only the
+  button in More → Data asks. Nothing depends on the answer.
 - **Data that is gone**: when the browser has deleted it and left localStorage, the app starts empty, but the person
   before is still noted there. The setup's first step then says that the data is no longer here, and that a backup
   brings it back (`client/setup/DataGone.tsx`). Where all of a site goes at once (Firefox, Safari, and a person who clears
   it) nothing is left to tell it by, and it is a first start.
+- **More → Data** says where the data is, asks the browser to keep it and installs the app where the browser offers it.
 - **The internet** is needed for what Open Food Facts is asked only, and that says so itself.
 
 ## On a web server

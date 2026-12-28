@@ -11,6 +11,7 @@ import { reloadNewest } from '../client/offline/updates.ts'
 import type { Port } from './calls.ts'
 import { Cover } from './Cover.tsx'
 import { forgetBefore } from './forget-before.ts'
+import { askToKeepData } from './keep-data.ts'
 import { backupsOver } from './page-backups.ts'
 import { rescueBackups } from './rescue.ts'
 import { acrossTabs } from './tabs.ts'
@@ -54,8 +55,19 @@ async function tidy() {
   await tabs.call('forgetKeys', { except: keysInNotes() }).catch((error) => console.error('Old keys could not be forgotten:', error))
 }
 
+let asked = false
 // (inOrder: the worker answers one request after the other, turns.ts.)
-setTransport(answeredBy(unanswered.ask), { inOrder: true, onDevice: true })
+setTransport(
+  answeredBy(async (request) => {
+    const answer = await unanswered.ask(request)
+    if (!asked && request.method !== 'GET' && answer.status < 400) {
+      asked = true
+      void askToKeepData().catch(() => {})
+    }
+    return answer
+  }),
+  { inOrder: true, onDevice: true },
+)
 setBackups(backupsOver(tabs.call))
 forgetBefore()
 
