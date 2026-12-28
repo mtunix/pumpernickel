@@ -2,10 +2,11 @@
 // the file it keeps in the browser. The counterpart of server/platform/orm-sqlite.ts.
 import start, { type Database, type Sqlite3Static } from '@sqlite.org/sqlite-wasm'
 import { SqliteDialect, type SqliteDatabase } from 'kysely'
+import { notLoaded } from './open.ts'
 
 /** SQLite, loaded. A statement it refuses is an error for the caller: only that is not printed as well, with its values. */
-export async function loadSqlite() {
-  const sqlite3 = await start()
+export async function loadSqlite(load: () => Promise<Sqlite3Static> = start) {
+  const sqlite3 = await notLoaded(load())
   Object.assign((sqlite3 as unknown as { config: object }).config, {
     warn: (...said: unknown[]) => {
       if (!String(said[0]).startsWith('sqlite3_step()')) console.warn(...said)

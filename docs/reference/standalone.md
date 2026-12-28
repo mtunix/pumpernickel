@@ -77,7 +77,10 @@ zip is read with Node's files and zlib, so it would need a reader of its own fir
 
 ## On the device
 
-- **Starting**: the page has the app's icon before any code runs; after half a second the very first
+- **Starting**: the page has the app's icon before any code runs, on the background every theme has, light or dark as the
+  device is (its styles are in `index.html`, as the app's own may still be on their way). After 8 s it says that it is
+  still loading, and to check the connection or update the browser: all that one too old for the app's code ever shows.
+  Once the code runs, after half a second the very first
   start says that it takes a few seconds, with a bar; later ones show the app's frame at once, and a thin bar on top of
   it until the data is open (`Cover.tsx`).
 - **On an iPhone or iPad, in Safari**, the setup's first step asks to add the app to the home screen before anything is
@@ -116,7 +119,8 @@ start does what a server's start does (`server/start.ts`).
   none. So each start makes those that are missing (`first-start.test.ts` ends a first start at each of them).
 - **Opening is tried again** every 50 ms for 8 s, whatever the error: after a reload the worker before may hold the
   files a moment longer.
-- **When it can't start**, a page says why: no storage here (a private window of Firefox or Safari, or a browser too
+- **When it can't start**, a page says why: a part of the app didn't arrive (`notLoaded`: the worker, its code, SQLite or
+  the client's; nobody has looked at the data then, so it says nothing of it), no storage here (a private window of Firefox or Safari, or a browser too
   old), the files held by another window for 8 s, or anything else (`Cover.tsx`); the console has the error.
 - **The way out of the last** (`WayOut.tsx`): the page saves the database's file as it is, read without SQLite
   (`rescue.ts`), with its journal when a change was cut short. Only once that copy is saved does it offer to restore a

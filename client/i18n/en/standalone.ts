@@ -35,6 +35,7 @@ export const standalone = {
   /** In place of the app when it can't get at its data. */
   cannotStart: {
     title: "Pumpernickel can't start",
+    notLoaded: "Pumpernickel wasn't loaded completely. Check your internet connection and try again.",
     noStorage: 'This window keeps no data. That is so in private windows and in old browsers. Open Pumpernickel in a normal window of an up-to-date browser.',
     held: "Another window of this browser has your data open and doesn't let go of it. Close the other windows of Pumpernickel, then try again.",
     other: "Your data couldn't be opened. Nothing was deleted. Try again; if it stays like this, restart your browser.",

@@ -37,6 +37,12 @@ test.each([
   expect(onAgain).toHaveBeenCalled()
 })
 
+test('an app that did not arrive whole says so, and nothing of lost data', () => {
+  cover({ at: 'cannotStart', problem: 'notLoaded', error })
+  expect(screen.getByRole('region', { name: "Pumpernickel can't start" })).toHaveTextContent(/Check your internet connection/)
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Try again'])
+})
+
 test.each<TabState>([{ at: 'outdated' }, { at: 'cannotStart', problem: 'newer', error }])(
   'a page older than the data is to be loaded anew: %o',
   async (state) => {

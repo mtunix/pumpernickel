@@ -1,8 +1,8 @@
 // Getting at the database (open.ts), with a browser that fails as real ones did; and what SQLite is asked for
 // (wasm-sqlite.ts), as its default would delete the data after one failure.
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm'
-import { CannotStart, patiently, storageHere } from './open.ts'
-import { openInBrowser } from './wasm-sqlite.ts'
+import { CannotStart, notLoaded, patiently, storageHere, workerError } from './open.ts'
+import { loadSqlite, openInBrowser } from './wasm-sqlite.ts'
 
 const handles = { createSyncAccessHandle() {} }
 const named = (name: string, message = name) => Object.assign(new Error(message), { name })
@@ -43,4 +43,13 @@ test('SQLite keeps the files after a failed start, and tries again when asked ag
   await expect(openInBrowser({ installOpfsSAHPoolVfs } as unknown as Sqlite3Static)).rejects.toThrow()
   expect(installOpfsSAHPoolVfs).toHaveBeenCalledWith(expect.objectContaining({ preserveOnInitFailure: true, forceReinitIfPreviouslyFailed: true }))
   expect(installOpfsSAHPoolVfs.mock.calls[0][0]).not.toHaveProperty('clearOnInit')
+})
+
+test('what did not arrive is not data that cannot be opened: the worker, its code, or SQLite', async () => {
+  // (A worker that can't be fetched gets a plain event; an error in its code one with a message.)
+  expect(workerError({ message: undefined })).toMatchObject({ problem: 'notLoaded' })
+  expect(workerError({ message: 'x is not a function' })).not.toHaveProperty('problem')
+  await expect(notLoaded(Promise.reject(new TypeError('Failed to fetch dynamically imported module')))).rejects.toMatchObject({ problem: 'notLoaded' })
+  const refused = () => Promise.reject(new Error('Aborted(both async and sync fetching of the wasm failed)'))
+  await expect(loadSqlite(refused)).rejects.toMatchObject({ problem: 'notLoaded', message: expect.stringMatching(/fetching of the wasm/) })
 })

@@ -9,11 +9,12 @@
 //   opening is tried again for a while (patiently), whatever the error: browsers name it differently.
 
 /**
- * Why the app can't start here: noStorage, this window keeps no files (a private one of Firefox or Safari, or a browser
- * too old); held, the database is open elsewhere (another window that is not the app's: its tabs share it, tabs.ts);
- * newer, a newer version of the app has changed the database (database.ts); other, anything else.
+ * Why the app can't start here: notLoaded, a part of the app did not arrive (a connection that dropped at the first
+ * visit), so nobody has looked at the database yet; noStorage, this window keeps no files (a private one of Firefox or
+ * Safari, or a browser too old); held, the database is open elsewhere (another window that is not the app's: its tabs
+ * share it, tabs.ts); newer, a newer version of the app has changed the database (database.ts); other, anything else.
  */
-export type StartProblem = 'noStorage' | 'held' | 'newer' | 'other'
+export type StartProblem = 'notLoaded' | 'noStorage' | 'held' | 'newer' | 'other'
 
 export class CannotStart extends Error {
   readonly problem: StartProblem
@@ -23,6 +24,16 @@ export class CannotStart extends Error {
     this.problem = problem
   }
 }
+
+/** part, a part of the app on its way; when it doesn't arrive, CannotStart notLoaded. */
+export const notLoaded = <T>(part: Promise<T>): Promise<T> =>
+  part.catch((error) => {
+    throw new CannotStart('notLoaded', error)
+  })
+
+/** What a worker's error event says: a plain one, without a message, is of a worker whose file did not arrive. */
+export const workerError = ({ message }: { message?: string }) =>
+  message ? new Error(message) : new CannotStart('notLoaded', new Error('The worker could not be loaded.'))
 
 /** What the check needs of the browser. */
 type Storage = { getDirectory?: () => Promise<unknown> }

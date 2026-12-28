@@ -30,6 +30,7 @@ export const standalone: Messages['standalone'] = {
   },
   cannotStart: {
     title: 'Pumpernickel startet nicht',
+    notLoaded: 'Pumpernickel wurde nicht vollständig geladen. Prüfe deine Internetverbindung und versuche es noch einmal.',
     noStorage:
       'Dieses Fenster speichert keine Daten. Das ist in privaten Fenstern und alten Browsern so. Öffne Pumpernickel in einem normalen Fenster eines aktuellen Browsers.',
     held: 'Ein anderes Fenster dieses Browsers hat deine Daten offen und gibt sie nicht frei. Schließe die anderen Fenster von Pumpernickel und versuche es noch einmal.',

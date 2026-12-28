@@ -20,7 +20,53 @@
   <body>
     <!-- Until the data is open (standalone/Cover.tsx, which goes on from this). -->
     <div id="start">
-      <div class="fixed inset-0 -z-10 grid place-items-center bg-muted"><img src="/icons/icon.svg" alt="" class="size-20" /></div>
+      <style>
+        /* The app's styles may still be on their way, and no script has said which theme: these colours are every theme's. */
+        html {
+          background: #f3ece1;
+          color: #24160e;
+        }
+        @media (prefers-color-scheme: dark) {
+          html {
+            background: #2b2118;
+            color: #f6ebd6;
+          }
+        }
+        #start img {
+          position: fixed;
+          z-index: -10;
+          top: calc(50% - 2.5rem);
+          left: calc(50% - 2.5rem);
+          width: 5rem;
+          height: 5rem;
+        }
+        /* Said once the start takes long. In a browser too old for the app it is all there will be. */
+        #start p {
+          position: fixed;
+          z-index: -10;
+          top: calc(50% + 4rem);
+          left: 50%;
+          width: 18rem;
+          margin: 0 0 0 -9rem;
+          font:
+            0.875rem/1.4 system-ui,
+            sans-serif;
+          text-align: center;
+          visibility: hidden;
+          animation: said-late 0s 8s forwards;
+        }
+        #start p + p {
+          top: calc(50% + 9rem);
+        }
+        @keyframes said-late {
+          to {
+            visibility: visible;
+          }
+        }
+      </style>
+      <img src="/icons/icon.svg" alt="" />
+      <p>Still loading… If nothing happens, check your internet connection or update your browser.</p>
+      <p lang="de">Lädt noch … Wenn nichts passiert, prüfe deine Internetverbindung oder aktualisiere deinen Browser.</p>
     </div>
     <div id="root"></div>
     <script type="module" src="./main.tsx"></script>
