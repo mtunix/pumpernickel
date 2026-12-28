@@ -3,6 +3,7 @@
 // notes when it shows someone else than it did, until it is done. A page closed too early leaves the note to the next
 // start. Nothing is looked for by its name's form: the address may be shared with other sites, and so the storage.
 import { activePerson, storage } from '../client/common/person.ts'
+import { noteDataBefore } from '../client/common/data-before.ts'
 import { deleteDataOf, onDataShown } from '../client/offline/person-data.ts'
 
 /** The ids whose data is still to be deleted, separated by spaces. */
@@ -15,7 +16,10 @@ export function forgetBefore() {
   let shown = activePerson()?.id // (as the last page left it)
   onDataShown(() => {
     const now = activePerson()?.id
-    if (shown && now && shown !== now) note([...new Set([...noted(), shown])])
+    if (shown && now && shown !== now) {
+      note([...new Set([...noted(), shown])])
+      noteDataBefore(now)
+    }
     shown = now ?? shown
     void forget(now)
   })

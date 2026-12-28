@@ -46,6 +46,10 @@ export const standalone: Messages['standalone'] = {
     text: (why) => `Du hast sie gemacht, kurz bevor die App zuletzt geschlossen wurde. Brauchst du sie noch, mach sie noch einmal.${why ? ` (${why})` : ''}`,
     ok: 'OK',
   },
+  dataGone: {
+    title: 'Deine Daten sind nicht mehr hier',
+    text: 'In diesem Browser waren schon Daten von Pumpernickel, jetzt sind sie weg. Hast du sie nicht selbst gelöscht, war es wohl der Browser: Das kann passieren, wenn auf dem Gerät der Platz knapp wird. Hast du ein Backup, bringt es sie hier zurück.',
+  },
   outdated: {
     title: 'Pumpernickel wurde aktualisiert',
     text: 'In diesem Browser läuft schon eine neuere Version. Lade diese Seite neu, um damit weiterzumachen. Es geht nichts verloren.',

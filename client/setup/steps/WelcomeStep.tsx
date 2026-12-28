@@ -11,6 +11,7 @@ import { type Locale, localeNames, setLanguage, useLocale, useT } from '../../i1
 import { locales } from '../../../shared/locale.ts'
 import { ChoiceRow, StepCard } from './step-parts.tsx'
 import { fileUrl } from '../../common/base.ts'
+import { DataGone } from '../DataGone.tsx'
 import { HomeScreenFirst } from '../HomeScreenFirst.tsx'
 
 /**
@@ -37,7 +38,8 @@ function LanguageChoice() {
   )
 }
 
-export function WelcomeStep({ onNext }: { onNext: () => void }) {
+/** empty: the setup was never done with the data there is now. */
+export function WelcomeStep({ empty, onNext }: { empty: boolean; onNext: () => void }) {
   const all = useT()
   const t = all.setup.welcome
   const [ont, setOnt] = useState(false)
@@ -45,6 +47,7 @@ export function WelcomeStep({ onNext }: { onNext: () => void }) {
   return (
     <>
       <img src={fileUrl('icons/icon.svg')} alt="" className="mx-auto mt-2 size-24" />
+      {standalone && empty && <DataGone />}
       {standalone && <HomeScreenFirst />}
       <StepCard
         title={t.title}

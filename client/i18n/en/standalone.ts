@@ -52,6 +52,11 @@ export const standalone = {
     text: (why?: string) => `You made it just before the app was last closed. If you still need it, make it again.${why ? ` (${why})` : ''}`,
     ok: 'OK',
   },
+  /** In the setup's first step, when this browser had data before (setup/DataGone.tsx). */
+  dataGone: {
+    title: 'Your data is no longer here',
+    text: "This browser had data of Pumpernickel before, and now it is gone. If you didn't delete it yourself, the browser probably did: that can happen when a device runs low on space. If you have a backup, it brings everything back here.",
+  },
   /** This page is older than another one that is open, or than what last changed the data. */
   outdated: {
     title: 'Pumpernickel was updated',

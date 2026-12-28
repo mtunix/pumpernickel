@@ -3,10 +3,12 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { startAccount } from '../accounts/account.ts'
 import { api } from '../common/api.ts'
+import { noteDataBefore } from '../common/data-before.ts'
 import { watchInstallOffer } from '../common/install.ts'
 import { DataPage } from '../data/DataPage.tsx'
 import { setTransport } from '../offline/http.ts'
 import { pendingWrites, startSync } from '../offline/queue.ts'
+import { showDataOf } from '../offline/person-data.ts'
 import { getStatus, setStatus } from '../offline/status.ts'
 import { writes } from '../offline/writes.ts'
 import { AboutPage } from '../settings/AboutPage.tsx'
@@ -82,6 +84,19 @@ test('a change that a closed page left and that could not be made is named, with
 })
 
 describe('the setup', () => {
+  test('where there was data before and now is none, it says so calmly and leads to a backup; at a real first start it does not', async () => {
+    const { get } = startTestApi()
+    await showDataOf((await get('/api/me')).body)
+    const { unmount } = render(<WelcomePage today="2026-12-16" />)
+    expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Your data is no longer here' })).not.toBeInTheDocument()
+    unmount()
+    noteDataBefore((await get('/api/me')).body.id)
+    render(<WelcomePage today="2026-12-16" />)
+    expect(await screen.findByRole('region', { name: 'Your data is no longer here' })).toHaveTextContent(/If you didn't delete it yourself.*backup/)
+    expect(screen.getByRole('button', { name: 'I have a backup' })).toBeVisible()
+  })
+
   test('asks for neither an import nor the food data', async () => {
     startTestApi()
     const { container } = render(<WelcomePage today="2026-12-16" />)

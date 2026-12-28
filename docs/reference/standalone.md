@@ -85,6 +85,10 @@ zip is read with Node's files and zlib, so it would need a reader of its own fir
   app starts empty (`client/setup/HomeScreenFirst.tsx`). Nowhere else, and not once there is data.
 - **More → Data** says where the data is, asks the browser to keep it (`navigator.storage.persist()`, only by a tap: Firefox
   asks the person) and installs the app where the browser offers it. Nothing depends on the answer.
+- **Data that is gone**: when the browser has deleted it and left localStorage, the app starts empty, but the person
+  before is still noted there. The setup's first step then says that the data is no longer here, and that a backup
+  brings it back (`client/setup/DataGone.tsx`). Where all of a site goes at once (Firefox, Safari, and a person who clears
+  it) nothing is left to tell it by, and it is a first start.
 - **The internet** is needed for what Open Food Facts is asked only, and that says so itself.
 
 ## On a web server
