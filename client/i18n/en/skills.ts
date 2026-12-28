@@ -88,7 +88,8 @@ export const skills = {
     /** Before the sets of a day the step is planned on already: the other one goes. */
     already: 'Already planned:',
     fromToday: 'From today.',
-    fromTomorrow: (name: string) => `From tomorrow, as you have done ${name} today.`,
+    /** With the old step done, skipped or swapped out today. */
+    fromTomorrow: 'From tomorrow: today stays as it is.',
     fromTomorrowOn: 'From tomorrow.',
     /** Only a later plan has the step it takes the place of. */
     fromLaterPlan: (date: string) => `Only from ${date} on, when that plan starts.`,

@@ -212,8 +212,8 @@ function startText({ startsOn, holidayUntil, days }: StepPreview, today: string,
   if (holidayUntil && first <= holidayUntil) return t.afterYourHoliday(formatDay(addDays(holidayUntil, 1)))
   if (first <= today) return t.fromToday
   if (first !== addDays(today, 1)) return t.fromLaterPlan(formatShortDayOrDate(first, today))
-  // (With no later plan in between it is because of today's sets.)
-  return from && !days[0]?.plan ? t.fromTomorrow(exerciseName(from)) : t.fromTomorrowOn
+  // (With no later plan in between it is because the old step is done, skipped or swapped out today.)
+  return from && !days[0]?.plan ? t.fromTomorrow : t.fromTomorrowOn
 }
 
 /** One of the steps to choose from. */

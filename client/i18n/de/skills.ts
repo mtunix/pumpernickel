@@ -62,7 +62,7 @@ export const skills: Messages['skills'] = {
     alsoFrom: (date) => `Und in deinem Plan ab ${date}`,
     already: 'Schon geplant:',
     fromToday: 'Ab heute.',
-    fromTomorrow: (name) => `Ab morgen, weil du ${name} heute schon gemacht hast.`,
+    fromTomorrow: 'Ab morgen: Heute bleibt, wie es ist.',
     fromTomorrowOn: 'Ab morgen.',
     fromLaterPlan: (date) => `Erst ab ${date}, wenn dieser Plan beginnt.`,
     whichDays: 'An welchen Tagen?',

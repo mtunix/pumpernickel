@@ -78,7 +78,7 @@ target, or two steps to choose from with none picked, the needs still open (one 
 ahead which steps that skips, with their needs, and what the plan gets, as the
 server works it out (`GET /api/skills/:id/step`): the days on which the step takes the place of the old one with their sets and reps,
 those of a later plan under its date, or seven weekdays to pick from when there is none to take the place of (those that have the
-step already are marked). It also says from when: today, tomorrow (sets of the old step are logged today), after the holiday, or
+step already are marked). It also says from when: today, tomorrow (the old step is done, skipped or swapped out today), after the holiday, or
 with the later plan. "Put it in my plan" does it, and the sheet says so. Refused, it reads all of that again, and so does the page
 behind it; when something is different now, moved on another device, it says that the plan has changed and shows it as it is. Never
 read on this phone, it shows the target and that the rest needs a connection.

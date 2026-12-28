@@ -99,7 +99,7 @@ test('after sets of the old step today the new one starts tomorrow', async () =>
   const startsOn = addDays(today, 1)
   await openSkill('front-lever', reachedTuck, { previewed: { startsOn }, onStep: () => moved({ startsOn }) })
   await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
-  expect(await screen.findByText('From tomorrow, as you have done Tuck front lever today.')).toBeInTheDocument()
+  expect(await screen.findByText('From tomorrow: today stays as it is.')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Put it in my plan' }))
   expect(await screen.findByText('Advanced tuck front lever is in your plan from tomorrow.')).toBeInTheDocument()
 })
