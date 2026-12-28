@@ -141,4 +141,12 @@ describe('nobody is talked into a feat', () => {
     expect(names(press, [handstand])).toContain('Handstand push-ups')
     expect(swaps(library('max-hang')).map(({ libraryId }) => libraryId)).toContain('hangboard-repeater')
   })
+
+  test('a front lever is offered for another, but not for a lock-off: that skill is one to choose', () => {
+    const levers = ['tuck-front-lever', 'advanced-tuck-front-lever', 'one-leg-front-lever', 'straddle-front-lever', 'front-lever']
+    const offered = (id: string) => swaps(library(id), [], { have: null }).flatMap(({ libraryId }) => (levers.includes(libraryId!) ? libraryId : []))
+    expect(offered('lock-off-hold')).toEqual([])
+    expect(offered('advanced-tuck-front-lever')).toEqual(expect.arrayContaining(['tuck-front-lever', 'front-lever']))
+    expect(names(library('lock-off-hold'), [library('tuck-front-lever')])).toContain('tuck-front-lever')
+  })
 })

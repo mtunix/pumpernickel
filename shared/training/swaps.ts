@@ -1,5 +1,6 @@
 // Which exercises can stand in for another (a day's on Training, a holiday's on Plan): of yours and of the library, those
 // for the same muscles that need only what is there, the best first. Only ever a list to pick from.
+import { stepOf } from './skills/graph.ts'
 import { type Equipment, fits } from './starter/equipment.ts'
 import { neededBy, type StarterExercise, starterExercises } from './starter/exercises.ts'
 import { type LocalStarterExercise, standardGroup } from './starter/localized.ts'
@@ -58,7 +59,8 @@ const muscles = (library: { primary: readonly string[] }) => library.primary.fla
  * What can stand in for an exercise, the best first. One of yours that isn't archived, or of the library (as named in
  * `library`, the language shown) that you don't have, shares a main muscle with it, isn't on that day already (onDay:
  * ids of yours) and needs only what is there (have; null: everything). A demanding one of the library is left out,
- * unless the exercise is demanding itself: nobody is talked into handstand push-ups they never did.
+ * unless the exercise is demanding itself: nobody is talked into handstand push-ups they never did. A step of a skill
+ * held with straight arms (front levers) only stands in for another step of it: one chooses such a skill.
  *
  * The order: those that don't say what they need last; then the same family (families: library ids from easy to hard),
  * the nearest first and an easier one before a harder one; the same movement pattern; more main muscles shared; yours;
@@ -88,6 +90,10 @@ export function swapsFor(
     const steps = family.indexOf(library.id) - family.indexOf(itself!.id)
     return steps < 0 ? -steps - 0.5 : steps
   }
+  const isOfAnotherSkill = (id: string) => {
+    const skill = stepOf(id)?.skill
+    return !!skill?.straightArm && skill !== stepOf(itself?.id ?? '')?.skill
+  }
   const candidate = (swap: Swap, trains: readonly string[], library?: { id: string; pattern: string; common?: boolean }) => {
     const shared = trains.filter((key) => main.has(key)).length
     const samePattern = library?.pattern !== undefined && library.pattern === itself?.pattern
@@ -103,7 +109,7 @@ export function swapsFor(
     )
   const taken = new Set(own.map((other) => libraryOf(other)?.id)) // archived ones too: you put those away
   const others = given.library
-    .filter(({ id }) => !taken.has(id) && (!byId.get(id)?.demanding || itself?.demanding))
+    .filter(({ id }) => !taken.has(id) && (!byId.get(id)?.demanding || itself?.demanding) && !isOfAnotherSkill(id))
     .map((other) => candidate({ libraryId: other.id, name: other.name, needs: other.needs }, muscles(other), other))
 
   const found = [...yours, ...others]
