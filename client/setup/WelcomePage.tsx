@@ -89,7 +89,8 @@ export function WelcomePage({ today }: { today: string }) {
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 pt-4 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-        {step === 'welcome' && <WelcomeStep empty={setup?.needed === true} onNext={next} />}
+        {/* (Without a server the step may say that there was data before: known first, as that would push it down.) */}
+        {step === 'welcome' && !(standalone && setupRead.loading) && <WelcomeStep empty={setup?.needed === true} onNext={next} />}
         {step === 'uses' && (
           <UsesStep
             uses={uses}

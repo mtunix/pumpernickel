@@ -1,6 +1,6 @@
 // Without a server: where the data is and what would lose it (in Safari on an iPhone soon, so there the way to the home
-// screen, which takes a backup along: the two share nothing), that the browser may be asked to keep it (navigator.storage.persist: only after
-// a tap that says why, as Firefox asks the person; nothing depends on the answer), and installing the app.
+// screen, which takes a backup along: the two share nothing), that the browser may be asked to keep it (navigator.storage.persist;
+// standalone/keep-data.ts asks by itself where that shows the person nothing; nothing depends on the answer), and installing the app.
 import { useEffect, useState } from 'react'
 import { Check, MonitorDown, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'

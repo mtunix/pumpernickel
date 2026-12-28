@@ -1,5 +1,5 @@
 // The client in the build without a server (standalone/): nothing only a server has is offered, and it is never offline.
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { startAccount } from '../accounts/account.ts'
 import { api } from '../common/api.ts'
@@ -17,10 +17,10 @@ import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { DoneStep } from '../setup/steps/DoneStep.tsx'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
-import { settleRequests } from '../testing/test-requests.ts'
+import { holdRequests, settleRequests } from '../testing/test-requests.ts'
 import { TodayOverview } from '../today/TodayOverview.tsx'
+import { LostChanges } from './LostChanges.tsx'
 import { MorePage } from './MorePage.tsx'
-import { SyncStatus } from './SyncStatus.tsx'
 import { Root } from './Root.tsx'
 
 vi.mock('../common/standalone.ts', () => ({ standalone: true }))
@@ -79,12 +79,14 @@ test('a change that a closed page left and that could not be made is named, with
       { method: 'POST', url: '/api/groups', body: '{"name":"Back"}', why: 'That name is taken.' },
     ],
   })
-  render(<SyncStatus />)
-  const [soup, group] = screen.getAllByRole('alert')
-  expect(soup).toHaveTextContent(/Soup/)
-  expect(group).toHaveTextContent(/make it again\. \(That name is taken\.\)/)
-  await userEvent.click(screen.getAllByRole('button', { name: 'OK' })[0])
-  expect(screen.getByRole('alert')).toHaveTextContent(/That name is taken/)
+  render(<LostChanges />)
+  const notice = screen.getByRole('alert')
+  expect(notice).toHaveTextContent(/Soup.*Back.*make it again\. \(That name is taken\.\)/)
+  const ok = screen.getByRole('button', { name: 'OK' })
+  // It comes over the page: a tap on its way then is meant for what is below.
+  await expect(userEvent.click(ok)).rejects.toThrow(/pointer-events: none/)
+  await waitFor(() => userEvent.click(ok), { timeout: 3000 })
+  expect(notice).not.toBeInTheDocument()
 })
 
 describe('the setup', () => {
@@ -96,17 +98,21 @@ describe('the setup', () => {
     expect(screen.queryByRole('region', { name: 'Your data is no longer here' })).not.toBeInTheDocument()
     unmount()
     noteDataBefore((await get('/api/me')).body.id)
+    const needed = holdRequests((request) => request === 'GET /api/setup')
     render(<WelcomePage today="2026-12-16" />)
+    await needed.sent(1)
+    expect(screen.queryByRole('region', { name: 'Welcome' })).not.toBeInTheDocument() // (it would be pushed down)
+    await needed.release()
     expect(await screen.findByRole('region', { name: 'Your data is no longer here' })).toHaveTextContent(/If you didn't delete it yourself.*backup/)
     expect(screen.getByRole('button', { name: 'I have a backup' })).toBeVisible()
   })
 
-  test('asks for neither an import nor the food data', async () => {
+  test('asks for no import, and has the step of the food packs', async () => {
     startTestApi()
     const { container } = render(<WelcomePage today="2026-12-16" />)
     expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
     expect(container).not.toHaveTextContent(/OpenNutriTracker|home screen/)
-    await vi.waitFor(() => expect(screen.getByRole('list', { name: /^Step 1 of/ }).children).toHaveLength(5))
+    expect(screen.getByRole('list', { name: 'Step 1 of 6' })).toBeVisible()
   })
 
   test('a backup is asked for below, and its button stays: Get started would come under the finger', async () => {

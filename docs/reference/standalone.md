@@ -21,7 +21,7 @@ own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), o
   the next start, before anything else, or by the tab that takes the database over, with the same Idempotency-Key. A
   note has its tab's name, and each tab holds a Web Lock of that name: what an open tab has under way is left to it.
   The tab with the database also looks once a minute for what tabs closed meanwhile left.
-- **How such a change ends**: it is made; or refused, and a notice under the header names it, with why; or it fails (no
+- **How such a change ends**: it is made; or refused, and a notice names it, with why (`client/app/LostChanges.tsx`: over the page, as it may come at any time and must move nothing); or it fails (no
   room left), and then it stays for the next try. It never goes over something newer: it is tried again before every new
   change, and once a later one is made it is given up, with the same notice. Two end without a word: a 401 (it was meant
   for the data before a restore) and the deletion of something that is gone.

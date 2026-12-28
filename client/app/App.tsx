@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { useMe } from '../accounts/account.ts'
 import { loadSettings } from './app-settings.ts'
 import { useT } from '../i18n/index.ts'
+import { LostChanges } from './LostChanges.tsx'
 import { MorePage } from './MorePage.tsx'
 import {
   AboutPage,
@@ -28,6 +29,7 @@ import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from '../today/TodayOverview.tsx'
 import { useToday } from './today.ts'
 import { fileUrl } from '../common/base.ts'
+import { standalone } from '../common/standalone.ts'
 
 const tabs = [
   { name: 'today', icon: House },
@@ -125,6 +127,7 @@ export function App() {
           {tab === 'more' && morePage === 'users' && <UsersPage />}
         </Suspense>
       </main>
+      {standalone && <LostChanges />}
       <nav
         aria-label={t.app.mainNav}
         className="main-nav fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg"

@@ -11,7 +11,7 @@ export function DataGone() {
     <Card role="region" aria-label={t.title} className="border-primary/40 bg-primary/8">
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">{t.title}</h2>
-        <CardDescription>{t.text}</CardDescription>
+        <CardDescription className="text-foreground">{t.text}</CardDescription>
       </CardHeader>
     </Card>
   )
