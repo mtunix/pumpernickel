@@ -13,14 +13,16 @@ export const skillName = (id: string) => getT().skills.names[id] ?? exerciseName
 
 export const countsSeconds = (exercise: string) => libraryExercise(exercise)?.measure === 'seconds'
 
+// (Amounts have no-break spaces, so that none is torn apart at the end of a line.)
+
 /** What is counted for an exercise: "15 s", "8" (reps). */
-export const amountText = (amount: number, exercise: string) => (countsSeconds(exercise) ? `${amount} ${getT().sets.secondsUnit}` : `${amount}`)
+export const amountText = (amount: number, exercise: string) => (countsSeconds(exercise) ? `${amount}\u00a0${getT().sets.secondsUnit}` : `${amount}`)
 
 /** "3 × 15 s", "3 × 10 s per side", "3 × 3, 5 s down each". */
 export function targetText({ sets, amount, lowering }: Target, exercise: string) {
   const t = getT()
   const perSide = libraryExercise(exercise)?.perSide ? ` ${t.setup.library.perSide}` : ''
-  return `${sets} × ${amountText(amount, exercise)}${perSide}${lowering ? t.skills.lowering(lowering) : ''}`
+  return `${sets}\u00a0×\u00a0${amountText(amount, exercise)}${perSide}${lowering ? t.skills.lowering(lowering) : ''}`
 }
 
 /** "Mon, Thu" */

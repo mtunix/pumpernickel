@@ -210,7 +210,7 @@ function CurrentStep(props: {
         </p>
         <button
           type="button"
-          className="-mb-1.5 py-1.5 text-left text-base leading-snug font-semibold outline-none focus-visible:underline"
+          className="-mb-1.5 min-h-11 py-1.5 text-left text-base leading-snug font-semibold outline-none focus-visible:underline"
           aria-label={all.exercises.info.about(name)}
           onClick={onOpen}
         >

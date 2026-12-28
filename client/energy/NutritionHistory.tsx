@@ -67,7 +67,7 @@ function DayTable({ days }: { days: HistoryDay[] }) {
   const t = history.days
   return (
     <details className="text-sm">
-      <summary className="cursor-pointer text-muted-foreground">{t.summary}</summary>
+      <summary className="-my-3 cursor-pointer py-3 text-muted-foreground">{t.summary}</summary>
       <table aria-label={t.table} className="mt-2 w-full">
         <thead className="text-left text-xs text-muted-foreground">
           <tr>
@@ -208,7 +208,7 @@ function TdeeCard({ history }: { history: History }) {
       <CardContent className="flex flex-col gap-3">
         <TdeeChart weeks={history.weeks} />
         <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">{t.summary}</summary>
+          <summary className="-my-3 cursor-pointer py-3 text-muted-foreground">{t.summary}</summary>
           <table aria-label={t.table} className="mt-2 w-full">
             <thead className="text-left text-xs text-muted-foreground">
               <tr>

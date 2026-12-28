@@ -4,11 +4,12 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { addDays, localToday } from '../../common/dates.ts'
 import { setLanguage } from '../../i18n/index.ts'
-import { setStatus } from '../../offline/status.ts'
+import { notifySynced, setStatus } from '../../offline/status.ts'
 import { startTestApi } from '../../testing/test-api.ts'
 import { answerSkills, type Trained } from '../../testing/test-skills.ts'
 import type { Exercise } from '../types.ts'
 import { SkillsPage } from './SkillsPage.tsx'
+import { StepSheet } from './StepSheet.tsx'
 
 afterEach(() => setStatus({ online: true, stale: false }))
 
@@ -30,6 +31,9 @@ async function openSkill(id: string, trained: Trained, onStep: Parameters<typeof
   await screen.findByRole('button', { name: 'Unfollow' })
   return { api, ids, ...skills }
 }
+
+/** What an element says, its no-break spaces as plain ones. */
+const plainText = (element: HTMLElement) => element.textContent.replaceAll('\u00a0', ' ')
 
 const reachedTuck: Trained = {
   logged: {
@@ -57,11 +61,7 @@ test('the next step: its target and the days it goes on, then that it is planned
   expect(sheet).toHaveTextContent('Next step')
   expect(await within(sheet).findByText('In your plan, in place of Tuck front lever')).toBeInTheDocument()
   expect(sheet).toHaveTextContent('Target3 × 12 s')
-  expect(
-    within(sheet)
-      .getAllByRole('listitem')
-      .map((day) => day.textContent),
-  ).toEqual(['Monday3 × 8–12 s', 'Thursday3 × 8–12 s'])
+  expect(within(sheet).getAllByRole('listitem').map(plainText)).toEqual(['Monday3 × 8–12 s', 'Thursday3 × 8–12 s'])
   expect(sheet).toHaveTextContent('From today.')
 
   trained.planned = { 'advanced-tuck-front-lever': [1, 4] }
@@ -121,11 +121,7 @@ test('the days of a later plan stand apart, with what a day has already', async 
   const now = await screen.findByRole('list', { name: 'In your plan, in place of Tuck front lever' })
   expect(now).toHaveTextContent(/^Monday3 × 8–12 s$/)
   const later = screen.getByRole('list', { name: 'And in your plan from 5 Jan 2099 on' })
-  expect(
-    within(later)
-      .getAllByRole('listitem')
-      .map((one) => one.textContent),
-  ).toEqual(['Monday2–3 × 8–12 s', 'ThursdayAlready planned: 3 × 10 s'])
+  expect(within(later).getAllByRole('listitem').map(plainText)).toEqual(['Monday2–3 × 8–12 s', 'ThursdayAlready planned: 3 × 10 s'])
   expect(screen.getByText('From today.')).toBeInTheDocument()
 })
 
@@ -254,6 +250,63 @@ test('offline nothing can be moved, and it says so', async () => {
   })
 })
 
+test('the connection gone with the tap: said once, not as an error, and gone again with it back', async () => {
+  const { steps } = await openSkill('front-lever', reachedTuck)
+  await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
+  await screen.findByText(/^In your plan, in place of/)
+  const answering = globalThis.fetch
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+  await userEvent.click(screen.getByRole('button', { name: 'Put it in my plan' }))
+  const sheet = within(screen.getByRole('dialog'))
+  await waitFor(() => expect(sheet.getAllByText("You're offline. This needs a connection.")).toHaveLength(1))
+  expect(sheet.queryByRole('alert')).not.toBeInTheDocument()
+
+  vi.stubGlobal('fetch', answering)
+  act(() => notifySynced())
+  await waitFor(() => expect(sheet.queryByText(/You're offline/)).not.toBeInTheDocument())
+  await userEvent.click(sheet.getByRole('button', { name: 'Put it in my plan' }))
+  await waitFor(() => expect(steps).toHaveLength(1))
+})
+
+test('opened without a connection, never read before: what the step asks for, and that the rest needs one', async () => {
+  startTestApi()
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+  const move = { skill: 'front-lever', to: ['advanced-tuck-front-lever'], from: 'tuck-front-lever' }
+  render(<StepSheet move={move} today={today} onMoved={() => {}} onRefused={() => {}} onClose={() => {}} focusAfter={() => {}} />)
+  const sheet = await screen.findByRole('dialog', { name: 'Advanced tuck front lever' })
+  await waitFor(() => expect(within(sheet).getAllByText("You're offline. This needs a connection.")).toHaveLength(1))
+  expect(sheet).toHaveTextContent('Target3 × 12 s')
+  expect(within(sheet).getByRole('button', { name: 'Put it in my plan' })).toBeDisabled()
+})
+
+test('further ahead: which steps that skips, what is open on the way there and the caution; it stays allowed', async () => {
+  const { steps } = await openSkill('front-lever', reachedTuck)
+  // The next one skips nothing.
+  await userEvent.click(screen.getByRole('button', { name: 'Next step' }))
+  const next = within(await screen.findByRole('dialog', { name: 'Advanced tuck front lever' }))
+  await next.findByText(/^In your plan, in place of/)
+  expect(next.queryByText(/^This skips/)).not.toBeInTheDocument()
+  expect(next.queryByText(/2 or 3 times a week at most/)).not.toBeInTheDocument()
+  await userEvent.click(next.getByRole('button', { name: 'Close' }))
+
+  await userEvent.click(screen.getByRole('button', { name: /^Front lever/ }))
+  const sheet = await screen.findByRole('dialog', { name: 'Front lever' })
+  expect(await within(sheet).findByText('This skips Advanced tuck front lever, One-leg front lever or Straddle front lever.')).toBeInTheDocument()
+  expect(await within(sheet).findByText(/2 or 3 times a week at most/)).toBeInTheDocument()
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Put it in my plan' }))
+  await waitFor(() => expect(steps).toEqual([{ to: 'front-lever', from: 'tuck-front-lever' }]))
+})
+
+test('nothing begun and straight to the goal: the needs of the steps on the way too', async () => {
+  await openSkill('handstand-push-up', { planned: { 'pike-push-up': [1] } })
+  await userEvent.click(screen.getByRole('button', { name: /^Handstand push-up/ }))
+  const sheet = await screen.findByRole('dialog', { name: 'Handstand push-up' })
+  expect(await within(sheet).findByText(/^Usually comes first.*: Chest-to-wall handstand 3 × 30 s\./)).toBeInTheDocument()
+  expect(sheet).toHaveTextContent('This skips Elevated pike push-up, Negative handstand push-up.')
+  // A skill without straight arms has no such caution.
+  expect(within(sheet).queryByText(/2 or 3 times a week at most/)).not.toBeInTheDocument()
+})
+
 test('steps go into the plan only once the skill is followed; until then a tap says how one is done', async () => {
   startTestApi()
   answerSkills(today)
@@ -276,7 +329,7 @@ test('in German', async () => {
   act(() => setLanguage('de-DE'))
   await userEvent.click(await screen.findByRole('button', { name: 'Nächster Schritt' }))
   await userEvent.click(await screen.findByRole('radio', { name: /^Straddle Front Lever/ }))
-  expect(await screen.findByText('In deinem Plan statt Advanced Tuck Front Lever')).toBeInTheDocument()
+  expect(await screen.findByText('Ersetzt in deinem Plan: Advanced Tuck Front Lever')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'In meinen Plan übernehmen' }))
   expect(await screen.findByText('Ab heute in deinem Plan: Straddle Front Lever.')).toBeInTheDocument()
 })

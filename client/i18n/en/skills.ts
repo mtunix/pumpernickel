@@ -24,7 +24,7 @@ export const skills = {
   followed: 'You follow',
   others: 'More skills',
   /** Two steps to choose from count as one: "Step 2 of 4". */
-  stepOf: (level: number, levels: number) => `Step ${level} of ${levels}`,
+  stepOf: (level: number, levels: number) => `Step\u00a0${level}\u00a0of\u00a0${levels}`,
   steps: (levels: number) => `${levels} steps`,
   goalReached: 'Goal reached',
   follow: {
@@ -57,7 +57,7 @@ export const skills = {
   youAreHere: 'You are here',
   target: 'Target',
   /** After a target: the seconds each rep takes on the way down, as in "3 × 3, 5 s down each" */
-  lowering: (seconds: number) => `, ${seconds} s down each`,
+  lowering: (seconds: number) => `, ${seconds}\u00a0s down each`,
   twice: 'in two sessions in a row',
   once: 'in one session',
   best: (date: string) => `Best session, ${date}`,
@@ -79,6 +79,8 @@ export const skills = {
     choose: 'Which one next?',
     chooseBack: 'Back to which one?',
     openNeeds: (needs: string) => `Usually comes first and is still open: ${needs}. You can start anyway.`,
+    /** Further ahead than the next one: the steps in between, "Advanced tuck front lever, One-leg front lever or Straddle front lever" */
+    skips: (steps: string) => `This skips ${steps}.`,
     howTo: (name: string) => `How it’s done: ${name}`,
     inPlaceOf: (name: string) => `In your plan, in place of ${name}`,
     /** Over the days of a later plan that has the old step too. date: "4 Jan 2027" */

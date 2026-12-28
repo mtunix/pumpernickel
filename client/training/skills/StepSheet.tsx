@@ -7,9 +7,9 @@ import { CircleCheck, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import type { PreviewDay, SkillDetail, StepAnswer, StepMoved, StepPreview } from '../../../shared/training/skills/answers.ts'
-import { levelOf, levelsOf, nextOf, previousOf, skillOf, stepOf } from '../../../shared/training/skills/graph.ts'
-import type { Skill } from '../../../shared/training/skills/skills.ts'
+import type { NeedAnswer, SkillDetail, StepAnswer, StepMoved, StepPreview } from '../../../shared/training/skills/answers.ts'
+import { laterThan, levelOf, levelsOf, nextOf, previousOf, skillOf, stepOf } from '../../../shared/training/skills/graph.ts'
+import type { Skill, SkillStep } from '../../../shared/training/skills/skills.ts'
 import { plannedReps } from '../../../shared/training/skills/standing.ts'
 import { api, isSavedCopy } from '../../common/api.ts'
 import { addDays, formatDay, formatShortDayOrDate, weekdayName } from '../../common/dates.ts'
@@ -18,7 +18,7 @@ import { NotLoaded } from '../../common/NotLoaded.tsx'
 import { usePageData } from '../../common/page-data.ts'
 import { useBusy } from '../../common/use-busy.ts'
 import { getT, useT } from '../../i18n/index.ts'
-import { useStatus } from '../../offline/status.ts'
+import { getStatus, useStatus } from '../../offline/status.ts'
 import { ExerciseInfo } from '../exercises/ExerciseInfo.tsx'
 import { libraryExercise } from '../exercises/library.ts'
 import type { Exercise } from '../types.ts'
@@ -107,7 +107,8 @@ function Move(props: { move: StepMove; today: string; onMoved: (moved: StepMoved
       onMoved(answer)
     } catch (e) {
       // (The plan may have been changed elsewhere.)
-      setRefused({ error: (e as Error).message, to: picked!, from, preview: shown })
+      // Without a connection it says so below, for as long as that lasts.
+      setRefused({ error: getStatus().online ? (e as Error).message : '', to: picked!, from, preview: shown })
       read.reload()
       detail.reload()
       onRefused()
@@ -118,8 +119,7 @@ function Move(props: { move: StepMove; today: string; onMoved: (moved: StepMoved
   // (A step further off, or the other one of two, is neither.)
   const isNext = !!from && nextOf(skill, from).includes(move.to[0])
   const isOneBack = !!from && previousOf(skill, from).includes(move.to[0])
-  const steps = move.to.map((id) => detail.data?.steps.find((step) => step.exercise === id)).filter((step) => !!step)
-  const step = steps.find(({ exercise }) => exercise === picked)
+  const skipped = picked && detail.data ? skippedSteps(skill, detail.data.steps, picked, from) : []
   const isChoice = move.to.length > 1
   return (
     <>
@@ -140,20 +140,32 @@ function Move(props: { move: StepMove; today: string; onMoved: (moved: StepMoved
         )}
         {isChoice && (
           <div role="radiogroup" aria-label={isBack ? t.chooseBack : t.choose} className="grid grid-cols-2 gap-2">
-            {steps.map((one) => (
-              <Choice key={one.exercise} step={one} checked={picked === one.exercise} onPick={() => setPicked(one.exercise)} />
+            {move.to.map((id) => (
+              <Choice key={id} step={stepOf(id)!.step} checked={picked === id} onPick={() => setPicked(id)} />
             ))}
           </div>
         )}
-        {step && <Asks step={step} skill={skill} detail={detail.data!} isChoice={isChoice} isBack={isBack} onHowTo={() => setInfoOpen(true)} />}
+        {picked && (
+          <Asks
+            step={stepOf(picked)!.step}
+            skill={skill}
+            needs={isBack ? [] : (detail.data?.needs ?? [])}
+            skipped={skipped}
+            isChoice={isChoice}
+            onHowTo={() => setInfoOpen(true)}
+          />
+        )}
         {picked && preview && (
           <>
             {preview.replaces ? (
-              <InPlaceOf from={from!} to={picked} days={preview.days} today={today} />
+              <InPlaceOf from={from!} to={picked} preview={preview} today={today} />
             ) : (
-              <Weekdays to={picked} skill={skill} taken={preview.taken} picked={newDays} onChange={setWeekdays} />
+              <>
+                <Weekdays to={picked} taken={preview.taken} picked={newDays} onChange={setWeekdays} />
+                <p className="text-muted-foreground">{startText(preview, today)}</p>
+              </>
             )}
-            <p className="text-muted-foreground">{startText(preview, today, from)}</p>
+            {skill.straightArm && (!preview.replaces || skipped.length > 0) && <p className="text-muted-foreground">{all.skills.caution.short}</p>}
           </>
         )}
         {picked && !preview && !online && <p className="text-muted-foreground">{all.offline.errors.needsConnection}</p>}
@@ -180,6 +192,19 @@ function stepToLeave(detail: SkillDetail | undefined, from: string | undefined, 
   return detail.step
 }
 
+/**
+ * The steps on the way to one that going there skips, by level (two to choose from together): those after the one left
+ * that one hasn't begun.
+ */
+function skippedSteps(skill: Skill, steps: readonly StepAnswer[], to: string, from?: string): string[][] {
+  const before = steps.filter(({ exercise }) => laterThan(skill, exercise).includes(to))
+  const levels = [...new Set(before.map(({ level }) => level))].filter((level) => !from || level > levelOf(skill, from))
+  return levels
+    .map((level) => before.filter((step) => step.level === level))
+    .filter((oneOf) => oneOf.every(({ state }) => state === 'open'))
+    .map((oneOf) => oneOf.map(({ exercise }) => exercise))
+}
+
 /** From when the plan will have it: the first day that changes, after a holiday, whose week stays. from: the step left. */
 function startText({ startsOn, holidayUntil, days }: StepPreview, today: string, from?: string) {
   const t = getT().skills.sheet
@@ -192,7 +217,7 @@ function startText({ startsOn, holidayUntil, days }: StepPreview, today: string,
 }
 
 /** One of the steps to choose from. */
-function Choice({ step, checked, onPick }: { step: StepAnswer; checked: boolean; onPick: () => void }) {
+function Choice({ step, checked, onPick }: { step: SkillStep; checked: boolean; onPick: () => void }) {
   return (
     <label
       className={cn(
@@ -214,14 +239,16 @@ function Choice({ step, checked, onPick }: { step: StepAnswer; checked: boolean;
 }
 
 /**
- * What the step asks for (one to choose shows its target itself), what usually comes first and is still open (going back,
- * one has been past that), and the way to how it is done.
+ * What the step asks for (one to choose shows its target itself), the steps skipped with it, what usually comes before it
+ * or those and is still open, and the way to how it is done. needs: the skill's; none going back, as one has been past them.
  */
-function Asks(props: { step: StepAnswer; skill: Skill; detail: SkillDetail; isChoice: boolean; isBack: boolean; onHowTo: () => void }) {
-  const { step, skill, detail, isChoice, isBack, onHowTo } = props
-  const t = useT().skills
-  const isFirst = step.level === 1
-  const open = detail.needs.filter((need) => !need.met && (need.before === step.exercise || (isFirst && need.before === null)))
+function Asks(props: { step: SkillStep; skill: Skill; needs: NeedAnswer[]; skipped: string[][]; isChoice: boolean; onHowTo: () => void }) {
+  const { step, skill, needs, skipped, isChoice, onHowTo } = props
+  const all = useT()
+  const t = all.skills
+  const onTheWay = [...skipped.flat(), step.exercise]
+  const withFirst = onTheWay.some((exercise) => levelOf(skill, exercise) === 1)
+  const open = needs.filter((need) => !need.met && (need.before === null ? withFirst : onTheWay.includes(need.before)))
   return (
     <div className="flex flex-col items-start gap-2">
       {!isChoice && (
@@ -231,26 +258,33 @@ function Asks(props: { step: StepAnswer; skill: Skill; detail: SkillDetail; isCh
           <span className="text-xs text-muted-foreground">{step.exercise === skill.goal ? t.once : t.twice}</span>
         </p>
       )}
-      {!isBack && open.length > 0 && (
+      {skipped.length > 0 && (
+        <p className="text-muted-foreground">{t.sheet.skips(skipped.map((oneOf) => oneOf.map(exerciseName).join(` ${all.sets.hint.or} `)).join(', '))}</p>
+      )}
+      {open.length > 0 && (
         <p className="text-muted-foreground">
           {t.sheet.openNeeds(open.map(({ exercise, target }) => `${exerciseName(exercise)} ${targetText(target, exercise)}`).join(', '))}
         </p>
       )}
-      <Button variant="link" className="h-auto min-h-7 max-w-full p-0 text-left whitespace-normal" onClick={onHowTo}>
+      <Button variant="link" className="h-auto min-h-11 max-w-full p-0 text-left whitespace-normal" onClick={onHowTo}>
         <Info /> {t.sheet.howTo(exerciseName(step.exercise))}
       </Button>
     </div>
   )
 }
 
+/** "9–15 s" stays on one line, up to so many characters; a person's own words may break. */
+const shortReps = 10
+
 /** What a day plans of a step: "3 × 6–10 s per side". */
 const planText = (sets: string, reps: string, exercise: string, perSide: string) =>
-  `${sets ? `${sets} × ` : ''}${reps}${libraryExercise(exercise)?.perSide ? ` ${perSide}` : ''}`
+  `${sets ? `${sets}\u00a0×\u00a0` : ''}${reps.replaceAll(' ', reps.length <= shortReps ? '\u00a0' : ' ')}${libraryExercise(exercise)?.perSide ? ` ${perSide}` : ''}`
 
-/** The days on which the step takes the place of the one before, with what is planned then; those of later plans apart. */
-function InPlaceOf({ from, days, today, to }: { from: string; to: string; days: PreviewDay[]; today: string }) {
+/** The days on which the step takes the place of the one before, with what is planned then, and from when; those of later plans apart. */
+function InPlaceOf({ from, to, preview, today }: { from: string; to: string; preview: StepPreview; today: string }) {
   const all = useT()
   const t = all.skills.sheet
+  const { days } = preview
   const plans = [...new Set(days.map(({ plan }) => plan))]
   const titleOf = (i: number) => (i ? t.alsoFrom(formatShortDayOrDate(plans[i]!, today)) : t.inPlaceOf(exerciseName(from)))
   return (
@@ -272,6 +306,7 @@ function InPlaceOf({ from, days, today, to }: { from: string; to: string; days: 
                 </li>
               ))}
           </ul>
+          {i === 0 && <p className="text-muted-foreground">{startText(preview, today, from)}</p>}
         </Fragment>
       ))}
     </section>
@@ -281,12 +316,11 @@ function InPlaceOf({ from, days, today, to }: { from: string; to: string; days: 
 /** For a step with none to take the place of: the days to train it on. */
 function Weekdays(props: {
   to: string
-  skill: Skill
   taken: number[] // those that have the step already
   picked: number[]
   onChange: (weekdays: number[]) => void
 }) {
-  const { to, skill, taken, picked, onChange } = props
+  const { to, taken, picked, onChange } = props
   const all = useT()
   const t = all.skills.sheet
   const { target } = stepOf(to)!.step
@@ -322,7 +356,6 @@ function Weekdays(props: {
         })}
       </div>
       <p className="text-muted-foreground">{t.eachTime(planText(`${target.sets}`, reps, to, all.setup.library.perSide))}</p>
-      {skill.straightArm && <p className="text-muted-foreground">{all.skills.caution.short}</p>}
     </fieldset>
   )
 }

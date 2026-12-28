@@ -40,10 +40,11 @@ test('every skill has a name and says what it is, in both languages', async () =
   expect(skills.map(({ id }) => skillName(id))).toEqual(['Front Lever', 'Handstand-Liegestütz', 'Handstand an der Wand'])
 })
 
-test('a target is written as its exercise counts it', () => {
-  expect(targetText({ sets: 3, amount: 15 }, 'tuck-front-lever')).toBe('3 × 15 s')
-  expect(targetText({ sets: 3, amount: 10 }, 'one-leg-front-lever')).toBe('3 × 10 s per side')
-  expect(targetText({ sets: 3, amount: 3, lowering: 5 }, 'negative-handstand-push-up')).toBe('3 × 3, 5 s down each')
+test('a target is written as its exercise counts it, never torn apart at the end of a line', () => {
+  expect(targetText({ sets: 3, amount: 15 }, 'tuck-front-lever')).toBe('3\u00a0×\u00a015\u00a0s')
+  expect(targetText({ sets: 3, amount: 10 }, 'one-leg-front-lever')).toBe('3\u00a0×\u00a010\u00a0s per side')
+  expect(targetText({ sets: 3, amount: 3, lowering: 5 }, 'negative-handstand-push-up')).toBe('3\u00a0×\u00a03, 5\u00a0s down each')
+  expect(getT().skills.stepOf(2, 4)).toBe('Step\u00a02\u00a0of\u00a04')
 })
 
 test('from More to the list and on to a skill, and back the same way', async () => {
@@ -121,8 +122,8 @@ test('the way: what comes first, each step with its state in words, the current 
   render(<SkillsPage skill="front-lever" />)
   expect(await screen.findByText('Step 2 of 4')).toBeInTheDocument()
   const button = (name: RegExp) => screen.getByRole('button', { name })
-  expect(button(/^About Pull-up: 1 × 8, Done$/)).toBeInTheDocument()
-  expect(button(/^About Hollow hold: 3 × 30 s, Open$/)).toBeInTheDocument()
+  expect(button(/^About Pull-up: 1\s×\s8, Done$/)).toBeInTheDocument()
+  expect(button(/^About Hollow hold: 3\s×\s30\ss, Open$/)).toBeInTheDocument()
   expect(button(/^Tuck front lever/)).toHaveTextContent('3 × 15 sReached')
   expect(button(/^One-leg front lever/)).toHaveTextContent('3 × 10 s per sideOpen')
 
@@ -134,7 +135,7 @@ test('the way: what comes first, each step with its state in words, the current 
   expect(
     within(current)
       .getAllByRole('listitem')
-      .map((set) => set.getAttribute('aria-label')),
+      .map((set) => set.getAttribute('aria-label')!.replaceAll('\u00a0', ' ')),
   ).toEqual(['11 of 12 s', '12 of 12 s', '9 of 12 s'])
   expect(current).toHaveTextContent('In your plan: Mon, Thu')
   // The two to choose from are together, with that one is enough.
@@ -168,6 +169,17 @@ test('an exercise that logs only its sets: the page says that it can’t tell, a
   expect(screen.queryByText('No session yet.')).not.toBeInTheDocument()
   // A step's own need stands with it.
   expect(screen.getByText('First, usually: Chest-to-wall handstand 3 × 30 s (open)')).toBeInTheDocument()
+})
+
+test('the connection gone as one follows: said once, not as an error', async () => {
+  startTestApi()
+  answerSkills(on)
+  render(<SkillsPage skill="handstand-push-up" />)
+  await screen.findByRole('button', { name: 'Follow' })
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+  await userEvent.click(screen.getByRole('button', { name: 'Follow' }))
+  await waitFor(() => expect(screen.getAllByText("You're offline. This needs a connection.")).toHaveLength(1))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 test('offline: what was seen last stays, following is off and says why; never loaded, the page says that', async () => {
@@ -212,10 +224,10 @@ test('the way so far: each session a point on one line up to the goal, and the s
   const rows = within(screen.getByRole('table', { name: 'Sessions on the way to the goal' })).getAllByRole('row')
   expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
     ['Date', 'Step', 'Best set', 'Target'],
-    ['22 Dec', 'Advanced tuck front lever', '12 s', '89 %'],
-    ['19 Dec', 'Advanced tuck front lever', '9 s', '72 %'],
-    ['5 Dec', 'Tuck front lever', '16 s', '100 %'],
-    ['1 Dec', 'Tuck front lever', '15 s', '100 %'],
+    ['22 Dec', 'Advanced tuck front lever', '12\u00a0s', '89 %'],
+    ['19 Dec', 'Advanced tuck front lever', '9\u00a0s', '72 %'],
+    ['5 Dec', 'Tuck front lever', '16\u00a0s', '100 %'],
+    ['1 Dec', 'Tuck front lever', '15\u00a0s', '100 %'],
   ])
 })
 

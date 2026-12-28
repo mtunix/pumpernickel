@@ -24,7 +24,7 @@ import { type StepMove, StepSheet } from './StepSheet.tsx'
 const noExercises: Exercise[] = []
 
 export function SkillPage({ id, today }: { id: string; today: string }) {
-  const t = useT().skills
+  const { skills: t, offline } = useT()
   const { data: skill, failed, error, save, reload } = usePageData<SkillDetail>(`/api/skills/${id}`)
   const exercisesRead = usePageData<Exercise[]>('/api/exercises')
   const exercises = exercisesRead.data ?? noExercises
@@ -56,7 +56,8 @@ export function SkillPage({ id, today }: { id: string; today: string }) {
   const yours = exercises.find((exercise) => exercise.id === skill.steps.find((step) => step.exercise === info?.libraryId)?.exerciseId)
   return (
     <div ref={page} className="flex flex-col gap-4">
-      <ErrorLine error={error} />
+      {/* (without a connection the button says so itself, for as long as that lasts) */}
+      <ErrorLine error={error === offline.errors.needsConnection ? '' : error} />
       <Card>
         <CardHeader>
           <h2 className="font-heading text-lg leading-snug font-semibold">{skillName(id)}</h2>

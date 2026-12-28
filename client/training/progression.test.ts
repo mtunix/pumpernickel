@@ -430,17 +430,17 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
   })
 
   test('the top of the plan below the target: up to the target first, instead of a harder variation', () => {
-    const upTo = { kind: 'more', text: 'Every set reached 5–8 s last time: now go up to 15 s, the target of this step.' }
+    const upTo = { kind: 'more', text: 'Every set reached 5–8 s last time: now go up to 15\u00a0s, the target of this step.' }
     expect(hint(held('5–8 s', [8, 8, 9], skill(null)))).toEqual(upTo)
   })
 
   test('more is asked than the target (a wider plan, or the next step was too hard before): up to that, not called the target', () => {
-    const upTo = { kind: 'more', text: 'Every set reached 9–15 s last time: now go up to 18 s before the next step.' }
+    const upTo = { kind: 'more', text: 'Every set reached 9–15 s last time: now go up to 18\u00a0s before the next step.' }
     expect(hint(held('9–15 s', [15, 15, 15], skill(null, 18)))).toEqual(upTo)
   })
 
   test('at the target with no next step due (it is planned, or was left again): to stay with it, never a harder variation', () => {
-    const stay = { kind: 'stay', text: 'This step’s target is 3 × 15 s: stay with it.' }
+    const stay = { kind: 'stay', text: 'This step’s target is 3\u00a0×\u00a015\u00a0s: stay with it.' }
     for (const seconds of [
       [15, 15, 15],
       [20, 19, 19],
@@ -481,7 +481,7 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
         date: '2026-11-27',
       })
     expect(last(3)?.text).toBe('Goal reached: Handstand push-up. Keep it up.')
-    expect(last(1)?.text).toBe('This step’s target is 3 × 5: stay with it.')
+    expect(last(1)?.text).toBe('This step’s target is 3\u00a0×\u00a05: stay with it.')
   })
 
   test('the target reached once: once more, also with one more set that wasn’t', () => {
@@ -515,13 +515,13 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
       'Bereit für den nächsten Schritt: Advanced Tuck Front Lever. Du hast den Zielwert zweimal hintereinander erreicht.',
     )
     expect(hint(held('5–8 s', [8], skill(null)))?.text).toBe(
-      'Letztes Mal hat jeder Satz 5–8 s geschafft: steigere dich auf 15 s, den Zielwert dieses Schritts.',
+      'Letztes Mal hat jeder Satz 5–8 s geschafft: steigere dich auf 15\u00a0s, den Zielwert dieses Schritts.',
     )
     expect(hint(held('5–8 s', [8], skill(null, 18)))?.text).toBe(
-      'Letztes Mal hat jeder Satz 5–8 s geschafft: steigere dich vor dem nächsten Schritt noch auf 18 s.',
+      'Letztes Mal hat jeder Satz 5–8 s geschafft: steigere dich vor dem nächsten Schritt noch auf 18\u00a0s.',
     )
     expect(hint(held('9–15 s', [15, 15, 15], skill('once')))?.text).toBe('Zielwert erreicht: Schaff das noch einmal, dann ist der nächste Schritt dran.')
-    expect(hint(held('9–15 s', [15, 15, 15], skill(null)))?.text).toBe('Der Zielwert dieses Schritts ist 3 × 15 s: Bleib dabei.')
+    expect(hint(held('9–15 s', [15, 15, 15], skill(null)))?.text).toBe('Der Zielwert dieses Schritts ist 3\u00a0×\u00a015\u00a0s: Bleib dabei.')
     expect(hint(held('3–5 s', [5], skill(null, 5)), null, 'front-lever')?.text).toBe('Ziel erreicht: Front Lever. Bleib dran.')
   })
 })

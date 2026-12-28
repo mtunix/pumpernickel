@@ -31,7 +31,7 @@ export function SkillLine({ skill, today }: { skill: SkillDetail; today: string 
               notes={Object.fromEntries(line.map((point) => [point.date, session(point)]))}
             />
             <details className="text-sm">
-              <summary className="cursor-pointer text-muted-foreground">{t.summary}</summary>
+              <summary className="-my-3 cursor-pointer py-3 text-muted-foreground">{t.summary}</summary>
               <table aria-label={t.table} className="mt-2 w-full">
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr>
@@ -45,7 +45,7 @@ export function SkillLine({ skill, today }: { skill: SkillDetail; today: string 
                   {line.toReversed().map((point) => (
                     <tr key={point.date} className="border-t align-baseline">
                       <td className="py-1.5 pr-3 whitespace-nowrap">{formatShortDayOrDate(point.date, today)}</td>
-                      <td className="py-1.5 pr-3">{exerciseName(point.exercise)}</td>
+                      <td className="py-1.5 pr-3 hyphens-auto wrap-anywhere">{exerciseName(point.exercise)}</td>
                       <td className="py-1.5 pr-3 text-right whitespace-nowrap tabular-nums">{amountText(point.amount, point.exercise)}</td>
                       <td className="py-1.5 text-right whitespace-nowrap tabular-nums">{percentOf(point.value)} %</td>
                     </tr>

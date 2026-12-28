@@ -74,12 +74,14 @@ no amount per set says that the page can't tell when its target is reached. Foll
 caution about elbows and shoulders first. Following needs a connection; the page itself shows what was loaded last.
 While a skill is followed, the card of the step one is on has "Next step" and "Back a step" (or "Put it in my plan" while it isn't planned),
 and a tap on another step opens the same **step sheet** (before that, a tap says how the step is done). The sheet shows the
-target, or two steps to choose from with none picked, the needs still open (one can start anyway), and what the plan gets, as the
+target, or two steps to choose from with none picked, the needs still open (one can start anyway), for one further
+ahead which steps that skips, with their needs, and what the plan gets, as the
 server works it out (`GET /api/skills/:id/step`): the days on which the step takes the place of the old one with their sets and reps,
 those of a later plan under its date, or seven weekdays to pick from when there is none to take the place of (those that have the
 step already are marked). It also says from when: today, tomorrow (sets of the old step are logged today), after the holiday, or
 with the later plan. "Put it in my plan" does it, and the sheet says so. Refused, it reads all of that again, and so does the page
-behind it; when something is different now, moved on another device, it says that the plan has changed and shows it as it is.
+behind it; when something is different now, moved on another device, it says that the plan has changed and shows it as it is. Never
+read on this phone, it shows the target and that the rest needs a connection.
 Below the way, **your way so far** has every session of the steps as one line, a row per step from the bottom up, as high
 in its row as the session came near the step's target, and the same as a table. The info of an exercise that is a step has a button to its skill ("Part of: Front lever").
 

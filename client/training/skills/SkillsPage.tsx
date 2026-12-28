@@ -87,12 +87,15 @@ function SkillRow({ id, children }: { id: string; children: React.ReactNode }) {
   )
 }
 
-/** The way as segments, those behind filled, the one in hand in the accent; the line above says it in words. */
+/**
+ * The way as segments, those behind filled, the one in hand in the accent and thicker (in Rye Field the accent is a green
+ * like that of the others); the line above says it in words.
+ */
 function Levels({ level, levels, done }: SkillSummary) {
   return (
-    <span className="mt-1.5 flex gap-1" aria-hidden>
+    <span className="mt-1 flex h-2.5 items-center gap-1" aria-hidden>
       {Array.from({ length: levels }, (_, i) => i + 1).map((n) => (
-        <span key={n} className={cn('h-1.5 flex-1 rounded-full', done || n < level ? 'bg-success' : n === level ? 'bg-primary' : 'bg-border')} />
+        <span key={n} className={cn('flex-1 rounded-full', done || n < level ? 'h-1.5 bg-success' : n === level ? 'h-2.5 bg-primary' : 'h-1.5 bg-border')} />
       ))}
     </span>
   )
