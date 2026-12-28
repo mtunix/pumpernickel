@@ -9,6 +9,7 @@ import { goOnWith, type PreviewDay, type StepMoved, type StepPreview } from '../
 import type { Skill, SkillStep } from '../../shared/training/skills/skills.ts'
 import { plannedReps } from '../../shared/training/skills/standing.ts'
 import { plainRows } from '../platform/orm-types.ts'
+import { inTurn } from '../platform/owner.ts'
 import { Exercise, SetLog } from './entities.ts'
 import { linkExercise, restoreExercise } from './exercises.ts'
 import { addEntry, changeEntry, changePlan, deleteEntry, entriesOf, holidaysOf, type PlanEntryApart, type PlanRow, splitPlan, usualPlansFrom } from './plan.ts'
@@ -142,10 +143,11 @@ async function changeWeek(em: EntityManager, skill: Skill, move: StepMove, week:
  * it, is split there (splitPlan), and the copy changed, with a note. A plan that starts on that day itself is changed in
  * place, as is every later one (and the first of all, which applies to the days before it too). An
  * entry keeps its sets, notes, place and optional; its reps are the new step's (plannedReps), its minutes none. Holidays
- * keep their own week. Asked again, it changes nothing. One transaction: whatever fails leaves all as it was.
+ * keep their own week. Asked again, it changes nothing. One transaction, one move at a
+ * time (inTurn): whatever fails leaves all as it was.
  */
 export async function moveStep(em: EntityManager, skill: Skill, move: StepMove, today = localDate()): Promise<StepMoved | NoStepPlanned> {
-  return em.transactional(async (em) => {
+  return inTurn(em, async (em) => {
     const from = 'from' in move ? move.from : undefined
     const { startsOn, holidayUntil, weeks, old, own, steps, isPlanned } = await workOut(em, move.to, from, today)
     /** The answer: the first plan with the step, from when it is in force (the first of all is by startsOn). */

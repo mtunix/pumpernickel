@@ -20,6 +20,7 @@ import { type DaySkill, daySkill } from '../../shared/training/skills/standing.t
 import type { StallSession } from '../../shared/training/stall.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { groupBy, plainRows } from '../platform/orm-types.ts'
+import { inTurn } from '../platform/owner.ts'
 import { getSetting, setSetting } from '../settings/index.ts'
 import { Exercise, PlanEntry, SetLog } from './entities.ts'
 import { type Calendar, calendarOf, type Holiday, keptApart, planIdIn, usualPlansIn } from './plan.ts'
@@ -37,7 +38,7 @@ const followedSkills = async (em: EntityManager) => (await storedSkills(em)).fil
 
 /** Follows a skill, or no longer (follow false). Asked again, it changes nothing; ids this version doesn't know stay. */
 export async function followSkill(em: EntityManager, { id }: Skill, follow: boolean) {
-  await em.transactional(async (em) => {
+  await inTurn(em, async (em) => {
     const stored = await storedSkills(em)
     if (stored.includes(id) === follow) return
     await setSetting(em, 'skills', follow ? [...stored, id] : stored.filter((other) => other !== id))

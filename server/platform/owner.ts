@@ -16,6 +16,7 @@
 // getQuery/getFormattedQuery/as a subquery. Such SQL must name user_id itself (none of the app's does: orm.ts).
 import {
   EntityManager,
+  LockMode,
   ReferenceKind,
   Utils,
   type EntityMetadata,
@@ -84,6 +85,18 @@ export function userOf(em: EntityManager) {
   if (!userId) throw new NoUser()
   return userId
 }
+
+/**
+ * fn in a transaction, one at a time for each person: for a change that reads what it goes by first, so that the same
+ * request twice, or two at the same moment, end as if one had come after the other. On Postgres two transactions would
+ * both read what was there before either (READ COMMITTED): there the person's row in users is locked until the end. On
+ * SQLite one transaction waits for the other anyway, and MikroORM leaves the lock out. Only against others in here.
+ */
+export const inTurn = <T>(em: EntityManager, fn: (em: EntityManager) => Promise<T>): Promise<T> =>
+  em.transactional(async (em) => {
+    await em.findOne(User, { id: userOf(em) }, { fields: ['id'], lockMode: LockMode.PESSIMISTIC_WRITE, disableIdentityMap: true })
+    return fn(em)
+  })
 
 /** The person em is (asUser), or undefined: a request nobody is signed in for (server/auth/). */
 export const personOf = (em: EntityManager): string | undefined => (em.getFilterParams('owner') as Owner | undefined)?.userId || undefined
