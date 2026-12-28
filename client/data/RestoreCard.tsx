@@ -103,6 +103,7 @@ export function RestoreCard({ backups = getBackups()!, onRestored = personReplac
               <Holds title={t.inFile} contents={inFile} made />
               {here && <Holds title={t.here} contents={here} />}
             </dl>
+            {preview?.fromServer && <p className="text-sm">{t.fromServer}</p>}
             {otherFoods && <p className="text-sm">{t.otherFoods(countryName(inFile.foodCountry!), countryName(here!.foodCountry!))}</p>}
             {lost && <p className="text-sm">{inFile.to ? t.newerHere(day(inFile.to)) : t.nothingInFile}</p>}
             {here && here.days === 0 ? (

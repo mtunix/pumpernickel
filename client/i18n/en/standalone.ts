@@ -149,6 +149,9 @@ export const standalone = {
       weighIns: (n: number, count: string) => `${count} ${n === 1 ? 'weigh-in' : 'weigh-ins'}`,
       newerHere: (date: string) => `What you logged here after ${date} is not in the file and will be gone.`,
       nothingInFile: 'What you logged here is not in the file and will be gone.',
+      /** A server's training.db: read by someone who runs one. */
+      fromServer:
+        "This file is a server's database. If it was copied while the server was running, the newest entries may be missing: check the last day above. A file made with the server's backup command has them all.",
       /** The file has another food country. */
       otherFoods: (to: string, from: string) =>
         `The food search changes to ${to}. Products downloaded for ${from} are removed from this device; you can download those for ${to} under More → Data.`,

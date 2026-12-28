@@ -133,6 +133,8 @@ export const standalone: Messages['standalone'] = {
       weighIns: (n, count) => `${count}-mal gewogen`,
       newerHere: (date) => `Was du hier nach dem ${date} eingetragen hast, ist nicht in der Datei und dann weg.`,
       nothingInFile: 'Was du hier eingetragen hast, ist nicht in der Datei und dann weg.',
+      fromServer:
+        'Diese Datei ist die Datenbank eines Servers. Wurde sie kopiert, während der Server lief, können die neuesten Einträge fehlen: Prüfe oben den letzten Tag. In einer Datei vom Backup-Befehl des Servers sind alle.',
       otherFoods: (to, from) =>
         `Die Lebensmittelsuche wechselt auf ${to}. Heruntergeladene Produkte für ${from} werden von diesem Gerät entfernt; die für ${to} kannst du unter Mehr → Daten herunterladen.`,
       confirmTitle: 'Ersetzen, was hier ist?',

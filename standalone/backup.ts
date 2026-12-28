@@ -279,19 +279,27 @@ async function mustFit(live: Database, next: Database, room: Room) {
 
 const unknownRoom: Room = async () => undefined
 
+/**
+ * Whether bytes are a database that writes ahead (WAL, which a file of this app never says): a server's, whose newest
+ * changes are in a second file while it runs. Its backup command puts them into the copy, which says WAL all the same.
+ */
+const isServers = (bytes: Uint8Array) => bytes[18] === 2
+
 /** What is in the file, and what is in live now (nothing said when that can't be read). */
 export const lookAt = (sqlite3: Sqlite, live: Database, file: Blob, { room = unknownRoom }: { room?: Room } = {}): Promise<Preview | Refusal> =>
   orRefusal(async () => {
-    const backup = await openBackup(sqlite3, await bytesOf(file))
+    const bytes = await bytesOf(file)
+    const backup = await openBackup(sqlite3, bytes)
     try {
       await mustFit(live, backup.db, room)
     } finally {
       await backup.close()
     }
+    const found = { file: backup.contents, ...(isServers(bytes) && { fromServer: true }) }
     try {
-      return { file: backup.contents, here: contentsOf(live) }
+      return { ...found, here: contentsOf(live) }
     } catch {
-      return { file: backup.contents }
+      return found
     }
   })
 

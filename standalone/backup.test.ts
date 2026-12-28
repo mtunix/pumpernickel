@@ -89,6 +89,16 @@ test('a look says what is in the file and what is here, and changes nothing', as
   await stop()
 })
 
+test("a server's file, which may lack what the server had not written into it yet, is said to be one", async () => {
+  const { raw, file } = await filled()
+  const { calls, stop } = await startOn(new FakeOpfs())
+  const bytes = new Uint8Array(await raw().arrayBuffer())
+  bytes.fill(2, 18, 20) // (as SQLite marks a database that writes ahead)
+  expect(await calls.lookAtBackup(new Blob([bytes]))).toMatchObject({ fromServer: true })
+  expect(await calls.lookAtBackup(file())).not.toHaveProperty('fromServer')
+  await stop()
+})
+
 test('a restore brings back everything, also at the next start', async () => {
   const from = await filled()
   const disk = new FakeOpfs()

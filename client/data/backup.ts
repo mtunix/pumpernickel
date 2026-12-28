@@ -22,8 +22,11 @@ export type Contents = {
  */
 export type Refusal = { refused: 'notABackup' | 'damaged' | 'newer' | 'older' } | { refused: 'people'; people: number } | { refused: 'noRoom'; bytes: number }
 
-/** A file that can be restored, and what it would replace (nothing said: that can't be read). */
-export type Preview = { file: Contents; here?: Contents }
+/**
+ * A file that can be restored, and what it would replace (nothing said: that can't be read). fromServer: a server's
+ * database, which lacks the newest entries if it was copied by itself while the server ran.
+ */
+export type Preview = { file: Contents; here?: Contents; fromServer?: boolean }
 
 export type Backups = {
   /** The last backup, and how many days since have something logged; due: it is time for another (standalone/backup.ts). */

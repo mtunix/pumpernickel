@@ -202,7 +202,10 @@ shows what is in the file next to what is here, and asks before it replaces anyt
 
 1. The file is opened **in memory** and checked: a SQLite database, `integrity_check`, `foreign_key_check`, this app's
    tables, no migration this version doesn't know (refused: update the app first), exactly one person (refused with
-   their number). A file from before the migrations is refused too: only a server adopts it.
+   their number). A file from before the migrations is refused too: only a server adopts it. When the file says that it
+   writes ahead (WAL), it is a server's, and the page adds that the newest entries may be missing if it was copied while
+   the server ran, and that the server's backup command ([Database](database.md)) makes a whole one. That one says WAL
+   too, so the page can't tell them apart.
 2. Still in memory: the migrations it hasn't had are run, a server's sign-in is taken out (password hashes, sessions,
    tokens, passkeys, keys), the person gets a new id, it is checked again, and an app on it has to answer, the whole
    export included.
