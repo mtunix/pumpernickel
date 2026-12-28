@@ -19,8 +19,13 @@ own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), o
   Idempotency-Key where the client gave none, so any change may be sent again. It is set as `inOrder`: the worker
   answers in the order it is asked, so the client sends a change without waiting for the answer to the one before.
 - **Changes on their way** (`unanswered.ts`): the worker ends with its page, and a server's request doesn't. So each
-  change is noted in localStorage before it is sent and struck out once answered; the next start first sends what is
-  left, with the same Idempotency-Key.
+  change is noted in localStorage before it is sent and struck out once answered; what a closed page left is sent by
+  the next start, before anything else, or by the tab that takes the database over, with the same Idempotency-Key. A
+  note has its tab's name, and each tab holds a Web Lock of that name: what an open tab has under way is left to it.
+- **A change and its key at once** (`transaction.ts`): all a change writes, its Idempotency-Key too, is one transaction,
+  so a worker that ends halfway has done both or neither. A change refused or failed is undone whole. Before Open Food
+  Facts is asked the transaction ends, and a new one begins after it (others write meanwhile). Old keys go once a
+  minute as on the server, but not at the start itself: what is left from long ago is sent first.
 - **The worker's calls** (`calls.ts`): the page and the worker talk in typed calls, `request` and `close`; a new one is
   a line in `Calls` and a handler in `serve.ts`. The worker also says how far its start is (`loading`, `opening`,
   `updating`). `close` lets go of the database once what came before is answered; whatever comes after fails with a

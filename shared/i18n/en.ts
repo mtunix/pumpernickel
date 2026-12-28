@@ -31,6 +31,8 @@ export const en = {
     nul: "A text here has a character that can't be saved (NUL, U+0000).",
     noSuchRoute: 'The server has no such address.',
     fault: 'Something went wrong on the server. Its log says more.',
+    /** The same in the app without a server (standalone/), where a change that failed is undone. */
+    faultOnDevice: 'Something went wrong in the app. Nothing was changed. Try again, or reload the page.',
   },
   /** idempotency.ts: the same change sent again while the first is still running. */
   stillSaving: 'This change is still being saved.',

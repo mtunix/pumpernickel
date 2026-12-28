@@ -29,6 +29,7 @@ export const de: ServerMessages = {
     nul: 'Ein Text hier hat ein Zeichen, das nicht gespeichert werden kann (NUL, U+0000).',
     noSuchRoute: 'Diese Adresse gibt es auf dem Server nicht.',
     fault: 'Auf dem Server ist etwas schiefgegangen. Mehr steht in seinem Log.',
+    faultOnDevice: 'In der App ist etwas schiefgegangen. Geändert wurde nichts. Versuche es noch einmal oder lade die Seite neu.',
   },
   stillSaving: 'Diese Änderung wird noch gespeichert.',
   adminOnly: 'Das kann nur ein Admin ändern, weil es hier für alle gleich ist.',

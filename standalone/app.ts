@@ -16,6 +16,7 @@ import { firstUserId } from '../server/platform/users.ts'
 import { localeOf, withLocale } from '../server/settings/request-locale.ts'
 import { jsonBody } from './body.ts'
 import { createRouter } from './router.ts'
+import { transactions } from './transaction.ts'
 import { Turns } from './turns.ts'
 
 export type StandaloneOptions = {
@@ -39,32 +40,39 @@ export class ClosedError extends Error {
 
 export function standaloneApp(orm: Orm, { version, foods, fetch: ask = fetch, log }: StandaloneOptions) {
   const turns = new Turns()
+  const { changing, apart } = transactions(orm)
   let closed = false
+  let housekept = false
   /** Runs work in its turn, unless the database was let go of by then. */
   const inTurn = <T>(work: () => Promise<T>) =>
     turns.run(async () => {
       if (closed) throw new ClosedError()
-      return work()
+      const done = await work()
+      // Let go of while this asked Open Food Facts (askOutside): the rest of it ran on nothing.
+      if (closed) throw new ClosedError()
+      return done
     })
 
   /** ask, with the other requests answered meanwhile. The whole answer is waited for, and no header a browser won't send. */
   const askOutside = (url: string | URL | Request, init: RequestInit = {}) =>
-    turns.outside(async () => {
-      const headers = new Headers(init.headers)
-      headers.delete('User-Agent')
-      const response = await ask(url, { ...init, headers })
-      return new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers })
-    })
+    apart(() =>
+      turns.outside(async () => {
+        const headers = new Headers(init.headers)
+        headers.delete('User-Agent')
+        const response = await ask(url, { ...init, headers })
+        return new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers })
+      }),
+    )
 
   const router = createRouter({
-    onError: answerErrors({ log, tables: orm.getMetadata() }),
+    onError: answerErrors({ log, tables: orm.getMetadata(), onDevice: true }),
     noRoute: noSuchApiRoute,
     // Its own EntityManager, the person's, and the language of its messages (as ormContext and localeMiddleware do it).
     around: (req, go) =>
       RequestContext.create(orm.em, async () => {
         const em = requestEm()
         asUser(em, await firstUserId(em))
-        await withLocale(await localeOf(em, req), go)
+        return withLocale(await localeOf(em, req), () => (req.method === 'GET' ? go() : changing(em, go)))
       }),
   })
   const { app } = router
@@ -92,11 +100,16 @@ export function standaloneApp(orm: Orm, { version, foods, fetch: ask = fetch, lo
         closed = true
         await release()
       }),
-    /** What the server does by itself: past days with entries count as complete, old idempotency keys go. */
+    /**
+     * What the server does by itself: past days with entries count as complete, old idempotency keys go. Not at the
+     * first time, the start: the page then sends the changes the one before left (unanswered.ts), perhaps weeks ago,
+     * and only their keys say which of them were made.
+     */
     housekeeping: () =>
       inTurn(async () => {
         await completePastDays(userEm(orm, await firstUserId(orm.em.fork())))
-        await pruneIdempotencyKeys(orm)
+        if (housekept) await pruneIdempotencyKeys(orm)
+        housekept = true
       }),
   }
 }

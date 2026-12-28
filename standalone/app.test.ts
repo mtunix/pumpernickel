@@ -46,12 +46,52 @@ test('a write that fails halfway leaves nothing, and the next request is answere
   expect((await ask(opened, 'POST', '/api/recipes', recipe)).status).toBe(201)
 })
 
+describe('a change and its Idempotency-Key are one transaction', () => {
+  const groups = async (opened: Opened) => (await ask(opened, 'GET', '/api/groups')).body.map(({ name }: { name: string }) => name)
+
+  test('a worker that ends before the key is stored has not made the change either', async () => {
+    const opened = await openStandalone()
+    // (The key's table refusing it stands in for the worker ending there.)
+    await opened.orm.em.getConnection().execute("create trigger ended before insert on idempotency_keys begin select raise(abort, 'the end'); end")
+    const add = () => ask(opened, 'POST', '/api/groups', { name: 'Once' }, { 'idempotency-key': 'k1' })
+    expect((await add()).status).toBe(500)
+    expect(await groups(opened)).toEqual([])
+    await opened.orm.em.getConnection().execute('drop trigger ended')
+    expect((await add()).status).toBe(201)
+    expect(await groups(opened)).toEqual(['Once'])
+  })
+
+  test('a change that could not be written down is answered as failed', async () => {
+    const opened = await openStandalone()
+    const connection = opened.orm.em.getConnection()
+    vi.spyOn(connection, 'commit').mockImplementationOnce(async (transaction) => {
+      await connection.rollback(transaction)
+      throw new Error('the disk is full')
+    })
+    expect((await ask(opened, 'POST', '/api/groups', { name: 'Lost' })).status).toBe(500)
+    expect(await groups(opened)).toEqual([])
+    expect((await ask(opened, 'POST', '/api/groups', { name: 'Kept' })).status).toBe(201)
+  })
+
+  test('what others write while it asks Open Food Facts is not part of it', async () => {
+    let answer!: (response: Response) => void
+    const sent = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
+    const opened = await openStandalone({ fetch: sent as typeof fetch })
+    const logged = ask(opened, 'POST', '/api/days/2026-12-01/diary', { meal: 'snacks', refId: 'off:4000000000010', amount: 100 })
+    await vi.waitFor(() => expect(sent).toHaveBeenCalled())
+    expect((await ask(opened, 'POST', '/api/groups', { name: 'Meanwhile' })).status).toBe(201)
+    answer(Response.json({ status: 0 }, { status: 404 }))
+    expect((await logged).status).toBeGreaterThanOrEqual(400) // refused, and undone alone
+    expect(await groups(opened)).toEqual(['Meanwhile'])
+  })
+})
+
 test('a request that throws is answered and logged, and the next one too', async () => {
   const log = vi.fn()
   const opened = await openStandalone({ log })
   await opened.orm.em.getConnection().execute('alter table muscle_groups rename to elsewhere')
   const [failed, health] = await Promise.all([ask(opened, 'GET', '/api/groups'), ask(opened, 'GET', '/api/health')])
-  expect(failed.status).toBe(500)
+  expect(failed).toEqual({ status: 500, body: { error: expect.stringContaining('Nothing was changed') } })
   expect(log.mock.calls.join('\n')).toContain('GET /api/groups')
   expect(health).toEqual({ status: 200, body: { ok: true, version: 'test' } })
 })
@@ -91,6 +131,28 @@ test('housekeeping: days that are over count as complete, as on a server', async
   expect((await ask(opened, 'GET', '/api/days/2026-12-01/status')).body.complete).toBe(false)
   await opened.app.housekeeping()
   expect((await ask(opened, 'GET', '/api/days/2026-12-01/status')).body.complete).toBe(true)
+})
+
+test('housekeeping: keys over a week old go, but not before what the last page left was sent again', async () => {
+  const opened = await openStandalone()
+  const add = () => ask(opened, 'POST', '/api/groups', { name: 'Once' }, { 'idempotency-key': 'k1' })
+  expect((await add()).status).toBe(201)
+  await opened.orm.em.getConnection().execute("update idempotency_keys set created_at = '2020-01-01T00:00:00.000Z'")
+  await opened.app.housekeeping() // at the start: the page then sends what is left (unanswered.ts)
+  expect((await add()).status).toBe(201) // the stored answer
+  await opened.app.housekeeping()
+  expect((await add()).status).toBe(400) // the key is forgotten: a second group of that name
+})
+
+test('closing while a request asks Open Food Facts: it was not run either', async () => {
+  let answer!: (response: Response) => void
+  const sent = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
+  const opened = await openStandalone({ fetch: sent as typeof fetch })
+  const logged = ask(opened, 'POST', '/api/days/2026-12-01/diary', { meal: 'snacks', refId: 'off:4000000000010', amount: 100 })
+  await vi.waitFor(() => expect(sent).toHaveBeenCalled())
+  await opened.app.close(async () => opened.orm.close())
+  answer(Response.json({ status: 0 }, { status: 404 }))
+  await expect(logged).rejects.toMatchObject({ name: 'ClosedError' })
 })
 
 test('closing: what came before is answered, what comes after is refused and not run', async () => {

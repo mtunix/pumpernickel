@@ -20,8 +20,8 @@ export type RouterOptions = {
   onError: (error: Error, req: Request, res: Response, next: Next) => void
   /** Answers a request no route took. */
   noRoute: Handler
-  /** Runs the handlers of a request (go) with what belongs to it around them. */
-  around: (req: Request, go: () => Promise<void>) => Promise<void>
+  /** Runs the handlers of a request (go) with what belongs to it around them; if it throws after all, onError answers. */
+  around: (req: Request, go: () => Promise<ApiAnswer>) => Promise<ApiAnswer>
 }
 
 /** The pattern of an Express path, with its parameters' names; within: of all paths that begin with it (app.use). */
@@ -158,15 +158,20 @@ export function createRouter({ onError, noRoute, around }: RouterOptions) {
     const sent = new Headers(headers)
     const req = { method, url, originalUrl: url, path, query: queryOf(search), params: {}, body, get: (name: string) => sent.get(name) ?? undefined }
     const answer = new Answer()
-    const [request, response] = [req as unknown as Request, answer as unknown as Response]
+    const request = req as unknown as Request
+    const asResponse = (answer: Answer) => answer as unknown as Response
 
     // Every handler's own end is waited for, also after the answer: the next request begins only then (turns.ts).
     const running: Promise<unknown>[] = []
-    const fail = (error: unknown) => {
-      // (After the answer there is nobody to tell but the log; Express would break off the connection.)
-      if (answer.headersSent) return console.error(`${method} ${path}: failed after its answer:`, error)
-      onError(error as Error, request, response, fail)
+    const failIn = (answer: Answer) => {
+      const fail = (error: unknown) => {
+        // (After the answer there is nobody to tell but the log; Express would break off the connection.)
+        if (answer.headersSent) return console.error(`${method} ${path}: failed after its answer:`, error)
+        onError(error as Error, request, asResponse(answer), fail)
+      }
+      return fail
     }
+    const fail = failIn(answer)
     const from = (at: number): void => {
       try {
         for (let i = at; i < layers.length; i++) {
@@ -174,22 +179,30 @@ export function createRouter({ onError, noRoute, around }: RouterOptions) {
           const params = layer.method === undefined || layer.method === method ? paramsIn(layer, path) : undefined
           if (!params) continue
           req.params = params
-          const result = layer.handler(request, response, (error) => (error ? fail(error) : from(i + 1)))
+          const result = layer.handler(request, asResponse(answer), (error) => (error ? fail(error) : from(i + 1)))
           if (result instanceof Promise) running.push(result.catch(fail))
           return
         }
-        noRoute(request, response, fail)
+        noRoute(request, asResponse(answer), fail)
       } catch (error) {
         fail(error)
       }
     }
-    await around(request, async () => {
-      from(0)
-      await answer.sent
-      while (running.length) await running.shift()
-    }).catch(fail)
-    answer.close()
-    return answer.sent
+    try {
+      return await around(request, async () => {
+        from(0)
+        const given = await answer.sent
+        while (running.length) await running.shift()
+        return given
+      })
+    } catch (error) {
+      // Before the handlers, or after them: what they answered has not happened (transaction.ts), and nobody has it yet.
+      const failed = new Answer()
+      failIn(failed)(error)
+      return await failed.sent
+    } finally {
+      answer.close()
+    }
   }
 
   return { app: app as unknown as Express, handle, routes }

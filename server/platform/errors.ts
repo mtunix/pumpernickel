@@ -44,9 +44,14 @@ function traceOf(error: Error) {
  * Answers an error, whatever NODE_ENV says. What a constraint of tables refused is the person's input, no fault: a 400
  * that says it in words (refusals.ts). Any other: under /api JSON, elsewhere a line of text, never the error's own
  * words. log hears the method, the path (without the query, where a link's token stands) and, for a fault, the stack;
- * for a refusal only its kind. Never the body, a header or the error's other properties.
+ * for a refusal only its kind. onDevice: in the app without a server (standalone/app.ts), whose words say nothing of
+ * one. Never the body, a header or the error's other properties.
  */
-export function answerErrors({ log = console.error, tables }: { log?: (message: string) => void; tables?: MetadataStorage } = {}) {
+export function answerErrors({
+  log = console.error,
+  tables,
+  onDevice,
+}: { log?: (message: string) => void; tables?: MetadataStorage; onDevice?: boolean } = {}) {
   return (error: RequestError, req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(error) // too late for an answer: Express breaks the connection off
     const constraint = tables && refusalText(error, tables)
@@ -56,7 +61,7 @@ export function answerErrors({ log = console.error, tables }: { log?: (message: 
     if (!isApi(req)) return void res.sendStatus(refused ?? 500) // (a line of text: the status in words)
     res.status(refused ?? 500)
     const { errors } = messagesFor(req)
-    res.json({ error: refused === 413 ? errors.tooLarge : refused ? errors.unreadable : errors.fault })
+    res.json({ error: refused === 413 ? errors.tooLarge : refused ? errors.unreadable : onDevice ? errors.faultOnDevice : errors.fault })
   }
 }
 

@@ -458,8 +458,9 @@ them (units, language & format, adding a theme, the tests).
 - `standalone/` — the app without a server, in the browser alone (see [Without a server](standalone.md)): `main.tsx` the
   page's entry, `transport.ts` and `unanswered.ts` its requests to the worker, `calls.ts` what the two say to each other;
   `worker.ts` and `serve.ts` the worker, `app.ts` the features' routes in it, `router.ts` and `body.ts` in place of
-  Express, `turns.ts` and `node-globals.ts` in place of Node's, `open.ts`, `wasm-sqlite.ts` and `database.ts` the
-  database; `CannotStartPage.tsx` what it says when it can't start; `vite.config.ts` its build.
+  Express, `turns.ts` and `node-globals.ts` in place of Node's, `transaction.ts` a change and its key at once, `open.ts`, `wasm-sqlite.ts` and `database.ts` the
+  database; `Cover.tsx` what is shown while its data can't be had; `vite.config.ts` its build, `static-host.ts` what a
+  web server would add to it.
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.
