@@ -35,6 +35,17 @@ function productToItem(product: Product, languages: string[]) {
   return food && itemFromRef(food, 'off-live')
 }
 
+/**
+ * A product as the search answers it, with the names the product API gives: the search has `countries` for
+ * countries_tags, and each of the brands with a language before it ("xx:Barilla"). Tried 2026-12-28; until then the
+ * search took and gave countries_tags as well.
+ */
+const asProduct = (hit: Product): Product => ({
+  ...hit,
+  countries_tags: hit.countries as string[] | undefined,
+  brands: [hit.brands ?? []].flat().map((brand) => String(brand).replace(/^[a-z]{2}:/, '')),
+})
+
 /** Allows `max` calls per minute; beyond that calls are refused, not queued. */
 function rateLimit(max: number, now: () => number) {
   const calls: number[] = []
@@ -115,14 +126,14 @@ export function createOffClient(
     const country = await currentCountry()
     const { languages } = country
     const params = new URLSearchParams({
-      q: `${words} -countries_tags:"${country.tag}"`,
+      q: `${words} -countries:"${country.tag}"`,
       langs: [...new Set([...languages, 'en'])].join(','),
       page_size: String(limit),
-      fields: fieldsFor(languages),
+      fields: `${fieldsFor(languages)},countries`,
     })
     const { data, error } = await getJson('search', `https://search.openfoodfacts.org/search?${params}`)
     if (error) return { items: [], error }
-    const hits = ((data as { hits?: Product[] })?.hits ?? []).filter((hit) => !(hit.countries_tags ?? []).includes(country.tag))
+    const hits = ((data as { hits?: Product[] })?.hits ?? []).map(asProduct).filter((hit) => !(hit.countries_tags ?? []).includes(country.tag))
     const items: FoodItem[] = []
     for (const hit of hits) {
       const item = productToItem(hit, languages)

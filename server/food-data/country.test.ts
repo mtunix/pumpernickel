@@ -300,15 +300,15 @@ describe('foods.db for another country', () => {
 
     await request(app).get('/api/foods/search-other?q=pesto').expect(200)
     const url = new URL(urls[0])
-    expect(url.searchParams.get('q')).toBe('pesto -countries_tags:"en:switzerland"')
+    expect(url.searchParams.get('q')).toBe('pesto -countries:"en:switzerland"')
     expect(url.searchParams.get('langs')).toBe('de,fr,it,en')
   })
 
   test('the live search of other countries leaves out the products sold in the food country', async () => {
     const nutriments = { 'energy-kcal_100g': 100 }
     const hits = [
-      { code: '10000001', product_name: 'Tea', countries_tags: ['en:united-kingdom'], nutriments },
-      { code: '10000002', product_name: 'Pickles', product_name_en: 'Pickles (en)', countries_tags: ['en:germany'], nutriments },
+      { code: '10000001', product_name: 'Tea', countries: ['en:united-kingdom'], nutriments },
+      { code: '10000002', product_name: 'Pickles', product_name_en: 'Pickles (en)', countries: ['en:germany'], nutriments },
     ]
     const { fetch, urls } = fakeFetch({ hits })
     const { body } = await request(await newApp({ envCountry: 'GB', fetch }))

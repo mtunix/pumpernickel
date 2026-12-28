@@ -558,10 +558,12 @@ describe('live OFF client', () => {
 })
 
 describe('other countries', () => {
+  // As the search API answers (December 2026): the countries as `countries`, the brands with a language before each.
+  const hit = { ...liveProduct, countries_tags: undefined, brands: ['xx:Barilla', 'xx:Barilla Group'] }
   const hits = [
-    { ...liveProduct, code: '1', product_name_de: undefined, product_name: 'Pesto (DE)', countries_tags: ['en:germany'] },
-    { ...liveProduct, code: '8001', product_name_de: undefined, product_name: 'Pesto Genovese', countries_tags: ['en:italy', 'en:san-marino'] },
-    { ...liveProduct, code: '8002', product_name: 'Pesto rosso', nutriments: {}, countries_tags: ['en:italy'] },
+    { ...hit, code: '1', product_name_de: undefined, product_name: 'Pesto (DE)', countries: ['en:germany'] },
+    { ...hit, code: '8001', product_name_de: undefined, product_name: 'Pesto Genovese', countries: ['en:italy', 'en:san-marino'] },
+    { ...hit, code: '8002', product_name: 'Pesto rosso', nutriments: {}, countries: ['en:italy'] },
   ]
 
   test('live OFF search without the products sold in Germany, each with its countries', async () => {
@@ -571,12 +573,13 @@ describe('other countries', () => {
       .expect(200)
     expect(body.error).toBeNull()
     // the German product and the one without kcal are left out
-    expect(body.items.map((item: FoodItem) => [item.id, item.name, item.source, item.countries])).toEqual([
-      ['off:8001', 'Pesto Genovese', 'off-live', ['Italy', 'San Marino']],
+    expect(body.items.map((item: FoodItem) => [item.id, item.name, item.brand, item.source, item.countries])).toEqual([
+      ['off:8001', 'Pesto Genovese', 'Barilla', 'off-live', ['Italy', 'San Marino']],
     ])
     const url = new URL(calls[0].url)
     expect(url.origin + url.pathname).toBe('https://search.openfoodfacts.org/search')
-    expect(url.searchParams.get('q')).toBe('pesto -countries_tags:"en:germany"')
+    expect(url.searchParams.get('q')).toBe('pesto -countries:"en:germany"')
+    expect(url.searchParams.get('fields')!.split(',')).toContain('countries')
   })
 
   test('a product found there is logged without asking OFF again, also when OFF is down by then', async () => {

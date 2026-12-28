@@ -72,8 +72,8 @@ Sources:
   values outside 0–100 g dropped), Nutri-Score, scans (`unique_scans_n`) as popularity, countries.
   The fixture is 13 real rows of the export.
 - **Open Food Facts, live**: barcodes not in `foods.db` (v2 product API) and the "other countries" list
-  (search-a-licious, `search.openfoodfacts.org`, query `… -countries_tags:"en:germany"` with the food country's tag,
-  `langs` its languages plus `en`). Names in the country's languages are asked for (`product_name_de`, …) and
+  (search-a-licious, `search.openfoodfacts.org`, query `… -countries:"en:germany"` with the food country's tag,
+  `langs` its languages plus `en`; it answers a product's countries as `countries` and its brands as `xx:Name`). Names in the country's languages are asked for (`product_name_de`, …) and
   preferred, in its order (Switzerland: de, fr, it), then `product_name`. Sent with the
   User-Agent `Pumpernickel (+<repository.url>)` (from `package.json`, as the About link); at most 60 product and 8 search calls per minute
   (OFF allows 100 and 10), answers kept 10 minutes (at most 100), 5 s timeout. The products a search found are kept as
