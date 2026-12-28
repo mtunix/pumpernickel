@@ -32,7 +32,7 @@ const featureOrder = [
 ]
 
 /** The composition files: they put the features together, so they may import every feature, and express. */
-const compositionFiles = ['server/main.ts', 'server/app.ts', 'server/cli.ts', 'server/db.ts', 'server/start.ts', 'server/entities.ts']
+const compositionFiles = ['server/main.ts', 'server/app.ts', 'server/features.ts', 'server/cli.ts', 'server/db.ts', 'server/start.ts', 'server/entities.ts']
 
 /** An import of a file (`to` its path from the repository's root) or of a package or builtin (`to` as written). */
 type Import = { from: string; to: string; runtime: boolean }
@@ -246,9 +246,11 @@ test('the features run without Node, as an app without a server needs them', () 
       !isTestCode(file) &&
       ((/^server\/[\w-]+\/[\w-]+\.routes\.ts$/.test(file) && !serverOnly.test(file)) ||
         file.startsWith('server/migrations/sqlite/') ||
-        ['server/start.ts', 'server/platform/errors.ts', 'server/platform/orm-options.ts', 'server/platform/sqlite-driver.ts'].includes(file)),
+        ['server/features.ts', 'server/start.ts', 'server/platform/errors.ts', 'server/platform/orm-options.ts', 'server/platform/sqlite-driver.ts'].includes(
+          file,
+        )),
   )
-  expect(entries).toEqual(expect.arrayContaining(['server/diary/diary.routes.ts', 'server/start.ts', 'server/platform/orm-options.ts']))
+  expect(entries).toEqual(expect.arrayContaining(['server/features.ts', 'server/diary/diary.routes.ts', 'server/start.ts', 'server/platform/orm-options.ts']))
   const reached = new Map<string, string>(entries.map((file) => [file, file])) // each file by the one that imports it
   const found: string[] = []
   for (const file of reached.keys()) {

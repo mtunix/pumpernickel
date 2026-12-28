@@ -40,28 +40,27 @@ them (units, language & format, adding a theme, the tests).
 - `server/` — the Express API; `training.db` through the ORM (see Database). Node runs the `.ts` files directly.
   The composition files put the features together, and only they may import every feature: `main.ts` starts the
   server (the environment's settings, the database, the app, the jobs that run outside requests, the stop on a
-  signal); `app.ts` puts the routes together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker
-  healthcheck and More → About); `cli.ts` the command line (`login-link`, `api-token`, `api-tokens`, `revoke-token`, `backup`,
-  `migrate-dry-run`, `row-counts`); `db.ts` opens the database
-  (`openDatabase`: SQLite or PostgreSQL, migrations, then `start.ts`); `start.ts` what every start does
-  (`startDatabase`) and what a new person needs (`startUser`); `entities.ts` lists every feature's tables for the ORM.
-  The features build on each other in this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`,
-  `training`, `activities`, `energy`, `reminders`, `import-ont`, `setup`, `export`. A feature's code imports only its
-  own folder, the features before it, `platform/` and `shared/`, and another feature only through its `index.ts`,
-  which only re-exports what the feature hands out: functions and types, and of its tables only the lists the export
-  takes. Within a feature, the tables are in `entities.ts`, the reads, writes and server-only logic in a file per
-  topic (`<topic>.ts`), the HTTP in `<topic>.routes.ts`. Only the routes files, `platform/` and the composition files
-  import `express`, and only `entities.ts` files and `platform/` define tables (`defineEntity`). Two lasting
-  exceptions take `express` elsewhere: `auth/`, whose sign-in flows are HTTP through and through, and
-  `settings/request-locale.ts`, an Express middleware. A feature's tables are its own: another feature reads and
-  writes them only through the functions its `index.ts` exports, never with queries of its own.
-  The features' code also runs without Node, as an app without a server needs it: what the routes, the entities,
-  `start.ts` and SQLite's migrations load imports no `node:` module and no package but the ORM. What opens a file, a
-  socket or a process is in a file of its own that a composition file hands in (`food-data/store.ts`,
-  `platform/orm.ts`). Left out are the routes only a server has: `auth/`, `import-ont/`, `reminders/` and the food
-  import.
-  `scripts/architecture.test.ts` checks all of this. Writes that belong together run in one `em.transactional`
-  (nested ones are savepoints).
+  signal); `features.ts` registers the features' routes, for the server and for the app without one alike; `app.ts`
+  puts them together with what only a server has (plus `/api/health`, which answers `{ ok: true, version }` for the
+  Docker healthcheck and More → About); `cli.ts` the command line (`login-link`, `api-token`, `api-tokens`,
+  `revoke-token`, `backup`, `migrate-dry-run`, `row-counts`); `db.ts` opens the database (`openDatabase`: SQLite or
+  PostgreSQL, migrations, then `start.ts`); `start.ts` what every start does (`startDatabase`) and what a new person
+  needs (`startUser`); `entities.ts` lists every feature's tables for the ORM. The features build on each other in
+  this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`, `training`, `activities`, `energy`,
+  `reminders`, `import-ont`, `setup`, `export`. A feature's code imports only its own folder, the features before it,
+  `platform/` and `shared/`, and another feature only through its `index.ts`, which only re-exports what the feature
+  hands out: functions and types, and of its tables only the lists the export takes. Within a feature, the tables are
+  in `entities.ts`, the reads, writes and server-only logic in a file per topic (`<topic>.ts`), the HTTP in
+  `<topic>.routes.ts`. Only the routes files, `platform/` and the composition files import `express`, and only
+  `entities.ts` files and `platform/` define tables (`defineEntity`). Two lasting exceptions take `express` elsewhere:
+  `auth/`, whose sign-in flows are HTTP through and through, and `settings/request-locale.ts`, an Express middleware.
+  A feature's tables are its own: another feature reads and writes them only through the functions its `index.ts`
+  exports, never with queries of its own. The features' code also runs without Node, as an app without a server needs
+  it: what the routes, the entities, `start.ts` and SQLite's migrations load imports no `node:` module and no package
+  but the ORM. What opens a file, a socket or a process is in a file of its own that a composition file hands in
+  (`food-data/store.ts`, `platform/orm.ts`). Left out are the routes only a server has: `auth/`, `import-ont/`,
+  `reminders/` and the food import. `scripts/architecture.test.ts` checks all of this. Writes that belong together run
+  in one `em.transactional` (nested ones are savepoints).
 - `server/platform/` — what every feature builds on. It imports none of them but the list of tables
   (`server/entities.ts`, which the ORM needs; `scripts/architecture.test.ts` checks it): `orm.ts` the ORM (opening
   the databases, migrations, conventions), `orm-options.ts` its options that need no file, `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
