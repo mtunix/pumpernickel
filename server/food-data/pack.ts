@@ -16,6 +16,10 @@ export type PackAbout = {
   version: string // the download it was made from, with its date, as the import's meta has it
 }
 
+/** The manifest of the packs offered, foods.json beside them. */
+export type FoodPacks = { format: number; made: string; packs: FoodPack[] }
+export type FoodPack = PackAbout & { file: string; bytes: number; foods: number; sha256: string }
+
 /** Whose data each source's pack is, in the pack itself: what its licence asks of a copy. */
 export const packCredits: Record<RefSource, { credit: string; licence: string; changes: string }> = {
   bls: {

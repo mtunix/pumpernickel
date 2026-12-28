@@ -198,6 +198,8 @@ on a server (`server/food-data/pack.test.ts` compares them).
   With `--previous <manifest>` (a path or URL: the one in use) a country that lost its pack, or more than 20 % of its
   foods, stops the build (`--force` accepts it), and so do packs of more than 900 MB together (`--max-mb`; a GitHub Pages
   site may have 1 GB). A build that fails leaves the folder as it was. Nothing is uploaded.
+- `--copy <manifest>` instead takes the packs beside that manifest as they are, each checked against its SHA-256: a new
+  version of the app is published with the packs in use.
 - Publishing the packs shares databases made from OFF's and the BLS's: NOTICE.md, "Food packs", says under which terms.
 
 More → Data → Food database: the food country picker (a new country is confirmed first, then the import starts),

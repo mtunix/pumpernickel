@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { foodCountry } from '../server/food-data/countries.ts'
-import { buildFoodPacks, type FoodPacks, type PacksOptions } from './food-packs.ts'
+import type { FoodPacks } from '../server/food-data/pack.ts'
+import { buildFoodPacks, copyFoodPacks, type PacksOptions } from './food-packs.ts'
 
 const fixtures = path.join(import.meta.dirname, '../server/food-data/fixtures')
 
@@ -65,6 +66,22 @@ test('too few foods, or far fewer than last time, leave the packs there are', as
 test('a country the last packs have never goes missing', async () => {
   await build()
   await expect(build({ countries: [foodCountry('DE')], previous: path.join(dir, 'foods/foods.json') })).rejects.toThrow('No pack for France any more')
+})
+
+test('the packs in use are copied as they are, or not at all', async () => {
+  await build()
+  const from = path.join(dir, 'foods/foods.json')
+  const copy = () => copyFoodPacks({ from, out: path.join(dir, 'copy'), log: () => {} })
+  await copy()
+  const files = readdirSync(path.join(dir, 'foods'))
+  expect(files).toHaveLength(6)
+  expect(readdirSync(path.join(dir, 'copy'))).toEqual(files)
+  for (const file of files) expect(readFileSync(path.join(dir, 'copy', file))).toEqual(readFileSync(path.join(dir, 'foods', file)))
+
+  writeFileSync(path.join(dir, 'foods', manifest().packs[0].file), 'something else')
+  await expect(copy()).rejects.toThrow('is not what the manifest says')
+  expect(readdirSync(path.join(dir, 'copy'))).toEqual(files)
+  expect(readdirSync(dir).sort()).toEqual(['copy', 'foods'])
 })
 
 test('more than the site may hold is refused', async () => {

@@ -2,11 +2,13 @@
 // USDA's foods, and the Open Food Facts products of every food country, read from the export in one pass.
 //   node scripts/food-packs.ts --out dir [--previous foods.json|url] [--off path|url] [--bls path|url]
 //                              [--usda path|url …] [--country XX …] [--max-mb 900] [--force]
+//   node scripts/food-packs.ts --out dir --copy foods.json|url
 // Without --off/--bls/--usda the official downloads are used. Writes dir: the packs, foods.json (the manifest:
 // FoodPacks) and README.txt (whose data it is). A pack's name has its content's hash, so a manifest never names a file
 // of another build. dir is replaced only when everything worked; and with --previous (the manifest in use, e.g. the
 // published one) not when a country lost more than a fifth of its foods or its pack: more likely a broken export.
-// Nothing is uploaded.
+// --copy takes the packs beside that manifest as they are, checked: for a new version of the app between two builds of
+// them. Nothing is uploaded.
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,13 +19,9 @@ import { blsDownloadUrl, readBls } from '../server/food-data/bls.ts'
 import { foodCountries, foodCountry, type FoodCountry } from '../server/food-data/countries.ts'
 import { downloadTo, fileVersion, isUrl, openSource } from '../server/food-data/download.ts'
 import { emptyOffStats, offDownloadUrl, readOffProducts } from '../server/food-data/off-export.ts'
-import { packCredits, packEnd, packFood, packFormat, packStart, type PackAbout } from '../server/food-data/pack.ts'
+import { packCredits, packEnd, packFood, packFormat, packStart, type FoodPack, type FoodPacks, type PackAbout } from '../server/food-data/pack.ts'
 import { emptyUsdaStats, readUsda, usdaDownloadUrls } from '../server/food-data/usda.ts'
 import type { RefFood, RefSource } from '../shared/food-data/item.ts'
-
-/** The manifest, foods.json. */
-export type FoodPacks = { format: number; made: string; packs: FoodPack[] }
-export type FoodPack = PackAbout & { file: string; bytes: number; foods: number; sha256: string }
 
 export type PacksOptions = {
   out: string
@@ -86,6 +84,50 @@ async function manifestAt(source: string): Promise<FoodPacks> {
   const response = await fetch(source)
   if (!response.ok) throw new Error(`The previous manifest ${source} can't be read: HTTP ${response.status}`)
   return response.json()
+}
+
+/** A pack whole (35 MB at most): Node's fetch can fail on a stream written slower than its server closes. */
+async function bytesAt(url: string) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`${url} can't be read: HTTP ${response.status}`)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+/** Puts work's packs in out's place. (out is this script's own from an earlier run, or not there: another folder is never replaced.) */
+function replace(out: string, work: string) {
+  if (existsSync(out) && !existsSync(path.join(out, 'foods.json'))) throw new Error(`${out} is there and has no food packs: not replaced`)
+  rmSync(out, { recursive: true, force: true })
+  renameSync(work, out)
+}
+
+/** Copies the packs from names (a manifest's path or URL) to out, none of them changed on the way. */
+export async function copyFoodPacks({ from, out: folder, log = console.log }: { from: string; out: string; log?: (message: string) => void }) {
+  const manifest = await manifestAt(from)
+  if (manifest.format !== packFormat) throw new Error(`${from} has packs of format ${manifest.format}, this version reads ${packFormat}: build them anew`)
+  const out = path.resolve(folder)
+  const work = `${out}.new`
+  rmSync(work, { recursive: true, force: true })
+  mkdirSync(work, { recursive: true })
+  try {
+    for (const { file, sha256 } of manifest.packs) {
+      if (path.basename(file) !== file) throw new Error(`${file} is no file beside the manifest`)
+      const bytes = isUrl(from) ? await bytesAt(new URL(file, from).href) : readFileSync(path.join(path.dirname(from), file))
+      if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error(`${file} is not what the manifest says`)
+      writeFileSync(path.join(work, file), bytes)
+    }
+    writeManifest(work, manifest)
+    replace(out, work)
+    log(`${manifest.packs.length} packs of ${manifest.made} copied: ${out}`)
+    return manifest
+  } catch (error) {
+    rmSync(work, { recursive: true, force: true })
+    throw error
+  }
+}
+
+function writeManifest(dir: string, manifest: FoodPacks) {
+  writeFileSync(path.join(dir, 'foods.json'), `${JSON.stringify(manifest, null, 1)}\n`)
+  writeFileSync(path.join(dir, 'README.txt'), readme())
 }
 
 const readme = () => `Reference foods for Pumpernickel, made from public data. foods.json lists the files; each is gzipped lines of JSON.
@@ -172,12 +214,8 @@ export async function buildFoodPacks(options: PacksOptions): Promise<FoodPacks> 
 
     for (const name of ['bls-download', 'bls-sheet', ...usda.map((_, i) => `usda-download-${i}`)]) rmSync(path.join(work, name), { force: true })
     const manifest: FoodPacks = { format: packFormat, made, packs }
-    writeFileSync(path.join(work, 'foods.json'), `${JSON.stringify(manifest, null, 1)}\n`)
-    writeFileSync(path.join(work, 'README.txt'), readme())
-    // (out is this script's own from an earlier run, or not there: another folder is never replaced.)
-    if (existsSync(out) && !existsSync(path.join(out, 'foods.json'))) throw new Error(`${out} is there and has no food packs: not replaced`)
-    rmSync(out, { recursive: true, force: true })
-    renameSync(work, out)
+    writeManifest(work, manifest)
+    replace(out, work)
     log(`${packs.length} packs, ${Math.round(total / 1e6)} MB: ${out}`)
     return manifest
   } catch (error) {
@@ -190,6 +228,7 @@ if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       out: { type: 'string' },
+      copy: { type: 'string' },
       previous: { type: 'string' },
       off: { type: 'string' },
       bls: { type: 'string' },
@@ -200,16 +239,20 @@ if (import.meta.main) {
     },
   })
   if (!values.out) throw new Error('--out: the folder the packs go to')
-  buildFoodPacks({
-    out: values.out,
-    previous: values.previous,
-    off: values.off,
-    bls: values.bls,
-    usda: values.usda,
-    countries: values.country?.map((code) => foodCountry(code)),
-    maxBytes: values['max-mb'] === undefined ? undefined : Number(values['max-mb']) * 1e6,
-    force: values.force,
-  }).catch((error) => {
+  const work =
+    values.copy !== undefined
+      ? copyFoodPacks({ from: values.copy, out: values.out })
+      : buildFoodPacks({
+          out: values.out,
+          previous: values.previous,
+          off: values.off,
+          bls: values.bls,
+          usda: values.usda,
+          countries: values.country?.map((code) => foodCountry(code)),
+          maxBytes: values['max-mb'] === undefined ? undefined : Number(values['max-mb']) * 1e6,
+          force: values.force,
+        })
+  work.catch((error) => {
     console.error(`Food packs failed: ${(error as Error).message}`)
     process.exitCode = 1
   })
