@@ -42,8 +42,13 @@ test('changes of one tab are made in the order it asked for them, also over a ha
   const second = openTab()
   await at(second, 'ready')
   const names = Array.from({ length: 30 }, (_, i) => `n${String(i).padStart(2, '0')}`)
-  const asked = names.map((name, i) => new Promise((resolve) => setTimeout(resolve, i)).then(() => second.ask(name)))
   setTimeout(first.close, 12)
+  const asked: Promise<unknown>[] = []
+  // (One after the other: timers set for 1, 2, 3 … ms can go off in another order on a busy machine.)
+  for (const name of names) {
+    asked.push(second.ask(name))
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  }
   await Promise.all(asked)
   expect(database.made).toEqual(names)
 })
