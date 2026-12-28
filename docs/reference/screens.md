@@ -77,7 +77,8 @@ and a tap on another step opens the same **step sheet** (before that, a tap says
 target, or two steps to choose from with none picked, the needs still open (one can start anyway), and what the plan gets: the days on
 which the step takes the place of the old one with their sets and reps, or seven weekdays to pick from when there is none to take the
 place of. "Put it in my plan" does it, and the sheet then says from when: today, tomorrow (sets of the old step are logged today), or
-after the holiday. The info of an exercise that is a step has a button to its skill ("Part of: Front lever").
+after the holiday. Below the way, **your way so far** has every session of the steps as one line, a row per step from the bottom up, as high
+in its row as the session came near the step's target, and the same as a table. The info of an exercise that is a step has a button to its skill ("Part of: Front lever").
 
 **Rest timer** (More → Settings, below Theme): Off, Silent (default) or With sound, see How it counts, "Rest timer".
 

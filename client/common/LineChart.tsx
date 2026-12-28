@@ -15,6 +15,8 @@ import { formatNumber } from './units.ts'
 // `range` shades from low to high around each dot (e.g. the range of the bands a set was done with, the dot their
 // middle), with a legend; the axis includes it.
 // `upsideDown` puts low values at the top, where less is better (e.g. the help of the bands in assisted pull-ups).
+// `rows` names rows from the bottom up in place of an axis of numbers, one for each whole number from 1 (the steps of a
+// skill: 2 to 3 is the second row), and says a dot's value in words.
 // A finger held on the chart reads the tooltip: a long press selects no axis text and opens no callout or context menu.
 
 const width = 340
@@ -60,6 +62,7 @@ export function LineChart(props: {
   notes?: Record<string, string>
   range?: { points: { date: string; low: number; high: number }[]; label: string }
   upsideDown?: boolean
+  rows?: { names: string[]; textOf: (value: number) => string }
 }) {
   const t = useT().history.chart
   const [hovered, setHovered] = useState<string>()
@@ -75,7 +78,10 @@ export function LineChart(props: {
     ...[...dots, ...line, ...extra].flatMap((point) => [point.value - error, point.value + error]),
     ...range.flatMap((point) => [point.low, point.high]),
   ]
-  const ticks = ticksFor(props.reference ? [...values, props.reference.value] : values, props.fromZero ?? true)
+  const { rows } = props
+  const ticks = rows
+    ? [1, ...rows.names.map((_, i) => i + 2)] // the lines between them
+    : ticksFor(props.reference ? [...values, props.reference.value] : values, props.fromZero ?? true)
   const bottom = ticks[0]
   const top = ticks[ticks.length - 1]
 
@@ -96,6 +102,8 @@ export function LineChart(props: {
   }
 
   const separate = props.line !== undefined
+  // A year of sessions on one line: dots of full size would cover each other, and the line with them.
+  const crowded = !!rows && dots.length * 8 > plotWidth
   const hoveredDot = dots.find((point) => point.date === hovered)
   const hoveredLine = separate ? line.find((point) => point.date === hovered) : undefined
   const hoveredExtra = extra.find((point) => point.date === hovered)
@@ -163,9 +171,11 @@ export function LineChart(props: {
               className={i === 0 ? 'stroke-border' : 'stroke-border/60'}
               strokeWidth={1}
             />
-            <text x={margin.left - 6} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[10px]">
-              {tickLabel(tick)}
-            </text>
+            {(!rows || i < rows.names.length) && (
+              <text x={margin.left - (rows ? 9 : 6)} y={y(rows ? tick + 0.5 : tick)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[10px]">
+                {rows ? rows.names[i] : tickLabel(tick)}
+              </text>
+            )}
           </g>
         ))}
         <text x={x(dates[0])} y={height - 6} textAnchor="start" className="fill-muted-foreground text-[10px]">
@@ -283,9 +293,9 @@ export function LineChart(props: {
               key={point.date}
               cx={x(point.date)}
               cy={y(point.value)}
-              r={hovered === point.date ? 5 : 4}
+              r={hovered === point.date ? 5 : crowded ? 1.5 : 4}
               className="fill-primary stroke-card"
-              strokeWidth={2}
+              strokeWidth={crowded && hovered !== point.date ? 0 : 2}
             />
           ))}
       </svg>
@@ -299,11 +309,13 @@ export function LineChart(props: {
         >
           {hoveredDot && (
             <div className="font-semibold">
-              {separate
-                ? format(hoveredDot.value)
-                : props.error
-                  ? `${exact(hoveredDot.value)} ± ${formatNumber(error)} ${props.unit}`
-                  : `${exact(hoveredDot.value)} ${props.unit}`}
+              {rows
+                ? rows.textOf(hoveredDot.value)
+                : separate
+                  ? format(hoveredDot.value)
+                  : props.error
+                    ? `${exact(hoveredDot.value)} ± ${formatNumber(error)} ${props.unit}`
+                    : `${exact(hoveredDot.value)} ${props.unit}`}
             </div>
           )}
           {hoveredLine && props.legend && (

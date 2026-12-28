@@ -92,5 +92,18 @@ export const skills = {
     tomorrow: 'tomorrow',
     ...afterHolidayText('holiday'),
   },
+  /** The sessions on the way so far. */
+  line: {
+    title: 'Your way so far',
+    none: 'Every session of a step becomes a point here, on one line up to the goal.',
+    chart: 'Step by step up to the goal',
+    goal: 'Goal',
+    /** A point of the line: how near its session came to the step's target. */
+    near: (percent: number) => `${percent} % of the target`,
+    summary: 'Sessions as a table',
+    table: 'Sessions on the way to the goal',
+    step: 'Step',
+    bestSet: 'Best set',
+  },
   targetsNote: 'The targets are usual values from coaching, not measurements. When in doubt, go by how it feels.',
 }

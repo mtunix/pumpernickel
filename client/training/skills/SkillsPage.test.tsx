@@ -1,5 +1,5 @@
 // More → Skills: the list, following a skill, and the way through one with the state of each step.
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { skills } from '../../../shared/training/skills/skills.ts'
 import { App } from '../../app/App.tsx'
@@ -197,4 +197,43 @@ test('in German', async () => {
   expect(screen.getByText('In deinem Plan: Mo, Do')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /^Tuck Front Lever/ })).toHaveTextContent('Erreicht')
   expect(screen.getByRole('button', { name: 'Nicht mehr folgen' })).toBeInTheDocument()
+})
+
+test('the way so far: each session a point on one line up to the goal, and the same as a table, newest first', async () => {
+  startTestApi()
+  answerSkills(on, middle, { followed: ['front-lever'] })
+  render(<SkillsPage skill="front-lever" />)
+  const chart = await screen.findByRole('img', { name: 'Step by step up to the goal' })
+  expect(chart.querySelectorAll('circle')).toHaveLength(4)
+  // A row per step, the goal on top.
+  expect([...chart.querySelectorAll('text')].slice(0, 4).map((text) => text.textContent)).toEqual(['1', '2', '3', 'Goal'])
+
+  await userEvent.click(screen.getByText('Sessions as a table'))
+  const rows = within(screen.getByRole('table', { name: 'Sessions on the way to the goal' })).getAllByRole('row')
+  expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+    ['Date', 'Step', 'Best set', 'Target'],
+    ['22 Dec', 'Advanced tuck front lever', '12 s', '89 %'],
+    ['19 Dec', 'Advanced tuck front lever', '9 s', '72 %'],
+    ['5 Dec', 'Tuck front lever', '16 s', '100 %'],
+    ['1 Dec', 'Tuck front lever', '15 s', '100 %'],
+  ])
+})
+
+test('without a session the line says what will be there, once the skill is followed and its step can be judged', async () => {
+  startTestApi()
+  const { following, trained } = answerSkills(on)
+  const page = render(<SkillsPage skill="front-lever" />)
+  await screen.findByText('Start here')
+  expect(screen.queryByRole('heading', { name: 'Your way so far' })).not.toBeInTheDocument()
+  page.unmount()
+  following.add('front-lever')
+  render(<SkillsPage skill="front-lever" />)
+  expect(await screen.findByText(/^Every session of a step becomes a point here/)).toBeInTheDocument()
+  expect(screen.queryByRole('img', { name: /^Step by step/ })).not.toBeInTheDocument()
+
+  cleanup()
+  Object.assign(trained, { planned: { 'tuck-front-lever': [2] }, untracked: ['tuck-front-lever'] })
+  render(<SkillsPage skill="front-lever" />)
+  expect(await screen.findByText(/you decide/)).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Your way so far' })).not.toBeInTheDocument()
 })

@@ -16,6 +16,7 @@ import { useT } from '../../i18n/index.ts'
 import { useStatus } from '../../offline/status.ts'
 import { ExerciseInfo } from '../exercises/ExerciseInfo.tsx'
 import type { Exercise } from '../types.ts'
+import { SkillLine } from './SkillLine.tsx'
 import { SkillPath } from './SkillPath.tsx'
 import { skillName } from './skill-text.ts'
 import { type StepMove, StepSheet } from './StepSheet.tsx'
@@ -50,6 +51,8 @@ export function SkillPage({ id, today }: { id: string; today: string }) {
     setMove({ skill: id, to: [exercise], from: from?.exercise })
   }
 
+  // Without a session yet: said what will be there, unless the step one is on logs nothing a point could show.
+  const willHaveLine = skill.followed && skill.steps.some((step) => step.exercise === skill.step && step.tracked)
   const yours = exercises.find((exercise) => exercise.id === skill.steps.find((step) => step.exercise === info?.libraryId)?.exerciseId)
   return (
     <div ref={page} className="flex flex-col gap-4">
@@ -70,6 +73,7 @@ export function SkillPage({ id, today }: { id: string; today: string }) {
         onOpen={open}
         onMove={skill.followed ? (to, from) => setMove({ skill: id, to, from }) : undefined}
       />
+      {(skill.line.length > 0 || willHaveLine) && <SkillLine skill={skill} today={today} />}
       <StepSheet
         move={move}
         today={today}

@@ -70,5 +70,16 @@ export const skills: Messages['skills'] = {
     tomorrow: 'morgen',
     afterHoliday: (name, until) => `Dein Urlaub behält bis zum ${until} seine eigene Woche. Danach steht ${name} in deinem Plan.`,
   },
+  line: {
+    title: 'Dein Weg bisher',
+    none: 'Jedes Training eines Schritts wird hier zu einem Punkt, auf einer Linie bis zum Ziel.',
+    chart: 'Schritt für Schritt bis zum Ziel',
+    goal: 'Ziel',
+    near: (percent) => `${percent} % des Ziels`,
+    summary: 'Trainings als Tabelle',
+    table: 'Trainings auf dem Weg zum Ziel',
+    step: 'Schritt',
+    bestSet: 'Bester Satz',
+  },
   targetsNote: 'Die Ziele sind übliche Richtwerte aus dem Training, keine Messwerte. Im Zweifel zählt, wie es sich anfühlt.',
 }
