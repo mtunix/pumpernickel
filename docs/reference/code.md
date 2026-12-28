@@ -88,7 +88,7 @@ them (units, language & format, adding a theme, the tests).
   language, the theme, the rest timer, how secondary muscle groups count and the equipment they have; the instance's in
   `instance_settings`, the food country, `setup_checked`, `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`,
   `GET/PUT /api/settings` in `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
-- `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
+- `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment), `me.ts` (what `/api/me` says of the person, also without a server),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
   `sessions.ts`, `request-auth.ts` (whom signing in found for a request), `known-devices.ts` (the devices a person signed in on, which failed tries for their name don't lock
   out), `api-tokens.ts` (API tokens: the Bearer sign-in, the routes a token reaches, `GET /api/me/token`; making, listing and

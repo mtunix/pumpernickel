@@ -3,6 +3,7 @@
 // OIDC_CLIENT_SECRET (+ OIDC_NAME), PASSKEYS; with AUTH=header AUTH_HEADER, AUTH_TRUSTED_PROXIES, AUTH_ADMINS. A typo, or a
 // setting that leaves no way to sign in, stops the start with what to write (as FOOD_IMPORT and RATE_LIMIT do).
 import { BlockList, isIP } from 'node:net'
+import { signInMethods } from './me.ts'
 import { passwordProblem } from './passwords.ts'
 import { usernameProblem, normalUsername } from '../platform/users.ts'
 
@@ -119,16 +120,6 @@ export function authSettings(env: Record<string, string | undefined> = process.e
       'PASSWORD_LOGIN=false leaves no way to sign in: set up OIDC (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET) or passkeys (PUBLIC_URL https://…), remove it, or set AUTH=none.',
     )
   return settings
-}
-
-/** The ways to sign in settings offer (none with AUTH=none or header). */
-export function signInMethods(settings: AuthSettings): SignInMethod[] {
-  if (settings.mode !== 'accounts') return []
-  return [
-    ...(settings.passwordLogin ? (['password'] as const) : []),
-    ...(settings.oidc ? (['oidc'] as const) : []),
-    ...(settings.passkeys ? (['passkey'] as const) : []),
-  ]
 }
 
 /**

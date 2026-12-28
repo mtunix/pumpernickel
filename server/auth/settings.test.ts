@@ -1,4 +1,5 @@
-import { authSettings, headerName, passkeysOffNote, signInMethods } from './settings.ts'
+import { authSettings, headerName, passkeysOffNote } from './settings.ts'
+import { signInMethods } from './me.ts'
 
 test('defaults: accounts, password sign-in on, Secure when HTTPS, 30 days, no public address, no admin', () => {
   const settings = authSettings({})

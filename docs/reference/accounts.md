@@ -259,7 +259,7 @@ someone has then is no way in: it doesn't count for `adminCanSignIn` (so the set
 admin has a provider's login: it can be completed with the provider), nor for the last way in (below), and deleting
 one's account doesn't ask for it. It is allowed only with OIDC or passkeys (the command line's link is for
 emergencies, not a way to sign in): without either the server refuses to start, and `ADMIN_PASSWORD` with it too.
-Invites stay (accepted with the provider or a passkey). `signInMethods` (`server/auth/settings.ts`) lists the ways in:
+Invites stay (accepted with the provider or a passkey). `signInMethods` (`server/auth/me.ts`) lists the ways in:
 `password`, `oidc`, `passkey`.
 
 **OIDC** (`server/auth/oidc.ts`, with `AUTH=accounts`): `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (all three
