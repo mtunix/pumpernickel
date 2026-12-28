@@ -80,6 +80,7 @@ export async function openFoodsFile(sqlite3: Sqlite3Static, id: string) {
     initialCapacity: 1, // (the database alone: it has no journal)
     ...{ preserveOnInitFailure: true, forceReinitIfPreviouslyFailed: true }, // (as in ../wasm-sqlite.ts; their types leave them out)
   })
+  if (pool.isPaused()) await pool.unpauseVfs() // (opened here before, and let go of: SQLite answers with the same pool)
   let db: Database
   try {
     db = new pool.OpfsSAHPoolDb('/foods.db')

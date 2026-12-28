@@ -164,6 +164,8 @@ answers.
 - **A page closed meanwhile**: what is downloaded is kept (Cache Storage, `pumpernickel-food-packs`) until its database is in use. A
   fill that was cut off goes on at the next start, three times at most if the app crashed each time; then, as after a download that was cut off, the
   page says so. Cancel throws the download away.
+- **Files the browser deleted**, with the record of them still there: the database counts as none, not as an empty one. The generic
+  foods are filled in anew, and the products offered again.
 - **The routes**, which a server doesn't have: `GET /api/foods/packs` (`FoodPacksStatus` in `shared/food-data/packs.ts`),
   `POST` (fetch the products or their newer pack), `DELETE` (remove them) and `POST …/stop`. None waits for the work.
 - **No part of a backup**, and left alone by a restore, with a fill under way (Backup and restore, "The foods").

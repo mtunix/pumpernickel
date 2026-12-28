@@ -1,6 +1,7 @@
 // The food packs' tools in the browser (packs.ts says what each is for), and the food country it suggests.
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm'
 import { foodCountries } from '../../server/food-data/countries.ts'
+import { readMeta } from '../../server/food-data/database.ts'
 import type { PackProblem } from '../../shared/food-data/packs.ts'
 import { localeFromLanguages } from '../../shared/locale.ts'
 import { patiently, roomLeft } from '../open.ts'
@@ -11,6 +12,20 @@ import { foodsFiles, openFoodsFile, removeFoodsFile } from './sqlite.ts'
 import { openStore } from './store.ts'
 
 type Said = { step: FillStep } | { done: true } | { problem: PackProblem; message: string }
+
+/**
+ * file, or an error if there is no filled database in it: a browser may delete the files and leave the record that names
+ * them (store.ts), and SQLite makes an empty one then. The generic foods are filled in anew after that (packs.ts follow).
+ */
+function whole(file: Awaited<ReturnType<typeof openFoodsFile>>) {
+  try {
+    readMeta(file.db)
+    return file
+  } catch (error) {
+    file.close()
+    throw error
+  }
+}
 
 export async function browserTools(sqlite3: Sqlite3Static): Promise<Omit<PackTools, 'between'>> {
   return {
@@ -32,7 +47,7 @@ export async function browserTools(sqlite3: Sqlite3Static): Promise<Omit<PackToo
     },
     databases: {
       // (The worker that filled it, or the page before this one, may hold it for a moment more.)
-      open: (id) => patiently(() => openFoodsFile(sqlite3, id), { forMs: 2000 }),
+      open: async (id) => whole(await patiently(() => openFoodsFile(sqlite3, id), { forMs: 2000 })),
       ids: foodsFiles,
       remove: removeFoodsFile,
     },
