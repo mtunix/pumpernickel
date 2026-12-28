@@ -222,7 +222,8 @@ describe('left with something typed and not saved', () => {
     await saving.release()
     expect((await api.get('/api/profile?date=2026-11-20')).body.pal).toBe(1.6)
     render(<ProfilePage today="2026-11-17" />)
-    expect(await pal()).toHaveValue('1.4') // today's
+    // (What was typed is there until the page hears that it is saved and has read the settings again, as below.)
+    await vi.waitFor(async () => expect(await pal()).toHaveValue('1.4')) // today's
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
   })
 
@@ -235,7 +236,7 @@ describe('left with something typed and not saved', () => {
     expect(await pal()).toHaveValue('1.6')
     await saving.release()
     await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument())
-    expect(await pal()).toHaveValue('1.4') // today's
+    await vi.waitFor(async () => expect(await pal()).toHaveValue('1.4')) // today's
     expect(screen.getByText(/Other settings apply from 20 Nov\./)).toBeInTheDocument() // read again
     expect((await api.get('/api/profile?date=2026-11-20')).body.pal).toBe(1.6)
   })

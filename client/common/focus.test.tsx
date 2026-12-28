@@ -36,11 +36,11 @@ const focused = () => document.activeElement?.textContent
 test('a row gone, the focus is on the one in its place, after the last on the one before, and with none left on what is given', async () => {
   render(<Rows ids={[1, 2, 3]} />)
   await remove(2)
-  expect(focused()).toBe('Delete 3')
+  await vi.waitFor(() => expect(focused()).toBe('Delete 3')) // (the row goes a moment after the click)
   await remove(3)
-  expect(focused()).toBe('Delete 1')
+  await vi.waitFor(() => expect(focused()).toBe('Delete 1'))
   await remove(1)
-  expect(focused()).toBe('Add')
+  await vi.waitFor(() => expect(focused()).toBe('Add'))
 })
 
 test('a row that stays keeps the focus', async () => {
