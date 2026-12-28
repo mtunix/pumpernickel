@@ -143,7 +143,8 @@ them (units, language & format, adding a theme, the tests).
   `records.ts` (personal records), `stall.ts` (an exercise's sessions, for whether it is in a stall), `review.ts` (a
   week in short, for the check-in), `setting.ts` (an exercise's setting over time and its level-ups), `bands.ts` (the
   bands you own), `gyms.ts` (the gyms you boulder in and their colours), `climbs.ts` (the boulders of a session),
-  `skills.ts` (the skills a person follows, and what is read to say how far they are),
+  `skills.ts` (the skills a person follows, and what is read to say how far they are), `skill-step.ts` (`moveStep`:
+  another step of a skill in the plan),
   `starter.ts` (adds the starter content as ordinary rows); their rules are `shared/training/rules.ts`, `bands.ts`,
   `climbs.ts` and `stall.ts` there. Each topic's routes are in its `.routes.ts`:
   `plan.routes.ts` (`/api/groups`, `/api/plans`, `/api/holidays`, `/api/plan`), `exercises.routes.ts`

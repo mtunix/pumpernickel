@@ -18,6 +18,7 @@ import {
   setsAsked,
   stepSessions,
   type JudgedExercise,
+  type StepExercise,
   type StepSession,
 } from './sessions.ts'
 import type { Need, Skill, SkillStep, Target } from './skills.ts'
@@ -51,7 +52,10 @@ export type LinePoint = { date: string; exercise: string; level: number; amount:
 
 export type SkillDetail = SkillSummary & { needs: NeedAnswer[]; steps: StepAnswer[]; line: LinePoint[] }
 
-/** What moving to a step did: the person's exercise, the plan it is in now and from when, or after which holiday. */
+/**
+ * What moving to a step did: the person's exercise, the plan it is in now (the first that has it) and from when; and the
+ * last day of the holiday it starts in, whose own week goes on until then (null: none).
+ */
 export type StepMoved = { exerciseId: number; planId: number; startsOn: string; holidayUntil: string | null }
 
 /**
@@ -105,11 +109,20 @@ function summaryOf(skill: Skill, steps: PlacedStep[], followed: boolean): SkillS
   return { id: skill.id, followed, step, level: levelOf(skill, step), levels: levelsOf(skill), done }
 }
 
+/**
+ * Of the person's exercises that are one step the one to go on with: a planned one before others, then one that can be
+ * judged, else the first; undefined without any.
+ */
+export function goOnWith<E extends StepExercise>(mine: readonly E[], isPlanned: (exercise: E) => boolean): E | undefined {
+  const rank = (exercise: E) => (isPlanned(exercise) ? 2 : 0) + (isTracked(exercise) ? 1 : 0)
+  return mine.toSorted((a, b) => rank(b) - rank(a) || a.id - b.id)[0]
+}
+
 /** A step with what the person logged and plans of it. */
 type PlacedStep = SkillStep & {
   level: number
   sessions: StepSession[]
-  /** The person's exercise to go on with: not archived, a planned one before others, then one that can be judged. */
+  /** The person's exercise to go on with, not archived (goOnWith). */
   inUse?: OwnExercise
   planned: number[]
   isTraining: boolean
@@ -122,13 +135,15 @@ function placedSteps(skill: Skill, { own, planned, on }: SkillInputs): PlacedSte
   const steps = skill.steps.map((step) => {
     const mine = own.filter(({ libraryId }) => libraryId === step.exercise)
     const weekdaysOf = ({ id }: OwnExercise) => planned.filter(({ exerciseId }) => exerciseId === id).map(({ weekday }) => weekday)
-    const rank = (exercise: OwnExercise) => (weekdaysOf(exercise).length ? 2 : 0) + (isTracked(exercise) ? 1 : 0)
     const sessions = stepSessions(mine)
     return {
       ...step,
       level: levelOf(skill, step.exercise),
       sessions,
-      inUse: mine.filter(({ archived }) => !archived).sort((a, b) => rank(b) - rank(a) || a.id - b.id)[0],
+      inUse: goOnWith(
+        mine.filter(({ archived }) => !archived),
+        (exercise) => weekdaysOf(exercise).length > 0,
+      ),
       planned: [...new Set(mine.flatMap(weekdaysOf))].sort(),
       lastDone: mine
         .flatMap((exercise) => doneFor(exercise, step.target))

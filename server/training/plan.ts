@@ -10,7 +10,7 @@ import { type Equipment, equipmentIn, equipmentText } from '../../shared/trainin
 import { Exercise, KeptApart, Plan, PlanEntry, SetLog } from './entities.ts'
 import { compareText, insertIfNew, plainRows, rowId } from '../platform/orm-types.ts'
 
-type PlanRow = { id: number; startsOn: string; note: string }
+export type PlanRow = { id: number; startsOn: string; note: string }
 
 /**
  * A holiday: the id of its plan, its first and last day (YYYY-MM-DD), a note, the exercises it keeps apart (ids) and what
@@ -227,13 +227,19 @@ export const exercisesPlannedBefore = async (em: EntityManager, date: string) =>
 
 /** The usual plan that applies on date and the later ones, and the holidays not ended by then (ids). */
 async function plansFrom(em: EntityManager, date: string) {
-  const plans = await plansByStart(em)
   const holidays = (await holidaysOf(em)).filter((holiday) => compareText(holiday.endsOn, date) >= 0)
-  return [
-    planIdIn({ plans, holidays: [] }, date),
-    ...plans.filter((plan) => compareText(plan.startsOn, date) > 0).map((plan) => plan.id),
-    ...holidays.map((holiday) => holiday.id),
-  ].filter((id) => id !== undefined)
+  return [...(await usualPlansFrom(em, date)), ...holidays].map(({ id }) => id)
+}
+
+/** The usual plan that applies on date and the later ones, in their order. */
+export async function usualPlansFrom(em: EntityManager, date: string): Promise<PlanRow[]> {
+  return usualPlansIn(await plansByStart(em), date)
+}
+
+/** Of the usual plans (by start) the one that applies on date and the later ones. */
+export function usualPlansIn(plans: PlanRow[], date: string) {
+  const inForce = planIdIn({ plans, holidays: [] }, date)
+  return plans.filter((plan) => plan.id === inForce || compareText(plan.startsOn, date) > 0)
 }
 
 /** The id of the plan chosen, if there is such a plan. */

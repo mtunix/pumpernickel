@@ -245,7 +245,30 @@
   - **Not judged** (`tracked: false`): your exercise logs only its sets or boulders, or counts reps where the library
     counts seconds. It stands at nothing and is reached by no session, but is in training and passes steps like others.
     Several of your exercises linked to one step count together by date, archived ones too; the one to go on with is a
-    planned one, else one that can be judged, else the first.
+    planned one, else one that can be judged, else the first (`goOnWith`).
+  - **Moving a step**, up or back: `POST /api/skills/:id/step` (`server/training/skill-step.ts`) with `{ to, from }`, the
+    library ids of two steps, puts `to` in the place of `from` in the usual plan; with `{ to, weekdays }` (1 Monday to 7,
+    at least one) it puts `to` on these days. 200 `{ exerciseId, planId, startsOn, holidayUntil }`. All in one
+    transaction: a refused or failed one leaves nothing behind.
+    - **From when**: today; tomorrow once sets of `from` are logged today, so today still shows what was planned.
+    - **Which plan**: the usual one in force then is followed by a new one from that day (as Plan's "new plan", a copy)
+      with the note "Front lever: Advanced tuck front lever", the goal's and the step's name. So past days keep the step
+      they had. When that plan starts on that day itself, or a later plan is there already (a new one starts after the
+      last), the plan is changed in place and no other made, and later ones with it: with a later plan, the days since
+      that plan's start then show the new step as planned; so do the days before the very first plan, which it applies to
+      as well, when that one starts today. Moving on from there changes the note a move gave it to the new step's; a note
+      of your own is never touched. So two moves on a day make one plan.
+    - **In a week**: each entry of `from`, on any weekday, gets `to` with the reps of a new step (below); its sets, notes,
+      place and optional stay, its minutes go. A day has `to` once: where it is already the entry of `from` goes instead,
+      as does a second one. A new weekday's entry is at the end of the day, with the target's sets, unless that day has
+      `to`.
+    - **Your exercise**: the one linked to `to` the skill shows (below), else an archived one, which is restored, else it
+      is added from the library; one that has only its name is linked to it, or the app would not know it for the step.
+    - **Holidays** keep their own week; `holidayUntil` is the last day of the one it starts in, else null.
+    - `planId` is the first plan with the step, `startsOn` the day from which that is in force. Asked again there is
+      nothing of `from` left (or each day has `to`): the same answer, nothing changed.
+    - 400: a `to` or `from` that is no step of the skill, both the same, both or neither of `from` and `weekdays`; 409:
+      neither `from` nor `to` is in the usual plan from then on, so there are days to choose.
   - **Reps of a new step** (`plannedReps`): from 60 % of the target, rounded up, to the target: 5–8, 3–5, 2–3, 9–15 s,
     8–12 s, 6–10 s, 18–30 s.
   - **Best and the line**: a session's share of the target is the mean over the sets it asks for, the best ones without

@@ -507,6 +507,7 @@ function sameKeys(a: Ids, b: Ids): Call[] {
     call('post', '/api/milestones', { date: '2026-11-01', note: 'Ann first climb' }),
     call('put', '/api/skills/front-lever/followed'), // A follows it too
     call('delete', '/api/skills/wall-handstand/followed'),
+    call('post', '/api/skills/front-lever/step', { to: 'tuck-front-lever', weekdays: [1, 2] }),
     call('post', '/api/bands', { name: 'Ann Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1 }),
     call('post', '/api/gyms', { name: 'Ann hall', colours: [{ name: 'Ann yellow', swatch: 'yellow' }] }),
     call('put', `/api/bands/${b.band}`, { name: 'Ann Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1, archived: false }),
@@ -836,6 +837,7 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
     'GET /api/skills/:id',
     'PUT /api/skills/:id/followed',
     'DELETE /api/skills/:id/followed',
+    'POST /api/skills/:id/step',
     'DELETE /api/auth/sessions/:id',
     'DELETE /api/auth/identities/:id',
     'PUT /api/auth/passkeys/:id',

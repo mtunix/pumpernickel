@@ -248,6 +248,8 @@ export const en = {
     noSuchEntry: 'There is no such plan entry.',
     noSuchMilestone: 'There is no such milestone.',
     noSuchSkill: 'There is no such skill.',
+    /** from, to: the names of the library's exercises */
+    noStepPlanned: (from: string, to: string) => `Neither ${from} nor ${to} is in your plan. Choose the days for ${to}.`,
     exerciseName: 'Give the exercise a name.',
     copyName: 'Give the copy a name.',
     /** max: 80 */

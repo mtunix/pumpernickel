@@ -12,7 +12,7 @@ import { usualPlanIdOn } from './plan.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './entities.ts'
 import { isLibraryId } from './exercises.ts'
 import { equipmentText } from '../../shared/training/starter/equipment.ts'
-import { groupsOf } from '../../shared/training/starter/exercises.ts'
+import { groupsOf, type StarterExerciseId } from '../../shared/training/starter/exercises.ts'
 import { localStarter, type LocalStarterExercise } from '../../shared/training/starter/localized.ts'
 import type { TemplateId } from '../../shared/training/starter/templates.ts'
 
@@ -70,6 +70,64 @@ function* namesFor({ name, aliases = [] }: LocalStarterExercise) {
   for (let n = 2; ; n++) yield `${name} ${n}`
 }
 
+/** Adds muscle groups not there yet, by name; how many there were to add. */
+async function addGroups(em: EntityManager, names: string[]) {
+  let added = 0
+  for (const name of names) if (await insertIfNew(em, MuscleGroup, { name })) added++
+  return added
+}
+
+/**
+ * Adds library exercises the person hasn't yet, with their groups (which are there: addGroups). The person's own one of
+ * each, by library id, and how many were added.
+ */
+async function addExercises(em: EntityManager, exercises: LocalStarterExercise[]) {
+  const groupIds = new Map((await em.find(MuscleGroup, {})).map((group) => [group.name, group.id]))
+  const own = await linkedExercises(em, exercises)
+  let added = 0
+  for (const e of exercises) {
+    if (own.has(e.id)) continue // there already, under whatever name: left as it is, its groups too
+    const columns = {
+      measure: e.measure ?? 'reps',
+      track: e.track,
+      assisted: e.assisted ? 1 : 0,
+      easier: e.easier ?? null,
+      bodyweight: e.bodyweight ? 1 : 0,
+      ownEffort: e.ownEffort ? 1 : 0,
+      activityCode: e.activityCode,
+      minutesPerSet: e.minutesPerSet,
+      libraryId: e.id,
+      equipment: equipmentText(e.needs),
+    }
+    for (const name of namesFor(e)) {
+      const id = (await insertIfNew(em, Exercise, { name, ...columns }))?.id
+      const [named] = await plainRows(em, Exercise, { name }, { fields: [...ownFields] })
+      // The name is another library exercise's, renamed to it: that one is not this one, so it takes its next name.
+      if (id === undefined && named.libraryId !== e.id && isLibraryId(named.libraryId)) continue
+      own.set(e.id, named)
+      if (id === undefined) break // one of its name is there already: left as it is too, linked to nothing
+      added++
+      for (const group of groupsOf(e))
+        await em.insert(ExerciseGroup, { exerciseId: id, groupId: groupIds.get(group)!, secondary: e.secondary.includes(group) ? 1 : 0 })
+      break
+    }
+  }
+  return { own, added }
+}
+
+/** The library exercise of an id, named in the language now. */
+export const libraryEntry = (id: StarterExerciseId) => libraryExercise(id)!
+
+/**
+ * Adds one library exercise and its groups as addStarter does: the person's own one afterwards, which may be one of its
+ * name linked to nothing. In the caller's transaction.
+ */
+export async function addFromLibrary(em: EntityManager, id: StarterExerciseId): Promise<Own> {
+  const exercise = libraryEntry(id)
+  await addGroups(em, groupsOf(exercise))
+  return (await addExercises(em, [exercise])).own.get(id)!
+}
+
 /**
  * Adds what was asked for in one transaction. Plan entries only go into the usual plan that applies today (also during
  * a holiday), and only while it has none: otherwise refused, before anything is added.
@@ -90,38 +148,9 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
     const planId = await usualPlanIdOn(em, localDate())
     if (template?.days.length && (await em.count(PlanEntry, { planId })) > 0) return { refused: 'plan not empty' } as const
 
-    const result: StarterResult = { groups: 0, exercises: 0, entries: 0 }
-    for (const name of groups) if (await insertIfNew(em, MuscleGroup, { name })) result.groups++
-
-    const groupIds = new Map((await em.find(MuscleGroup, {})).map((group) => [group.name, group.id]))
-    const own = await linkedExercises(em, exercises)
-    for (const e of exercises) {
-      if (own.has(e.id)) continue // there already, under whatever name: left as it is, its groups too
-      const columns = {
-        measure: e.measure ?? 'reps',
-        track: e.track,
-        assisted: e.assisted ? 1 : 0,
-        easier: e.easier ?? null,
-        bodyweight: e.bodyweight ? 1 : 0,
-        ownEffort: e.ownEffort ? 1 : 0,
-        activityCode: e.activityCode,
-        minutesPerSet: e.minutesPerSet,
-        libraryId: e.id,
-        equipment: equipmentText(e.needs),
-      }
-      for (const name of namesFor(e)) {
-        const id = (await insertIfNew(em, Exercise, { name, ...columns }))?.id
-        const [named] = await plainRows(em, Exercise, { name }, { fields: [...ownFields] })
-        // The name is another library exercise's, renamed to it: that one is not this one, so it takes its next name.
-        if (id === undefined && named.libraryId !== e.id && isLibraryId(named.libraryId)) continue
-        own.set(e.id, named)
-        if (id === undefined) break // one of its name is there already: left as it is too, linked to nothing
-        result.exercises++
-        for (const group of groupsOf(e))
-          await em.insert(ExerciseGroup, { exerciseId: id, groupId: groupIds.get(group)!, secondary: e.secondary.includes(group) ? 1 : 0 })
-        break
-      }
-    }
+    const result: StarterResult = { groups: await addGroups(em, groups), exercises: 0, entries: 0 }
+    const { own, added } = await addExercises(em, exercises)
+    result.exercises = added
 
     for (const day of template?.days ?? [])
       for (const [index, entry] of day.entries.entries()) {

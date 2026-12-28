@@ -193,6 +193,7 @@ export const de: ServerMessages = {
     noSuchEntry: 'Diesen Planeintrag gibt es nicht.',
     noSuchMilestone: 'Diesen Meilenstein gibt es nicht.',
     noSuchSkill: 'Diesen Skill gibt es nicht.',
+    noStepPlanned: (from, to) => `Weder ${from} noch ${to} steht in deinem Plan. Wähle die Tage für ${to}.`,
     exerciseName: 'Gib der Übung einen Namen.',
     copyName: 'Gib der Kopie einen Namen.',
     exerciseNameLong: (max) => `Der Name einer Übung hat höchstens ${max} Zeichen.`,

@@ -264,6 +264,11 @@ export async function linkExercise(
   })
 }
 
+/** Takes an exercise out of the archive, as it was; the plan entries that went with archiving it stay gone. */
+export async function restoreExercise(em: EntityManager, id: number) {
+  await em.nativeUpdate(Exercise, { id }, { archived: 0 })
+}
+
 /**
  * Deletes an exercise; its groups, plan entries and logged sets go with it (ON DELETE CASCADE). One transaction.
  * unusedOn: only while it is unused on that day (usedExercises), as the person was told that nothing is lost.

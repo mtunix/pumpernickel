@@ -24,13 +24,16 @@ export type StepSession = {
   levels: { exerciseId: number; setting?: Setting | null; value: number | null }[]
 }
 
+/** What says whether an exercise can be judged as a step (isTracked). */
+export type StepExercise = Pick<JudgedExercise, 'id' | 'libraryId' | 'track' | 'measure'>
+
 const measures = new Map<string, string>(starterExercises.map(({ id, measure = 'reps' }) => [id, measure]))
 
 /** Whether what an exercise counts is what its library exercise does, so an amount means the same. */
-export const countsAlike = ({ libraryId, measure }: JudgedExercise) => measures.get(libraryId ?? '') === measure
+export const countsAlike = ({ libraryId, measure }: StepExercise) => measures.get(libraryId ?? '') === measure
 
 /** Whether an exercise's sessions can be held against a target: it notes an amount per set, and the library's. */
-export const isTracked = (exercise: JudgedExercise) => isRanked(exercise.track) && countsAlike(exercise)
+export const isTracked = (exercise: StepExercise) => isRanked(exercise.track) && countsAlike(exercise)
 
 /**
  * Whether a set was done with help: a negative kg, or bands where they help. Not only by what the exercise logs now
