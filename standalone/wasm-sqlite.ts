@@ -51,6 +51,8 @@ export function wasmDialect({ capi }: Pick<Sqlite3Static, 'capi'>, db: Database)
 const folder = 'pumpernickel'
 export const poolFolder = `.${folder}`
 export const databaseFile = '/training.db'
+/** The files the pool has, SQLite's own number: the database, its journal, and some to spare. */
+const poolFiles = 6
 
 /**
  * Opens training.db in the browser's private files (the pool of SQLite's "opfs-sahpool"), made when it isn't there. Only
@@ -67,5 +69,8 @@ export async function openInBrowser(sqlite3: Sqlite3Static) {
     forceReinitIfPreviouslyFailed: true,
   }
   const pool = await sqlite3.installOpfsSAHPoolVfs(options)
+  // A pool has its files made at the first start only. When that was cut short there are too few, for good: none for
+  // the journal, and then nothing can be written.
+  await pool.reserveMinimumCapacity(poolFiles)
   return { pool, db: new pool.OpfsSAHPoolDb(databaseFile) }
 }

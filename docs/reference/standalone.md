@@ -104,6 +104,8 @@ start does what a server's start does (`server/start.ts`).
   SQLite's own opening of the browser's files deletes them all after a failure unless told `preserveOnInitFailure`.
 - **The storage is asked for first**, with a time limit of 3 s: a private window has none, and in WebKit SQLite would
   wait for it for ever.
+- **A first start cut short** leaves fewer files than SQLite's pool needs, and SQLite only makes them when there are
+  none. So each start makes those that are missing (`first-start.test.ts` ends a first start at each of them).
 - **Opening is tried again** every 50 ms for 8 s, whatever the error: after a reload the worker before may hold the
   files a moment longer.
 - **When it can't start**, a page says why: no storage here (a private window, or a browser too

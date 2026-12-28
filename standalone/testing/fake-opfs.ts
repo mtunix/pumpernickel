@@ -6,7 +6,7 @@ import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm'
 
 /** What a file holds: as written, and as last flushed (what is left when the power goes). */
 type Content = { now: Uint8Array; flushed: Uint8Array }
-type Write = 'write' | 'truncate' | 'flush'
+type Write = 'write' | 'truncate' | 'flush' | 'create'
 
 class Handle {}
 
@@ -76,6 +76,7 @@ class FakeFolder extends Handle {
   async #get<T>(name: string, create: boolean | undefined, make: () => T) {
     if (!this.entries.has(name)) {
       if (!create) throw Object.assign(new Error(`${name} is not there`), { name: 'NotFoundError' })
+      this.#disk.happens('create')
       this.entries.set(name, make() as never)
     }
     return this.entries.get(name) as T
@@ -92,7 +93,7 @@ class FakeFolder extends Handle {
 /** The files of one browser. */
 export class FakeOpfs {
   root = new FakeFolder(this)
-  /** Every change of a file from now on, counted; onChange hears the number before it happens, and may throw. */
+  /** Every change of a file from now on (its making too), counted; onChange hears the number before it happens, and may throw. */
   changes = 0
   /** Whether what was flushed is kept apart, for copy({ powerCut }). */
   keepsFlushed = false
