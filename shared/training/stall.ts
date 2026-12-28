@@ -7,8 +7,8 @@ import { beats, bestOf, compareLoad, isHarder, isRanked, rankingOf, type BandEnd
 
 /** Sessions in a row without progress that make a stall. */
 export const stallSessions = 4
-/** Days between two sessions from which on the later one starts anew. */
-const breakDays = 21
+/** Days between two sessions from which on the later one starts anew (also between two that reach a step of a skill). */
+export const breakDays = 21
 /** The share of its load a session has to drop to be a lighter one on purpose. */
 const lighterShare = 0.05
 /** How long a lighter week goes, and then the way back from it. */

@@ -185,6 +185,65 @@
   - The **needs** are what usually comes first. They block nothing.
   - The targets are coaching conventions, not measured values. An id is permanent. An exercise is a step of at most one
     skill, every step leads to its goal, and no order goes against a family's (`skills.test.ts`).
+  - **Reaching a target** (`sessions.ts`), from the sessions the stall goes by (a date's sets with something noted): a
+    session reaches it when enough of its sets without help are at least the amount.
+    - Enough sets: as many as planned (the lower end of "2–3") or as noted that day, whichever is more, but at least 2
+      and never more than the target's. Tuck, 3 × 15 s: 15, 15 reaches it with 2 sets planned and not with 3; 15, 15, 12
+      doesn't with 2 planned either; 15, 15, 15, 9 does. For 1 × 5 s one set is enough.
+    - With help is a set with a negative kg, or with bands where they help (Assisted, see Bands), also from when the
+      exercise still logged bands. It counts as noted, but never reaches the target.
+    - A session **cut short** (see Stall) is passed over unless it reached the target. A set without its reps or seconds
+      counts as not done.
+    - **In a row** are two neighbouring sessions that both reach it, fewer than 21 days apart (the stall's break), the
+      later one at the same setting or a harder one: pike push-ups 8, 8, 8 at 60 cm and then at 55 cm are, at 55 and
+      then 60 cm they are not.
+    - **Too hard** is a session whose best set, with help or without, is below a third of the target: under 5 s for the
+      tuck, under 1.67 s for the front lever, under 1 rep for the negatives.
+  - **On the Training day** (`daySkill` in `standing.ts`) a step of a followed skill stands at one of these, from the
+    sessions before the date and what the plan in force on it holds on any weekday. The amount asked is `upTo`: the
+    target's, or the top of the planned range when that is higher. Planned 5–8 s, the tuck asks 15 s; planned 12–20 s,
+    20 s.
+    - **ready** for the next step: the last two sessions reached it in a row, the last fewer than 21 days ago: 15, 15, 15
+      then 16, 15, 15. From the advanced tuck there are two to choose from. **once**: only the last one did, or the two
+      are not in a row. Neither for the goal.
+    - **back**: the last two sessions were too hard, fewer than 21 days apart and the last fewer than 21 days ago: the
+      advanced tuck (3 × 12 s) at 3, 3 then 3, 2. It leads to the step before, of several to those done before, or to all
+      of them when none was. Never for the first step.
+    - Else nothing; nor when a step it would lead to is in the plan already, nor ready or once when any later one is (a
+      tuck kept to warm up for the straddle).
+    - **Each move starts the count anew**: a day with a step it would lead to, between the two sessions or since the last,
+      parts them. So after the tuck on 5 and 8 October, 15 s each, the advanced tuck on 12 and 15 October, too hard, and
+      back to the tuck, its first good session is once and the second ready; without this it would be ready
+      at once, and the advanced tuck, moved up to again, be sent back at once. On the same day as the session it changes
+      nothing.
+  - **The states of the steps** (`answers.ts`), the first that applies. Here the target's amount alone counts, and the
+    plan says nothing of the number of sets (two at 15 s reach the tuck's, however many are planned):
+    - *reached*: two sessions in a row at some time; the goal: one session, or a milestone of as many reps or seconds
+      without help;
+    - *training*: in the usual plan in force; only when none of the skill's steps is, done in the last 21 days;
+    - *passed*: a step after it is reached, in training or was ever done (the straddle passes both tucks, not the one leg);
+    - *open*.
+    - A day that was too hard is only a try: it is no training and passes nothing. So 1 s of a front lever for fun leaves
+      a beginner at the tuck. With nothing noted, a day with a set done counts.
+  - **The step you are on** is the last one in training, also when it is reached already: you are on it until you move,
+    and after going back you are on the easier one, though the harder one was done last week. Training none, it is the one
+    after the furthest reached or passed (of two the one done last, else the first), the goal once that is reached, or
+    the first step. After a year's break from the straddle that is the straddle.
+  - **A need is met** by one session that reached it, by a milestone of its amount, or by a harder exercise done with one
+    rep or second and without help: one later in its family (see Variations), or a later step of a skill it is a step of.
+    One weighted pull-up meets pull-up 1 × 8, noted as a weighted pull-up or as a pull-up with kg; a weighted pull-up
+    without kg is no harder one.
+  - **Not judged** (`tracked: false`): your exercise logs only its sets or boulders, or counts reps where the library
+    counts seconds. It stands at nothing and is reached by no session, but is in training and passes steps like others.
+    Several of your exercises linked to one step count together by date, archived ones too; the one to go on with is a
+    planned one, else one that can be judged, else the first.
+  - **Reps of a new step** (`plannedReps`): from 60 % of the target, rounded up, to the target: 5–8, 3–5, 2–3, 9–15 s,
+    8–12 s, 6–10 s, 18–30 s.
+  - **Best and the line**: a session's share of the target is the mean over the sets it asks for, the best ones without
+    help, each at most 1 and a missing one 0. Best is the session with the highest share, the latest of equals. The line
+    has a point per day, the step's level plus the share, at most 0.99: 6, 6, 6 s of the advanced tuck's 12 s is 2.5, a
+    finished tuck 1.99, below any day of the advanced tuck. Of two steps on a day the higher one counts. Days with help
+    only are left out.
 - **% of body weight**: exercises with "kg added to body weight" (weighted ones; pull-ups, hangs, lock-offs, dips are
   marked when the column is added, `exercises.bodyweight`) show sets as (body + kg) / body, with the 7-day average
   weight of the set's date (`bodyKg` in the day, last time, the record, sessions and records): on Today's "Last time"

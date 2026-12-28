@@ -1,0 +1,296 @@
+// A skill as the API answers it (docs/reference/how-it-counts.md, "Skills"): the state of each step, the one a person
+// is on, the needs, the best session and the line, from what they logged and plan. Expected values are the spec's.
+import type { SetValues } from '../rules.ts'
+import { exercisesOf, skillDetail, skillSummary, type OwnExercise } from './answers.ts'
+import { skillOf } from './graph.ts'
+
+const set = (reps: number, more: Partial<SetValues> = {}): SetValues => ({ reps, weightKg: null, easierReps: null, timedReps: null, bands: null, ...more })
+type Log = Record<string, number[] | { sets: SetValues[]; setting?: number; cutShort?: boolean }>
+type Own = Partial<Omit<OwnExercise, 'sessions'>> & { log?: Log }
+
+const inSeconds = ['hollow-hold', 'chest-to-wall-handstand']
+let ids = 0
+/** One of the person's exercises, logged as its library exercise is, with its sets by date. */
+function own(libraryId: string, { log = {}, ...more }: Own = {}): OwnExercise {
+  const sessions = Object.entries(log).map(([date, given]) => {
+    const { sets, setting = null, cutShort = false } = Array.isArray(given) ? { sets: given.map((n) => set(n)) } : given
+    return { date, sets, setting, rpe: null, bodyKg: null, cutShort }
+  })
+  const measure = libraryId.endsWith('front-lever') || inSeconds.includes(libraryId) ? 'seconds' : 'reps'
+  return { id: ++ids, libraryId, track: 'amount', measure, archived: false, sessions, milestones: [], doneOn: Object.keys(log), ...more }
+}
+
+const [frontLever, handstandPushUp, wallHandstand] = ['front-lever', 'handstand-push-up', 'wall-handstand'].map((id) => skillOf(id)!)
+const today = '2026-10-19'
+/** The detail of a skill today. plan: the weekdays each of the exercises is planned on, in their order. */
+const detail = (skill = frontLever, exercises: OwnExercise[] = [], plan: number[][] = [], on = today) =>
+  skillDetail(skill, {
+    own: exercises,
+    planned: plan.flatMap((weekdays, i) => weekdays.map((weekday) => ({ exerciseId: exercises[i].id, weekday }))),
+    followed: true,
+    on,
+  })
+const states = (...args: Parameters<typeof detail>) => detail(...args).steps.map(({ state }) => state)
+/** The states, and the step the person is on. */
+const place = (...args: Parameters<typeof detail>) => [...states(...args), detail(...args).step]
+
+const tuck = 'tuck-front-lever'
+const advanced = 'advanced-tuck-front-lever'
+const oneLeg = 'one-leg-front-lever'
+const straddle = 'straddle-front-lever'
+const lever = 'front-lever'
+const full = [15, 15, 15]
+const twice = { '2026-10-05': full, '2026-10-08': full }
+
+describe('the states and the step one is on', () => {
+  test('nothing logged or planned: the first step, all of them open', () => {
+    expect(place()).toEqual(['open', 'open', 'open', 'open', 'open', tuck])
+    expect(skillSummary(frontLever, { own: [], planned: [], followed: false, on: today })).toEqual({
+      id: 'front-lever',
+      followed: false,
+      step: tuck,
+      level: 1,
+      levels: 4,
+      done: false,
+    })
+  })
+
+  test('reached: two sessions in a row at some time, by the target alone, whatever is planned', () => {
+    const log = { '2025-03-03': [15, 15], '2025-03-10': [15, 15] } // two sets are enough, however many are planned
+    expect(states(frontLever, [own(tuck, { log })])[0]).toBe('reached')
+    expect(states(frontLever, [own(tuck, { log: { '2025-03-03': full, '2025-03-24': full } })])[0]).toBe('open') // 21 days between
+    expect(states(frontLever, [own(tuck, { log: { '2025-03-03': full, '2025-03-23': full } })])[0]).toBe('reached') // 20
+    expect(states(frontLever, [own(tuck, { log: { '2025-03-03': full, '2025-03-05': [15, 15, 14], '2025-03-07': full } })])[0]).toBe('open')
+  })
+
+  test('on the planned step, also once it is reached, until one moves', () => {
+    expect(place(frontLever, [own(tuck)], [[1, 4]])).toEqual(['training', 'open', 'open', 'open', 'open', tuck])
+    expect(place(frontLever, [own(tuck, { log: twice })], [[1, 4]])).toEqual(['reached', 'open', 'open', 'open', 'open', tuck])
+    expect(place(frontLever, [own(tuck, { log: twice }), own(advanced)], [[], [1, 4]])).toEqual(['reached', 'training', 'open', 'open', 'open', advanced])
+  })
+
+  test('of two steps planned at once, the later one', () => {
+    expect(place(frontLever, [own(advanced), own(tuck)], [[4], [1]])).toEqual(['training', 'training', 'open', 'open', 'open', advanced])
+  })
+
+  test('back a step: on the planned one, though the harder one was done last week', () => {
+    const harder = own(advanced, { log: { '2026-10-12': [6, 5], '2026-10-15': [5, 5] } })
+    expect(place(frontLever, [own(tuck, { log: twice }), harder], [[1, 4]])).toEqual(['reached', 'open', 'open', 'open', 'open', tuck])
+  })
+
+  test('someone who starts at the third step has passed those before it', () => {
+    expect(place(frontLever, [own(oneLeg)], [[1]])).toEqual(['passed', 'passed', 'training', 'open', 'open', oneLeg])
+    expect(place(frontLever, [own(straddle)], [[1]])).toEqual(['passed', 'passed', 'open', 'training', 'open', straddle]) // beside the one leg, not after it
+  })
+
+  test('nothing planned: what was done in the last 21 days, then the one after the furthest', () => {
+    const list = [own(tuck, { log: twice }), own(advanced, { log: { '2026-10-12': [8, 8, 8] } })]
+    expect(place(frontLever, list, [], '2026-11-01')).toEqual(['reached', 'training', 'open', 'open', 'open', advanced]) // 20 days ago
+    expect(place(frontLever, list, [], '2026-11-02')).toEqual(['reached', 'open', 'open', 'open', 'open', advanced])
+    expect(place(frontLever, [list[0]], [], '2026-10-28')).toEqual(['reached', 'open', 'open', 'open', 'open', tuck])
+    expect(place(frontLever, [list[0]], [], '2026-10-29')).toEqual(['reached', 'open', 'open', 'open', 'open', advanced])
+  })
+
+  test('back after a year: the step after the furthest, of two the one done last', () => {
+    const on = (...ids: string[]) => ids.map((id) => own(id, { log: { '2025-10-06': [8, 8, 8] } }))
+    expect(place(frontLever, on(tuck, advanced, straddle))).toEqual(['passed', 'passed', 'open', 'open', 'open', straddle])
+    expect(place(frontLever, on(tuck, advanced))).toEqual(['passed', 'open', 'open', 'open', 'open', advanced])
+    expect(place(frontLever, [own(oneLeg, { log: { '2025-10-06': [10, 10, 10], '2025-10-09': [10, 10, 10] } })])).toEqual([
+      'passed',
+      'passed',
+      'reached',
+      'open',
+      'open',
+      lever,
+    ])
+  })
+
+  test('a try under a third of the target, for fun, is no training and passes nothing', () => {
+    const tried = (seconds: number) => place(frontLever, [own(lever, { log: { '2026-10-15': [seconds] } })])
+    expect(tried(1)).toEqual(['open', 'open', 'open', 'open', 'open', tuck])
+    expect(tried(2)).toEqual(['passed', 'passed', 'passed', 'passed', 'training', lever])
+    expect(place(frontLever, [own(lever, { log: { '2026-10-15': [1] } })], [[1]]).at(-1)).toBe(lever) // planned, it is
+  })
+})
+
+describe('the goal', () => {
+  test('one session reaches it, and one is on it from then on', () => {
+    const done = detail(frontLever, [own(lever, { log: { '2025-06-02': [3, 5] } })])
+    expect(done).toMatchObject({ step: lever, level: 4, levels: 4, done: true })
+    expect(done.steps.map(({ state }) => state)).toEqual(['passed', 'passed', 'passed', 'passed', 'reached'])
+    expect(detail(frontLever, [own(lever, { log: { '2025-06-02': [4, 4] } })]).done).toBe(false)
+    const pushUps = (...amounts: number[]) => detail(handstandPushUp, [own('handstand-push-up', { log: { '2026-10-15': amounts } })]).done
+    expect([pushUps(5, 5, 5), pushUps(5, 5), pushUps(5, 5, 4), pushUps(5)]).toEqual([true, true, false, false])
+  })
+
+  test('done, one is still on an easier step that is planned', () => {
+    const list = [own('pike-push-up'), own('handstand-push-up', { log: { '2025-06-02': [5, 5, 5] } })]
+    expect(detail(handstandPushUp, list, [[1]])).toMatchObject({ step: 'pike-push-up', level: 1, done: true })
+  })
+
+  test('a milestone entered by hand reaches it, without help, but no other step', () => {
+    const milestone = (libraryId: string, reps: number, weightKg: number | null = null) =>
+      detail(frontLever, [own(libraryId, { milestones: [{ date: '2024-05-01', reps, weightKg }] })])
+    expect(milestone(lever, 5).done).toBe(true)
+    expect(milestone(lever, 4)).toMatchObject({ done: false, step: lever }) // done before: the others are passed
+    expect(milestone(lever, 1)).toMatchObject({ done: false, step: tuck }) // under a third of it: only a try
+    expect(milestone(lever, 5, -10).done).toBe(false)
+    expect(milestone(tuck, 30).steps[0].state).toBe('open')
+  })
+})
+
+describe('the exercises of one’s own', () => {
+  test('one of a step: the one in use, its weekdays; an archived one keeps its history only', () => {
+    const old = own(tuck, { archived: true, log: twice })
+    const untracked = own(tuck, { track: 'sets' })
+    const copy = own(tuck)
+    const steps = detail(frontLever, [old, copy], [[], [4, 1, 4]]).steps
+    expect(steps[0]).toMatchObject({ exerciseId: copy.id, tracked: true, planned: [1, 4], state: 'reached' })
+    expect(steps[1]).toEqual({
+      exercise: advanced,
+      target: { sets: 3, amount: 12 },
+      level: 2,
+      state: 'open',
+      exerciseId: null,
+      tracked: true,
+      planned: [],
+      best: null,
+    })
+    expect(detail(frontLever, [old]).steps[0].exerciseId).toBeNull()
+    expect(detail(frontLever, [own(tuck), copy], [[], [1]]).steps[0].exerciseId).toBe(copy.id) // of two, the planned one
+    expect(detail(frontLever, [untracked, copy]).steps[0].exerciseId).toBe(copy.id) // else one that can be judged
+  })
+
+  test('several of one step: their sessions together by date', () => {
+    const [a, b] = [own(tuck, { log: { '2026-10-05': [15], '2026-10-08': full } }), own(tuck, { log: { '2026-10-05': [15, 15] } })]
+    expect(states(frontLever, [a, b])[0]).toBe('reached')
+    expect(states(frontLever, [a])[0]).toBe('training') // one set on the 5th
+    // Changed from one to the other after a set: the day wasn't cut short, and missed.
+    const whole = own(tuck, { log: { ...twice, '2026-10-06': [9] } })
+    const short = own(tuck, { log: { '2026-10-06': { sets: [set(9)], cutShort: true } } })
+    expect(states(frontLever, [whole, short])[0]).toBe('training')
+    // A copy at a setting of its own is compared with itself alone.
+    const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' } as const
+    const pike = (setting: number, date: string) => own('pike-push-up', { setting: feet, log: { [date]: { sets: [set(8), set(8)], setting } } })
+    expect(states(handstandPushUp, [pike(40, '2026-10-05'), pike(60, '2026-10-08')])[0]).toBe('reached')
+  })
+
+  test('an easier setting the second time doesn’t reach it', () => {
+    const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' } as const
+    const at = (setting: number) => ({ sets: [set(8), set(8), set(8)], setting })
+    const pike = (first: number, second: number) =>
+      states(handstandPushUp, [own('pike-push-up', { setting: feet, log: { '2026-10-05': at(first), '2026-10-08': at(second) } })])[0]
+    expect([pike(60, 60), pike(60, 55), pike(55, 60)]).toEqual(['reached', 'reached', 'training'])
+  })
+
+  test('one that notes no amount can’t be judged, but is trained and passes those before it', () => {
+    const list = [own(advanced, { track: 'sets', log: { '2026-10-15': [12, 12, 12] } }), own(oneLeg, { track: 'sets', doneOn: ['2025-01-07'] })]
+    const { steps, line } = detail(frontLever, list)
+    expect(steps.map(({ state, tracked }) => [state, tracked])).toEqual([
+      ['passed', true],
+      ['training', false],
+      ['open', false],
+      ['open', true],
+      ['open', true],
+    ])
+    expect(steps[1].best).toBeNull()
+    expect(line).toEqual([])
+    const counted = { measure: 'reps', milestones: [{ date: '2026-10-01', reps: 20, weightKg: null }] }
+    expect(detail(frontLever, [own(lever, counted)]).done).toBe(false)
+    const inReps = own(tuck, { ...counted, log: twice })
+    expect(detail(frontLever, [inReps], [[1]]).steps[0]).toMatchObject({ tracked: false, state: 'training', best: null })
+  })
+})
+
+describe('what usually comes first', () => {
+  const needs = (skill = frontLever, exercises: OwnExercise[] = []) => detail(skill, exercises).needs
+  const met = (...args: Parameters<typeof needs>) => needs(...args).flatMap(({ exercise, met }) => (met ? [exercise] : []))
+
+  test('the skill’s, then those of its steps, open at first', () => {
+    expect(needs(handstandPushUp)).toEqual([
+      { exercise: 'push-up', target: { sets: 3, amount: 8 }, met: false, before: null },
+      { exercise: 'chest-to-wall-handstand', target: { sets: 3, amount: 30 }, met: false, before: 'negative-handstand-push-up' },
+    ])
+    expect(needs(wallHandstand)).toEqual([])
+  })
+
+  test('met by one session, however long ago, or by a milestone', () => {
+    expect(met(frontLever, [own('pull-up', { log: { '2024-05-01': [8] } }), own('inverted-row', { log: { '2024-05-01': [8, 8] } })])).toEqual([
+      'pull-up',
+      'inverted-row',
+    ])
+    expect(met(frontLever, [own('pull-up', { log: { '2024-05-01': [7, 7] } }), own('inverted-row', { log: { '2024-05-01': [8, 8, 7] } })])).toEqual([])
+    const milestones = [{ date: '2024-05-01', reps: 30, weightKg: null }]
+    expect(met(frontLever, [own('hollow-hold', { milestones }), own('pull-up', { milestones: [{ ...milestones[0], weightKg: -20 }] })])).toEqual([
+      'hollow-hold',
+    ])
+  })
+
+  test('met by a harder exercise of its family, done with a rep or more and without help', () => {
+    const weighted = (...sets: SetValues[]) => [own('weighted-pull-up', { track: 'weighted', log: { '2024-05-01': { sets } } })]
+    expect(met(frontLever, weighted(set(1, { weightKg: 20 })))).toEqual(['pull-up'])
+    expect(met(frontLever, weighted(set(0, { weightKg: 20 })))).toEqual([])
+    expect(met(frontLever, weighted(set(5, { weightKg: -20 })))).toEqual([])
+    expect(met(frontLever, weighted(set(3)))).toEqual([]) // three pull-ups without kg are no harder ones
+    expect(met(frontLever, [own('pull-up', { track: 'weighted', log: { '2024-05-01': { sets: [set(3, { weightKg: 20 })] } } })])).toEqual(['pull-up'])
+    expect(met(frontLever, [own('negative-pull-up', { log: { '2024-05-01': [10] } })])).toEqual([]) // an easier one
+    expect(met(handstandPushUp, [own('archer-push-up', { log: { '2024-05-01': [1] } })])).toEqual(['push-up'])
+    const banded = { track: 'bands', assisted: true, log: { '2024-05-01': { sets: [set(5, { bands: [1] })] } } }
+    expect(met(handstandPushUp, [own('archer-push-up', banded)])).toEqual([])
+    expect(met(handstandPushUp, [own('one-arm-push-up', { milestones: [{ date: '2024-05-01', reps: 1, weightKg: null }] })])).toEqual(['push-up'])
+  })
+
+  test('the exercises to read for an answer: the steps, the needs and what is harder than these', () => {
+    expect(exercisesOf(handstandPushUp).sort()).toEqual(
+      [
+        'pike-push-up',
+        'elevated-pike-push-up',
+        'negative-handstand-push-up',
+        'handstand-push-up',
+        'push-up',
+        'decline-push-up',
+        'archer-push-up',
+        'one-arm-push-up',
+        'chest-to-wall-handstand',
+      ].sort(),
+    )
+    expect(exercisesOf(frontLever)).toContain('weighted-pull-up')
+  })
+})
+
+describe('the best session and the line', () => {
+  test('the best is the one nearest the target, the latest of equals, with its sets without help', () => {
+    const best = (log: Log) => detail(frontLever, [own(tuck, { track: 'weighted', log })]).steps[0].best
+    expect(best({ '2026-10-05': [15, 9, 9], '2026-10-08': [12, 12, 12], '2026-10-12': [10, 10, 10] })).toEqual({ date: '2026-10-08', amounts: [12, 12, 12] })
+    expect(best({ '2026-10-05': full, '2026-10-08': [20, 15, 15, 9] })).toEqual({ date: '2026-10-08', amounts: [20, 15, 15, 9] })
+    const help = { weightKg: -10 }
+    expect(best({ '2026-10-05': [6, 6], '2026-10-08': { sets: [set(9), set(15, help)] } })).toEqual({ date: '2026-10-05', amounts: [6, 6] }) // 0.4, then 0.3
+    expect(best({ '2026-10-08': { sets: [set(15, help)] } })).toBeNull()
+  })
+
+  test('the level and the share of the target, 0.99 at most: a finished step is below the start of the next', () => {
+    const list = [
+      own(tuck, { log: { '2026-10-01': [15, 9, 6], '2026-10-05': full, '2026-10-08': [30, 9] } }),
+      own(advanced, { log: { '2026-10-12': [6, 6, 6], '2026-10-15': [12] } }),
+    ]
+    const near = (value: number) => expect.closeTo(value, 6)
+    expect(detail(frontLever, list).line).toEqual([
+      { date: '2026-10-01', exercise: tuck, level: 1, amount: 15, value: near(1.666667) }, // 1, 0.6 and 0.4 of it
+      { date: '2026-10-05', exercise: tuck, level: 1, amount: 15, value: near(1.99) },
+      { date: '2026-10-08', exercise: tuck, level: 1, amount: 30, value: near(1.8) }, // two sets: 1 and 0.6
+      { date: '2026-10-12', exercise: advanced, level: 2, amount: 6, value: near(2.5) },
+      { date: '2026-10-15', exercise: advanced, level: 2, amount: 12, value: near(2.5) }, // one set of the two asked
+    ])
+  })
+
+  test('two steps on one day: the higher value; cut short or all with help: no point', () => {
+    const list = [
+      own(tuck, {
+        track: 'weighted',
+        log: { '2026-10-05': full, '2026-10-08': { sets: [set(15)], cutShort: true }, '2026-10-12': { sets: [set(15, { weightKg: -10 })] } },
+      }),
+      own(advanced, { log: { '2026-10-05': [3, 3] } }),
+    ]
+    expect(detail(frontLever, list).line).toEqual([{ date: '2026-10-05', exercise: advanced, level: 2, amount: 3, value: 2.25 }])
+  })
+})
