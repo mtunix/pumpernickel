@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { round, type Nutrients, type RefFood } from '../../shared/food-data/item.ts'
 import { readXlsxRows, type Cell } from './xlsx.ts'
-import { openZipEntry, readZipEntries } from './zip.ts'
+import { openZipEntry, readZipEntries } from '../platform/zip.ts'
 
 /** BLS 4.0 from blsdb.de ("Download BLS-Daten"), CC BY 4.0, Max Rubner-Institut. A zip with the data .xlsx. */
 export const blsDownloadUrl = 'https://blsdb.de/assets/uploads/BLS_4_0_2025_DE.zip'

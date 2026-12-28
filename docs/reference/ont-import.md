@@ -13,7 +13,7 @@ they aren't completed automatically). Then **Import** (one transaction). It is w
 with a fixture built from them (`server/import-ont/fixtures/`).
 
 - The upload is the zip itself as the request body (`Content-Type: application/zip`, up to 64 MB; no multipart, no new
-  dependency), streamed into a temporary file (never held in memory as a whole) and read with `server/food-data/zip.ts`.
+  dependency), streamed into a temporary file (never held in memory as a whole) and read with `server/platform/zip.ts`.
   Its JSON/CSV files may unpack to at most 24 MB together (parsing takes about 4× that in memory; the container has 256 MB).
   A zip whose central directory is said to reach past the file (a few bytes can claim gigabytes) is refused as no
   zip before anything of it is read.

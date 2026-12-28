@@ -8,7 +8,7 @@ import { t } from '../../shared/i18n/index.ts'
 import { personOf, userOf } from '../platform/owner.ts'
 import { namesSomeoneElse, personHeader, requestEm } from '../platform/request-em.ts'
 import { User } from '../platform/users.ts'
-import { authOf } from './sessions.ts'
+import { authOf } from './request-auth.ts'
 import type { AddRefusal, Asker } from './ways-in.ts'
 
 /**

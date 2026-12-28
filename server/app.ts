@@ -8,12 +8,13 @@ import { registerDiaryRoutes } from './diary/diary.routes.ts'
 import { yourFoodsHook } from './diary/your-foods.ts'
 import { registerRecipeRoutes } from './diary/recipes.routes.ts'
 import { registerEnergyRoutes } from './energy/energy.routes.ts'
-import { startUser } from './db.ts'
+import { startUser } from './start.ts'
 import { registerExportRoutes } from './export/export.routes.ts'
 import { currentFoodCountry, envFoodCountry } from './food-data/country.ts'
 import { registerFoodCountryRoutes } from './food-data/country.routes.ts'
 import { registerFoodImportRoutes } from './food-data/import-runner.routes.ts'
 import { registerFoodRoutes, type FoodOptions } from './food-data/foods.routes.ts'
+import { openFoodsStore } from './food-data/store.ts'
 import { registerOntImportRoutes } from './import-ont/import.routes.ts'
 import { registerNutritionHistoryRoutes } from './energy/nutrition-history.routes.ts'
 import type { Orm } from './platform/orm.ts'
@@ -34,7 +35,8 @@ import { headerSignIn } from './auth/header.ts'
 import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth/oidc.ts'
 import { registerPasskeyFlowRoutes, registerPasskeyRoutes } from './auth/passkeys.ts'
 import { registerPinRoutes, registerSwitchRoutes } from './auth/switch.ts'
-import { deviceSessions, personIdOf } from './auth/sessions.ts'
+import { personIdOf } from './auth/request-auth.ts'
+import { deviceSessions } from './auth/sessions.ts'
 import { apiTokens, registerApiTokenRoutes, tokenRefuses, tokenScope } from './auth/api-tokens.ts'
 import { signInLimits } from './auth/limits.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
@@ -174,7 +176,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   const countryDefault = envFoodCountry(foods.envCountry)
   registerFoodCountryRoutes(app, countryDefault)
   const country = async () => (await currentFoodCountry(requestEm(), countryDefault)).country
-  const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(), country, ...foods })
+  const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(), country, store: openFoodsStore(foods.dbPath), ...foods })
   registerFoodImportRoutes(app, foods.importRunner, country)
   registerDiaryRoutes(app, { refFood })
   registerRecipeRoutes(app, { refFood })

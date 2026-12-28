@@ -1,4 +1,4 @@
-import { openZipEntry, readZipEntries, readZipText } from './zip.ts'
+import { openZipEntry, readZipEntries, readZipText } from '../platform/zip.ts'
 
 export type Cell = string | number | null
 

@@ -3,7 +3,7 @@
 import { foodCountry } from './countries.ts'
 import { importFoods } from './import.ts'
 import type { ChildMessage, ImportJob } from './import-runner.ts'
-import { offDownloadUrl } from './off.ts'
+import { offDownloadUrl } from './off-export.ts'
 
 // The server is gone (stopped, crashed): stop too, rather than run on with nobody to swap the result in.
 process.on('disconnect', () => process.exit(1))

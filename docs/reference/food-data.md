@@ -123,7 +123,7 @@ same time, so use `FOOD_IMPORT=off` or wait for the app's to finish):
 - Without arguments it downloads the sources of that country (BLS only for Germany, USDA only for its six countries;
   `--bls`/`--usda` for another country is an error; `--usda` is given once per zip). The OFF export is streamed (download → gunzip → line by line),
   never held in memory; only lines containing the country's tag are split into columns. The BLS zip is saved, its
-  .xlsx unpacked next to the output and its 100 MB sheet XML read in chunks (no xlsx library: `zip.ts` and
+  .xlsx unpacked next to the output and its 100 MB sheet XML read in chunks (no xlsx library: `server/platform/zip.ts` and
   `xlsx.ts` are small readers on `node:zlib`). `keep` copies that source from the current `foods.db`.
 - The USDA zips (10 MB) are saved, read and deleted; the CSVs are streamed from the zip (`zip.ts`) line by line and
   only the wanted nutrients of the wanted foods are kept: on the laptop 1.5 s to read all 8,070 foods (2.5 s with

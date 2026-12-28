@@ -27,7 +27,7 @@ import { createInvite, createLink, linkLifetimeMs, openInvites } from './links.t
 import { mayBeginAdding } from './ways-in.ts'
 import { usernameOf, type SignInOptions } from './answers.ts'
 import { endEverySession, keepDeletedMs, markDeleted } from './ending.ts'
-import { authOf } from './sessions.ts'
+import { authOf } from './request-auth.ts'
 import { changeAccounts, LastAdmin } from './setup.ts'
 import { Invite } from './entities.ts'
 

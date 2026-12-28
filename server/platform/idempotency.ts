@@ -119,7 +119,14 @@ export function idempotency() {
     }
     const send = res.send.bind(res)
     res.send = (data?: unknown) => {
-      const text = data === undefined || data === null ? null : Buffer.isBuffer(data) ? data.toString() : typeof data === 'string' ? data : JSON.stringify(data)
+      const text =
+        data === undefined || data === null
+          ? null
+          : typeof data === 'string'
+            ? data
+            : ArrayBuffer.isView(data)
+              ? new TextDecoder().decode(data)
+              : JSON.stringify(data)
       const storing = remember(text === '' ? null : text)
       if (!storing) return answered(() => send(data))
       storing.then(() => answered(() => send(data))).catch((error) => answered(() => next(error)))

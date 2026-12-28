@@ -20,6 +20,7 @@ import { parseCookies, secureFor, setCookie } from './cookies.ts'
 import type { AuthSettings } from './settings.ts'
 import { ApiToken, Device, Invite, KnownDevice, Session, type SignedInWith } from './entities.ts'
 import { knownForMs, rememberDevice } from './known-devices.ts'
+import { authOf, setAuthOf, type RequestAuth, type SignedIn } from './request-auth.ts'
 import { bearerOf, hashToken, isToken, newToken } from './tokens.ts'
 
 export const deviceCookie = 'pn_device'
@@ -32,47 +33,6 @@ export const sessionMaxMs = 365 * day
 export const touchEveryMs = minute
 /** The device cookie's lifetime: as long as a session can be (set again at each sign-in). */
 const cookieMaxAge = sessionMaxMs / 1000
-
-/** The signed-in session answering a request. */
-export type SignedIn = { sessionId: string; userId: string; method: SignedInWith; createdAt: string; switchedInAt?: string | null }
-
-/**
- * AUTH=header: the person the trusted proxy's header names (auth/header.ts), or why they are refused (their account
- * is disabled, or deleted).
- */
-export type HeaderPerson = { userId: string } | { refused: 'disabled' | 'deleted' }
-
-/**
- * An API token's request (auth/api-tokens.ts): the token, its person and what it may do; or refused (wrong, revoked,
- * expired, or its person disabled or deleted).
- */
-export type TokenAuth = { tokenId: string; userId: string; scope: 'read' | 'write' } | { refused: 'token' }
-
-/**
- * What a request's cookie stands for: a device of ours (and its token), and the session that answers, if any; with
- * AUTH=header instead, whom the proxy's header names; with an API token (AUTH=accounts) instead of the cookie, the
- * token's person (never the cookie's too).
- */
-export type RequestAuth = { deviceId?: string; session?: SignedIn; header?: HeaderPerson; token?: TokenAuth }
-
-const auths = new WeakMap<Request, RequestAuth>()
-
-/**
- * What deviceSessions (or apiTokens, or with AUTH=header headerSignIn) found for req (nothing when none ran: AUTH=none).
- */
-export const authOf = (req: Request): RequestAuth => auths.get(req) ?? {}
-
-/** Keeps what was found for req (auth/header.ts). */
-export const setAuthOf = (req: Request, auth: RequestAuth) => void auths.set(req, auth)
-
-/**
- * The person req is for, signed in by a session, the proxy's header or an API token; undefined: nobody (AUTH=none: see
- * app.ts).
- */
-export function personIdOf(req: Request) {
-  const { session, header, token } = authOf(req)
-  return session?.userId ?? (header && 'userId' in header ? header.userId : undefined) ?? (token && 'userId' in token ? token.userId : undefined)
-}
 
 /** Whether a session has ended at now: SESSION_DAYS after its last use, or at its latest end. */
 export function sessionEnded(session: { lastUsedAt: string; expiresAt: string }, settings: AuthSettings, now: Date) {
@@ -129,7 +89,7 @@ export function deviceSessions(orm: Orm, settings: AuthSettings) {
   return (req: Request, _res: Response, next: NextFunction) => {
     if (bearerOf(req) !== undefined) return next()
     resolveRequest(orm.em.fork(), req, settings).then((auth) => {
-      auths.set(req, auth)
+      setAuthOf(req, auth)
       next()
     }, next)
   }
@@ -185,7 +145,7 @@ export async function signIn(
       identityId: wayIn.identityId ?? null,
     })
     await tx.nativeUpdate(User, { id: userId }, { lastSignInAt: at }) // (for the admin's list of people)
-    auths.set(req, { deviceId, session })
+    setAuthOf(req, { deviceId, session })
   })
   res.append('Set-Cookie', deviceCookieHeader(req, settings, token))
   await rememberDevice(em, req, res, userId, secureFor(req, settings), now) // (known-devices.ts)
@@ -216,7 +176,7 @@ export async function endSession(em: EntityManager, deviceId: string, sessionId?
 export async function signOut(em: EntityManager, req: Request, res: Response, settings: AuthSettings) {
   const { deviceId, session } = authOf(req)
   const left = deviceId ? await endSession(em, deviceId, session?.sessionId) : false
-  auths.set(req, { deviceId: left ? deviceId : undefined })
+  setAuthOf(req, { deviceId: left ? deviceId : undefined })
   if (!left && parseCookies(req.get('Cookie')).has(deviceCookie)) res.append('Set-Cookie', deviceCookieHeader(req, settings))
 }
 
@@ -231,7 +191,7 @@ export async function signOutOther(em: EntityManager, req: Request, res: Respons
   if (!deviceId || !personId) return
   const session = await em.findOne(Session, { deviceId, personId }, { fields: ['id'] })
   if (session && !(await endSession(em, deviceId, session.id))) {
-    auths.set(req, {})
+    setAuthOf(req, {})
     res.append('Set-Cookie', deviceCookieHeader(req, settings))
   }
 }

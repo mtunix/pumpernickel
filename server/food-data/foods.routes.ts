@@ -6,7 +6,7 @@ import type { FoodItem, RefSource } from '../../shared/food-data/item.ts'
 import type { FoodImportRunner } from './import-runner.ts'
 import { createOffClient, type LiveError, type OffClient } from './live.ts'
 import { queryWords } from '../../shared/food-data/normalize.ts'
-import { openFoodsStore, type FoodsStore } from './store.ts'
+import type { FoodsStore } from './store.ts'
 import { t } from '../../shared/i18n/index.ts'
 
 /**
@@ -26,9 +26,9 @@ export type YourFoods = {
 }
 
 export type FoodOptions = {
-  dbPath?: string // foods.db; without it (as in most tests) there is no reference data
   envCountry?: string // FOOD_COUNTRY: the food country while none is stored in the app (country.ts)
-  store?: FoodsStore
+  dbPath?: string // foods.db's path, for createApp, which opens it as the store (app.ts)
+  store?: Pick<FoodsStore, 'get'> // foods.db; without it (as in most tests) there is no reference data
   off?: OffClient
   fetch?: typeof fetch // for the live OFF calls (tests pass a fake)
   yours?: YourFoods
@@ -47,8 +47,8 @@ export type RefFood = (id: string) => Promise<{ item: FoodItem | null; error?: L
  * country: the food country in force, asked on every request (it is a setting that can change while the server runs;
  * default Germany), at once or as a promise (the stored setting). A foods.db built for another country isn't used.
  */
-export function registerFoodRoutes(app: Express, options: FoodOptions & { country?: () => FoodCountry | Promise<FoodCountry> } = {}) {
-  const store = options.store ?? openFoodsStore(options.dbPath)
+export function registerFoodRoutes(app: Express, options: Omit<FoodOptions, 'dbPath'> & { country?: () => FoodCountry | Promise<FoodCountry> } = {}) {
+  const store = options.store ?? { get: () => null }
   const currentCountry = options.country ?? (() => foodCountry())
   const off = options.off ?? createOffClient({ fetch: options.fetch, country: currentCountry })
   const metas = new WeakMap<DatabaseSync, Record<string, string>>() // read once per opened file

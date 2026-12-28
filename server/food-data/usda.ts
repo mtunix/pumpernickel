@@ -1,6 +1,6 @@
 import type { Readable } from 'node:stream'
 import { round, type Nutrients, type Portion, type RefFood } from '../../shared/food-data/item.ts'
-import { openZipEntry, readZipEntries, type ZipEntry } from './zip.ts'
+import { openZipEntry, readZipEntries, type ZipEntry } from '../platform/zip.ts'
 
 /**
  * USDA FoodData Central (public domain, CC0 1.0), the CSV downloads from https://fdc.nal.usda.gov/download-datasets:

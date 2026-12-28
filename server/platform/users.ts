@@ -6,7 +6,6 @@
 // switch_pin_hash is the account switcher's PIN (auth/switch.ts), hashed as a password is. The admin's list of people
 // (auth/people.ts) shows these columns, never anything of a person's data. What a username may be is here too
 // (usernameProblem), for every way in that names someone.
-import { randomUUID } from 'node:crypto'
 import { defineEntity, p, type EntityManager, type InferEntity } from '@mikro-orm/core'
 
 /**
@@ -46,7 +45,7 @@ export async function createUser(
   em: EntityManager,
   user: { id?: string; username: string; displayName: string; role: Role; createdAt?: string; passwordHash?: string },
 ) {
-  const id = user.id ?? randomUUID()
+  const id = user.id ?? crypto.randomUUID()
   await em.insert(User, {
     id,
     username: user.username.toLowerCase(),

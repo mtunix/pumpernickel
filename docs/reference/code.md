@@ -43,8 +43,8 @@ them (units, language & format, adding a theme, the tests).
   signal); `app.ts` puts the routes together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker
   healthcheck and More → About); `cli.ts` the command line (`login-link`, `api-token`, `api-tokens`, `revoke-token`, `backup`,
   `migrate-dry-run`, `row-counts`); `db.ts` opens the database
-  (`openDatabase`: SQLite or PostgreSQL, migrations, then the start-up fix-ups); `entities.ts` lists every feature's
-  tables for the ORM.
+  (`openDatabase`: SQLite or PostgreSQL, migrations, then `start.ts`); `start.ts` what every start does
+  (`startDatabase`) and what a new person needs (`startUser`); `entities.ts` lists every feature's tables for the ORM.
   The features build on each other in this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`,
   `training`, `activities`, `energy`, `reminders`, `import-ont`, `setup`, `export`. A feature's code imports only its
   own folder, the features before it, `platform/` and `shared/`, and another feature only through its `index.ts`,
@@ -55,12 +55,18 @@ them (units, language & format, adding a theme, the tests).
   exceptions take `express` elsewhere: `auth/`, whose sign-in flows are HTTP through and through, and
   `settings/request-locale.ts`, an Express middleware. A feature's tables are its own: another feature reads and
   writes them only through the functions its `index.ts` exports, never with queries of its own.
+  The features' code also runs without Node, as an app without a server needs it: what the routes, the entities,
+  `start.ts` and SQLite's migrations load imports no `node:` module and no package but the ORM. What opens a file, a
+  socket or a process is in a file of its own that a composition file hands in (`food-data/store.ts`,
+  `platform/orm.ts`). Left out are the routes only a server has: `auth/`, `import-ont/`, `reminders/` and the food
+  import.
   `scripts/architecture.test.ts` checks all of this. Writes that belong together run in one `em.transactional`
   (nested ones are savepoints).
 - `server/platform/` — what every feature builds on. It imports none of them but the list of tables
-  (`server/entities.ts`, which the ORM needs; `scripts/architecture.test.ts` checks it): `orm.ts` the ORM (options,
-  migrations, conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
-  `orm-sqlite.ts` its SQLite driver, `refusals.ts` what a broken constraint says (see Database), `errors.ts` the answer
+  (`server/entities.ts`, which the ORM needs; `scripts/architecture.test.ts` checks it): `orm.ts` the ORM (opening
+  the databases, migrations, conventions), `orm-options.ts` its options that need no file, `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
+  `sqlite-driver.ts` its SQLite driver, `orm-sqlite.ts` the connection of it on `node:sqlite`, `async-context.ts` what
+  belongs to the request being answered (AsyncLocalStorage), `zip.ts` a reader of zip files, `refusals.ts` what a broken constraint says (see Database), `errors.ts` the answer
   and the log line of any other error (see Accounts and sign-in, Errors no route answers), `json-body.ts` reading a
   request's JSON, `users.ts` the
   people (and what a username may be), `owner.ts` whose rows (see Database), `request-em.ts` each request's
@@ -85,7 +91,7 @@ them (units, language & format, adding a theme, the tests).
   `GET/PUT /api/settings` in `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
-  `sessions.ts`, `known-devices.ts` (the devices a person signed in on, which failed tries for their name don't lock
+  `sessions.ts`, `request-auth.ts` (whom signing in found for a request), `known-devices.ts` (the devices a person signed in on, which failed tries for their name don't lock
   out), `api-tokens.ts` (API tokens: the Bearer sign-in, the routes a token reaches, `GET /api/me/token`; making, listing and
   revoking them),
   `links.ts` (the one-time links), `redeem.ts` (using one), `setup.ts` (the first admin, and
@@ -100,10 +106,11 @@ them (units, language & format, adding a theme, the tests).
   run by the server, in a child process `import-child.ts`; its API in `import-runner.routes.ts`),
   `import-schedule.ts` (first start, monthly, `FOOD_IMPORT`), `fake-import.ts` (a fake child for tests),
   `countries.ts` (the food countries), `country.ts` (the food country setting; its API in `country.routes.ts`),
-  `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts` (readers for the BLS and USDA downloads),
-  `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db), `live.ts` (the live OFF API),
+  `import-country.ts` (the import job's),
+  `bls.ts`/`usda.ts`/`off-export.ts` (the sources), `off.ts` (what an OFF product becomes), `xlsx.ts` (the reader for
+  the BLS download, with `platform/zip.ts`), `database-writer.ts` (foods.db layout, making it), `database.ts` (search), `store.ts` (opening/reopening foods.db), `live.ts` (the live OFF API),
   `foods.routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources). Its `index.ts` hands out
-  `barcodeKey`, the `YourFoods` hook, the type of the reference food look-up (`RefFood`) and the zip reader.
+  `barcodeKey`, the `YourFoods` hook, the type of the reference food look-up (`RefFood`).
 - `server/diary/` — the food diary and your foods. `your-foods.ts`: your foods, portions, barcodes, the "yours" search
   hook, suggestions; `createFood` makes a food with its portions and barcodes, also for recipes, copies and the
   import. `suggest.ts` scores foods per meal, steady amounts and the usual foods. `meals.ts`: meal keys and names.

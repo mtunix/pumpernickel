@@ -1,5 +1,5 @@
 import request from 'supertest'
-import { startUser } from '../db.ts'
+import { startUser } from '../start.ts'
 import { IdempotencyKey, pruneIdempotencyKeys } from './idempotency.ts'
 import { sqliteConnection } from './orm.ts'
 import { userEm } from './owner.ts'

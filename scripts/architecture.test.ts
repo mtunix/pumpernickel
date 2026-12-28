@@ -32,7 +32,7 @@ const featureOrder = [
 ]
 
 /** The composition files: they put the features together, so they may import every feature, and express. */
-const compositionFiles = ['server/main.ts', 'server/app.ts', 'server/cli.ts', 'server/db.ts', 'server/entities.ts']
+const compositionFiles = ['server/main.ts', 'server/app.ts', 'server/cli.ts', 'server/db.ts', 'server/start.ts', 'server/entities.ts']
 
 /** An import of a file (`to` its path from the repository's root) or of a package or builtin (`to` as written). */
 type Import = { from: string; to: string; runtime: boolean }
@@ -164,7 +164,7 @@ test('platform/ imports only platform/, shared/ and packages', () => {
     !/^(server|client|shared)\//.test(to) || // a package, a builtin, or a file outside the code (package.json)
     to.startsWith('server/platform/') ||
     to.startsWith('shared/') ||
-    (from === 'server/platform/orm.ts' && to === 'server/entities.ts')
+    (from === 'server/platform/orm-options.ts' && to === 'server/entities.ts')
   const outside = imports
     .filter(({ from, to }) => from.startsWith('server/platform/') && !isTestCode(from) && !isAllowed(from, to))
     .map(({ from, to }) => `${from} → ${to}`)
@@ -232,6 +232,34 @@ test('only routes files, platform/ and the composition files import express', ()
         .map(({ from }) => from),
     ),
   ]
+  expect(found).toEqual([])
+})
+
+test('the features run without Node, as an app without a server needs them', () => {
+  // The routes of the features, the tables, what every start does and SQLite's migrations load with nothing but the
+  // ORM: what opens a file, a socket or a process is in files of its own, which the composition files hand in
+  // (food-data/store.ts, platform/orm.ts, …). Only a server has the routes left out: signing in, the food import, the
+  // ONT import (an upload unpacked on the disk) and the reminders (sent while nobody has the app open).
+  const serverOnly = /^server\/(auth|import-ont|reminders)\/|^server\/food-data\/import-runner\.routes\.ts$/
+  const entries = files.filter(
+    (file) =>
+      !isTestCode(file) &&
+      ((/^server\/[\w-]+\/[\w-]+\.routes\.ts$/.test(file) && !serverOnly.test(file)) ||
+        file.startsWith('server/migrations/sqlite/') ||
+        ['server/start.ts', 'server/platform/errors.ts', 'server/platform/orm-options.ts', 'server/platform/sqlite-driver.ts'].includes(file)),
+  )
+  expect(entries).toEqual(expect.arrayContaining(['server/diary/diary.routes.ts', 'server/start.ts', 'server/platform/orm-options.ts']))
+  const reached = new Map<string, string>(entries.map((file) => [file, file])) // each file by the one that imports it
+  const found: string[] = []
+  for (const file of reached.keys()) {
+    for (const { from, to, runtime } of imports) {
+      if (from !== file || !runtime) continue
+      if (files.includes(to)) reached.set(to, reached.get(to) ?? file)
+      else if (!to.endsWith('.json') && !/^(@mikro-orm\/|kysely$)/.test(to)) found.push(`${file} → ${to} (imported by ${reached.get(file)})`)
+    }
+    const code = readFileSync(path.join(root, file), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '')
+    if (/\bBuffer\.|\b__dirname\b|import\.meta\.(dirname|filename)/.test(code)) found.push(`${file} uses a global of Node's`)
+  }
   expect(found).toEqual([])
 })
 

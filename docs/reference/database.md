@@ -5,7 +5,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 
 - **ORM**: the server reads and writes `training.db` only through MikroORM 7. Each table is an entity, defined with
   its feature (`Weight` in `body/entities.ts`, …); `server/entities.ts` lists them all. On SQLite the ORM opens the file
-  itself, on one connection, with foreign keys switched on (`server/platform/orm-sqlite.ts`, on `node:sqlite`); on PostgreSQL
+  itself, on one connection, with foreign keys switched on (`server/platform/orm-sqlite.ts`, on `node:sqlite`; the driver is `sqlite-driver.ts`); on PostgreSQL
   it uses `pg`.
 - **Write-ahead log (SQLite)**: once a file is opened and its tables are up to date (a file that is refused is left
   as it was), it is switched to `journal_mode = WAL`, with `synchronous = NORMAL` (`writeAhead`,

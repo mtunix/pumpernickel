@@ -2,7 +2,6 @@
 // middleware of the API (app.ts) and of the built app (client.ts). Without it Express answers an HTML page, with the
 // stack and the server's paths unless NODE_ENV is production, and logs the error with all its properties: of a body
 // that isn't JSON that is the whole body, a password in it too.
-import { STATUS_CODES } from 'node:http'
 import { DriverException, ValidationError, type MetadataStorage } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
 import { serverMessages } from '../../shared/i18n/index.ts'
@@ -54,8 +53,8 @@ export function answerErrors({ log = console.error, tables }: { log?: (message: 
     if (constraint !== undefined) return void res.status(400).json({ error: constraint })
     const refused = refusedWith(error)
     log(`${req.method} ${req.path}: ${refused ? `${refused} ${error.type ?? error.code ?? error.name}` : traceOf(error)}`)
+    if (!isApi(req)) return void res.sendStatus(refused ?? 500) // (a line of text: the status in words)
     res.status(refused ?? 500)
-    if (!isApi(req)) return void res.type('text').send(STATUS_CODES[refused ?? 500])
     const { errors } = messagesFor(req)
     res.json({ error: refused === 413 ? errors.tooLarge : refused ? errors.unreadable : errors.fault })
   }
