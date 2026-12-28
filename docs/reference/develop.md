@@ -158,7 +158,7 @@ profile and starter plan), which saves the signed-in browser; then the others wi
 the others (on days or in places they leave alone): `accounts` (signing out and in, an invite, the switcher, a passkey
 with Chromium's virtual authenticator; on devices of their own), `body`, `diary`, `export`, `offline`
 (`context.setOffline`, the queue and the sync), `plan`, `settings` (German and imperial, then back), `supplements` and
-`training`. Locators are what a person sees (roles, labels, the English texts); waits are on what the page shows or on
+`training` (last in it a skill, as that changes the plan). Locators are what a person sees (roles, labels, the English texts); waits are on what the page shows or on
 the server's answer, never a fixed time. Not covered: the camera (barcode scanning) and the food import (1.5 GB). CI
 runs them too, as the job `e2e` (`.github/workflows/ci.yml`; on a failure the report with each failed test's trace is
 kept as the artifact `playwright-report`).

@@ -45,6 +45,8 @@ works offline). For you alone, or for a household where everyone signs in to the
 - **Training**: a weekly plan (starter plans included), sets logged as you go with last time's numbers and the next
   step up, a rest timer after each set, sets per muscle group each week, records and each exercise's progress, with a
   hint when it stalls. Resistance bands, holidays with a plan of their own, and boulders counted by your gym's colours.
+- **Skills**: follow the front lever, the handstand push-up or the wall handstand step by step. Training says when the
+  next step is due, or better one back, and a tap puts it in your plan.
 - **Exercise library**: 193 exercises with how they are done, the muscles they train and an animated anatomical figure,
   drawn on your device. When equipment is missing, swap an exercise for one that trains the same.
 - **Nutrition**: a food diary with your own foods, recipes, combos, quick add and barcode scanning, on a local food
