@@ -275,4 +275,5 @@ which the server reports in `GET /api/health` and More → About shows; any othe
 or `master`, on that commit: for `dev` it pushes `edge` and `sha-<commit>`; for `master` it runs the Dockerfile's test
 stage on each platform, pushes `X.Y.Z`, `X.Y`, `X` and `latest`, then tags the commit `vX.Y.Z` and creates the
 GitHub Release. A `master` whose `vX.Y.Z` is on another commit, or that is older than the newest release, fails and
-publishes nothing.
+publishes nothing. After the release it calls the Site workflow, which publishes the release's app without a server where the
+repository variable `SITE_URL` says ([Without a server](standalone.md), "Publishing"); unset, there is no such site.

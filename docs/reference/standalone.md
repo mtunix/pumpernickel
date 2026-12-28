@@ -220,6 +220,63 @@ There is no "delete everything" in the app: the browser's own settings do it, fo
 `client/common/base.ts` (`fileUrl` for a file, `addressOf` and `pathOf` for a page), and the service worker and the
 manifest follow. Two folders of one address share the browser's storage, and so the data.
 
+## Publishing
+
+The Site workflow (`.github/workflows/site.yml`) puts the newest release's app and the food packs on GitHub Pages. It is off
+until the repository variable `SITE_URL` is set, so a fork publishes nothing by itself.
+
+**The address is said once**, in `SITE_URL`, whole: `https://pumpernickel.example.com/` or
+`https://<account>.github.io/pumpernickel/`. The build takes its folder from it (`standalone/site-address.ts`; without
+it, the root, and `--base` still names a folder alone), and the workflow stops when GitHub Pages is at another one.
+People read it in one line of README.md.
+
+**It should be an address nothing else is on.** What a browser keeps for the app (the files with the data, Cache Storage,
+localStorage, the service worker's rights, the room there is) belongs to the scheme and host, whatever the folder, and every
+project site of a GitHub account has the same one, `https://<account>.github.io`. There,
+
+- any script on another of the account's sites, a third party's counter too, can read, change or delete the data of a
+  person who opens both; the page's Content-Security-Policy doesn't hold for other pages;
+- names can clash: `pumpernickel` (the files), `pumpernickel-…` (locks, channels, the foods) are this app's alone, but
+  `theme`, `language` and `person` in localStorage and `shell-…` and `assets` in Cache Storage are names others use too, and many a
+  service worker deletes every cache it doesn't know, which here ends working offline until the next visit;
+- they share the room the browser gives, and lose it together.
+
+Two accounts are two hosts, and browsers treat them as strangers (`github.io` is on the Public Suffix List).
+
+**A new address starts empty**: the data stays with the old one, and only each person can take it along, with a backup saved there
+and restored here. So the address is chosen before the first person comes. A domain of one's own can move to
+another host and stay the same address; one that runs out goes to whoever buys it next, with what the browsers still keep for it.
+
+**When it runs** (each run builds the whole site, as Pages takes no parts):
+
+| Started by | Foods | The app |
+|---|---|---|
+| a release (the last job of the Image workflow) | `keep`: the site's packs, copied and checked by their SHA-256 | that release |
+| the 4th of each month (`foods.yml`) | `renew`: new packs, refused when a country lost its pack or over a fifth of its products | the newest release |
+| by hand (Actions → Site → Run workflow) | `keep`, `renew` or `first` | the newest release |
+
+- **The very first run** is by hand with `first`: new packs without a site to compare them with or copy from. Until it has
+  passed, the other two fail and say so. Later `first` is for when a comparison refuses packs that are right all the same.
+- **Only released code**: a release exists when CI passed on its commit, the journeys in the three browsers included, and
+  the workflow takes none that the Image workflow didn't make. What is on `dev` or `master` alone never gets there.
+- **The built site is tried** before it is published (`standalone/check-site.ts`): each pack is there with the size the
+  list says, and in Chromium an address inside the app opens, New Zealand's products (the smallest pack in English) are
+  downloaded, and foods are found without a connection. With an address in place of the folder it tries a site that is out there.
+- **A run that fails leaves the site as it is**: publishing is the last step, in a job of its own, and takes the whole site's
+  place at once. A country whose pack is refused stops all of them.
+- **A release that reads another format of packs** (`packFormat`) can't copy the site's: its run fails, and one by hand with
+  `renew` publishes it.
+- **Sixty quiet days**: GitHub then turns off a public repository's workflows that have a schedule, whole. That is why
+  `foods.yml` is a file of its own: releases go on, and warn that it is off. The foods only grow older.
+
+The limits it has to keep (GitHub's documentation, December 2026): a site of 1 GB (it has 149 MB, 143 of them packs), 100 GB a month
+that people download, a soft limit (some 9,000 times Germany's products), 10 minutes for a deployment, 14 GB of disk on a runner (the
+1.5 GB export is read as it comes and never kept). Runners are free for public repositories. GitHub logs the addresses (IP) of
+visitors; what a person enters never leaves the browser.
+
+**Another web server** takes the same files (`SITE_URL=https://… npm run build:standalone`, with the packs in `food-packs/`), and its
+own upload in place of the job `publish`. Cloudflare Pages takes no file over 25 MiB, which France's and the USA's packs are.
+
 ## Commands and tests
 
 ```sh

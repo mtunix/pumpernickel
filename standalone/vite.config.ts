@@ -1,5 +1,5 @@
-// Builds the app without a server (npm run build:standalone): files alone, for any web server. --base says where they
-// will be: / (the default) or a folder, as /pumpernickel/ of a GitHub Pages project (npm run build:standalone -- --base
+// Builds the app without a server (npm run build:standalone): files alone, for any web server. SITE_URL says where they
+// will be, by default at the root of an address; a folder alone goes with --base (npm run build:standalone -- --base
 // /pumpernickel/). The app with a server is built by ../vite.config.ts.
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -12,6 +12,7 @@ import { appVersion } from '../server/platform/version.ts'
 import { serviceWorker } from '../sw-plugin.ts'
 import { staticHost } from './static-host.ts'
 import { foodPacksBeside } from './foods/vite-plugin.ts'
+import { siteFolder } from './site-address.ts'
 import { withoutFiles } from './without-files.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -31,6 +32,7 @@ function buildNumber() {
 }
 
 export default defineConfig({
+  base: siteFolder(process.env.SITE_URL),
   root: import.meta.dirname,
   publicDir,
   plugins: [

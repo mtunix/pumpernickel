@@ -1,0 +1,26 @@
+# New foods once a month for the app without a server (docs/reference/standalone.md, "Publishing"): the Site workflow
+# with packs made anew. The app stays the newest release's. It is off as long as the variable SITE_URL is not set.
+#
+# A file of its own, for the day GitHub turns it off: it does so with a workflow that has a schedule once nothing has
+# happened in a public repository for 60 days, and the whole workflow is off then, its other triggers too. So releases go
+# on being published, and their runs warn that this one is off (the foods only grow old meanwhile). To turn it on again:
+# Actions -> Foods -> Enable workflow.
+name: Foods
+
+on:
+  schedule:
+    - cron: "23 3 4 * *" # the 4th at 3:23 UTC (not on the hour, when many start and some are dropped)
+
+permissions: {}
+
+jobs:
+  site:
+    if: vars.SITE_URL != ''
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/site.yml
+    with:
+      foods: renew
