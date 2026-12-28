@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { useT } from '../i18n/index.ts'
 import { json, send } from '../offline/http.ts'
 import { fileUrl } from '../common/base.ts'
+import { storage } from '../common/person.ts'
 import { standalone } from '../common/standalone.ts'
 
 // Where the source lives and where the data comes from. The AGPL asks a server to offer the source to everyone using
@@ -16,27 +17,15 @@ export const sourceUrl = __SOURCE_URL__
 // api.get, as whether this one answer arrives says nothing about the data shown (api.get sets the sync status from it).
 const versionKey = 'appVersion'
 
-function rememberedVersion() {
-  try {
-    return localStorage.getItem(versionKey)
-  } catch {
-    return null // storage blocked
-  }
-}
-
 function useAppVersion() {
-  const [version, setVersion] = useState(rememberedVersion)
+  const [version, setVersion] = useState(() => storage.get(versionKey))
   useEffect(() => {
     let shown = true
     void (async () => {
       try {
         const { version } = await json<{ version?: unknown }>(await send('GET', '/api/health'))
         if (typeof version !== 'string' || !version) return // a server from before versions: keep what is known
-        try {
-          localStorage.setItem(versionKey, version)
-        } catch {
-          // storage blocked: kept for this page only
-        }
+        storage.set(versionKey, version)
         if (shown) setVersion(version)
       } catch {
         // offline: the remembered version, if any

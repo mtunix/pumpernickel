@@ -19,7 +19,7 @@ export default defineConfig({
     serviceWorker({ source: path.resolve(import.meta.dirname, 'client/sw.js'), publicDir: path.resolve(import.meta.dirname, 'client/public') }),
   ],
   // The source code link of More → About (the AGPL asks a server to offer its users the source).
-  define: { __SOURCE_URL__: JSON.stringify(pkg.repository.url), __STANDALONE__: 'false' },
+  define: { __SOURCE_URL__: JSON.stringify(pkg.repository.url), __STANDALONE__: 'false', __OWN_NAMES__: "''" },
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'client') } },
   build: { outDir: '../dist', emptyOutDir: true },
   // In development the API runs separately (npm run dev:server).

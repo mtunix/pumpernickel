@@ -35,7 +35,7 @@ export default defineConfig(
   {
     files: ['client/sw.js'],
     // __PRECACHE__, __LAZY__ and __BASE__ are replaced at build time (sw-plugin.ts).
-    languageOptions: { globals: { ...globals.serviceworker, __PRECACHE__: 'readonly', __LAZY__: 'readonly', __BASE__: 'readonly' } },
+    languageOptions: { globals: { ...globals.serviceworker, __PRECACHE__: 'readonly', __LAZY__: 'readonly', __OWN_NAMES__: 'readonly', __BASE__: 'readonly' } },
   },
   { files: ['server/**', 'scripts/**', 'mcp/**', 'e2e/**', '*.{ts,js}'], languageOptions: { globals: globals.node } },
   // Vitest runs with globals: true (vite.config.ts).

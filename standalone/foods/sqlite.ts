@@ -4,6 +4,7 @@
 // and the one that answers takes it, while training.db's pool (../wasm-sqlite.ts) knows nothing of either.
 import type { Database, SAHPoolUtil, Sqlite3Static } from '@sqlite.org/sqlite-wasm'
 import type { FoodsDatabase } from '../../server/food-data/database.ts'
+import { names } from '../names.ts'
 
 type Value = string | number | null
 
@@ -69,12 +70,12 @@ export function foodsDatabase({ capi, wasm }: Pick<Sqlite3Static, 'capi' | 'wasm
 }
 
 /** Where the filled databases are in the browser's files, a folder each. */
-const folder = 'pumpernickel-foods'
+const folder = `${names}foods`
 
 /** The files of the database called id, opened (made when they aren't there): for one worker at a time. */
 export async function openFoodsFile(sqlite3: Sqlite3Static, id: string) {
   const pool: SAHPoolUtil = await sqlite3.installOpfsSAHPoolVfs({
-    name: `foods-${id}`,
+    name: `${names}foods-${id}`,
     directory: `${folder}/${id}`,
     initialCapacity: 1, // (the database alone: it has no journal)
     ...{ preserveOnInitFailure: true, forceReinitIfPreviouslyFailed: true }, // (as in ../wasm-sqlite.ts; their types leave them out)

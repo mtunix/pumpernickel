@@ -127,7 +127,7 @@ answers.
   Lock, `pumpernickel-foods`). When it closes, the next owner takes the work up from what was downloaded.
 - **Whatever goes wrong leaves the foods from before**: no connection, a file that is gone, a download cut off (nothing
   for 30 s) or not as the list says (size, SHA-256), no room left. The page says which, and the button tries again.
-- **A page closed meanwhile**: what is downloaded is kept (Cache Storage, `food-packs`) until its database is in use. A
+- **A page closed meanwhile**: what is downloaded is kept (Cache Storage, `pumpernickel-food-packs`) until its database is in use. A
   fill that was cut off goes on at the next start, three times at most if the app crashed each time; then, as after a download that was cut off, the
   page says so. Cancel throws the download away.
 - **The routes**, which a server doesn't have: `GET /api/foods/packs` (`FoodPacksStatus` in `shared/food-data/packs.ts`),
@@ -214,6 +214,27 @@ address, and with it the storage.
 
 There is no "delete everything" in the app: the browser's own settings do it, for the whole address.
 
+## Names
+
+What a browser keeps belongs to the scheme and host, not the folder, and the app may share those with other sites (Publishing). So
+**everything the app keeps or holds in the browser has a name that starts with `pumpernickel-`**, said once in `standalone/names.ts`:
+
+- **localStorage**: through `storage` in `client/common/person.ts`, and nowhere else (`scripts/architecture.test.ts` checks it). It
+  puts the name in front by itself, and `storage.keys()` answers the app's own keys, without it. No sessionStorage is used.
+- **What the client names in both builds** (a cache): `ownName('api-…')` (`client/common/own-names.ts`). In a server's app that is the name
+  as it is, as people have data under it. A name that says `pumpernickel-` in both (the IndexedDB databases, the accounts' channel) needs none.
+- **`standalone/`'s own** (locks, channels, folders, SQLite's pools, caches): `` `${names}database` ``. SQLite's pool for
+  `training.db` is `pumpernickel` alone, its folder `.pumpernickel`.
+- **The service worker**: `OWN` in front of each cache.
+
+Whatever lists or cleans up goes by that name too: the service worker deletes old `pumpernickel-shell-…` caches only, and asks only the app's own
+pages whether one is in view. Nothing calls `localStorage.clear()` or deletes all of a kind. What a server's app moves from before there were
+people (`moveLegacyData`) isn't looked for here, as those names (`api`, `training-offline`) could be anyone's.
+
+`e2e/neighbours.spec.ts` lists all there is at the address after a first use, by kind, and fails for a name without the app's;
+`client/common/own-names.test.ts` and `client/sw.test.ts` have another site's `theme`, `person` and `shell-…` beside the app. A new
+kind of storage belongs in that list.
+
 ## The address
 
 `--base /pumpernickel/` builds it for a folder of an address; without it, for the root. The client's addresses go through
@@ -225,27 +246,16 @@ manifest follow. Two folders of one address share the browser's storage, and so 
 The Site workflow (`.github/workflows/site.yml`) puts the newest release's app and the food packs on GitHub Pages. It is off
 until the repository variable `SITE_URL` is set, so a fork publishes nothing by itself.
 
-**The address is said once**, in `SITE_URL`, whole: `https://pumpernickel.example.com/` or
-`https://<account>.github.io/pumpernickel/`. The build takes its folder from it (`standalone/site-address.ts`; without
-it, the root, and `--base` still names a folder alone), and the workflow stops when GitHub Pages is at another one.
-People read it in one line of README.md.
+**The address is said once**, in `SITE_URL`, whole: `https://mtunix.github.io/pumpernickel/`. The build takes its folder from it
+(`standalone/site-address.ts`; without it, the root, and `--base` still names a folder alone), and the workflow stops when GitHub
+Pages is at another one. People read it in README.md.
 
-**It should be an address nothing else is on.** What a browser keeps for the app (the files with the data, Cache Storage,
-localStorage, the service worker's rights, the room there is) belongs to the scheme and host, whatever the folder, and every
-project site of a GitHub account has the same one, `https://<account>.github.io`. There,
-
-- any script on another of the account's sites, a third party's counter too, can read, change or delete the data of a
-  person who opens both; the page's Content-Security-Policy doesn't hold for other pages;
-- names can clash: `pumpernickel` (the files), `pumpernickel-…` (locks, channels, the foods) are this app's alone, but
-  `theme`, `language` and `person` in localStorage and `shell-…` and `assets` in Cache Storage are names others use too, and many a
-  service worker deletes every cache it doesn't know, which here ends working offline until the next visit;
-- they share the room the browser gives, and lose it together.
-
-Two accounts are two hosts, and browsers treat them as strangers (`github.io` is on the Public Suffix List).
-
-**A new address starts empty**: the data stays with the old one, and only each person can take it along, with a backup saved there
-and restored here. So the address is chosen before the first person comes. A domain of one's own can move to
-another host and stay the same address; one that runs out goes to whoever buys it next, with what the browsers still keep for it.
+**The choice** is the project's own GitHub Pages address, for now: it costs nothing and needs no domain. It shares its host, and so
+the browser's storage, with the account's other sites. Their names can't clash with the app's (Names), but a script on one of them
+(a third party's counter too) could read or change the data of a person who opens both, and they share the room the browser gives.
+**A later move to another address starts empty**: the data stays with the old one, and each person has to save a backup there and
+restore it at the new one. An address of its own (a domain, or another account: `github.io` is on the Public Suffix List, so two
+accounts are strangers to a browser) would share nothing.
 
 **When it runs** (each run builds the whole site, as Pages takes no parts):
 
@@ -291,7 +301,7 @@ E2E_BROWSERS=firefox,webkit npm run e2e:standalone  # and in these (WEBKIT_PATH:
 same answers: status, body and the headers the client reads. It fails when a route of the features gets no request, so
 a new route needs one there. `standalone/router.test.ts` does the same with small routes on Express and on the router.
 The journeys (`standalone/e2e/`): the setup with the products of a small pack, a search among them, a set, a food, a reload
-and a download; no connection; two tabs, the one with the database closing; two versions; a backup saved and restored,
+and a download; the names beside another site's; no connection; two tabs, the one with the database closing; two versions; a backup saved and restored,
 with a second tab, with the tab that has the database closed in the middle, and over a damaged database.
 `standalone/testing/fake-browser.ts` is a browser with several tabs for the rest. The tests of the browser's files in Node
 run SQLite's own code for them on files in memory (`testing/fake-opfs.ts`).

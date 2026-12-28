@@ -3,11 +3,12 @@
 // database went to another tab, the filling worker of the one before may live a moment longer.
 import { loadSqlite } from '../wasm-sqlite.ts'
 import { fillFoods, problemOf, type FillJob } from './fill.ts'
+import { names } from '../names.ts'
 import { addressOf } from './site.ts'
 import { openFoodsFile } from './sqlite.ts'
 import { openStore } from './store.ts'
 
-const oneAtATime = <T>(work: () => Promise<T>): Promise<T> => (navigator.locks ? navigator.locks.request('pumpernickel-foods', work) : work())
+const oneAtATime = <T>(work: () => Promise<T>): Promise<T> => (navigator.locks ? navigator.locks.request(`${names}foods`, work) : work())
 
 self.onmessage = ({ data: job }: MessageEvent<FillJob>) => oneAtATime(() => fill(job))
 

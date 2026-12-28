@@ -11,6 +11,7 @@
 // the owner, and a message with a higher build than one's own means "you are outdated".
 import type { StartProblem } from './open.ts'
 import { type Calls, callsTo, type Failure, type Port, type Progress, errorOf, failureOf } from './calls.ts'
+import { names } from './names.ts'
 
 export type TabState =
   /** The database is being opened, here or in the tab that has it; step: how far that is. */
@@ -52,8 +53,8 @@ export type TabsOptions = {
 }
 
 /** Held by the tab that has the database's files open. */
-export const lockName = 'pumpernickel-database'
-const channelName = 'pumpernickel-database'
+export const lockName = `${names}database`
+const channelName = `${names}database`
 
 export function acrossTabs({
   build,

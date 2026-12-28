@@ -7,12 +7,13 @@
 // A note has its tab's name, and every tab holds a Web Lock of that name for as long as it is there: so a tab leaves
 // alone what another one has under way.
 import { storage } from '../client/common/person.ts'
+import { names } from './names.ts'
 import type { ApiAnswer, ApiRequest } from './router.ts'
 
 type Ask = (request: ApiRequest) => Promise<ApiAnswer>
 
 const prefix = 'unanswered:'
-const lockPrefix = 'pumpernickel-tab:'
+const lockPrefix = `${names}tab:`
 
 type Options = {
   /** This tab's name. */

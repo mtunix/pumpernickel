@@ -73,11 +73,7 @@ You can start without a server and move to one later: a backup from the app is a
 
 ### Without a server
 
-<!-- Once it is published, put this in place of the next paragraph (the only place people read the address):
-Open **<https://ADDRESS/>** on your phone.
--->
-*The public address comes with the first release that has this. Until then,
-[build it yourself](docs/reference/standalone.md).*
+Open **<https://mtunix.github.io/pumpernickel/>** on your phone. (If nothing is there yet, it comes with the next release.)
 
 1. **Put it on your home screen before you enter anything.** On an iPhone or iPad: open the address in Safari, tap Share,
    then "Add to Home Screen", and start the app from there. On Android: in Chrome's menu, tap "Add to Home screen" or

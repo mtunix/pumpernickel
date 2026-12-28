@@ -165,6 +165,18 @@ test('nothing imports standalone/, the app without a server', () => {
   expect(inwards.map(({ from, to }) => `${from} → ${to}`)).toEqual([])
 })
 
+test("localStorage is reached through client/common/person.ts only, which gives each key the app's own name", () => {
+  // The app without a server may share its address, and so its storage, with other sites (docs/reference/standalone.md).
+  const direct = /\b(localStorage|sessionStorage)\s*(\.|\[|\))/
+  const found = files.filter(
+    (file) =>
+      /^(client|standalone)\//.test(file) &&
+      !isTestCode(file) &&
+      direct.test(readFileSync(path.join(root, file), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '')),
+  )
+  expect(found).toEqual(['client/common/person.ts'])
+})
+
 test('platform/ imports only platform/, shared/ and packages', () => {
   // Type imports count too: this is about what platform/ knows, not only what it runs. The one lasting exception is
   // the list of entities: the ORM needs every feature's tables, and server/entities.ts is where they are put together.

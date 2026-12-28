@@ -1,6 +1,7 @@
 // What the food packs leave on the device besides the filled databases (sqlite.ts): the packs downloaded and not
 // filled in yet, and one record of how things stand. Both are in the browser's Cache Storage: it replaces an entry
 // whole or not at all, and has room for files as they come.
+import { names } from '../names.ts'
 
 export type PackStore = {
   /** The record, as written last; undefined: never. */
@@ -30,4 +31,4 @@ export function storeIn(cache: Pick<Cache, 'match' | 'put' | 'delete' | 'keys'>)
   }
 }
 
-export const openStore = async () => storeIn(await caches.open('food-packs'))
+export const openStore = async () => storeIn(await caches.open(`${names}food-packs`))

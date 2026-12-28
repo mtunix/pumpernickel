@@ -221,7 +221,7 @@ them (units, language & format, adding a theme, the tests).
   (`show`: reps being typed) is laid over the answer to a read already on its way. Only the
   latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
   shown.
-  `base.ts` (the folder of the address the app is served from), `standalone.ts` (whether it is the app without a server, see Without
+  `base.ts` (the folder of the address the app is served from), `own-names.ts` (the app's name in front of what that build keeps in the browser), `standalone.ts` (whether it is the app without a server, see Without
   a server), `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see

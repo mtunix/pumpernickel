@@ -12,6 +12,7 @@ import { appVersion } from '../server/platform/version.ts'
 import { serviceWorker } from '../sw-plugin.ts'
 import { staticHost } from './static-host.ts'
 import { foodPacksBeside } from './foods/vite-plugin.ts'
+import { names } from './names.ts'
 import { siteFolder } from './site-address.ts'
 import { withoutFiles } from './without-files.ts'
 
@@ -46,13 +47,14 @@ export default defineConfig({
       inWorkers,
     }),
     // (SQLite's wasm is needed at every start, so only the barcode reader waits for its first use.)
-    serviceWorker({ source: path.join(root, 'client/sw.js'), publicDir, isLazy: (file) => file.includes('zxing') }),
+    serviceWorker({ source: path.join(root, 'client/sw.js'), publicDir, names, isLazy: (file) => file.includes('zxing') }),
     staticHost(),
   ],
   worker: { format: 'es', plugins: () => [withoutFiles(), bundledPackages(inWorkers)] },
   define: {
     __SOURCE_URL__: JSON.stringify(pkg.repository.url),
     __STANDALONE__: 'true',
+    __OWN_NAMES__: JSON.stringify(names),
     __APP_VERSION__: JSON.stringify(appVersion()),
     __BUILD__: String(buildNumber()),
   },

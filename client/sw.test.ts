@@ -150,6 +150,26 @@ test('the barcode reader is cached on first use; a new version drops old shells 
   expect(v2.self.clients.claim).toHaveBeenCalled()
 })
 
+test("with names of its own (an address shared with other sites) it keeps to them, and leaves another site's caches", async () => {
+  const caches = fakeCaches()
+  const theirs = ['shell-theirs', 'assets', 'api-ann-id', 'workbox-precache']
+  for (const name of theirs) await (await caches.open(name)).put(new Request(`${origin}/theirs.js`), new Response('theirs'))
+  const start = async (page: string) => {
+    const worker = runWorker(build({ ...files, 'index.html': page }, { names: 'pumpernickel-' }), caches, online)
+    await worker.waitUntil('install')
+    await worker.waitUntil('activate')
+    return worker
+  }
+  await start('<html>v1</html>')
+  const worker = await start('<html>v2</html>')
+  await worker.request('/assets/zxing_reader-123.wasm')
+  await worker.request('/api/energy/2026-11-19', ann)
+
+  const ours = [...caches.stores.keys()].filter((name) => !theirs.includes(name))
+  expect(ours.sort()).toEqual(['pumpernickel-api-ann-id', 'pumpernickel-assets', expect.stringMatching(/^pumpernickel-shell-\w+$/)])
+  for (const name of theirs) expect([...caches.stores.get(name)!.keys()]).toEqual([`${origin}/theirs.js`])
+})
+
 test('a new version takes over only when the page says so', () => {
   const worker = runWorker(build(files), fakeCaches(), online)
   worker.listeners.get('message')!({ data: 'hello' })
@@ -160,12 +180,21 @@ test('a new version takes over only when the page says so', () => {
 
 test('a new version found by a page nobody sees waits while another page of the app is in view', async () => {
   const worker = runWorker(build(files), fakeCaches(), online)
-  const asking = { id: 'a', visibilityState: 'visible' }
-  let pages = [asking, { id: 'b', visibilityState: 'visible' }]
+  const asking = { id: 'a', visibilityState: 'visible', url: `${origin}/` }
+  const another = { id: 'b', url: `${origin}/training` }
+  let pages = [asking, { ...another, visibilityState: 'visible' }]
   Object.assign(worker.self.clients, { matchAll: async () => pages })
   await worker.waitUntil('message', { data: 'skipWaitingUnseen', source: asking })
   expect(worker.self.skipWaiting).not.toHaveBeenCalled()
-  pages = [asking, { id: 'b', visibilityState: 'hidden' }]
+  pages = [asking, { ...another, visibilityState: 'hidden' }]
+  await worker.waitUntil('message', { data: 'skipWaitingUnseen', source: asking })
+  expect(worker.self.skipWaiting).toHaveBeenCalled()
+})
+
+test('a page of another site on the address holds no new version up', async () => {
+  const worker = runWorker(build(files, { base: '/pumpernickel/' }), fakeCaches(), online)
+  const asking = { id: 'a', visibilityState: 'visible', url: `${origin}/pumpernickel/` }
+  Object.assign(worker.self.clients, { matchAll: async () => [asking, { id: 'b', visibilityState: 'visible', url: `${origin}/other/` }] })
   await worker.waitUntil('message', { data: 'skipWaitingUnseen', source: asking })
   expect(worker.self.skipWaiting).toHaveBeenCalled()
 })
