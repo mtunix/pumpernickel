@@ -6,6 +6,7 @@ export const app = {
   back: 'Back',
   morePages: {
     plan: 'Plan',
+    skills: 'Skills',
     exercises: 'Exercises',
     foods: 'Foods',
     profile: 'Profile & targets',
@@ -20,6 +21,7 @@ export const app = {
   moreGroups: { training: 'Training', body: 'Food & body', app: 'App' },
   moreDescriptions: {
     plan: 'The weekly training plan',
+    skills: 'Front lever, handstand: step by step',
     exercises: 'With their muscle groups, bands and gyms',
     foods: 'Your foods, recipes and combos',
     profile: 'Body, goal, macros and nutrient limits',

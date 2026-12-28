@@ -3,8 +3,9 @@
 //   /training             Training         ?date= as above
 //   /history              History
 //   /more                 More
-//   /more/<page>          a page behind More (plan, exercises, foods, profile, supplements, data, settings, about,
+//   /more/<page>          a page behind More (plan, skills, exercises, foods, profile, supplements, data, settings, about,
 //                         account; users: an admin's)
+//   /more/skills/<id>     one skill, e.g. /more/skills/front-lever
 //   /more/foods/<tab>     Foods on its Recipes or Combos tab
 //   /more/exercises/<tab> Exercises on its Bands, Gyms or Equipment tab; gyms?add=1 with the form for a first gym open
 //   /welcome              the first-run setup (full screen, no bottom bar; App opens it once for a new install)
@@ -16,11 +17,12 @@
 // The server and the service worker answer every such path with index.html (server/platform/client.ts, client/sw.js).
 import { useSyncExternalStore } from 'react'
 import { isDate } from '../../shared/dates.ts'
+import { skillOf } from '../../shared/training/skills/graph.ts'
 
 export const tabNames = ['today', 'training', 'history', 'more'] as const
 export type Tab = (typeof tabNames)[number]
 
-export const morePageNames = ['plan', 'exercises', 'foods', 'profile', 'supplements', 'data', 'settings', 'about', 'account', 'users'] as const
+export const morePageNames = ['plan', 'skills', 'exercises', 'foods', 'profile', 'supplements', 'data', 'settings', 'about', 'account', 'users'] as const
 export type MorePageName = (typeof morePageNames)[number]
 
 export const foodsTabNames = ['foods', 'recipes', 'combos'] as const
@@ -36,6 +38,8 @@ export type Route = {
   date?: string
   /** The page behind More. */
   page?: MorePageName
+  /** The skill shown on More → Skills (its id); none: the list of them. */
+  skill?: string
   /** The tab of More → Foods; none: its first. */
   foodsTab?: FoodsTab
   /** The tab of More → Exercises; none: its first. */
@@ -57,6 +61,7 @@ export function parseRoute(url: { pathname: string; search: string }): Route {
   if (first !== 'more') return { tab: 'today' }
   const page = oneOf(morePageNames, second)
   if (!page) return { tab: 'more' }
+  if (page === 'skills') return third && skillOf(third) ? { tab: 'more', page, skill: third } : { tab: 'more', page }
   if (page === 'exercises') {
     const exercisesTab = oneOf(exercisesTabNames, third)
     if (!exercisesTab || exercisesTab === 'exercises') return { tab: 'more', page }
@@ -73,6 +78,7 @@ export function routeUrl(route: Route): string {
   if (route.tab === 'today') return `/${query}`
   if (route.tab !== 'more') return `/${route.tab}${query}`
   if (!route.page) return '/more'
+  if (route.page === 'skills' && route.skill) return `/more/skills/${route.skill}`
   if (route.page === 'foods' && route.foodsTab && route.foodsTab !== 'foods') return `/more/foods/${route.foodsTab}`
   if (route.page === 'exercises' && route.exercisesTab && route.exercisesTab !== 'exercises')
     return `/more/exercises/${route.exercisesTab}${route.exercisesTab === 'gyms' && route.addGym ? '?add=1' : ''}`

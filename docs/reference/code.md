@@ -238,7 +238,7 @@ them (units, language & format, adding a theme, the tests).
   under a form), `Hint` (a calm note, not an error), `ConfirmDialog` (asks before a button deletes something),
   `LineChart`.
 - `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
-  `test-foods.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
+  `test-foods.ts`, `test-skills.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
 - `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).
 - `client/training/` — `TrainingPage` (the Training screen: Up next card, Later today and Done lines, finish the day,
   week totals), its parts in `day/` (`EntryCard.tsx` the exercise card: its sets in `SetTiles.tsx`, the next step in
@@ -263,6 +263,8 @@ them (units, language & format, adding a theme, the tests).
     finished, `VolumeCard`),
     `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
+  - `skills/`: `SkillsPage` (More → Skills: the list, or one skill), `SkillPage` (one: following it, its way), `SkillPath` (the way
+    with a stop per step), `skill-text.ts` (how a skill, a target and its amounts are written).
   - `exercises/`: `ExercisesPage` (its tabs), `ExercisesTab` (your exercises, the muscle groups, the archive),
     `ExerciseCard` (one exercise: its small fields in `exercise-fields.tsx`, what a set logs in `per-set.ts`, its muscle
     groups in `GroupChips`; `muscles.ts` what a tap on one does and the library's for a linked exercise),

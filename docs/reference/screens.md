@@ -3,7 +3,7 @@
 A bottom bar (one-handed, respects the phone's safe areas): **Today** (one card with kcal left, macros and the week,
 its chevron opens the base and the nutrient limits, an exceeded limit is named while folded; then supplements, weight,
 meals, activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, see How it counts),
-**History** (nutrition, weight and waist charts, training), **More**, in groups: Training (Plan,
+**History** (nutrition, weight and waist charts, training), **More**, in groups: Training (Plan, Skills,
 Exercises), Food & body (Foods with recipes and combos, Profile & targets, Supplements) and App (Data, Settings, About,
 for an admin Users). The app is installable (PWA, see Code) and works offline
 (see Offline).
@@ -65,6 +65,14 @@ warning on the warm backgrounds), errors red.
 **Exercises** (More) has four tabs: Exercises (your exercises, the muscle groups, the archive), Bands, Gyms and Equipment (what
 you usually have), so none is below the list of all exercises.
 
+**Skills** (More): the skills one can follow (How it counts, "Skills"), those followed first, each with the step one is on and its way as
+segments. A tap opens one (`/more/skills/<id>`): following it, and **the way there** from top to bottom, first what usually comes
+before it, then a stop per step with a marker (a tick: reached or behind you; a filled number: where you are; an outlined number: open;
+a flag, then a cup: the goal), each state in words too. The step one is on is a card with its target, the best session's sets
+against it and its days in the plan; two steps to choose from stand side by side ("One of these is enough"). An exercise that logs
+no amount per set says that the page can't tell when its target is reached. Following a skill held with straight arms shows the
+caution about elbows and shoulders first. Following needs a connection; the page itself shows what was loaded last.
+
 **Rest timer** (More → Settings, below Theme): Off, Silent (default) or With sound, see How it counts, "Rest timer".
 
 Below it, Settings has the **meal names** (see Diary) and the **reminders** (see Reminders; off, only their switch
@@ -77,8 +85,8 @@ reads again, a field nobody typed in shows what is saved, and one left as it was
 what is saved, the reason above.
 
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/app/router.ts`, no library):
-`/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
-`/more/foods/<recipes|combos>`, `/more/exercises/<bands|gyms|equipment>` (`gyms?add=1`: with the form for a first gym open), `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
+`/` Today, `/training`, `/history`, `/more`, `/more/<plan|skills|exercises|foods|profile|supplements|data|settings|about>`,
+`/more/skills/<id>` (one skill), `/more/foods/<recipes|combos>`, `/more/exercises/<bands|gyms|equipment>` (`gyms?add=1`: with the form for a first gym open), `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
 new history entry; another day or another tab of Foods or Exercises replaces it (back leaves the page instead of stepping through days). "Back"
 in the header steps back to More when you came from there. The server (`server/platform/client.ts`) and the service worker answer
 every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.

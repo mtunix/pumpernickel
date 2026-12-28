@@ -12,10 +12,11 @@ test('every route has its own URL and comes back from it', () => {
     [{ tab: 'history' }, '/history'],
     [{ tab: 'welcome' }, '/welcome'],
     [{ tab: 'more' }, '/more'],
-    ...(['plan', 'exercises', 'profile', 'supplements', 'data', 'settings', 'about', 'account', 'users'] as const).map((page): [Route, string] => [
+    ...(['plan', 'skills', 'exercises', 'profile', 'supplements', 'data', 'settings', 'about', 'account', 'users'] as const).map((page): [Route, string] => [
       { tab: 'more', page },
       `/more/${page}`,
     ]),
+    [{ tab: 'more', page: 'skills', skill: 'front-lever' }, '/more/skills/front-lever'],
     [{ tab: 'more', page: 'foods' }, '/more/foods'],
     [{ tab: 'more', page: 'foods', foodsTab: 'recipes' }, '/more/foods/recipes'],
     [{ tab: 'more', page: 'foods', foodsTab: 'combos' }, '/more/foods/combos'],
@@ -42,6 +43,8 @@ test('unknown or broken URLs fall back to the nearest page', () => {
   expect(parse('/more/nothing')).toEqual({ tab: 'more' })
   expect(parse('/more/plan/extra')).toEqual({ tab: 'more', page: 'plan' })
   expect(parse('/more/plan/recipes')).toEqual({ tab: 'more', page: 'plan' }) // tabs are Foods' and Exercises' own
+  expect(parse('/more/skills/back-flip')).toEqual({ tab: 'more', page: 'skills' }) // no skill this version knows
+  expect(parse('/more/plan/front-lever')).toEqual({ tab: 'more', page: 'plan' })
   expect(parse('/more/foods/foods')).toEqual({ tab: 'more', page: 'foods' })
   expect(parse('/more/exercises/recipes')).toEqual({ tab: 'more', page: 'exercises' })
   expect(parse('/more/exercises/bands?add=1')).toEqual({ tab: 'more', page: 'exercises', exercisesTab: 'bands' })

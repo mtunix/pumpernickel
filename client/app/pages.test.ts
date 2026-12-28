@@ -5,6 +5,7 @@ const later = [
   '../training/TrainingPage.tsx',
   '../history/HistoryPage.tsx',
   '../training/plan/PlanPage.tsx',
+  '../training/skills/SkillsPage.tsx',
   '../training/exercises/ExercisesPage.tsx',
   '../diary/FoodsPage.tsx',
   '../body/ProfilePage.tsx',

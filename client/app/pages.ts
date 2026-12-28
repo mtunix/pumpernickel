@@ -7,6 +7,7 @@ import { lazy } from 'react'
 export const TrainingPage = lazy(() => import('../training/TrainingPage.tsx').then((module) => ({ default: module.TrainingPage })))
 export const HistoryPage = lazy(() => import('../history/HistoryPage.tsx').then((module) => ({ default: module.HistoryPage })))
 export const PlanPage = lazy(() => import('../training/plan/PlanPage.tsx').then((module) => ({ default: module.PlanPage })))
+export const SkillsPage = lazy(() => import('../training/skills/SkillsPage.tsx').then((module) => ({ default: module.SkillsPage })))
 export const ExercisesPage = lazy(() => import('../training/exercises/ExercisesPage.tsx').then((module) => ({ default: module.ExercisesPage })))
 export const FoodsPage = lazy(() => import('../diary/FoodsPage.tsx').then((module) => ({ default: module.FoodsPage })))
 export const ProfilePage = lazy(() => import('../body/ProfilePage.tsx').then((module) => ({ default: module.ProfilePage })))

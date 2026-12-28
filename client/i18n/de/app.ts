@@ -6,6 +6,7 @@ export const app: Messages['app'] = {
   back: 'Zurück',
   morePages: {
     plan: 'Trainingsplan',
+    skills: 'Skills',
     exercises: 'Übungen',
     foods: 'Lebensmittel',
     profile: 'Profil & Ziele',
@@ -19,6 +20,7 @@ export const app: Messages['app'] = {
   moreGroups: { training: 'Training', body: 'Ernährung & Körper', app: 'App' },
   moreDescriptions: {
     plan: 'Der Wochenplan fürs Training',
+    skills: 'Front Lever, Handstand: Schritt für Schritt',
     exercises: 'Mit Muskelgruppen, Bändern und Hallen',
     foods: 'Deine Lebensmittel, Rezepte und Kombis',
     profile: 'Körper, Ziel, Makros und Nährwertgrenzen',

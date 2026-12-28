@@ -1,4 +1,4 @@
-import { Apple, CalendarDays, ChevronRight, CircleUserRound, HardDriveDownload, Info, ListChecks, Pill, Settings, UserRound, Users } from 'lucide-react'
+import { Apple, CalendarDays, ChevronRight, CircleUserRound, HardDriveDownload, Info, ListChecks, Pill, Route, Settings, UserRound, Users } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { useMe } from '../accounts/account.ts'
 import { SignOutButton } from '../accounts/SignOutButton.tsx'
@@ -14,6 +14,7 @@ const groups: { name: 'training' | 'body' | 'app'; entries: Entry[] }[] = [
     name: 'training',
     entries: [
       { page: 'plan', icon: CalendarDays },
+      { page: 'skills', icon: Route },
       { page: 'exercises', icon: ListChecks },
     ],
   },

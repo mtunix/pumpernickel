@@ -77,7 +77,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   One limit: a change saved before goes out only then, also over a newer one of the same thing sent meanwhile.
   Two tabs of the app share a person's saved queue: each adds its changes under numbers
   of its own (from the time), and a change both have read is stored once (see Idempotency).
-  Other changes (foods, recipes, plan, profile, …) need the connection and say so.
+  Other changes (foods, recipes, plan, skills, profile, …) need the connection and say so.
 - **Refused changes**: when the server refuses a queued change (e.g. an activity for a day without a weight; a 429 of
   the rate limit is not a refusal), the
   queue stops there and shows "Not saved: …" with the server's message, **Retry** and **Discard change** (discarding

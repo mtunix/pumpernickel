@@ -1,0 +1,52 @@
+import type { Messages } from '../en/index.ts'
+
+export const skills: Messages['skills'] = {
+  notLoaded: 'Diese Seite',
+  names: { 'wall-handstand': 'Handstand an der Wand' },
+  about: {
+    'front-lever': 'Mit gestreckten Armen unter der Stange hängen, der ganze Körper waagerecht.',
+    'handstand-push-up': 'Im Handstand an der Wand den Kopf bis zum Boden senken und wieder hochdrücken.',
+    'wall-handstand': 'Auf den Händen stehen, die Brust zur Wand.',
+  },
+  intro: 'Ein Skill ist ein Ziel mit den Schritten dorthin. Folge einem, und Training sagt dir, wann der nächste Schritt dran ist.',
+  followed: 'Du folgst',
+  others: 'Weitere Skills',
+  stepOf: (level, levels) => `Schritt ${level} von ${levels}`,
+  steps: (levels) => `${levels} Schritte`,
+  goalReached: 'Ziel erreicht',
+  follow: {
+    text: 'Folge ihm, und Training sagt dir, wann der nächste Schritt dran ist.',
+    follow: 'Folgen',
+    following: 'Du folgst',
+    unfollow: 'Nicht mehr folgen',
+  },
+  caution: {
+    title: 'Schone Ellbogen und Schultern',
+    text: 'Halten mit gestreckten Armen belastet sie stark. Trainiere das höchstens zwei- bis dreimal pro Woche, höre auf, wenn etwas wehtut, und gehe lieber einen Schritt zurück, als es zu erzwingen.',
+    short: 'Mit gestreckten Armen: höchstens zwei- bis dreimal pro Woche, und Schluss, wenn Ellbogen oder Schulter wehtun.',
+  },
+  way: 'Der Weg dorthin',
+  needs: {
+    title: 'Kommt meist zuerst',
+    met: 'Geschafft',
+    open: 'Offen',
+    ofStep: (needs) => `Meist zuerst: ${needs}`,
+    one: (name, target, met) => `${name} ${target} (${met ? 'geschafft' : 'offen'})`,
+  },
+  oneIsEnough: 'Einer davon genügt',
+  states: { reached: 'Erreicht', training: 'Im Training', passed: 'Hinter dir', open: 'Offen' },
+  startHere: 'Hier geht’s los',
+  youAreHere: 'Hier bist du',
+  target: 'Ziel',
+  lowering: (seconds) => `, je ${seconds} s ablassen`,
+  twice: 'in zwei Trainings hintereinander',
+  once: 'in einem Training',
+  best: (date) => `Bestes Training, ${date}`,
+  ofTarget: (amount, target) => `${amount} von ${target}`,
+  nothingYet: 'Noch kein Training.',
+  notTracked: (name, seconds) =>
+    `„${name}“ erfasst bei dir keine ${seconds ? 'Sekunden' : 'Wiederholungen'} pro Satz. Ob du das Ziel erreicht hast, lässt sich hier also nicht sagen: Das entscheidest du. Was die Übung erfasst, änderst du unter Mehr → Übungen.`,
+  planned: (days) => `In deinem Plan: ${days}`,
+  notPlanned: 'Noch nicht in deinem Plan',
+  targetsNote: 'Die Ziele sind übliche Richtwerte aus dem Training, keine Messwerte. Im Zweifel zählt, wie es sich anfühlt.',
+}

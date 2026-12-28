@@ -16,6 +16,7 @@ import {
   PlanPage,
   ProfilePage,
   SettingsPage,
+  SkillsPage,
   SupplementsPage,
   TrainingPage,
   UsersPage,
@@ -80,7 +81,13 @@ export function App() {
       <header className="sticky top-0 z-10 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-3">
           {tab === 'more' && morePage ? (
-            <Button variant="ghost" size="icon" className="-ml-2" aria-label={t.app.back} onClick={() => navigateUp({ tab: 'more' })}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-ml-2"
+              aria-label={t.app.back}
+              onClick={() => navigateUp({ tab: 'more', page: route.skill ? 'skills' : undefined })}
+            >
               <ChevronLeft />
             </Button>
           ) : (
@@ -107,6 +114,7 @@ export function App() {
           {tab === 'history' && <HistoryPage today={today} />}
           {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
           {tab === 'more' && morePage === 'plan' && <PlanPage />}
+          {tab === 'more' && morePage === 'skills' && <SkillsPage skill={route.skill} />}
           {tab === 'more' && morePage === 'exercises' && (
             <ExercisesPage
               tab={route.exercisesTab ?? 'exercises'}

@@ -62,7 +62,7 @@ test('More lists its pages in groups', async () => {
     within(screen.getByRole('region', { name: group }))
       .getAllByRole('listitem')
       .map((item) => item.querySelector('.font-medium')?.textContent)
-  expect(pages('Training')).toEqual(['Plan', 'Exercises'])
+  expect(pages('Training')).toEqual(['Plan', 'Skills', 'Exercises'])
   expect(pages('Food & body')).toEqual(['Foods', 'Profile & targets', 'Supplements'])
   expect(pages('App')).toEqual(['Data', 'Settings', 'About'])
 })

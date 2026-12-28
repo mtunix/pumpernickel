@@ -9,6 +9,7 @@
 //   weight (on a set) / body weight       Gewicht / Körpergewicht
 //   muscle group / exercise / plan        Muskelgruppe / Übung / Trainingsplan (Plan where it is clear)
 //   holiday / kept apart / done differently   Urlaub / getrennt geführt / hier anders ausgeführt
+//   skill / step / target                 Skill (der) / Schritt / Ziel
 //   rest / rest day                       Pause / Ruhetag
 //   easier variation / hold               leichtere Variante / Halten
 //   (resistance) band, bands              (Widerstands-)Band, Bänder
@@ -66,6 +67,7 @@ import { records } from './records.ts'
 import { sets } from './sets.ts'
 import { settings } from './settings.ts'
 import { setup } from './setup.ts'
+import { skills } from './skills.ts'
 import { supplements } from './supplements.ts'
 import { today } from './today.ts'
 import { training } from './training.ts'
@@ -79,6 +81,7 @@ export const de: Messages = {
   sets,
   records,
   plan,
+  skills,
   exercises,
   today,
   diary,
