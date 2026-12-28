@@ -72,8 +72,20 @@ export const setsAsked = (target: Target, session: StepSession, planned = 0) => 
 export const reaches = (session: StepSession, target: Target, planned = 0) =>
   session.amounts.filter((amount) => amount >= target.amount).length >= setsAsked(target, session, planned)
 
-/** Whether not even the best set, with help or without, came to a third of a target: too hard for now, only tried. */
-export const isTooHard = (session: StepSession, target: Target) => session.best * 3 < target.amount
+/** What a session came to: the amount of the last of its best sets without help, as many as asked; 0 with too few of them. */
+export const amountReached = (session: StepSession, target: Target) => session.amounts.toSorted((a, b) => b - a)[setsAsked(target, session) - 1] ?? 0
+
+/**
+ * Whether not even the best set, with help or without, came to a third of a target, in whole reps or seconds: too
+ * hard for now. One clean rep of 3 × 5 is not.
+ */
+export const isTooHard = (session: StepSession, target: Target) => session.best < Math.floor(target.amount / 3)
+
+/** Whether the best set came to two thirds of a target: training it, no warm-up. */
+export const isTrained = (session: StepSession, target: Target) => session.best * 3 >= target.amount * 2
+
+/** Whether it came to less than exactly a third, 1 s of a 5 s front lever too: that says nothing of the steps before it. */
+export const isOnlyTry = (session: StepSession, target: Target) => session.best * 3 < target.amount
 
 /** The sessions that count for a target: all but those cut short, of which only one that reached it does. */
 export const countedFor = (target: Target, sessions: readonly StepSession[], planned = 0) =>
@@ -86,8 +98,8 @@ export const isSoonAfter = (date: string, before: string) => date < addDays(befo
 export const reachedInARow = (earlier: StepSession, later: StepSession, target: Target, planned = 0) =>
   reaches(earlier, target, planned) && reaches(later, target, planned) && isSoonAfter(later.date, earlier.date) && !isEasier(later, earlier)
 
-/** Whether any of a session's exercises was done at an easier setting than in the one before. */
-const isEasier = (session: StepSession, before: StepSession) =>
+/** Whether any of a session's exercises was done at an easier setting than in another. */
+export const isEasier = (session: StepSession, before: StepSession) =>
   session.levels.some(({ exerciseId, setting, value }) =>
     before.levels.some((then) => setting && then.exerciseId === exerciseId && isHarder(then.value, value, setting.harder)),
   )

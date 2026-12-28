@@ -11,7 +11,7 @@ import {
   countsAlike,
   isHelped,
   isSoonAfter,
-  isTooHard,
+  isOnlyTry,
   isTracked,
   reachedInARow,
   reaches,
@@ -194,13 +194,13 @@ function currentStep(skill: Skill, steps: PlacedStep[]): string {
 }
 
 /**
- * The dates an exercise was done on, but those where even the best set was too hard (isTooHard): one second of a front
+ * The dates an exercise was done on, but those where even the best set was only a try (isOnlyTry): one second of a front
  * lever for fun is no training of it, and passes no step. What can't be judged counts.
  */
 function doneFor(exercise: OwnExercise, target: Target) {
-  const tooHard = new Set(stepSessions([exercise]).flatMap((session) => (isTooHard(session, target) ? session.date : [])))
+  const tries = new Set(stepSessions([exercise]).flatMap((session) => (isOnlyTry(session, target) ? session.date : [])))
   const milestones = exercise.milestones.filter(({ reps }) => countsAlike(exercise) && (reps ?? 0) * 3 >= target.amount)
-  return [...exercise.doneOn.filter((date) => !tooHard.has(date)), ...milestones.map(({ date }) => date)]
+  return [...exercise.doneOn.filter((date) => !tries.has(date)), ...milestones.map(({ date }) => date)]
 }
 
 /** A step before the goal: reached in two sessions in a row at some time. */

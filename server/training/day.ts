@@ -45,6 +45,7 @@ export async function trainingDay(em: EntityManager, date: string) {
     em,
     date,
     calendar,
+    weights,
     exercises.map((row) => row.exercise),
   )
   const losing = (await profileOn(em, date))?.goal === 'cut'

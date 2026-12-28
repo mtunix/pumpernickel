@@ -159,6 +159,9 @@ describe('the exercises of one’s own', () => {
     expect(detail(frontLever, [old]).steps[0].exerciseId).toBeNull()
     expect(detail(frontLever, [own(tuck), copy], [[], [1]]).steps[0].exerciseId).toBe(copy.id) // of two, the planned one
     expect(detail(frontLever, [untracked, copy]).steps[0].exerciseId).toBe(copy.id) // else one that can be judged
+    expect(detail(frontLever, [untracked, copy], [[1]]).steps[0].exerciseId).toBe(untracked.id) // planned comes before judged
+    const added = own(tuck, { track: 'sets' })
+    expect(detail(frontLever, [copy, added], [[], [1]]).steps[0].exerciseId).toBe(added.id)
   })
 
   test('several of one step: their sessions together by date', () => {
@@ -197,6 +200,7 @@ describe('the exercises of one’s own', () => {
     expect(line).toEqual([])
     const counted = { measure: 'reps', milestones: [{ date: '2026-10-01', reps: 20, weightKg: null }] }
     expect(detail(frontLever, [own(lever, counted)]).done).toBe(false)
+    expect(detail(frontLever, [own(lever, counted)]).step).toBe(tuck) // 20 reps are no 20 s: nothing is passed by them
     const inReps = own(tuck, { ...counted, log: twice })
     expect(detail(frontLever, [inReps], [[1]]).steps[0]).toMatchObject({ tracked: false, state: 'training', best: null })
   })
@@ -281,6 +285,13 @@ describe('the best session and the line', () => {
       { date: '2026-10-12', exercise: advanced, level: 2, amount: 6, value: near(2.5) },
       { date: '2026-10-15', exercise: advanced, level: 2, amount: 12, value: near(2.5) }, // one set of the two asked
     ])
+  })
+
+  test('one leg and straddle on one day are level: the higher share counts, whichever it is', () => {
+    const day = (one: number, wide: number) =>
+      detail(frontLever, [own(oneLeg, { log: { '2026-10-05': [one, one] } }), own(straddle, { log: { '2026-10-05': [wide, wide] } })]).line
+    expect(day(5, 8)).toEqual([{ date: '2026-10-05', exercise: straddle, level: 3, amount: 8, value: 3.8 }])
+    expect(day(8, 5)).toEqual([{ date: '2026-10-05', exercise: oneLeg, level: 3, amount: 8, value: 3.8 }])
   })
 
   test('two steps on one day: the higher value; cut short or all with help: no point', () => {

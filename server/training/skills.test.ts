@@ -295,13 +295,22 @@ describe('on the Training day', () => {
     expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: null }) // on holiday
   })
 
-  test('a day with the next step between two sessions starts the count anew; one a holiday kept apart does not', async () => {
+  test('nor one that only the holiday the day lies in has', async () => {
     const { call, own } = await onTheTuck()
-    await logSets(call, '2026-12-02', own[advanced], [4, 4])
-    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'once' })
+    const holiday = (await call('post', '/api/holidays', { startsOn: next, endsOn: '2026-12-13' })).body as { id: number }
+    await planOn(call, 6, own[advanced], { planId: holiday.id })
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: null, to: [] })
+    await call('put', `/api/holidays/${holiday.id}`, { startsOn: '2026-12-11', endsOn: '2026-12-13' })
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready' })
+  })
+
+  test('the next step was too hard twice: the target is no longer enough; not when a holiday kept it apart', async () => {
+    const { call, own } = await onTheTuck()
+    for (const date of ['2026-12-01', '2026-12-02']) await logSets(call, date, own[advanced], [3, 3])
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: null, upTo: 18 })
     const holiday = (await call('post', '/api/holidays', { startsOn: '2026-12-01', endsOn: '2026-12-02' })).body as { id: number }
     await call('put', `/api/holidays/${holiday.id}/apart/${own[advanced]}`)
-    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready' })
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready', upTo: 15 })
   })
 
   test('kept apart on a holiday: its sessions go on from each other, and the usual ones from before', async () => {
@@ -327,7 +336,7 @@ describe('on the Training day', () => {
     const more = await addFromLibrary(call, 'one-leg-front-lever', 'straddle-front-lever', 'front-lever')
     const rings = ((await call('post', `/api/exercises/${more['straddle-front-lever']}/copy`, { name: 'Straddle on rings' })).body as { id: number }).id
     await planOn(call, 2, more['front-lever'], { reps: '3–5 s' })
-    for (const date of ['2026-12-01', '2026-12-04']) await logSets(call, date, more['front-lever'], [1])
+    for (const date of ['2026-12-01', '2026-12-04']) await logSets(call, date, more['front-lever'], [0])
     const both = ['one-leg-front-lever', 'straddle-front-lever']
     expect(await skillOn(call, '2026-12-08', more['front-lever'])).toMatchObject({ standing: 'back', to: both })
     await logSets(call, '2026-11-20', rings, [10])
@@ -350,6 +359,7 @@ describe('on the Training day', () => {
     await call('put', '/api/skills/wall-handstand/followed') // no step of it on the day
     expect(await queriesOf()).toHaveLength(none.length)
     expect(none.filter((query) => query.includes('user_settings'))).toHaveLength(2) // the request’s language, and the skills followed
-    expect(few - none.length).toBe(3) // the exercises that are its steps, where they are planned, when they were done
+    // The exercises that are its steps, their settings, sets, milestones, days and skips, and where they are planned.
+    expect(few - none.length).toBe(7)
   })
 })

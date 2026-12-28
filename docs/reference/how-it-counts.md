@@ -220,24 +220,36 @@
     - **In a row** are two neighbouring sessions that both reach it, fewer than 21 days apart (the stall's break), the
       later one at the same setting or a harder one: pike push-ups 8, 8, 8 at 60 cm and then at 55 cm are, at 55 and
       then 60 cm they are not.
-    - **Too hard** is a session whose best set, with help or without, is below a third of the target: under 5 s for the
-      tuck, under 1.67 s for the front lever, under 1 rep for the negatives.
+    - **Too hard** is a session whose best set, with help or without, is below a third of the target, rounded down
+      to whole reps or seconds: below 5 s for the tuck, 4 s for the advanced tuck, 2 reps for the pike push-ups, 1 for
+      the negatives, the handstand push-ups and the front lever. One clean handstand push-up a set is a start.
   - **On the Training day** (`daySkill` in `standing.ts`) a step of a followed skill stands at one of these, from the
     sessions before the date and what is planned on any weekday. The amount asked is `upTo`: the target's, or the top
-    of the planned range when that is higher. Planned 5–8 s, the tuck asks 15 s; planned 12–20 s, 20 s.
+    of the planned range when that is higher (planned 5–8 s, the tuck asks 15 s; planned 12–20 s, 20 s), or more after a
+    failed move (below).
     - **ready** for the next step: the last two sessions reached it in a row, the last fewer than 21 days ago: 15, 15, 15
       then 16, 15, 15. From the advanced tuck there are two to choose from. **once**: only the last one did, or the two
       are not in a row. Neither for the goal.
     - **back**: the last two sessions were too hard, fewer than 21 days apart and the last fewer than 21 days ago: the
       advanced tuck (3 × 12 s) at 3, 3 then 3, 2. It leads to the step before, of several to those done before, or to all
       of them when none was. Never for the first step.
-    - Else nothing; nor when a step it would lead to is in the plan already, nor ready or once when any later one is (a
-      tuck kept to warm up for the straddle).
-    - **Each move starts the count anew**: a day with a step it would lead to, between the two sessions or since the last,
-      parts them. So after the tuck on 5 and 8 October, 15 s each, the advanced tuck on 12 and 15 October, too hard, and
-      back to the tuck, its first good session is once and the second ready; without this it would be ready
-      at once, and the advanced tuck, moved up to again, be sent back at once. On the same day as the session it changes
-      nothing.
+    - Else nothing. Also not back while any of the steps right before it is planned (back from the front lever with the
+      one leg planned, though only the straddle was done before: there is an easier step in the plan already), and not
+      ready or once while any later step is (a tuck kept to warm up for the straddle).
+    - **A stay** at the next step is two days or more there without a session of this one in between: one moved up. It
+      starts the count anew, the sessions before it make nobody ready. A single day is only a try, and so is one on a day
+      this step was trained, its best set at two thirds of the target or more. So the tuck done in full every Monday and
+      Thursday is ready, also with 2 s of the advanced tuck each Saturday.
+    - In the same way back needs both sessions in one stay, with no day at the step before between them or since, and
+      passes over those on a day that step was trained. Moved up again, one isn't sent back by the sessions of last time.
+    - **After a failed move**, a stay that ended with the next step too hard twice in a row, the target alone is not
+      enough: `upTo` is a fifth more than was reached before the move, rounded up, and twice as much after a second one
+      within a year. Reached is what every set asked for came to, the better of the last two sessions. The tuck at 15, 15,
+      15, the advanced tuck too hard on 12 and 15 October: back at the tuck it asks for 18 s, after a second time from
+      18 s for 36 s; 3 negatives become 4, 8 pike push-ups 10. Without this a person on a plateau would move up and back
+      without end.
+    - It is forgotten half a year (182 days) after the last failed move. It never counts for who moved up before reaching
+      the target, nor at a harder setting than before the move. Moving by hand is always possible.
     - `GET /api/days/:date` sends it as `skill: { id, standing, to, upTo }` with each entry whose exercise is linked to
       such a step, an extra too (`skillsOn` in `server/training/skills.ts`); every other entry has no `skill`. Each
       exercise goes by its own sessions, also when two are one step.
@@ -251,8 +263,9 @@
     - *training*: in the usual plan in force tomorrow; only when none of the skill's steps is, done in the last 21 days;
     - *passed*: a step after it is reached, in training or was ever done (the straddle passes both tucks, not the one leg);
     - *open*.
-    - A day that was too hard is only a try: it is no training and passes nothing. So 1 s of a front lever for fun leaves
-      a beginner at the tuck. With nothing noted, a day with a set done counts.
+    - A day whose best set is below a third of the target (exactly, 1.67 s for the front lever) is only a try: it is no
+      training and passes nothing. So 1 s of a front lever for fun leaves a beginner at the tuck. With nothing noted, a
+      day with a set done counts.
   - **The step you are on** is the last one in training, also when it is reached already: you are on it until you move,
     and after going back you are on the easier one, though the harder one was done last week. Training none, it is the one
     after the furthest reached or passed (of two the one done last, else the first), the goal once that is reached, or
