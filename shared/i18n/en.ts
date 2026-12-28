@@ -33,6 +33,9 @@ export const en = {
     fault: 'Something went wrong on the server. Its log says more.',
     /** The same in the app without a server (standalone/), where a change that failed is undone. */
     faultOnDevice: 'Something went wrong in the app. Nothing was changed. Try again, or reload the page.',
+    /** There, when the browser's file can't be written. */
+    noRoomOnDevice:
+      'This was not saved: there seems to be no room left on this device. Make some room, for example by removing downloaded products under More → Data, then enter it again. Everything saved before is still there.',
   },
   /** idempotency.ts: the same change sent again while the first is still running. */
   stillSaving: 'This change is still being saved.',

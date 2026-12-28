@@ -24,6 +24,11 @@ own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), o
   so a worker that ends halfway has done both or neither. A change refused or failed is undone whole. Before Open Food
   Facts is asked the transaction ends, and a new one begins after it (others write meanwhile). Old keys go once a
   minute as on the server, but not at the start itself: what is left from long ago is sent first.
+- **A write that fails** (mostly: no room left on the device) undoes its change, and the next request is answered. The
+  person is told that it was not saved, and how to make room. SQLite's commit may report an error after its journal is
+  gone, when the change is in the database for good: then its key is there, and it is answered as made.
+  `failed-writes.test.ts` fails the writes of some usual changes, one at a time and all from there on (`EVERY_WRITE=1` tries
+  each; else each of the commit's and a third of the others).
 - **The worker's calls** (`calls.ts`): the page and the worker talk in typed calls, `request`, `close` and those of the
   backups; a new one is a line in `Calls` and a handler in `serve.ts`. The worker also says how far its start is
   (`loading`, `opening`, `updating`). `close` lets go of the database once what came before is answered; whatever comes

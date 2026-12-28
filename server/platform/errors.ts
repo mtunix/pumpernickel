@@ -40,6 +40,9 @@ function traceOf(error: Error) {
   return [`${error.name} (its message is left out: it can quote what was sent)`, ...frames].join('\n')
 }
 
+/** Whether SQLite could not write its file, in the app without a server: mostly there is no room left on the device. */
+const cantWrite = (error: Error) => /SQLITE_(FULL|IOERR|CANTOPEN)|disk I\/O error|disk is full|unable to open database file/.test(error.message)
+
 /**
  * Answers an error, whatever NODE_ENV says. What a constraint of tables refused is the person's input, no fault: a 400
  * that says it in words (refusals.ts). Any other: under /api JSON, elsewhere a line of text, never the error's own
@@ -61,7 +64,9 @@ export function answerErrors({
     if (!isApi(req)) return void res.sendStatus(refused ?? 500) // (a line of text: the status in words)
     res.status(refused ?? 500)
     const { errors } = messagesFor(req)
-    res.json({ error: refused === 413 ? errors.tooLarge : refused ? errors.unreadable : onDevice ? errors.faultOnDevice : errors.fault })
+    if (refused) return void res.json({ error: refused === 413 ? errors.tooLarge : errors.unreadable })
+    const notSaved = req.method !== 'GET' && cantWrite(error)
+    res.json({ error: !onDevice ? errors.fault : notSaved ? errors.noRoomOnDevice : errors.faultOnDevice })
   }
 }
 

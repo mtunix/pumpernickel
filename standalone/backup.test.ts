@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { FakeOpfs, loadBrowserSqlite } from './testing/fake-opfs.ts'
+import { type Answers, ask, startOn } from './testing/on-disk.ts'
 import { openStandalone } from './testing/open.ts'
 
 type Sqlite = Awaited<ReturnType<typeof loadBrowserSqlite>>
@@ -22,24 +23,6 @@ beforeAll(async () => {
   sqlite3 = await loadBrowserSqlite()
 })
 beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}))
-
-type Answers = {
-  answer: (request: { method: string; url: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; body: string | null }>
-}
-
-/** Sends app a request as the client does (person: whose page it is) and answers with what it says. */
-async function ask(
-  app: Answers,
-  method: string,
-  url: string,
-  body?: unknown,
-  { person, status = [200, 201, 204] }: { person?: string; status?: number[] } = {},
-) {
-  const headers = { 'content-type': 'application/json', 'accept-language': 'en-GB', ...(person && { 'x-pumpernickel-person': person }) }
-  const answer = await app.answer({ method, url, headers, body: body === undefined ? undefined : JSON.stringify(body) })
-  expect(status, `${method} ${url}: ${answer.body}`).toContain(answer.status)
-  return answer.body ? JSON.parse(answer.body) : undefined
-}
 
 /** Logs a set, a weigh-in and a food on each of the days. */
 async function log(app: Answers, name: string, dates: string[]) {
@@ -67,24 +50,6 @@ async function filled(name = 'Rows', dates = ['2026-12-01', '2026-12-03']) {
 const aRestore = (file: Blob) => ({ file, id: crypto.randomUUID() })
 
 const exportOf = (app: Answers) => ask(app, 'GET', '/api/export.json')
-
-/** Starts the app on the browser's files in disk, as the worker does (serve.ts); stop lets go of them. */
-async function startOn(disk: FakeOpfs, options = {}, fetch?: typeof globalThis.fetch) {
-  disk.use()
-  const { openDatabase } = await import('./database.ts')
-  const { standaloneApp } = await import('./app.ts')
-  const sqlite3 = await loadBrowserSqlite()
-  const { pool, db } = await wasm.openInBrowser(sqlite3)
-  const orm = await openDatabase(wasm.wasmDialect(sqlite3, db))
-  const app = standaloneApp(orm, { version: 'test', log: () => {}, fetch })
-  const calls = backup.backupCalls(sqlite3, db, app.between, options)
-  const stop = () =>
-    app.close(async () => {
-      await orm.close()
-      pool.pauseVfs()
-    })
-  return { app, calls, db, pool, stop }
-}
 
 test("the file is a server's training.db as it is, with everything of the person's", async () => {
   const { app, file } = await filled()
@@ -176,7 +141,7 @@ test('a change that waits for Open Food Facts while another tab restores is not 
   let answer!: (response: Response) => void
   const sent = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
   const from = await filled()
-  const { app, calls, stop } = await startOn(new FakeOpfs(), {}, sent as typeof fetch)
+  const { app, calls, stop } = await startOn(new FakeOpfs(), {}, { fetch: sent as typeof fetch })
   const { id: person } = await ask(app, 'GET', '/api/me')
   const headers = { 'content-type': 'application/json', 'x-pumpernickel-person': person, 'idempotency-key': 'under way' }
   const body = JSON.stringify({ meal: 'snacks', refId: 'off:4000000000010', amount: 100 })
@@ -284,7 +249,7 @@ describe('a file that is refused changes nothing', () => {
   })
 })
 
-describe('at every write of a restore', { timeout: 120_000 }, () => {
+describe('at every write of a restore', { timeout: 60_000 }, () => {
   /** The files of a browser with its old data in them, and the file to restore. */
   async function old() {
     const from = await filled('New', ['2026-12-01', '2026-12-02', '2026-12-03'])

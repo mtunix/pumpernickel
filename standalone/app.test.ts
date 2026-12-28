@@ -1,6 +1,7 @@
 // What only the app without a server does (app.ts), as it runs in the browser: one request at a time on one connection.
 // (That its answers are the server's: same.test.ts.)
 import { ContextStandIn } from './turns.ts'
+import { inTime } from './testing/on-disk.ts'
 import { openStandalone } from './testing/open.ts'
 
 const json = { 'content-type': 'application/json', 'accept-language': 'en-GB' }
@@ -72,6 +73,20 @@ describe('a change and its Idempotency-Key are one transaction', () => {
     expect(await groups(opened)).toEqual([])
     expect((await ask(opened, 'POST', '/api/groups', { name: 'Kept' })).status).toBe(201)
   })
+
+  test.each(['disk I/O error', 'SQLITE_FULL: sqlite3 result code 13: database or disk is full'])(
+    'no room left (%s): it says that this was not saved, and what to do',
+    async (message) => {
+      const opened = await openStandalone()
+      vi.spyOn(opened.orm.em.getConnection(), 'commit').mockRejectedValueOnce(new Error(message))
+      expect(await ask(opened, 'POST', '/api/groups', { name: 'Lost' })).toEqual({
+        status: 500,
+        body: { error: expect.stringMatching(/not saved: .*no room.*Make some room/) },
+      })
+      expect(await inTime(groups(opened), 'the next request')).toEqual([])
+      expect((await ask(opened, 'POST', '/api/groups', { name: 'Kept' })).status).toBe(201)
+    },
+  )
 
   test('what others write while it asks Open Food Facts is not part of it', async () => {
     let answer!: (response: Response) => void

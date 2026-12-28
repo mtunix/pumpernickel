@@ -80,7 +80,7 @@ export function standaloneApp(orm: Orm, { version, foodPacks, foods = foodPacks,
       RequestContext.create(orm.em, async () => {
         const em = requestEm()
         asUser(em, await firstUserId(em))
-        return withLocale(await localeOf(em, req), () => (req.method === 'GET' ? go() : changing(em, go)))
+        return withLocale(await localeOf(em, req), () => (req.method === 'GET' ? go() : changing(em, req.get('Idempotency-Key'), go)))
       }),
   })
   const { app } = router
