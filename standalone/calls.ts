@@ -16,6 +16,8 @@ export type Calls = {
    * after it fails (ClosedError): it was not run, and may be sent to the next one (tabs.ts).
    */
   close: { input: null; output: null }
+  /** Forgets old idempotency keys, except these (app.ts). */
+  forgetKeys: { input: { except: string[] }; output: null }
   /** The last backup, and whether another is due (these five: backup.ts). */
   backupState: { input: null; output: Awaited<ReturnType<Backups['state']>> }
   /** The backup file, when it was made and whose it is; backupKept takes these two once the person has the file. */

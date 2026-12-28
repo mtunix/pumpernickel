@@ -50,7 +50,6 @@ export function standaloneApp(orm: Orm, { version, foodPacks, foods = foodPacks,
   const turns = new Turns()
   const { changing, apart } = transactions(orm)
   let closed = false
-  let housekept = false
   /** Runs work in its turn, unless the database was let go of by then. */
   const inTurn = <T>(work: () => Promise<T>) =>
     turns.run(async () => {
@@ -110,9 +109,8 @@ export function standaloneApp(orm: Orm, { version, foodPacks, foods = foodPacks,
         await release()
       }),
     /**
-     * What the server does by itself: past days with entries count as complete, the foods come, old idempotency keys go.
-     * Those not at the first time, the start: the page then sends the changes the one before left (unanswered.ts),
-     * perhaps weeks ago, and only their keys say which of them were made.
+     * What the server does by itself: past days with entries count as complete, the foods come. Old idempotency keys
+     * are forgetKeys'.
      */
     housekeeping: () =>
       inTurn(async () => {
@@ -120,9 +118,12 @@ export function standaloneApp(orm: Orm, { version, foodPacks, foods = foodPacks,
         if (suggestedCountry && !(await getInstanceSetting(em, foodCountryKey))) await setInstanceSetting(em, foodCountryKey, suggestedCountry)
         await foodPacks?.follow((await currentFoodCountry(em, envFoodCountry(undefined))).country)
         await completePastDays(userEm(orm, await firstUserId(orm.em.fork())))
-        if (housekept) await pruneIdempotencyKeys(orm)
-        housekept = true
       }),
+    /**
+     * Forgets the idempotency keys older than a week, as the server does, but never those in except: of the changes a
+     * page still has a note of (unanswered.ts), which only their keys say to be made already, however old they are.
+     */
+    forgetKeys: (except: string[]) => inTurn(() => pruneIdempotencyKeys(orm, new Date(), except)),
   }
 }
 

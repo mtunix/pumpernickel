@@ -7,13 +7,14 @@ import { watchInstallOffer } from '../common/install.ts'
 import { DataPage } from '../data/DataPage.tsx'
 import { setTransport } from '../offline/http.ts'
 import { pendingWrites, startSync } from '../offline/queue.ts'
-import { getStatus } from '../offline/status.ts'
+import { getStatus, setStatus } from '../offline/status.ts'
 import { writes } from '../offline/writes.ts'
 import { AboutPage } from '../settings/AboutPage.tsx'
 import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { MorePage } from './MorePage.tsx'
+import { SyncStatus } from './SyncStatus.tsx'
 import { Root } from './Root.tsx'
 
 vi.mock('../common/standalone.ts', () => ({ standalone: true }))
@@ -62,6 +63,22 @@ test('a link of the sign-in pages opens the app', async () => {
   render(<Root />)
   await startAccount()
   expect(await screen.findByRole('navigation', { name: 'Main' })).toBeVisible()
+})
+
+test('a change that a closed page left and that could not be made is named, with why, until it is put away', async () => {
+  onTestFinished(() => setStatus({ lost: [] }))
+  setStatus({
+    lost: [
+      { method: 'POST', url: '/api/days/2026-12-16/diary', body: JSON.stringify({ meal: 'lunch', quick: { name: 'Soup' } }) },
+      { method: 'POST', url: '/api/groups', body: '{"name":"Back"}', why: 'That name is taken.' },
+    ],
+  })
+  render(<SyncStatus />)
+  const [soup, group] = screen.getAllByRole('alert')
+  expect(soup).toHaveTextContent(/Soup/)
+  expect(group).toHaveTextContent(/make it again\. \(That name is taken\.\)/)
+  await userEvent.click(screen.getAllByRole('button', { name: 'OK' })[0])
+  expect(screen.getByRole('alert')).toHaveTextContent(/That name is taken/)
 })
 
 describe('the setup', () => {

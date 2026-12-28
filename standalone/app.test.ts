@@ -148,14 +148,15 @@ test('housekeeping: days that are over count as complete, as on a server', async
   expect((await ask(opened, 'GET', '/api/days/2026-12-01/status')).body.complete).toBe(true)
 })
 
-test('housekeeping: keys over a week old go, but not before what the last page left was sent again', async () => {
+test('keys over a week old go, but none of a change that may still be sent again', async () => {
   const opened = await openStandalone()
   const add = () => ask(opened, 'POST', '/api/groups', { name: 'Once' }, { 'idempotency-key': 'k1' })
   expect((await add()).status).toBe(201)
   await opened.orm.em.getConnection().execute("update idempotency_keys set created_at = '2020-01-01T00:00:00.000Z'")
-  await opened.app.housekeeping() // at the start: the page then sends what is left (unanswered.ts)
-  expect((await add()).status).toBe(201) // the stored answer
   await opened.app.housekeeping()
+  await opened.app.forgetKeys(['k1']) // (a page has a note of it: unanswered.ts)
+  expect((await add()).status).toBe(201) // the stored answer
+  await opened.app.forgetKeys([])
   expect((await add()).status).toBe(400) // the key is forgotten: a second group of that name
 })
 

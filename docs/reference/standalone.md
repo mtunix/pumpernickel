@@ -20,10 +20,16 @@ own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), o
   change is noted in localStorage before it is sent and struck out once answered; what a closed page left is sent by
   the next start, before anything else, or by the tab that takes the database over, with the same Idempotency-Key. A
   note has its tab's name, and each tab holds a Web Lock of that name: what an open tab has under way is left to it.
+  The tab with the database also looks once a minute for what tabs closed meanwhile left.
+- **How such a change ends**: it is made; or refused, and a notice under the header names it, with why; or it fails (no
+  room left), and then it stays for the next try. It never goes over something newer: it is tried again before every new
+  change, and once a later one is made it is given up, with the same notice. Two end without a word: a 401 (it was meant
+  for the data before a restore) and the deletion of something that is gone.
 - **A change and its key at once** (`transaction.ts`): all a change writes, its Idempotency-Key too, is one transaction,
   so a worker that ends halfway has done both or neither. A change refused or failed is undone whole. Before Open Food
   Facts is asked the transaction ends, and a new one begins after it (others write meanwhile). Old keys go once a
-  minute as on the server, but not at the start itself: what is left from long ago is sent first.
+  minute as on the server, but only when the page asks for it (the call `forgetKeys`): it sends what closed tabs left
+  first and names the keys of all changes that may still be sent. Those stay, however old they are or the clock says.
 - **A write that fails** (mostly: no room left on the device) undoes its change, and the next request is answered. The
   person is told that it was not saved, and how to make room. SQLite's commit may report an error after its journal is
   gone, when the change is in the database for good: then its key is there, and it is answered as made.

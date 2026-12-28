@@ -42,6 +42,10 @@ export async function serve(progress: (step: Progress) => void): Promise<Handler
   const minutely = setInterval(keepHouse, 60_000)
   return {
     request: app.answer,
+    forgetKeys: async ({ except }) => {
+      await app.forgetKeys(except)
+      return null
+    },
     ...backupCalls(sqlite3, db, app.between, { onReplaced, room: roomLeft }),
     close: async () => {
       clearInterval(minutely)
@@ -70,6 +74,7 @@ export async function serveRescue(): Promise<Handlers> {
   return {
     ...backupCalls(sqlite3, db, (work) => turns.run(work), { damaged: true, onReplaced, room: roomLeft }),
     request: refused,
+    forgetKeys: refused,
     close: async () => {
       db.close()
       pool.pauseVfs()

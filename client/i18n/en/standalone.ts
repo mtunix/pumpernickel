@@ -46,6 +46,12 @@ export const standalone = {
     noCopy: 'There is nothing here that could be saved.',
     copyFailed: (why: string) => `The copy couldn't be saved. (${why})`,
   },
+  /** Under the header: a change the closed page before had left on its way was refused, or failed (standalone/unanswered.ts). */
+  leftBehind: {
+    title: 'A change was not saved',
+    text: (why?: string) => `You made it just before the app was last closed. If you still need it, make it again.${why ? ` (${why})` : ''}`,
+    ok: 'OK',
+  },
   /** This page is older than another one that is open, or than what last changed the data. */
   outdated: {
     title: 'Pumpernickel was updated',

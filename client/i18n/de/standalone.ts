@@ -41,6 +41,11 @@ export const standalone: Messages['standalone'] = {
     noCopy: 'Hier ist nichts, was sich sichern ließe.',
     copyFailed: (why) => `Die Kopie ließ sich nicht sichern. (${why})`,
   },
+  leftBehind: {
+    title: 'Eine Änderung wurde nicht gespeichert',
+    text: (why) => `Du hast sie gemacht, kurz bevor die App zuletzt geschlossen wurde. Brauchst du sie noch, mach sie noch einmal.${why ? ` (${why})` : ''}`,
+    ok: 'OK',
+  },
   outdated: {
     title: 'Pumpernickel wurde aktualisiert',
     text: 'In diesem Browser läuft schon eine neuere Version. Lade diese Seite neu, um damit weiterzumachen. Es geht nichts verloren.',

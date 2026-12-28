@@ -3,7 +3,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/u
 import { Button } from '@/components/ui/button'
 import { useT } from '../i18n/index.ts'
 import { discard, pendingWrites, retry } from '../offline/queue.ts'
-import { useStatus } from '../offline/status.ts'
+import { type LostWrite, setStatus, useStatus } from '../offline/status.ts'
 import { applyUpdate } from '../offline/updates.ts'
 import { labelOf } from '../offline/writes.ts'
 
@@ -12,13 +12,14 @@ import { labelOf } from '../offline/writes.ts'
  * error, Retry and Discard), and "Reload" when a new version of the app is ready.
  */
 export function SyncStatus() {
-  const t = useT().offline.status
+  const all = useT()
+  const t = all.offline.status
   const status = useStatus()
   const offline = !status.online || status.stale
   // Saved data while the server is reachable: it asked to wait (rate limit), see common/api.ts
   const busy = status.online && status.stale
   const waiting = status.pending - (status.failed ? 1 : 0)
-  if (!offline && !waiting && !status.failed && !status.updateReady) return null
+  if (!offline && !waiting && !status.failed && !status.lost.length && !status.updateReady) return null
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-2 px-4 pt-3">
       {offline && (
@@ -52,6 +53,18 @@ export function SyncStatus() {
           </div>
         </Alert>
       )}
+      {status.lost.map((lost, i) => (
+        <Alert key={i} variant="destructive">
+          <CircleAlert />
+          <AlertTitle>{lostLabel(lost) ? t.notSaved(lostLabel(lost)) : all.standalone.leftBehind.title}</AlertTitle>
+          <AlertDescription>{all.standalone.leftBehind.text(lost.why)}</AlertDescription>
+          <div className="col-start-2 mt-2 flex">
+            <Button size="sm" variant="outline" onClick={() => setStatus({ lost: status.lost.filter((other) => other !== lost) })}>
+              {all.standalone.leftBehind.ok}
+            </Button>
+          </div>
+        </Alert>
+      ))}
       {status.updateReady && (
         <Alert>
           <Sparkles />
@@ -66,6 +79,12 @@ export function SyncStatus() {
       )}
     </div>
   )
+}
+
+/** The name of a change nobody waited for, with that of the food or exercise when it says one. */
+function lostLabel({ method, url, body }: LostWrite) {
+  const { name, quick } = JSON.parse(body || '{}') as { name?: unknown; quick?: { name?: unknown } }
+  return labelOf(method, url, { name: quick?.name ?? name })
 }
 
 /** The refused change's name in the language shown (made again from the queued write, so a change of language shows). */

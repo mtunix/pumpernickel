@@ -6,6 +6,7 @@ import { activePerson } from '../client/common/person.ts'
 import { setBackups } from '../client/data/backup.ts'
 import { languageReady } from '../client/i18n/index.ts'
 import { setTransport } from '../client/offline/http.ts'
+import { getStatus, setStatus } from '../client/offline/status.ts'
 import { reloadNewest } from '../client/offline/updates.ts'
 import type { Port } from './calls.ts'
 import { Cover } from './Cover.tsx'
@@ -14,7 +15,7 @@ import { backupsOver } from './page-backups.ts'
 import { rescueBackups } from './rescue.ts'
 import { acrossTabs } from './tabs.ts'
 import { answeredBy } from './transport.ts'
-import { keepingUnanswered } from './unanswered.ts'
+import { keepingUnanswered, keysInNotes } from './unanswered.ts'
 
 const listeners = new Set<() => void>()
 const root = document.getElementById('root')!
@@ -34,9 +35,25 @@ const tabs = acrossTabs({
     root.inert = !['ready', 'starting'].includes(state.at) // (under a page of Cover.tsx nothing can be reached)
     for (const listener of listeners) listener()
   },
-  onOwner: () => void unanswered.sendLeft(), // (of the tab that had the database before, if it is gone)
+  onOwner() {
+    void unanswered.sendLeft() // (of the tab that had the database before, if it is gone)
+    minutely ??= setInterval(tidy, 60_000)
+  },
 })
-const unanswered = keepingUnanswered((request) => tabs.call('request', request))
+const unanswered = keepingUnanswered((request) => tabs.call('request', request), {
+  tell: ({ method, url, body }, why) => setStatus({ lost: [...getStatus().lost, { method, url, body, why }] }),
+})
+let minutely: ReturnType<typeof setInterval> | undefined
+/**
+ * In the tab that has the database, once a minute: sends what tabs closed meanwhile left, then has the old keys
+ * forgotten, but none of a change that may still be sent.
+ */
+async function tidy() {
+  if (tabs.state().at !== 'ready') return
+  await unanswered.sendLeft()
+  await tabs.call('forgetKeys', { except: keysInNotes() }).catch((error) => console.error('Old keys could not be forgotten:', error))
+}
+
 // (inOrder: the worker answers one request after the other, turns.ts.)
 setTransport(answeredBy(unanswered.ask), { inOrder: true, onDevice: true })
 setBackups(backupsOver(tabs.call))
