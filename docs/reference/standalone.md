@@ -85,7 +85,12 @@ zip is read with Node's files and zlib, so it would need a reader of its own fir
   it until the data is open (`Cover.tsx`).
 - **On an iPhone or iPad, in Safari**, the setup's first step asks to add the app to the home screen before anything is
   entered: Safari deletes a site's data after seven days without a visit, an app on the home screen keeps it, and that
-  app starts empty (`client/setup/HomeScreenFirst.tsx`). Nowhere else, and not once there is data.
+  app starts empty (`client/setup/HomeScreenFirst.tsx`). (WebKit: "after seven days of Safari use without user interaction
+  on the site"; home screen apps are exempt, and their data is kept apart from Safari's.)
+- **What would lose the data** is said once in the setup, on its last step, with the private window that forgets
+  everything (`DoneStep.tsx`), and in full under More → Data: clearing the browser's data, deleting the app, losing the device. In
+  Safari on an iPhone or iPad that page has the way to the home screen for someone with data already, in the order that
+  takes it along: save a backup, add the app, restore there.
 - **Keeping the data**: a browser may delete a site's data when the device runs out of room, unless it was asked to
   keep it (`navigator.storage.persist()`). After the first change that is saved the app asks by itself where the browser decides
   without a question to the person (Chromium, Safari; `keep-data.ts`). Firefox puts the question to them, so there only the
@@ -125,7 +130,8 @@ start does what a server's start does (`server/start.ts`).
 - **The way out of the last** (`WayOut.tsx`): the page saves the database's file as it is, read without SQLite
   (`rescue.ts`), with its journal when a change was cut short. Only once that copy is saved does it offer to restore a
   backup, in a worker that opens the files without the app (`serveRescue`). That worker takes the lock of the tabs, and
-  isn't started while another tab has it, as the app may well run there. There is no "start again with nothing".
+  isn't started while another tab has it, as the app may well run there. There is no "start again with nothing"; below the restore, the
+  page says how the browser does that for someone without a backup.
 
 It needs Chrome 108, Firefox 114 or Safari 16.4.
 
@@ -198,8 +204,9 @@ another country: its generic foods come, the products of the one before go, and 
 file that names none (a server's that was never asked) keeps the one here.
 
 **The reminder** on Today: with at least 7 days logged since the last backup, and that 30 days old or none made yet.
-"Later" puts it off for 14 days on this device. A date later than now counts as none: the clock was ahead when it was
-noted.
+"Later" puts it off for 14 days on this device. Once the backup is made the card says so, until closed, and to check
+that the file is there: whether a download arrived, no browser says. A date later than now counts as none: the clock was ahead
+when it was noted.
 
 **A restore** (More → Data, and "I have a backup" in the setup) takes such a file or a server's own `training.db`. It
 shows what is in the file next to what is here, and asks before it replaces anything. In these steps:

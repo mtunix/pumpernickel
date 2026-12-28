@@ -18,15 +18,22 @@ export const standalone: Messages['standalone'] = {
       'Öffne Pumpernickel vom Home-Bildschirm und mach dort weiter.',
     ],
   },
+  done: 'Was du eingibst, bleibt in diesem Browser auf diesem Gerät, und nur dort. Sichere ab und zu ein Backup unter Mehr → Daten. In einem privaten Fenster ist alles weg, sobald du es schließt.',
   device: {
     title: 'Auf diesem Gerät',
-    description: 'Alles, was du eingibst, bleibt in diesem Browser auf diesem Gerät. Andere Kopien gibt es nur, wenn du Backups sicherst.',
+    description:
+      'Alles, was du eingibst, bleibt in diesem Browser auf diesem Gerät. Es kann verloren gehen, wenn du die Browserdaten löschst, die App löschst oder das Gerät verlierst. Andere Kopien gibt es nur, wenn du Backups sicherst.',
     mayBeCleared:
       'Wenn auf einem Gerät der Platz ausgeht, löscht der Browser manchmal die Daten von Websites. Du kannst ihn bitten, deine zu behalten. Manche Browser fragen dich dann, ob das erlaubt ist.',
     keep: 'Browser bitten, sie zu behalten',
     kept: 'Der Browser behält deine Daten, auch wenn der Platz ausgeht.',
     refused: 'Der Browser hat vorerst nicht zugestimmt. Oft tut er es, wenn du die App öfter benutzt oder installiert hast. Deine Daten bleiben, wo sie sind.',
     install: 'Als App installieren',
+    safari: {
+      why: 'Safari löscht, was du hier eingegeben hast, wenn du Pumpernickel sieben Tage lang nicht öffnest. Eine App auf dem Home-Bildschirm behält es, fängt aber leer an. So nimmst du deine Daten mit:',
+      backup: 'Sichere ein Backup (weiter unten), mit „In Dateien sichern“.',
+      restore: 'Öffne Pumpernickel vom Home-Bildschirm, tippe auf „Ich habe ein Backup“ und wähle die Datei aus.',
+    },
   },
   cannotStart: {
     title: 'Pumpernickel startet nicht',
@@ -38,7 +45,9 @@ export const standalone: Messages['standalone'] = {
     again: 'Noch einmal versuchen',
     copy: 'Kopie deiner Daten sichern',
     copyHint: 'Damit nichts verloren geht, was auch kommt. Ist die Kopie gesichert, kannst du hier ein Backup wiederherstellen.',
-    copied: (name) => `Gesichert: ${name}. Behalte die Datei: Was darin ist, lässt sich vielleicht noch retten.`,
+    copied: (name) => `Kopie erstellt: ${name}. Sieh nach, ob die Datei da ist, und behalte sie: Was darin ist, lässt sich vielleicht noch retten.`,
+    startEmpty:
+      'Kein Backup? Dann kann Pumpernickel nur leer neu anfangen: Lösche in den Einstellungen deines Browsers die Daten dieser Website, auf einem iPhone oder iPad die App vom Home-Bildschirm. Behalte die Kopie.',
     noCopy: 'Hier ist nichts, was sich sichern ließe.',
     copyFailed: (why) => `Die Kopie ließ sich nicht sichern. (${why})`,
   },
@@ -102,13 +111,13 @@ export const standalone: Messages['standalone'] = {
   backup: {
     title: 'Backup',
     description:
-      'Eine Datei mit allem, was du eingetragen hast. Sichere ab und zu eine und bewahre sie auch woanders auf: Damit bekommst du deine Daten zurück, wenn sie auf diesem Gerät oder in diesem Browser verloren gehen. So ziehst du auch auf ein anderes Gerät, in einen anderen Browser oder zu einer anderen Webadresse um. Die Lebensmitteldatenbank ist nicht dabei, die kannst du wieder herunterladen.',
+      'Eine Datei mit allem, was du eingetragen hast. Sichere ab und zu eine und bewahre sie auch woanders auf. So ziehst du auch auf ein anderes Gerät, in einen anderen Browser oder zu einer anderen Webadresse um. Die Lebensmitteldatenbank ist nicht dabei, die kannst du wieder herunterladen.',
     last: (date) => `Letztes Backup: ${date}.`,
     none: 'Noch kein Backup.',
     newDays: (days) => `Seitdem ${days === 1 ? 'ein Tag' : `${days} Tage`} eingetragen.`,
     save: 'Backup sichern',
     saveFile: 'Datei sichern',
-    saved: (name) => `Gesichert: ${name}`,
+    saved: (name) => `Backup erstellt: ${name}. Sieh nach, ob die Datei da ist, und bewahre eine Kopie auch woanders auf.`,
     failed: (why) => `Das Backup ließ sich nicht sichern. (${why})`,
     reminder: {
       title: 'Zeit für ein Backup',

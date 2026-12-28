@@ -24,14 +24,19 @@ export function BackupCard() {
         <Button className="h-11 self-start" disabled={busy} onClick={save}>
           <Save /> {ready ? t.saveFile : t.save}
         </Button>
-        {saved && (
-          <p role="status" className="flex items-start gap-1.5 text-sm text-success">
-            <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="min-w-0 break-words">{t.saved(saved)}</span>
-          </p>
-        )}
+        {saved && <BackupMade name={saved} />}
         <ErrorLine error={error && t.failed(error)} />
       </CardContent>
     </Card>
+  )
+}
+
+/** The line after a backup. */
+export function BackupMade({ name }: { name: string }) {
+  return (
+    <p role="status" className="flex items-start gap-1.5 text-sm text-success">
+      <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 break-words">{useT().standalone.backup.saved(name)}</span>
+    </p>
   )
 }

@@ -62,7 +62,12 @@ export function WayOut({ onRestored, rescue, saved = savedDatabase }: Props) {
         <p className="text-sm text-muted-foreground">{t.copyHint}</p>
       )}
       <ErrorLine error={error} />
-      {backups && <RestoreCard backups={backups} onRestored={onRestored} />}
+      {backups && (
+        <>
+          <RestoreCard backups={backups} onRestored={onRestored} />
+          <p className="text-sm text-muted-foreground">{t.startEmpty}</p>
+        </>
+      )}
     </>
   )
 }

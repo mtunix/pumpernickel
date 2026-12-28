@@ -21,16 +21,25 @@ export const standalone = {
       'Open Pumpernickel from the home screen and go on there.',
     ],
   },
+  /** The setup's last step. */
+  done: 'What you enter stays in this browser on this device, and nowhere else. Save a backup now and then under More → Data. In a private window, everything is gone once you close it.',
   /** More → Data: where the data is. */
   device: {
     title: 'On this device',
-    description: 'Everything you enter stays in this browser on this device. The only other copies are the backups you save.',
+    description:
+      "Everything you enter stays in this browser on this device. It can be lost if you clear the browser's data, delete the app or lose the device. The only other copies are the backups you save.",
     mayBeCleared:
       'When a device runs out of space, its browser may delete the data of websites. You can ask it to leave yours alone. Some browsers then ask you to allow it.',
     keep: 'Ask the browser to keep it',
     kept: 'The browser keeps your data, also when the device runs out of space.',
     refused: "The browser didn't agree for now. It often does once you use the app more, or have installed it. Your data stays where it is.",
     install: 'Install as an app',
+    /** In Safari on an iPhone or iPad: the way to the home screen, with the two steps of homeScreen between these. */
+    safari: {
+      why: "Safari deletes what you entered here if you don't open Pumpernickel for seven days. An app on the home screen keeps it, but starts empty. This is how you take your data along:",
+      backup: 'Save a backup (below), with “Save to Files”.',
+      restore: 'Open Pumpernickel from the home screen, tap “I have a backup” and choose that file.',
+    },
   },
   /** In place of the app when it can't get at its data. */
   cannotStart: {
@@ -43,7 +52,10 @@ export const standalone = {
     /** Saving the file as it is, then a way back in. */
     copy: 'Save a copy of your data',
     copyHint: 'So that nothing is lost, whatever comes next. Pumpernickel can restore a backup here once the copy is saved.',
-    copied: (name: string) => `Saved: ${name}. Keep this file: what is in it may still be rescued.`,
+    copied: (name: string) => `Copy made: ${name}. Check that the file is there, and keep it: what is in it may still be rescued.`,
+    /** Under the way to a restore. */
+    startEmpty:
+      "No backup? Then Pumpernickel can only start again empty: delete this website's data in your browser's settings, or on an iPhone or iPad the app from the home screen. Keep the copy.",
     noCopy: 'There is nothing here that could be saved.',
     copyFailed: (why: string) => `The copy couldn't be saved. (${why})`,
   },
@@ -115,14 +127,15 @@ export const standalone = {
   backup: {
     title: 'Backup',
     description:
-      'A file with everything you entered. Save one now and then, and keep it somewhere else too: it brings your data back if this device or browser loses it. It is also the way to another device, browser or web address. The food database is not in it, as you can download that again.',
+      'A file with everything you entered. Save one now and then, and keep it somewhere else too. It is also the way to another device, browser or web address. The food database is not in it, as you can download that again.',
     last: (date: string) => `Last backup: ${date}.`,
     none: 'No backup yet.',
     newDays: (days: number) => `${days} ${days === 1 ? 'day' : 'days'} logged since.`,
     save: 'Save a backup',
     /** The file is made and waits for a second tap (some browsers want one right before the share sheet). */
     saveFile: 'Save the file',
-    saved: (name: string) => `Saved: ${name}`,
+    /** Whether a download arrived, no browser says. */
+    saved: (name: string) => `Backup made: ${name}. Check that the file is there, and keep a copy somewhere else too.`,
     failed: (why: string) => `The backup couldn't be saved. (${why})`,
     /** On Today, once a backup is due. */
     reminder: {

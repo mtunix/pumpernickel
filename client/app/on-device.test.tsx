@@ -1,5 +1,5 @@
 // The client in the build without a server (standalone/): nothing only a server has is offered, and it is never offline.
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { startAccount } from '../accounts/account.ts'
 import { api } from '../common/api.ts'
@@ -13,6 +13,7 @@ import { getStatus, setStatus } from '../offline/status.ts'
 import { writes } from '../offline/writes.ts'
 import { AboutPage } from '../settings/AboutPage.tsx'
 import { SettingsPage } from '../settings/SettingsPage.tsx'
+import { DoneStep } from '../setup/steps/DoneStep.tsx'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { MorePage } from './MorePage.tsx'
@@ -119,6 +120,14 @@ describe('the setup', () => {
   })
 })
 
+test('the end of the setup says once where the data is, how it goes and how to keep it', async () => {
+  startTestApi()
+  render(<DoneStep uses={{ training: true, nutrition: true }} onDone={() => {}} />)
+  expect(screen.getByRole('region', { name: 'All set' })).toHaveTextContent(
+    /stays in this browser on this device.*a backup now and then under More → Data.*private window/,
+  )
+})
+
 describe('the data on this device', () => {
   const withStorage = (storage: object) => withNavigator({ storage })
 
@@ -139,6 +148,26 @@ describe('the data on this device', () => {
     render(<DataPage />)
     await userEvent.click(await screen.findByRole('button', { name: 'Ask the browser to keep it' }))
     expect(await screen.findByText(/Your data stays where it is/)).toBeVisible()
+  })
+
+  test('says what would lose it; in Safari on an iPhone, the way to the home screen in an order that takes the data along', async () => {
+    startTestApi()
+    const device = () => screen.findByRole('region', { name: 'On this device' })
+    const { unmount } = render(<DataPage />)
+    expect(await device()).toHaveTextContent(/clear the browser's data, delete the app or lose the device/)
+    expect(await device()).not.toHaveTextContent(/Safari/)
+    unmount()
+    withNavigator({ userAgent: iPhone, storage: { persisted: async () => false } })
+    render(<DataPage />)
+    expect(await device()).toHaveTextContent(/Safari deletes .* seven days/)
+    const steps = within(await device()).getAllByRole('listitem')
+    expect(steps.map((step) => step.textContent)).toEqual([
+      expect.stringMatching(/^Save a backup/),
+      expect.stringMatching(/Share button/),
+      expect.stringMatching(/Add to Home Screen/),
+      expect.stringMatching(/“I have a backup”/),
+    ])
+    expect(screen.queryByRole('button', { name: 'Ask the browser to keep it' })).not.toBeInTheDocument() // (the steps are what helps)
   })
 
   test('where the browser offers it, a button installs the app, once', async () => {

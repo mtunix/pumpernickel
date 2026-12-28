@@ -32,7 +32,7 @@ export const app = {
   },
   /** Without a server (standalone/): neither imports nor reminders. */
   moreOnDevice: {
-    data: 'Where your data is, download it',
+    data: 'Where your data is, backup',
     settings: 'Language, units, theme, rest timer …',
   },
   /** With AUTH=header (the proxy in front signs people in): no password, devices, invites or reset links here. */

@@ -1,17 +1,20 @@
-// Without a server: where the data is, that the browser may be asked to keep it (navigator.storage.persist: only after
+// Without a server: where the data is and what would lose it (in Safari on an iPhone soon, so there the way to the home
+// screen, which takes a backup along: the two share nothing), that the browser may be asked to keep it (navigator.storage.persist: only after
 // a tap that says why, as Firefox asks the person; nothing depends on the answer), and installing the app.
 import { useEffect, useState } from 'react'
 import { Check, MonitorDown, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { useInstall } from '../common/install.ts'
+import { inMobileSafari } from '../common/user-agent.ts'
 import { useT } from '../i18n/index.ts'
 
 /** What the browser said of keeping the data: not asked yet, it does, or it would rather not. */
 type Kept = 'unasked' | 'kept' | 'refused'
 
 export function DeviceCard() {
-  const t = useT().standalone.device
+  const { device: t, homeScreen } = useT().standalone
+  const safari = inMobileSafari(navigator as Navigator & { standalone?: boolean })
   const install = useInstall()
   const [kept, setKept] = useState<Kept>()
 
@@ -35,7 +38,17 @@ export function DeviceCard() {
         <CardDescription>{t.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3 text-sm">
-        {kept === 'unasked' && (
+        {safari && (
+          <>
+            <p>{t.safari.why}</p>
+            <ol className="flex list-decimal flex-col gap-1 pl-5">
+              {[t.safari.backup, ...homeScreen.steps.slice(0, 2), t.safari.restore].map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </>
+        )}
+        {kept === 'unasked' && !safari && (
           <>
             <p>{t.mayBeCleared}</p>
             <Button variant="outline" onClick={ask}>

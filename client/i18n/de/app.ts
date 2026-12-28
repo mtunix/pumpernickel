@@ -30,7 +30,7 @@ export const app: Messages['app'] = {
     users: 'Personen einladen, Passwörter zurücksetzen, Konten',
   },
   moreOnDevice: {
-    data: 'Wo deine Daten sind, Herunterladen',
+    data: 'Wo deine Daten sind, Backup',
     settings: 'Sprache, Einheiten, Farben, Pausentimer …',
   },
   moreByProxy: {

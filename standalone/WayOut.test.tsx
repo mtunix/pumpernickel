@@ -23,10 +23,11 @@ describe('the way out', () => {
     render(<WayOut onRestored={again} saved={saved} rescue={async () => backups} />)
     expect(restore()).not.toBeInTheDocument()
     await copy()
-    expect(await screen.findByRole('status')).toHaveTextContent(/^Saved: pumpernickel-copy-/)
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Copy made: pumpernickel-copy-/)
     expect(downloads).toEqual(['pumpernickel-copy-DATE.db', 'pumpernickel-copy-DATE.db-journal'])
 
     expect(restore()).toBeInTheDocument()
+    expect(screen.getByText(/^No backup\?.*delete this website's data/)).toBeVisible()
     await userEvent.upload(screen.getByLabelText('Backup file (.db)'), new File(['good'], 'pumpernickel.db'))
     await userEvent.click(await screen.findByRole('button', { name: 'Restore' }))
     await userEvent.click((await screen.findAllByRole('button', { name: 'Restore' })).at(-1)!)

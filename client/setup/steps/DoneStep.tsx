@@ -3,13 +3,15 @@ import { useEffect } from 'react'
 import { Apple, Dumbbell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api } from '../../common/api.ts'
+import { standalone } from '../../common/standalone.ts'
 import type { Route } from '../../app/router.ts'
 import { useT } from '../../i18n/index.ts'
 import type { Uses } from '../setup-types.ts'
 import { StepCard } from './step-parts.tsx'
 
 export function DoneStep({ uses, onDone }: { uses: Uses; onDone: (route: Route) => void }) {
-  const t = useT().setup.done
+  const all = useT()
+  const t = all.setup.done
   // Marked done on arrival: leaving from here in any way doesn't bring the setup back.
   useEffect(() => {
     api.put('/api/setup', { done: true }).catch(() => {})
@@ -19,6 +21,7 @@ export function DoneStep({ uses, onDone }: { uses: Uses; onDone: (route: Route) 
   const [first, second] = uses.training ? [set, uses.nutrition ? meal : undefined] : [meal, undefined]
   return (
     <StepCard title={t.title} description={t.description}>
+      {standalone && <p className="text-sm">{all.standalone.done}</p>}
       <Button className="h-11" onClick={() => onDone(first.route)}>
         {first.icon} {first.label}
       </Button>

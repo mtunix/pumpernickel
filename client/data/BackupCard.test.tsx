@@ -51,7 +51,7 @@ test('says when the last backup was, and saves another as a file', async () => {
   render(<BackupCard />)
   expect(await screen.findByText('Last backup: 12 November 2026. 9 days logged since.')).toBeVisible()
   await save()
-  expect(await screen.findByRole('status')).toHaveTextContent('Saved: pumpernickel-2026-12-28.db')
+  expect(await screen.findByRole('status')).toHaveTextContent('Backup made: pumpernickel-2026-12-28.db. Check that the file is there')
   expect(downloads).toEqual(['pumpernickel-2026-12-28.db'])
   expect(await screen.findByText('Last backup: 28 December 2026.')).toBeVisible()
 })
@@ -65,7 +65,7 @@ test('on a phone the file goes through the share sheet; closing it counts as no 
   await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1))
   expect(kept).not.toHaveBeenCalled()
   await save()
-  expect(await screen.findByRole('status')).toHaveTextContent('Saved')
+  expect(await screen.findByRole('status')).toHaveTextContent('Backup made')
   expect(share).toHaveBeenLastCalledWith({ files: [file] })
   expect(kept).toHaveBeenCalledOnce()
   expect(downloads).toEqual([])
@@ -78,7 +78,7 @@ test('a phone that wants a tap right before its share sheet gets one, for the sa
   render(<BackupCard />)
   await save()
   await userEvent.click(await screen.findByRole('button', { name: 'Save the file' }))
-  expect(await screen.findByRole('status')).toHaveTextContent('Saved')
+  expect(await screen.findByRole('status')).toHaveTextContent('Backup made')
   expect(make).toHaveBeenCalledOnce()
 })
 
@@ -90,14 +90,18 @@ test('a backup that fails says so', async () => {
   expect(await screen.findByText("The backup couldn't be saved. (out of memory)")).toBeVisible()
 })
 
-test('Today reminds of a backup that is due, until it is made', async () => {
+test('Today reminds of a backup that is due; made, it says so in place of the reminder, until closed', async () => {
   onDevice()
   withBackups()
   render(<BackupReminder today="2026-12-28" />)
   const reminder = await screen.findByRole('region', { name: 'Time for a backup' })
   expect(reminder).toHaveTextContent('9 days since the last one on 12 November 2026')
   await save()
-  await vi.waitFor(() => expect(reminder).not.toBeInTheDocument())
+  // (Whether a download arrived, no browser says.)
+  expect(await within(reminder).findByRole('status')).toHaveTextContent(/^Backup made: pumpernickel-2026-12-28\.db\. Check that the file is there/)
+  expect(within(reminder).getByRole('button', { name: 'Save a backup' })).toBeDisabled() // (still there: nothing else comes under the finger)
+  await userEvent.click(within(reminder).getByRole('button', { name: 'Close' }))
+  expect(reminder).not.toBeInTheDocument()
 })
 
 test('put off, the reminder comes back after two weeks; without one due there is none', async () => {
