@@ -3,7 +3,8 @@
 // most one. Only orders nobody argues about: where it depends on the height, the band, the kg or the person (incline and
 // knee push-ups, chin-ups and pull-ups, band-assisted and negative pull-ups, archer and weighted pull-ups, rows), an
 // exercise is left out. So is one that trains something else (narrow push-ups: the triceps, not the chest), and one with a
-// risk of its own (max hangs, Copenhagen planks): no hint should talk anyone into them.
+// risk of its own (max hangs, Copenhagen planks, front levers, which strain the elbows): no hint should talk anyone into
+// them.
 // `easier` (exercises.ts) is something else, though the names meet: what a set ends with once no clean rep is left, copied
 // to the person's exercise as a text they can change, and logged. It need not be the step just below (archer push-ups
 // end in push-ups) nor in the library (negative chin-ups), but it is never a harder one of the family (families.test.ts).

@@ -257,6 +257,10 @@ export const howTo: HowTo = {
     "Hang with your hands far apart. Pull up towards one hand while the other arm goes straight, then lower and stay in control. Learn it with the other arm helping as much as it needs, and don't twist to get over the bar. Reps count per side.",
   'scapular-pull-up':
     'Hang from the bar with straight arms. Pull only your shoulder blades down, so that your body rises a little, hold briefly, and let yourself sink again. Bending the elbows is the usual mistake: the arms stay long.',
+  'tuck-front-lever':
+    'Hang with straight arms, hands about shoulder width, and pull your shoulders down. Draw your knees to your chest, lean back until your hips are as high as your shoulders, and hold. Bent elbows are the usual mistake: keep your arms straight, start with holds of about 5 seconds, and stop if your elbows hurt.',
+  'advanced-tuck-front-lever':
+    'From the tuck front lever, flatten your back and move your knees away until your thighs point straight up. Hold with straight arms, shoulders pulled down and hips level with them. If your back rounds or your hips sink, go back to the tuck: start once you can hold that for 15 seconds, and stop if your elbows hurt.',
   'lock-off-hold':
     'Pull up, or step up, until your elbows are at about 90 degrees or your chin is over the bar. Hold that position still, shoulders down, and keep breathing. End the hold when you begin to sink, and step down rather than dropping into long arms.',
   'straight-arm-pulldown':

@@ -12,6 +12,7 @@ import { raises } from './moves/raises.ts'
 import { arms } from './moves/arms.ts'
 import { rows } from './moves/rows.ts'
 import { pulls } from './moves/pulls.ts'
+import { levers } from './moves/levers.ts'
 import { rotation } from './moves/rotation.ts'
 import { grips } from './moves/grips.ts'
 import { brace } from './moves/brace.ts'
@@ -29,6 +30,7 @@ export const moves: Record<string, Move> = {
   ...arms,
   ...rows,
   ...pulls,
+  ...levers,
   ...rotation,
   ...grips,
   ...brace,

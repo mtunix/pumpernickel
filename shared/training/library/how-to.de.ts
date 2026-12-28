@@ -252,6 +252,10 @@ export const howTo: HowTo = {
     'Häng dich mit weit auseinanderliegenden Händen an die Stange. Zieh dich zu einer Hand hoch, während der andere Arm gestreckt wird, und lass dich kontrolliert ab. Der andere Arm darf am Anfang so viel helfen wie nötig; verdreh dich nicht, um über die Stange zu kommen. Wiederholungen zählen pro Seite.',
   'scapular-pull-up':
     'Häng mit gestreckten Armen an der Stange. Zieh nur die Schulterblätter nach unten, sodass der Körper ein paar Zentimeter steigt, halte kurz und lass dich wieder sinken. Der häufigste Fehler ist, die Ellbogen zu beugen: Die Arme bleiben lang.',
+  'tuck-front-lever':
+    'Häng dich mit gestreckten Armen etwa schulterbreit an die Stange und zieh die Schultern nach unten. Zieh die Knie zur Brust, lehn dich zurück, bis die Hüfte so hoch ist wie die Schultern, und halte. Der häufigste Fehler sind gebeugte Ellbogen: Lass die Arme gestreckt, fang mit etwa 5 Sekunden an und hör auf, wenn die Ellbogen wehtun.',
+  'advanced-tuck-front-lever':
+    'Mach im Tuck Front Lever den Rücken flach und schieb die Knie weg, bis die Oberschenkel senkrecht nach oben zeigen. Halte mit gestreckten Armen, die Schultern nach unten gezogen, die Hüfte auf einer Höhe mit ihnen. Wird der Rücken rund oder sinkt die Hüfte, geh zurück zum Tuck: Fang erst an, wenn du ihn 15 Sekunden hältst, und hör auf, wenn die Ellbogen wehtun.',
   'lock-off-hold':
     'Zieh dich hoch oder steig hinauf, bis die Ellbogen etwa 90 Grad haben oder das Kinn über der Stange ist. Halte diese Position ruhig, die Schultern tief, und atme weiter. Hör auf, wenn du absinkst, und steig ab, statt in die gestreckten Arme zu fallen.',
   'straight-arm-pulldown':

@@ -161,6 +161,9 @@ export const de: StarterTranslation = {
     'Band lat pulldown': 'Latzug mit Band',
     'Dumbbell pullover': 'Überzüge mit Kurzhantel',
     'Sliding floor pulldown': 'Latzug am Boden',
+    // Pull: front levers
+    'Tuck front lever': 'Tuck Front Lever',
+    'Advanced tuck front lever': 'Advanced Tuck Front Lever',
     // Pull: biceps
     'Barbell curl': 'Langhantelcurl',
     'Cable curl': 'Bizepscurl am Kabel',
@@ -339,6 +342,9 @@ export const de: StarterTranslation = {
     'straight-arm-pulldown': ['Überzüge am Kabel', 'Straight-Arm Pulldown'],
     'dumbbell-pullover': ['Kurzhantel-Überzüge'],
     'sliding-floor-pulldown': ['Latziehen am Boden'],
+    // Pull: front levers
+    'tuck-front-lever': ['Gehockter Front Lever', 'Front Lever mit angezogenen Beinen'],
+    'advanced-tuck-front-lever': ['Front Lever mit flachem Rücken'],
     // Pull: biceps
     'barbell-curl': ['Bizepscurl mit Langhantel', 'SZ-Curl'],
     'cable-curl': ['Kabelcurl'],

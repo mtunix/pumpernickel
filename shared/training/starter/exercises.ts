@@ -1428,6 +1428,31 @@ const exercises = library([
     pattern: 'vertical-pull',
     ...bodyweight,
   },
+  // Pull: front levers (vertical-pull: the lats press the straight arms down, as in a straight-arm pulldown)
+  {
+    id: 'tuck-front-lever',
+    name: 'Tuck front lever',
+    aliases: ['Tucked front lever', 'Tuck front lever hold'],
+    primary: ['Back & lats', 'Core'],
+    secondary: [],
+    needs: ['pull-up-bar'],
+    pattern: 'vertical-pull',
+    ...hold,
+    activityCode: '02022',
+    demanding: true,
+  },
+  {
+    id: 'advanced-tuck-front-lever',
+    name: 'Advanced tuck front lever',
+    aliases: ['Advanced tucked front lever', 'Adv tuck front lever'],
+    primary: ['Back & lats', 'Core'],
+    secondary: [],
+    needs: ['pull-up-bar'],
+    pattern: 'vertical-pull',
+    ...hold,
+    activityCode: '02022',
+    demanding: true,
+  },
   // Pull: biceps
   {
     id: 'barbell-curl',

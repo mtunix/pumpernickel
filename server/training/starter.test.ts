@@ -163,6 +163,8 @@ const releasedIds = [
   'weighted-pull-up',
   'archer-pull-up',
   'scapular-pull-up',
+  'tuck-front-lever',
+  'advanced-tuck-front-lever',
   'lock-off-hold',
   'straight-arm-pulldown',
   'band-lat-pulldown',
