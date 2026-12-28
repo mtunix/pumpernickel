@@ -10,6 +10,7 @@
 //
 // And a url whose read fell back to its copy is behind, whoever asked for it: nobody can say what that copy lacks.
 import { lacks, mayShowIn, onlyServerKnows, showsChanges, type OverlayContext, type PendingWrite } from '../offline/writes.ts'
+import { reachable } from '../offline/http.ts'
 import { onTaken, realId } from '../offline/queue.ts'
 import { onSavedCopy, readForCopy, seenAnswers, settled } from './api.ts'
 import { activePerson, apiCacheName, keptOfPerson, sameActivePerson } from './person.ts'
@@ -61,7 +62,7 @@ function catchUpIn(ms: number) {
 async function catchUp() {
   stopTimer()
   if (!taken.length && !behind.size) return
-  if (navigator.onLine === false) return // (the online event comes)
+  if (!reachable()) return // (the online event comes)
   const stillTheirs = sameActivePerson()
   await settled() // a page's read may bring the change; a change on its way would need another read
   if (!stillTheirs()) return // (taken is the next person's by now)

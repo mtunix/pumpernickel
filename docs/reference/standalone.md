@@ -17,7 +17,8 @@ own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), o
 - **The transport** (`setTransport` in `client/offline/http.ts`): who answers the client's requests, `fetch()` unless
   the app's entry sets another. `standalone/main.tsx` sets the worker (`transport.ts`), which also gives every change an
   Idempotency-Key where the client gave none, so any change may be sent again. It is set as `inOrder`: the worker
-  answers in the order it is asked, so the client sends a change without waiting for the answer to the one before.
+  answers in the order it is asked, so the client sends a change without waiting for the answer to the one before. And
+  as `onDevice`: the client then never counts as offline, whatever the browser says of the network, and queues nothing.
 - **Changes on their way** (`unanswered.ts`): the worker ends with its page, and a server's request doesn't. So each
   change is noted in localStorage before it is sent and struck out once answered; what a closed page left is sent by
   the next start, before anything else, or by the tab that takes the database over, with the same Idempotency-Key. A
@@ -39,6 +40,51 @@ own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), o
   `Promise.all` (`scripts/architecture.test.ts` checks it). Only while Open Food Facts is asked do others go first.
 - **The constant** `standalone` (`client/common/standalone.ts`), true in this build: for a page that must differ. More →
   Data uses it to make its downloads itself (`client/data/download.ts`), as a link to the API would ask the web server.
+
+## Several tabs
+
+`standalone/tabs.ts`. The database's files can be open once. One tab, the owner, has the worker; the others send it their
+calls over a BroadcastChannel. A Web Lock says who the owner is: every tab asks for it, one gets it, and the next one as
+soon as that tab is gone.
+
+- **Handing over**: a page that is left (`pagehide`) lets go of the database and the lock; the next owner opens it, says so,
+  and every call without an answer is sent again, in its order. One shown again from the browser's memory (`pageshow`,
+  persisted) asks for the lock again. It takes 0.3 to 1.5 s.
+- **An owner that says nothing** for 6 s while something waits for it (a phone puts tabs in the background to sleep) is
+  named: the page asks to go to that tab or to close it, and goes on by itself once it answers. A long call is no
+  silence, as the owner's page answers, not its worker. No other tab can take the files from it.
+- **Two versions at once**: an update loads every open tab anew (see [Offline](offline.md)), but one may miss it. Each
+  build has a number, its commit's time; messages carry it, and builds don't answer each other. The tab that hears of
+  a newer build lets go of the database and asks to be loaded anew, so the newer one can migrate it. And a build
+  that finds migrations it doesn't know leaves the database alone (`database.ts`) and says the same.
+- What every build must go on saying: `build` in each message, and `who`, to ask for the owner. The names of the lock and the
+  channel stay too.
+
+## What is not there
+
+What only a server has is not shown (the constant `standalone`): signing in, the account, people and tokens, the
+reminders (a server sends them), the food import and its step in the setup, and the import from OpenNutriTracker: its
+zip is read with Node's files and zlib, so it would need a reader of its own first. The texts say nothing of a server.
+
+## On the device
+
+- **Starting**: the page has the app's icon before any code runs; after half a second the very first
+  start says that it takes a few seconds, with a bar; later ones show the app's frame at once, and a thin bar on top of
+  it until the data is open (`Cover.tsx`).
+- **On an iPhone or iPad, in Safari**, the setup's first step asks to add the app to the home screen before anything is
+  entered: Safari deletes a site's data after seven days without a visit, an app on the home screen keeps it, and that
+  app starts empty (`client/setup/HomeScreenFirst.tsx`). Nowhere else, and not once there is data.
+- **More → Data** says where the data is, asks the browser to keep it (`navigator.storage.persist()`, only by a tap: Firefox
+  asks the person) and installs the app where the browser offers it. Nothing depends on the answer.
+- **The internet** is needed for what Open Food Facts is asked only, and that says so itself.
+
+## On a web server
+
+Any that hands out files will do (`static-host.ts`): `404.html` is the page again, for an address inside the app
+(`/more/foods`) until the service worker answers it. The page has its Content-Security-Policy in a `<meta>`: the app's own
+code and WebAssembly, its own files, and Open Food Facts to connect to. It holds for the page; a worker takes its policy
+from its file's headers, so a server that can send headers should send the same one with every file, and `frame-ancestors
+'none'` with it.
 
 ## Opening the database
 

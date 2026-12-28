@@ -6,19 +6,22 @@ import { ErrorLine } from '../common/ErrorLine.tsx'
 import { standalone } from '../common/standalone.ts'
 import { FoodDatabaseCard } from '../food-data/FoodDatabaseCard.tsx'
 import { useT } from '../i18n/index.ts'
+import { DeviceCard } from './DeviceCard.tsx'
 import { saveAnswer } from './download.ts'
 import { OntImportCard } from './OntImportCard.tsx'
 
 /**
  * More → Data: download everything, e.g. as an extra backup or for a spreadsheet; import from OpenNutriTracker; which
- * country the food database is for.
+ * country the food database is for. Without a server neither import is there (standalone/app.ts), and a card says where
+ * the data is.
  */
 export function DataPage() {
   return (
     <div className="flex flex-col gap-4">
       <DownloadCard />
-      <OntImportCard />
-      <FoodDatabaseCard />
+      {standalone && <DeviceCard />}
+      {!standalone && <OntImportCard />}
+      {!standalone && <FoodDatabaseCard />}
     </div>
   )
 }

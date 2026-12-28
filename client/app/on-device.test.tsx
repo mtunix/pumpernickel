@@ -1,0 +1,124 @@
+// The client in the build without a server (standalone/): nothing only a server has is offered, and it is never offline.
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { startAccount } from '../accounts/account.ts'
+import { api } from '../common/api.ts'
+import { watchInstallOffer } from '../common/install.ts'
+import { DataPage } from '../data/DataPage.tsx'
+import { setTransport } from '../offline/http.ts'
+import { pendingWrites, startSync } from '../offline/queue.ts'
+import { getStatus } from '../offline/status.ts'
+import { writes } from '../offline/writes.ts'
+import { AboutPage } from '../settings/AboutPage.tsx'
+import { SettingsPage } from '../settings/SettingsPage.tsx'
+import { WelcomePage } from '../setup/WelcomePage.tsx'
+import { startTestApi } from '../testing/test-api.ts'
+import { MorePage } from './MorePage.tsx'
+import { Root } from './Root.tsx'
+
+vi.mock('../common/standalone.ts', () => ({ standalone: true }))
+
+const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1'
+/** The browser's navigator, saying these instead. */
+function withNavigator(says: object) {
+  const real = navigator
+  vi.stubGlobal('navigator', new Proxy(real, { get: (_, key) => (key in says ? says[key as never] : Reflect.get(real, key, real)) }))
+}
+const byServerWords = /server|reminder|\bimport|\badmin|\bsign(ed|ing)?\b/i
+
+test('without a connection a change is made at once, and nothing says offline', async () => {
+  const server = startTestApi()
+  const answer = globalThis.fetch
+  onTestFinished(() => setTransport((url, init) => fetch(url, init)))
+  setTransport((url, init) => answer(url, init), { inOrder: true, onDevice: true })
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  startSync()
+  window.dispatchEvent(new Event('offline'))
+  await api.send(writes.dayNote({ date: '2026-12-16' }, 'Heavy'))
+  expect(pendingWrites()).toEqual([])
+  expect(getStatus()).toMatchObject({ online: true, stale: false })
+  expect((await server.get('/api/days/2026-12-16')).body.note).toBe('Heavy')
+})
+
+test('More, Data, Settings and About say nothing of servers, imports or reminders', async () => {
+  startTestApi()
+  const { container, rerender } = render(<MorePage onOpen={() => {}} />)
+  expect(container).not.toHaveTextContent(byServerWords)
+  rerender(<DataPage />)
+  expect(await screen.findByRole('region', { name: 'On this device' })).toBeVisible()
+  expect(container).not.toHaveTextContent(byServerWords)
+  rerender(<SettingsPage />)
+  expect(await screen.findByRole('region', { name: 'Rest timer' })).toBeVisible()
+  expect(container).not.toHaveTextContent(byServerWords)
+  rerender(<AboutPage />)
+  expect(container).not.toHaveTextContent(/server/i)
+  expect(screen.getByRole('link', { name: 'Source code' })).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Open-source software in the app' })).toBeVisible()
+})
+
+test('a link of the sign-in pages opens the app', async () => {
+  startTestApi()
+  window.history.replaceState(null, '', '/login/link?token=x')
+  render(<Root />)
+  await startAccount()
+  expect(await screen.findByRole('navigation', { name: 'Main' })).toBeVisible()
+})
+
+describe('the setup', () => {
+  test('asks for neither an import nor the food data', async () => {
+    startTestApi()
+    const { container } = render(<WelcomePage today="2026-12-16" />)
+    expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
+    expect(container).not.toHaveTextContent(/OpenNutriTracker|home screen/)
+    await vi.waitFor(() => expect(screen.getByRole('list', { name: /^Step 1 of/ }).children).toHaveLength(5))
+  })
+
+  test('in Safari on an iPhone, says first to add the app to the home screen, and why; opened from there it does not', async () => {
+    startTestApi()
+    withNavigator({ userAgent: iPhone })
+    const { unmount } = render(<WelcomePage today="2026-12-16" />)
+    const first = await screen.findByRole('region', { name: 'First, add Pumpernickel to your home screen' })
+    expect(first).toHaveTextContent(/seven days.*starts empty/)
+    unmount()
+    withNavigator({ userAgent: iPhone, standalone: true })
+    render(<WelcomePage today="2026-12-16" />)
+    expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: /home screen/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('the data on this device', () => {
+  const withStorage = (storage: object) => withNavigator({ storage })
+
+  test('the browser is asked to keep it only by a tap, and what it says is shown', async () => {
+    startTestApi()
+    const persist = vi.fn(async () => true)
+    withStorage({ persisted: async () => false, persist })
+    render(<DataPage />)
+    const button = await screen.findByRole('button', { name: 'Ask the browser to keep it' })
+    expect(persist).not.toHaveBeenCalled()
+    await userEvent.click(button)
+    expect(await screen.findByText(/^The browser keeps your data/)).toBeVisible()
+  })
+
+  test('a browser that would rather not is no failure', async () => {
+    startTestApi()
+    withStorage({ persisted: async () => false, persist: async () => false })
+    render(<DataPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask the browser to keep it' }))
+    expect(await screen.findByText(/Your data stays where it is/)).toBeVisible()
+  })
+
+  test('where the browser offers it, a button installs the app, once', async () => {
+    startTestApi()
+    watchInstallOffer()
+    render(<DataPage />)
+    expect(screen.queryByRole('button', { name: 'Install as an app' })).not.toBeInTheDocument()
+    const offer = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: vi.fn(async () => {}) })
+    window.dispatchEvent(offer)
+    expect(offer.defaultPrevented).toBe(true)
+    await userEvent.click(await screen.findByRole('button', { name: 'Install as an app' }))
+    expect(offer.prompt).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Install as an app' })).not.toBeInTheDocument()
+  })
+})

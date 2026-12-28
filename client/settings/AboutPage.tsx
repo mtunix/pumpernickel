@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { useT } from '../i18n/index.ts'
 import { json, send } from '../offline/http.ts'
 import { fileUrl } from '../common/base.ts'
+import { standalone } from '../common/standalone.ts'
 
 // Where the source lives and where the data comes from. The AGPL asks a server to offer the source to everyone using
 // it, and the food and activity data ask to be credited (see NOTICE.md).
@@ -94,7 +95,7 @@ export function AboutPage() {
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">{s.title}</h2>
-          <CardDescription>{s.description}</CardDescription>
+          <CardDescription>{standalone ? s.descriptionOnDevice : s.description}</CardDescription>
         </CardHeader>
         <CardContent>
           <ul className="flex flex-col gap-4">

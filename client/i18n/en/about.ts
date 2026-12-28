@@ -12,6 +12,8 @@ export const about = {
   sources: {
     title: 'Data sources',
     description: "The food database is downloaded by this server from the sources below; the app doesn't ship it.",
+    /** The same without a server (standalone/). */
+    descriptionOnDevice: 'Where the figures for foods and activities come from.',
     /** Heads: "Generic foods: BLS 4.0" (the source's name is put in). */
     genericFoods: (source: string) => `Generic foods: ${source}`,
     products: (source: string) => `Products: ${source}`,

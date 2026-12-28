@@ -19,6 +19,7 @@ import { TrainingStep } from './steps/TrainingStep.tsx'
 import { FoodStep } from './steps/FoodStep.tsx'
 import { DoneStep } from './steps/DoneStep.tsx'
 import { fileUrl } from '../common/base.ts'
+import { standalone } from '../common/standalone.ts'
 
 type Step = 'welcome' | 'uses' | 'you' | 'training' | 'food' | 'done'
 
@@ -51,7 +52,8 @@ export function WelcomePage({ today }: { today: string }) {
   const setupRead = usePageData<Setup>('/api/setup')
   const setup = setupRead.data
   const uses = picked ?? setup?.uses ?? { training: true, nutrition: true } // as chosen here, else in an earlier try
-  const instanceSteps = setup?.instanceSteps === true // (not known yet: none; the food step comes after the others)
+  // (not known yet: none; the food step comes after the others. Without a server there is no import to show.)
+  const instanceSteps = !standalone && setup?.instanceSteps === true
   const steps = stepsFor(uses, instanceSteps)
   const index = steps.indexOf(step)
 

@@ -10,6 +10,7 @@ export const about: Messages['about'] = {
   sources: {
     title: 'Datenquellen',
     description: 'Die Lebensmitteldatenbank lädt dieser Server aus den unten genannten Quellen herunter; die App liefert sie nicht mit.',
+    descriptionOnDevice: 'Woher die Angaben zu Lebensmitteln und Aktivitäten stammen.',
     genericFoods: (source) => `Allgemeine Lebensmittel: ${source}`,
     products: (source) => `Produkte: ${source}`,
     activities: (source) => `Aktivitäten: ${source}`,

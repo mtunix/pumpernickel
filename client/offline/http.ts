@@ -102,11 +102,16 @@ export type Transport = (url: string, init: RequestInit) => Promise<Response>
 
 let transport: Transport = (url, init) => fetch(url, init)
 let inOrder = false
+let onDevice = false
 
-/** Sets who answers the API's requests, before the app starts (standalone/main.tsx: the worker in the browser). */
-export function setTransport(next: Transport, options: { inOrder?: boolean } = {}) {
+/**
+ * Sets who answers the API's requests, before the app starts (standalone/main.tsx: the worker in the browser). inOrder:
+ * in the order they are made (keepsOrder). onDevice: on this device, so without a connection too (reachable).
+ */
+export function setTransport(next: Transport, options: { inOrder?: boolean; onDevice?: boolean } = {}) {
   transport = next
   inOrder = options.inOrder ?? false
+  onDevice = options.onDevice ?? false
 }
 
 /**
@@ -117,6 +122,9 @@ export const callApi: Transport = (url, init) => transport(url, init)
 
 /** Whether requests are answered in the order they are made: a write then need not wait for the one before (queue.ts). */
 export const keepsOrder = () => inOrder
+
+/** Whether requests can get to who answers them, as far as the browser knows: it is online, or needn't be. */
+export const reachable = () => onDevice || navigator.onLine !== false
 
 /**
  * A request to the API and its answer, whatever its status; throws (isNetworkError) when the app gave none: no network,

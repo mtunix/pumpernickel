@@ -9,6 +9,8 @@ import { type Locale, localeNames, setLanguage, useLocale, useT } from '../../i1
 import { locales } from '../../../shared/locale.ts'
 import { ChoiceRow, StepCard } from './step-parts.tsx'
 import { fileUrl } from '../../common/base.ts'
+import { standalone } from '../../common/standalone.ts'
+import { HomeScreenFirst } from '../HomeScreenFirst.tsx'
 
 /**
  * The very first question: the language & format, preselected from the browser ('auto' resolved). A choice shows at
@@ -40,6 +42,7 @@ export function WelcomeStep({ onNext }: { onNext: () => void }) {
   return (
     <>
       <img src={fileUrl('icons/icon.svg')} alt="" className="mx-auto mt-2 size-24" />
+      {standalone && <HomeScreenFirst />}
       <StepCard
         title={t.title}
         description={t.description}
@@ -50,7 +53,7 @@ export function WelcomeStep({ onNext }: { onNext: () => void }) {
         }
       >
         <LanguageChoice />
-        {!ont && (
+        {!ont && !standalone && (
           <Button variant="outline" className="h-11" onClick={() => setOnt(true)}>
             <Upload /> {t.ont}
           </Button>

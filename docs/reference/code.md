@@ -225,7 +225,7 @@ them (units, language & format, adding a theme, the tests).
   a server), `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
-  `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time, or one
+  `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `install.ts` (the browser's offer to install the app), `use-busy.ts` (one submit at a time, or one
   per thing), `opened.ts` (the sheet or form that is open, closed only by the answer to its own save),
   `use-debounced.ts` (a value once typing pauses), `unsaved.ts` (what is typed over a saved row, once a part of it is
   saved), `in-turn.ts` (requests sent one after another, for changes that build on each other; and a page's
@@ -301,7 +301,8 @@ them (units, language & format, adding a theme, the tests).
 - `client/reminders/` — `RemindersCard`.
 - `client/history/` — `HistoryPage`, with `TrainingWeeks` (sets per muscle group and training days, two tables) and
   `ExerciseProgress` (an exercise's sessions; which measure its chart shows is in `session-chart.ts`).
-- `client/data/` — `DataPage`, `download.ts` (its downloads without a server), `OntImportCard` (More → Data).
+- `client/data/` — `DataPage`, `download.ts` (its downloads without a server), `DeviceCard` (where the data is, without a
+  server), `OntImportCard` (More → Data).
 - `client/settings/` — `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme, Rest
   timer, and the diary's `MealNamesCard` and the reminders' `RemindersCard`),
   `AboutPage` (version, licence, source link, data credits; the source URL comes from `package.json` through Vite's
