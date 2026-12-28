@@ -142,9 +142,11 @@ The reference foods come as food packs (Food data, "Food packs"), files beside t
 makes a `foods.db` of them on the device, and the features' code searches it as a server's: `same.test.ts` compares the
 answers.
 
-- **The food country** is the first of the browser's languages that has foods ("en-GB": the United Kingdom), until the
-  person picks one. With none of them it is the United States, whose generic foods have English names as the app then
-  has, or Germany for a browser in German.
+- **The food country** is that of the device's time zone ("Europe/Berlin": Germany, whatever the browser's language),
+  until the person picks one. In a time zone of no food country it is the first of the browser's languages that has
+  foods ("en-GB": the United Kingdom); with none of them the United States, whose generic foods have English names as
+  the app then has, or Germany for a browser in German. It is guessed on the device (`suggested-country.ts`), at the
+  first start only: no service is asked where an address is.
 - **Its generic foods** (BLS or USDA) come without asking, at the first start with a connection; after that they are
   there offline. Their packs are among the files the service worker saves with the app (0.5 MB), so another country's come
   offline too. For a country with neither, the page says so.

@@ -1,9 +1,10 @@
 // The food packs through the app without a server (routes.ts, app.ts): the country suggested at the first start, its
 // foods, and each answer the state of things.
+import { foodCountries } from '../../server/food-data/countries.ts'
 import { openStandalone } from '../testing/open.ts'
 import { samplePacks, testTools } from '../testing/food-packs.ts'
-import { suggestedCountry } from './browser.ts'
 import { FoodPacks } from './packs.ts'
+import { suggestedCountry } from './suggested-country.ts'
 
 test('from the first start to the products and back, and another country', async () => {
   const { out, manifest, remove } = await samplePacks()
@@ -40,11 +41,24 @@ test('from the first start to the products and back, and another country', async
 })
 
 test.each([
-  [['en-GB', 'de'], 'GB'],
-  [['de'], 'DE'],
-  [['fr-CA'], 'CA'],
-  [['ko', 'x', 'pt-BR'], 'BR'], // the first that has foods
-  [['ko-KR', 'ko'], 'US'], // none that has foods: those of the app's language, English but for German
-  [['de-LI'], 'DE'],
-  [[], 'US'],
-])('the languages %j suggest %s', (languages, country) => expect(suggestedCountry(languages)).toBe(country))
+  ['Europe/Berlin', ['en-US', 'en'], 'DE'], // where the device is says more than its language
+  ['Europe/Vienna', ['de-DE'], 'AT'],
+  ['Atlantic/Canary', ['de'], 'ES'],
+  ['America/Indiana/Knox', ['es-MX'], 'US'],
+  ['Asia/Calcutta', ['en-GB'], 'IN'], // (Chromium's name for Asia/Kolkata)
+  // Where no country with foods is, the languages:
+  ['UTC', ['en-GB', 'de'], 'GB'],
+  ['UTC', ['de'], 'DE'],
+  ['Asia/Seoul', ['fr-CA'], 'CA'],
+  ['Asia/Seoul', ['ko', 'x', 'pt-BR'], 'BR'], // the first that has foods
+  ['Asia/Seoul', ['ko-KR', 'ko'], 'US'], // none that has foods: those of the app's language, English but for German
+  ['Europe/Vaduz', ['de-LI'], 'DE'],
+  ['', [], 'US'],
+])('the time zone %j and the languages %j suggest %s', (timeZone, languages, country) => expect(suggestedCountry({ timeZone, languages })).toBe(country))
+
+test('every time zone of a country with foods suggests that country', () => {
+  type Zones = Intl.Locale & { getTimeZones(): string[] } // (not in TypeScript's types yet, nor in every browser)
+  for (const { code } of foodCountries)
+    for (const timeZone of (new Intl.Locale(`und-${code}`) as Zones).getTimeZones())
+      expect([timeZone, suggestedCountry({ timeZone, languages: ['ko'] })]).toEqual([timeZone, code])
+})

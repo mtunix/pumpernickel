@@ -63,7 +63,12 @@ async function checkPacks(address: string) {
 async function tryApp(address: string) {
   const profile = mkdtempSync(join(tmpdir(), 'pumpernickel-site-'))
   // New Zealand: foods in English and few products (14,000).
-  const context = await chromium.launchPersistentContext(profile, { viewport: { width: 412, height: 839 }, hasTouch: true, locale: 'en-NZ' })
+  const context = await chromium.launchPersistentContext(profile, {
+    viewport: { width: 412, height: 839 },
+    hasTouch: true,
+    locale: 'en-NZ',
+    timezoneId: 'Pacific/Auckland',
+  })
   const page = context.pages()[0]
   const faults: string[] = []
   page.on('pageerror', (error) => faults.push(String(error)))

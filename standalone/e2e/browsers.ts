@@ -19,6 +19,7 @@ export async function newBrowser(engine: Engine, baseURL: string | undefined) {
     viewport: { width: 412, height: 839 },
     hasTouch: true,
     locale: 'en-GB',
+    timezoneId: 'Europe/London', // (with foods from the USDA: standalone/foods/suggested-country.ts)
     acceptDownloads: true,
     ...(engine === 'webkit' && process.env.WEBKIT_PATH && { executablePath: process.env.WEBKIT_PATH }),
   })

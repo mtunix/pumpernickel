@@ -1,9 +1,7 @@
-// The food packs' tools in the browser (packs.ts says what each is for), and the food country it suggests.
+// The food packs' tools in the browser (packs.ts says what each is for).
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm'
-import { foodCountries } from '../../server/food-data/countries.ts'
 import { readMeta } from '../../server/food-data/database.ts'
 import type { PackProblem } from '../../shared/food-data/packs.ts'
-import { localeFromLanguages } from '../../shared/locale.ts'
 import { patiently, roomLeft } from '../open.ts'
 import { FillError, type FillStep } from './fill.ts'
 import type { PackTools } from './packs.ts'
@@ -53,20 +51,4 @@ export async function browserTools(sqlite3: Sqlite3Static): Promise<Omit<PackToo
     },
     room: roomLeft,
   }
-}
-
-/**
- * The food country the browser's languages suggest ("en-GB": GB, "fr": FR), until the person picks one. For one there
- * are no foods of: the United States, as the generic foods' names are then English like the app; Germany for German.
- */
-export function suggestedCountry(languages: readonly string[] = navigator.languages) {
-  const regions = languages.flatMap((language) => {
-    try {
-      return new Intl.Locale(language).maximize().region ?? []
-    } catch {
-      return []
-    }
-  })
-  const known = regions.find((region) => foodCountries.some(({ code }) => code === region))
-  return known ?? (localeFromLanguages(languages) === 'de-DE' ? 'DE' : 'US')
 }
