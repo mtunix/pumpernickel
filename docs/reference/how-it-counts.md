@@ -257,8 +257,8 @@
     transaction: a refused or failed one leaves nothing behind.
     - **From when**: today; tomorrow once sets of `from` are logged today, so today still shows what was planned.
     - **Which plan**: the usual one in force then is followed by a new one from that day (as Plan's "new plan", a copy)
-      with the note "Front lever: Advanced tuck front lever", the goal's and the step's name. So past days keep the step
-      they had. When that plan starts on that day itself, or a later plan is there already (a new one starts after the
+      with the note "Front lever: Advanced tuck front lever", the goal's and the step's name (moved to
+      the goal its name alone). So past days keep the step they had. When that plan starts on that day itself, or a later plan is there already (a new one starts after the
       last), the plan is changed in place and no other made, and later ones with it: with a later plan, the days since
       that plan's start then show the new step as planned; so do the days before the very first plan, which it applies to
       as well, when that one starts today. Moving on from there changes the note a move gave it to the new step's; a note

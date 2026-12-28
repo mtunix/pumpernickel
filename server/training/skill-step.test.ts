@@ -170,6 +170,14 @@ describe('which plans change', () => {
     expect(await week(call, 2)).toEqual(weekWith(straddle, '6–10 s'))
   })
 
+  test('to the goal, the note is its name alone, not twice; and back it is the step’s again', async () => {
+    const { call } = await setUp()
+    await move(call, { to: 'front-lever', from: tuck })
+    expect((await starts(call))[1]).toEqual([today, 'Front lever'])
+    await move(call, { to: straddle, from: 'front-lever' })
+    expect((await starts(call))[1]).toEqual([today, 'Front lever: Straddle front lever'])
+  })
+
   test('the same request again: the same answer, nothing changed; the days after it too', async () => {
     const { call } = await setUp()
     const body = { to: advanced, from: tuck }

@@ -81,8 +81,8 @@ function changeOf({ entries }: Week, from: number[], to: number[], weekdays: num
 
 const isChange = ({ take, drop, add }: WeekChange) => take.length + drop.length + add.length > 0
 
-/** The note of a plan a move started: what changed in it, "Front lever: Advanced tuck front lever". */
-const noteOf = (skill: Skill, step: SkillStep) => `${libraryEntry(skill.goal).name}: ${libraryEntry(step.exercise).name}`
+/** The note of a plan a move started: what changed in it, "Front lever: Advanced tuck front lever"; the goal's name alone. */
+const noteOf = (skill: Skill, step: SkillStep) => [...new Set([skill.goal, step.exercise])].map((id) => libraryEntry(id).name).join(': ')
 
 /** Lays a move over a plan's week. The note a move gave the plan follows it to the new step; any other is the person's. */
 async function changeWeek(em: EntityManager, skill: Skill, move: StepMove, week: Week, change: WeekChange, exerciseId: number, today: string) {
