@@ -220,7 +220,8 @@ them (units, language & format, adding a theme, the tests).
   queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it; one only shown
   (`show`: reps being typed) is laid over the answer to a read already on its way. Only the
   latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
-  shown.
+  shown. `Together.tsx` hides parts of a page that load on their own until none waits any more (`usePageData` says so by
+  itself, the backup reminder with `useWaits`), then shows them at once: Today.
   `base.ts` (the folder of the address the app is served from), `own-names.ts` (the app's name in front of what that build keeps in the browser), `standalone.ts` (whether it is the app without a server, see Without
   a server), `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a

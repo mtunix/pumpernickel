@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { startTestApi } from '../testing/test-api.ts'
 import { holdRequests } from '../testing/test-requests.ts'
@@ -562,4 +562,40 @@ test('weight folds once weighed in and the waist measured in the last 7 days; it
   await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
   expect(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' })).toBeVisible()
   expect(screen.queryByRole('button', { name: /weighed in/ })).not.toBeInTheDocument()
+})
+
+test.each(['the numbers', 'the supplements', 'the check-in', 'the waist', 'the meals'])(
+  'what is below the date is shown at once, once %s came as the last: nothing moves under a finger',
+  async (last) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 10, 9, 12, 0)) // a Monday
+    const paths = {
+      'the numbers': '/energy/',
+      'the supplements': '/supplements/day/',
+      'the check-in': '/check-in/',
+      'the waist': '/waist/',
+      'the meals': '/diary',
+    }
+    await seed()
+    const held = holdRequests((request) => request.startsWith('GET /api/') && request.includes(paths[last as keyof typeof paths]))
+    render(<TodayOverview today="2026-11-09" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+    await held.sent(1)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400))) // (the others are there)
+    const training = screen.getByRole('button', { name: "Today's training", hidden: true }) // (the last on the page)
+    expect(training).not.toBeVisible()
+
+    await held.release()
+    expect(training).toBeVisible()
+    for (const name of ['Weekly check-in', 'Meals']) expect(screen.getByRole('region', { name })).toBeVisible()
+  },
+)
+
+test('what does not load does not keep the rest from being shown', async () => {
+  await seed()
+  const through = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    url.includes('/supplements/day/') ? Promise.reject(new TypeError('no connection')) : through(url, init),
+  )
+  renderToday()
+  expect(await screen.findByRole('region', { name: 'Lunch' })).toBeVisible()
 })

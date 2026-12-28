@@ -2,7 +2,8 @@
 
 A bottom bar (one-handed, respects the phone's safe areas): **Today** (one card with kcal left, macros and the week,
 its chevron opens the base and the nutrient limits, an exceeded limit is named while folded; then supplements, weight,
-meals, activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, see How it counts),
+meals, activities, link to the training; on Mondays the weekly check-in; all below the date shows at once, when each part
+has its data or can't have it, so that none pushes a button away from a finger), **Training** (the sets of the day, see How it counts),
 **History** (nutrition, weight and waist charts, training), **More**, in groups: Training (Plan,
 Exercises), Food & body (Foods with recipes and combos, Profile & targets, Supplements) and App (Data, Settings, About,
 for an admin Users). The app is installable (PWA, see Code) and works offline

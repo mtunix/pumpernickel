@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Ruler, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,13 +7,16 @@ import { writes } from '../offline/writes.ts'
 import { formatShortDayOrDate } from '../common/dates.ts'
 import { focusAfter, useFocusWhenLost } from '../common/focus.ts'
 import { useOpened } from '../common/opened.ts'
-import { usePageData } from '../common/page-data.ts'
+import { type PageData, usePageData } from '../common/page-data.ts'
 import type { Measured, Waist } from './body-types.ts'
 import { useT } from '../i18n/index.ts'
 import { cmToShown, formatLength, formatNumber, inputNumber, lengthUnit, parseNumber, shownToCm, type UnitSystem, useUnits } from '../common/units.ts'
 
 /** "81 cm", "32.5 in". */
 const length1 = (cm: number, units: UnitSystem) => formatLength(cm, units)
+
+/** The waist of a date, for its WaistEntry. */
+export const useWaist = (date: string) => usePageData<Waist>(`/api/waist/${date}`)
 
 /**
  * The waist line in the weight card: the last measurement with the neck and the Navy body fat, and (opened) fields for
@@ -22,20 +25,15 @@ const length1 = (cm: number, units: UnitSystem) => formatLength(cm, units)
 export function WaistEntry(props: {
   date: string
   save: (request: Promise<unknown>) => Promise<boolean>
-  onLoaded?: (waist: Waist) => void // each answer, e.g. for the weight card to fold once the waist is measured
+  waist: PageData<Waist> // useWaist(date): the page's, which folds the weight card once the waist is measured
 }) {
-  const waist = usePageData<Waist>(`/api/waist/${props.date}`)
+  const { waist } = props
   const shown = waist.data
   const [open, openForm, closeForm] = useOpened<true>()
   const opener = useRef<HTMLButtonElement>(null) // where the focus goes when the form with it closes
   const whenFocusLost = useFocusWhenLost()
-  const { onLoaded } = props
   const units = useUnits()
   const t = useT().today.waist
-
-  useEffect(() => {
-    if (shown) onLoaded?.(shown)
-  }, [shown, onLoaded])
 
   // props.save is the Today screen's: a refused change says why at the top, and the numbers there load again.
   async function run(request: Promise<unknown>) {

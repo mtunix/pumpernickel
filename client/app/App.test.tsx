@@ -77,7 +77,7 @@ test('the profile prompt on Today opens the profile, and the training link the T
   expect(await screen.findByRole('textbox', { name: 'Height (cm)' })).toBeInTheDocument()
 
   await userEvent.click(nav().getByRole('button', { name: 'Today' }))
-  await userEvent.click(screen.getByRole('button', { name: "Today's training" }))
+  await userEvent.click(await screen.findByRole('button', { name: "Today's training" }))
   expect(nav().getByRole('button', { name: 'Training' })).toHaveAttribute('aria-current', 'page')
 })
 
@@ -160,7 +160,7 @@ describe('the app stays open over midnight', () => {
     await openInTheEvening()
     away(new Date(2026, 10, 4, 22, 5), new Date(2026, 10, 5, 7, 0))
     expect(shownDay()).toBe('Thursday 5 November')
-    expect(screen.queryByRole('button', { name: "Today's training" })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: "Today's training" })).toBeInTheDocument()
     expect(address()).toBe('/')
     await screen.findByRole('heading', { name: 'Set up your profile' })
   })

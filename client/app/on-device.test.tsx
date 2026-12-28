@@ -1,10 +1,11 @@
 // The client in the build without a server (standalone/): nothing only a server has is offered, and it is never offline.
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { startAccount } from '../accounts/account.ts'
 import { api } from '../common/api.ts'
 import { noteDataBefore } from '../common/data-before.ts'
 import { watchInstallOffer } from '../common/install.ts'
+import { type Backups, setBackups } from '../data/backup.ts'
 import { DataPage } from '../data/DataPage.tsx'
 import { setTransport } from '../offline/http.ts'
 import { pendingWrites, startSync } from '../offline/queue.ts'
@@ -16,6 +17,8 @@ import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { DoneStep } from '../setup/steps/DoneStep.tsx'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
+import { settleRequests } from '../testing/test-requests.ts'
+import { TodayOverview } from '../today/TodayOverview.tsx'
 import { MorePage } from './MorePage.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
 import { Root } from './Root.tsx'
@@ -192,4 +195,18 @@ describe('the data on this device', () => {
     expect(offer.prompt).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button', { name: 'Install as an app' })).not.toBeInTheDocument()
   })
+})
+
+test('Today is shown once it is known whether a backup is due: its reminder would push the rest down', async () => {
+  startTestApi()
+  let answer = (_state: { newDays: number; due: boolean }) => {}
+  setBackups({ state: () => new Promise((resolve) => (answer = resolve)) } as unknown as Backups)
+  onTestFinished(() => setBackups(undefined))
+  render(<TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  const lunch = await screen.findByRole('region', { name: 'Lunch', hidden: true })
+  await act(settleRequests)
+  expect(lunch).not.toBeVisible()
+  await act(async () => answer({ newDays: 7, due: true }))
+  expect(screen.getByRole('region', { name: 'Time for a backup' })).toBeVisible()
+  expect(lunch).toBeVisible()
 })

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useWaits } from '../common/Together.tsx'
 import { useBusy } from '../common/use-busy.ts'
 import { useOnSynced } from '../offline/status.ts'
 import { type Backups, getBackups } from './backup.ts'
@@ -9,6 +10,8 @@ type Made = Awaited<ReturnType<Backups['make']>>
 /** The last backup (state: none until known, nor with a server) and making another: the card on More → Data, the reminder. */
 export function useBackup() {
   const [state, setState] = useState<Awaited<ReturnType<Backups['state']>>>()
+  const [asked, setAsked] = useState(!getBackups()) // answered, or nobody to ask
+  useWaits(!asked)
   const [made, setMade] = useState<Made>() // waits for a tap of its own (hand-over.ts)
   const [saved, setSaved] = useState('')
   const [error, setError] = useState('')
@@ -19,6 +22,7 @@ export function useBackup() {
     void getBackups()
       ?.state()
       .then(setState, () => {})
+      .then(() => setAsked(true))
   useEffect(read, [])
   useOnSynced(read)
 
