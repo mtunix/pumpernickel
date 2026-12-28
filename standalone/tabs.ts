@@ -51,7 +51,8 @@ export type TabsOptions = {
   askAgainMs?: number
 }
 
-const lockName = 'pumpernickel-database'
+/** Held by the tab that has the database's files open. */
+export const lockName = 'pumpernickel-database'
 const channelName = 'pumpernickel-database'
 
 export function acrossTabs({

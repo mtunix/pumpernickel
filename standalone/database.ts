@@ -15,13 +15,18 @@ const migrations = Object.entries(migrationFiles)
   .sort(([a], [b]) => (a < b ? -1 : 1))
   .flatMap(([, module]) => Object.values(module))
 
+/** Those of the migrations a database has had (mikro_orm_migrations) that this version doesn't know: a newer one's. */
+export function unknownMigrations(run: string[]) {
+  const known = new Set(Object.keys(migrationFiles).map((file) => file.slice(file.lastIndexOf('/') + 1, -'.ts'.length)))
+  return run.filter((name) => !known.has(name))
+}
+
 /**
  * Throws CannotStart newer if the database has been brought up to date by a newer version of the app than this one,
  * which would read and write tables it doesn't know: an old page beside a new one, or from a cache.
  */
 async function notNewer(orm: Orm) {
-  const known = new Set(Object.keys(migrationFiles).map((file) => file.slice(file.lastIndexOf('/') + 1, -'.ts'.length)))
-  const later = (await orm.migrator.getExecuted()).filter(({ name }) => !known.has(name)).map(({ name }) => name)
+  const later = unknownMigrations((await orm.migrator.getExecuted()).map(({ name }) => name))
   if (later.length) throw new CannotStart('newer', new Error(`A newer version of the app has changed the database: ${later.join(', ')}`))
 }
 

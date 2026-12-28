@@ -5,9 +5,11 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { SignInFrame } from '../client/accounts/signin/Frame.tsx'
 import { fileUrl } from '../client/common/base.ts'
+import type { Backups } from '../client/data/backup.ts'
 import { useT } from '../client/i18n/index.ts'
 import type { StartProblem } from './open.ts'
 import type { TabState } from './tabs.ts'
+import { WayOut } from './WayOut.tsx'
 
 type Props = {
   /** The state of tabs.ts, and how to hear of the next one. */
@@ -18,9 +20,11 @@ type Props = {
   onAgain?: () => void
   /** Loads the newest version of the app. */
   onReload: () => void
+  /** The way to a restore when the database doesn't open (rescue.ts). */
+  rescue: () => Promise<Backups>
 }
 
-export function Cover({ state: read, subscribe, first, onAgain = () => location.reload(), onReload }: Props) {
+export function Cover({ state: read, subscribe, first, onAgain = () => location.reload(), onReload, rescue }: Props) {
   const state = useSyncExternalStore(subscribe, read)
   const [opened, setOpened] = useState(false)
   if (state.at === 'ready' && !opened) setOpened(true)
@@ -31,7 +35,8 @@ export function Cover({ state: read, subscribe, first, onAgain = () => location.
     <div className="fixed inset-0 z-[100] overflow-y-auto">
       {state.at === 'silent' && <Silent />}
       {state.at === 'outdated' && <Outdated onReload={onReload} />}
-      {state.at === 'cannotStart' && (state.problem === 'newer' ? <Outdated onReload={onReload} /> : <CannotStart problem={state.problem} onAgain={onAgain} />)}
+      {state.at === 'cannotStart' &&
+        (state.problem === 'newer' ? <Outdated onReload={onReload} /> : <CannotStart problem={state.problem} onAgain={onAgain} rescue={rescue} />)}
     </div>
   )
 }
@@ -73,13 +78,14 @@ function Starting({ step = 'loading', first }: { step?: keyof typeof progress; f
   )
 }
 
-function CannotStart({ problem, onAgain }: { problem: Exclude<StartProblem, 'newer'>; onAgain: () => void }) {
+function CannotStart({ problem, onAgain, rescue }: { problem: Exclude<StartProblem, 'newer'>; onAgain: () => void; rescue: Props['rescue'] }) {
   const t = useT().standalone.cannotStart
   return (
     <SignInFrame title={t.title} description={t[problem]}>
       <Button className="h-11" onClick={onAgain}>
         {t.again}
       </Button>
+      {problem === 'other' && <WayOut onRestored={onAgain} rescue={rescue} />}
     </SignInFrame>
   )
 }

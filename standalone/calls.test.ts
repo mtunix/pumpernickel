@@ -2,13 +2,13 @@
 import { answerCalls, callsTo, type Handlers, type Port, type Progress } from './calls.ts'
 import { CannotStart } from './open.ts'
 
-function channel(handlers: Promise<Omit<Handlers, 'close'>>, onProgress?: (step: Progress) => void) {
+function channel(handlers: Promise<Pick<Handlers, 'request'>>, onProgress?: (step: Progress) => void) {
   const { port1, port2 } = new MessageChannel()
   onTestFinished(() => port1.close())
   answerCalls(port2 as unknown as Port, async (progress) => {
     progress('loading')
     progress('opening')
-    return { close: async () => null, ...(await handlers) }
+    return { close: async () => null, ...(await handlers) } as unknown as Handlers
   })
   return callsTo(port1 as unknown as Port, onProgress)
 }

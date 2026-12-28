@@ -1,5 +1,6 @@
 // What the page and the worker (worker.ts) say to each other: a call by its name with one input, and its answer. A new
 // one is a line in Calls and a handler in serve.ts; either side is then typed by it.
+import type { Backups, Preview, Refusal } from '../client/data/backup.ts'
 import type { StartProblem } from './open.ts'
 import type { ApiAnswer, ApiRequest } from './router.ts'
 
@@ -15,6 +16,15 @@ export type Calls = {
    * after it fails (ClosedError): it was not run, and may be sent to the next one (tabs.ts).
    */
   close: { input: null; output: null }
+  /** The last backup, and whether another is due (these five: backup.ts). */
+  backupState: { input: null; output: Awaited<ReturnType<Backups['state']>> }
+  /** The backup file, when it was made and whose it is; backupKept takes these two once the person has the file. */
+  backup: { input: null; output: { file: Blob; madeAt: string; person: string } }
+  backupKept: { input: { madeAt: string; person: string }; output: null }
+  /** Checks a file without changing anything: what is in it and here, or why it can't be restored. */
+  lookAtBackup: { input: Blob; output: Preview | Refusal }
+  /** Replaces the database by the file's; when it can't, it is as it was. id: a new one for each restore, by which one run twice is done once. */
+  restoreBackup: { input: { file: Blob; id: string }; output: Refusal | null }
 }
 
 /** Where a start is: SQLite is loaded, the database's files are opened, its tables are brought up to date. */

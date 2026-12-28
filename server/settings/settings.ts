@@ -8,7 +8,8 @@
 //   instance_setup_done (setup/setup.ts: an admin finished the wizard, its instance's steps included),
 //   device_data_owner (db.ts: the account whose is what a device kept from before there were accounts), oidc_state_key
 //   (auth/oidc.ts: the key that signs the cookie of a sign-in with the OIDC provider; made once, never shown, exported
-//   or logged) and passkey_flow_key (auth/passkeys.ts: the same for a passkey's flow).
+//   or logged), passkey_flow_key (auth/passkeys.ts: the same for a passkey's flow) and backed_up_at (when the last backup
+//   was made in the app without a server: standalone/backup.ts).
 // The tables are in entities.ts, GET/PUT /api/settings in settings.routes.ts.
 import { isLanguageSetting, type LanguageSetting } from '../../shared/locale.ts'
 import { defaultThemeId, isThemeId } from '../../shared/theme.ts'
@@ -20,7 +21,15 @@ import type { EntityManager } from '@mikro-orm/core'
 import { InstanceSetting, UserSetting } from './entities.ts'
 
 /** The keys of the instance's settings (the migration that split app_settings moved them there). */
-export const instanceKeys = ['food_country', 'setup_checked', 'instance_setup_done', 'device_data_owner', 'oidc_state_key', 'passkey_flow_key'] as const
+export const instanceKeys = [
+  'food_country',
+  'setup_checked',
+  'instance_setup_done',
+  'device_data_owner',
+  'oidc_state_key',
+  'passkey_flow_key',
+  'backed_up_at',
+] as const
 export type InstanceKey = (typeof instanceKeys)[number]
 
 /** The person's setting (em's person), or undefined when they never set it. */

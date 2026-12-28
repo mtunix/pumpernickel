@@ -3,11 +3,15 @@
 import { createRoot } from 'react-dom/client'
 import { watchInstallOffer } from '../client/common/install.ts'
 import { activePerson } from '../client/common/person.ts'
+import { setBackups } from '../client/data/backup.ts'
 import { languageReady } from '../client/i18n/index.ts'
 import { setTransport } from '../client/offline/http.ts'
 import { reloadNewest } from '../client/offline/updates.ts'
 import type { Port } from './calls.ts'
 import { Cover } from './Cover.tsx'
+import { forgetBefore } from './forget-before.ts'
+import { backupsOver } from './page-backups.ts'
+import { rescueBackups } from './rescue.ts'
 import { acrossTabs } from './tabs.ts'
 import { answeredBy } from './transport.ts'
 import { keepingUnanswered } from './unanswered.ts'
@@ -35,6 +39,8 @@ const tabs = acrossTabs({
 const unanswered = keepingUnanswered((request) => tabs.call('request', request))
 // (inOrder: the worker answers one request after the other, turns.ts.)
 setTransport(answeredBy(unanswered.ask), { inOrder: true, onDevice: true })
+setBackups(backupsOver(tabs.call))
+forgetBefore()
 
 window.addEventListener('pagehide', () => void tabs.leave())
 window.addEventListener('pageshow', (event) => event.persisted && tabs.comeBack())
@@ -51,6 +57,7 @@ void languageReady().then(() =>
       }}
       first={first}
       onReload={() => void reloadNewest()}
+      rescue={rescueBackups}
     />,
   ),
 )

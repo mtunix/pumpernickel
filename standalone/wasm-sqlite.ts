@@ -49,6 +49,7 @@ export function wasmDialect({ capi }: Pick<Sqlite3Static, 'capi'>, db: Database)
 
 /** The folder of the browser's own file system for the app (OPFS), and the database in it. */
 const folder = 'pumpernickel'
+export const poolFolder = `.${folder}`
 export const databaseFile = '/training.db'
 
 /**

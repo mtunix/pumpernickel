@@ -86,7 +86,7 @@ them (units, language & format, adding a theme, the tests).
   that sends its own way).
 - `server/settings/` — key/value settings as JSON (`settings.ts`): a person's in `user_settings`, the units, the
   language, the theme, the rest timer, how secondary muscle groups count and the equipment they have; the instance's in
-  `instance_settings`, the food country, `setup_checked`, `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`,
+  `instance_settings`, the food country, `setup_checked`, `instance_setup_done`, `device_data_owner` and `backed_up_at`. The two tables are in `entities.ts`,
   `GET/PUT /api/settings` in `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment), `me.ts` (what `/api/me` says of the person, also without a server),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
@@ -302,8 +302,10 @@ them (units, language & format, adding a theme, the tests).
 - `client/reminders/` — `RemindersCard`.
 - `client/history/` — `HistoryPage`, with `TrainingWeeks` (sets per muscle group and training days, two tables) and
   `ExerciseProgress` (an exercise's sessions; which measure its chart shows is in `session-chart.ts`).
-- `client/data/` — `DataPage`, `download.ts` (its downloads without a server), `DeviceCard` (where the data is, without a
-  server), `OntImportCard` (More → Data).
+- `client/data/` — `DataPage`, `download.ts` (its downloads without a server), `OntImportCard` (More → Data); without a
+  server `DeviceCard` (where the data is) and the backup file (see Without a server): `backup.ts` (who makes it, set by
+  the app's entry), `BackupCard`, `RestoreCard`, `BackupReminder` (on Today), `hand-over.ts` (the share sheet or a
+  download).
 - `client/settings/` — `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme, Rest
   timer, and the diary's `MealNamesCard` and the reminders' `RemindersCard`),
   `AboutPage` (version, licence, source link, data credits; the source URL comes from `package.json` through Vite's
@@ -461,11 +463,13 @@ them (units, language & format, adding a theme, the tests).
   page's entry, `transport.ts` and `unanswered.ts` its requests to the worker, `tabs.ts` which tab has the worker,
   `calls.ts` what page and worker say to each other;
   `worker.ts` and `serve.ts` the worker, `app.ts` the features' routes in it, `router.ts` and `body.ts` in place of
-  Express, `turns.ts` and `node-globals.ts` in place of Node's, `transaction.ts` a change and its key at once, `open.ts`, `wasm-sqlite.ts` and `database.ts` the
-  database; `foods/` the reference foods from their packs (`packs.ts` which are here and the work, `fill-worker.ts` and
-  `fill.ts` the work itself, `sqlite.ts` their databases, `store.ts` the downloads, `routes.ts`, `browser.ts` and `site.ts`
-  what they need of the browser and the site, `vite-plugin.ts` the packs beside the build); `Cover.tsx` what is shown while
-  its data can't be had; `vite.config.ts` its build, `static-host.ts` what a web server would add to it.
+  Express, `turns.ts` and `node-globals.ts` in place of Node's, `transaction.ts` a change and its key at once, `open.ts`,
+  `wasm-sqlite.ts` and `database.ts` the database; `foods/` the reference foods from their packs (`packs.ts` which are here
+  and the work, `fill-worker.ts` and `fill.ts` the work itself, `sqlite.ts` their databases, `store.ts` the downloads,
+  `routes.ts`, `browser.ts` and `site.ts` what they need of the browser and the site, `vite-plugin.ts` the packs beside the
+  build); `backup.ts` the backup file and the restore, `page-backups.ts` and `forget-before.ts` the page's side of them;
+  `Cover.tsx` what is shown while its data can't be had, `WayOut.tsx` and `rescue.ts` the copy and the restore then;
+  `vite.config.ts` its build, `static-host.ts` what a web server would add to it.
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

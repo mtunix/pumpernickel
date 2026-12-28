@@ -4,8 +4,6 @@
 someone who has none to run Pumpernickel on. The browser does the server's work and keeps the data; nothing is sent
 anywhere but the questions to Open Food Facts. It is one person's, without signing in, as a server with `AUTH=none`.
 
-It is under way: the backup and restore are not there yet.
-
 ## How it works
 
 The page is the client as it is. Its requests go to a worker in place of a server, and the worker runs the features'
@@ -26,11 +24,11 @@ own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), o
   so a worker that ends halfway has done both or neither. A change refused or failed is undone whole. Before Open Food
   Facts is asked the transaction ends, and a new one begins after it (others write meanwhile). Old keys go once a
   minute as on the server, but not at the start itself: what is left from long ago is sent first.
-- **The worker's calls** (`calls.ts`): the page and the worker talk in typed calls, `request` and `close`; a new one is
-  a line in `Calls` and a handler in `serve.ts`. The worker also says how far its start is (`loading`, `opening`,
-  `updating`). `close` lets go of the database once what came before is answered; whatever comes after fails with a
-  `ClosedError` and was not run. Any tab may make a call, and a call may be run twice (below), so a new one must bear
-  that; its input goes to every open tab, so large bytes are better a `Blob`.
+- **The worker's calls** (`calls.ts`): the page and the worker talk in typed calls, `request`, `close` and those of the
+  backups; a new one is a line in `Calls` and a handler in `serve.ts`. The worker also says how far its start is
+  (`loading`, `opening`, `updating`). `close` lets go of the database once what came before is answered; whatever comes
+  after fails with a `ClosedError` and was not run. Any tab may make a call, and a call may be run twice (below), so a
+  new one must bear that; its input goes to every open tab, so large bytes are better a `Blob`.
 - **The app in the worker** (`standaloneApp` in `app.ts`): the routes of `server/features.ts`, `GET /api/me` and
   `GET /api/health`, on the ORM it is given. It knows nothing of the browser, so the tests run it in Node. Any other
   route (signing in, tokens, people, the imports, the reminders) is a 404. `router.ts` stands in for Express.
@@ -99,6 +97,10 @@ start does what a server's start does (`server/start.ts`).
   files a moment longer.
 - **When it can't start**, a page says why: no storage here (a private window, or a browser too
   old), the files held by another window for 8 s, or anything else (`Cover.tsx`); the console has the error.
+- **The way out of the last** (`WayOut.tsx`): the page saves the database's file as it is, read without SQLite
+  (`rescue.ts`), with its journal when a change was cut short. Only once that copy is saved does it offer to restore a
+  backup, in a worker that opens the files without the app (`serveRescue`). That worker takes the lock of the tabs, and
+  isn't started while another tab has it, as the app may well run there. There is no "start again with nothing".
 
 It needs Chrome 108, Firefox 114 or Safari 16.4.
 
@@ -130,7 +132,7 @@ answers.
   page says so. Cancel throws the download away.
 - **The routes**, which a server doesn't have: `GET /api/foods/packs` (`FoodPacksStatus` in `shared/food-data/packs.ts`),
   `POST` (fetch the products or their newer pack), `DELETE` (remove them) and `POST …/stop`. None waits for the work.
-- **No part of a backup**: the foods are the site's, and a logged food is copied into the diary, as on a server.
+- **No part of a backup**, and left alone by a restore, with a fill under way (Backup and restore, "The foods").
 - **Looking foods up at Open Food Facts** works from the worker: its answers allow any site, and no header is sent that
   would make the browser ask first. The browser sends its own User-Agent.
 
@@ -148,6 +150,69 @@ node scripts/food-packs.ts --out food-packs --copy https://<site>/foods/foods.js
 ```
 
 The web server has to send the `.gz` files as they are, without `Content-Encoding`. The service worker saves none of the products' packs.
+
+## Backup and restore
+
+The person's data is in one browser only, so a file of it is the one thing between them and losing it, and the way to
+another device, another browser (on an iPhone, Safari and the app on the home screen share nothing), another web address
+or a server.
+`standalone/backup.ts` makes and reads the file; the pages reach it through `client/data/backup.ts`, as calls, so from
+any tab.
+
+**The file** (More → Data → Backup: `pumpernickel-2026-12-28.db`) is a `training.db` as a server has it: put in a
+server's data folder under that name, it is its database. It isn't compressed for that. It is a copy as of one moment
+between two requests, without the `idempotency_keys`, and says when it was made (`backed_up_at` in `instance_settings`).
+A phone or tablet gets the share sheet when its browser shares such files (Safari does, Chrome on Android doesn't), else
+it is a download. The date counts as the last backup once the file was handed over; the browser doesn't say whether a
+download arrived.
+
+**The foods** are not in the file, and the card says so: they are the site's, and downloaded again. A logged food is, as
+it is copied into the diary. A restore leaves their databases alone, and a download or fill under way. The food country
+is in the file. When it is another one than here, the page says before the restore what that does, the same as picking
+another country: its generic foods come, the products of the one before go, and its own are offered in More → Data. A
+file that names none (a server's that was never asked) keeps the one here.
+
+**The reminder** on Today: with at least 7 days logged since the last backup, and that 30 days old or none made yet.
+"Later" puts it off for 14 days on this device.
+
+**A restore** (More → Data, and "I have a backup" in the setup) takes such a file or a server's own `training.db`. It
+shows what is in the file next to what is here, and asks before it replaces anything. In these steps:
+
+1. The file is opened **in memory** and checked: a SQLite database, `integrity_check`, `foreign_key_check`, this app's
+   tables, no migration this version doesn't know (refused: update the app first), exactly one person (refused with
+   their number). A file from before the migrations is refused too: only a server adopts it.
+2. Still in memory: the migrations it hasn't had are run, a server's sign-in is taken out (password hashes, sessions,
+   tokens, passkeys, keys), the person gets a new id, it is checked again, and an app on it has to answer, the whole
+   export included.
+3. SQLite's backup API copies it over the present database in **one transaction**. SQLite writes the pages it replaces to
+   a journal first, and removing that journal is the switch.
+
+Before step 3 it asks the browser for the room left (`navigator.storage.estimate()`, which counts the 130 to 480 MB a
+country's products can take): the copy and its journal need the size of both databases, a few MB. With less the file is
+refused, and the page says what takes the most.
+
+Up to step 3 nothing in the browser's files is touched. In step 3 a write that fails (no room left) puts the old data
+back; a closed tab or a power cut leaves the journal, from which the next start puts it back before anything reads the
+file. There is one database file under one name throughout, so there are no leftovers to choose between.
+
+Any tab may ask for a restore, and the tab with the database may be closed in the middle of it: the next one puts the
+old data back as above and runs the restore again (Several tabs). Each restore has an id, which is the new id of the
+file's person: one that was done after all is known by it and not done twice, which would take away what was entered
+since.
+
+`backup.test.ts` ends a restore at the writes it makes, each in four ways, and finds all of the old data or all of the
+new (`EVERY_WRITE=1` tries each of the some 500; else a part of those that only write one page after the other).
+
+**The new id** keeps what a page still holds of the old data out of the new: the client keeps everything under the
+person's id and sends it with each request (`X-Pumpernickel-Person`), so changes that wait in IndexedDB, are noted by
+`unanswered.ts` or are still typed are refused with a 401. A change that waits for Open Food Facts meanwhile fails on
+its foreign key and is undone. The worker tells every tab after a restore, whichever asked for it, and each shows the
+person there is now, as after a switch of accounts. Every page then deletes what the device kept of the person it showed
+before, by their id. The id is noted in localStorage first (`people-before`), so a page closed too early leaves it to
+the next start (`forget-before.ts`). Nothing is listed and deleted by the form of its name: other sites may share the
+address, and with it the storage.
+
+There is no "delete everything" in the app: the browser's own settings do it, for the whole address.
 
 ## The address
 
@@ -169,5 +234,7 @@ E2E_BROWSERS=firefox,webkit npm run e2e:standalone  # and in these (WEBKIT_PATH:
 same answers: status, body and the headers the client reads. It fails when a route of the features gets no request, so
 a new route needs one there. `standalone/router.test.ts` does the same with small routes on Express and on the router.
 The journeys (`standalone/e2e/`): the setup with the products of a small pack, a search among them, a set, a food, a reload
-and a download; no connection; two tabs, the one with the database closing; two versions.
-`standalone/testing/fake-browser.ts` is a browser with several tabs for the rest.
+and a download; no connection; two tabs, the one with the database closing; two versions; a backup saved and restored,
+with a second tab, with the tab that has the database closed in the middle, and over a damaged database.
+`standalone/testing/fake-browser.ts` is a browser with several tabs for the rest. The tests of the browser's files in Node
+run SQLite's own code for them on files in memory (`testing/fake-opfs.ts`).

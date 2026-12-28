@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { build } from 'vite'
 import { samplePacks } from '../testing/food-packs.ts'
+import { stoppingCode } from './stopping.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-standalone-'))
 const places = [
@@ -39,7 +40,9 @@ const server = createServer((request, response) => {
   const { base, files } = places.find(({ base }) => pathname.startsWith(base))!
   const name = pathname.slice(base.length) || 'index.html'
   try {
-    const body = readFileSync(join(files, name)) // (URL has taken any .. out of the path)
+    const file = readFileSync(join(files, name)) // (URL has taken any .. out of the path)
+    const stopping = /^assets\/worker-.*\.js$/.test(name) && request.headers.cookie?.includes('stopping')
+    const body = stopping ? stoppingCode + String(file) : file
     response.writeHead(200, { 'Content-Type': types[extname(name)] ?? 'application/octet-stream' }).end(body)
   } catch {
     response.writeHead(404, { 'Content-Type': 'text/html' }).end(readFileSync(join(files, '404.html')))

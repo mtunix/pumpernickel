@@ -8,10 +8,12 @@ import { cn } from '@/lib/utils'
 import { ActivitiesCard } from '../activities/ActivitiesCard.tsx'
 import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
+import { BackupReminder } from '../data/BackupReminder.tsx'
 import { MondayCheckIn } from '../energy/CheckInCard.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { addDays, formatDay, formatShortDayOrDate } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
+import { standalone } from '../common/standalone.ts'
 import { DiaryMeals } from '../diary/DiaryMeals.tsx'
 import { useT } from '../i18n/index.ts'
 import { SupplementsCard } from '../supplements/SupplementsCard.tsx'
@@ -99,6 +101,7 @@ export function TodayOverview(props: {
         </Card>
       )}
 
+      {standalone && date === props.today && <BackupReminder today={props.today} />}
       {date === props.today && <MondayCheckIn today={props.today} onChange={reload} />}
 
       {shown?.ready && <Numbers energy={shown} today={props.today} />}

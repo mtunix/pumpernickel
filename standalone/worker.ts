@@ -3,4 +3,8 @@
 import './node-globals.ts'
 import { answerCalls, type Port } from './calls.ts'
 
-answerCalls(self as unknown as Port, async (progress) => (await import('./serve.ts')).serve(progress))
+// (Named rescue: for an app that can't start, rescue.ts.)
+answerCalls(self as unknown as Port, async (progress) => {
+  const { serve, serveRescue } = await import('./serve.ts')
+  return self.name === 'rescue' ? serveRescue() : serve(progress)
+})

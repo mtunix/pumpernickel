@@ -46,6 +46,12 @@ export async function storageHere(
   }
 }
 
+/** The bytes the browser still lets the app write, if it says. */
+export async function roomLeft() {
+  const { quota, usage } = await navigator.storage.estimate()
+  return quota === undefined ? undefined : quota - (usage ?? 0)
+}
+
 /** The names browsers give the error for a file another worker holds (Chromium and Firefox; WebKit). */
 const heldNames = ['NoModificationAllowedError', 'InvalidStateError']
 

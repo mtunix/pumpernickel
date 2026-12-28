@@ -13,7 +13,7 @@ import { formatShortDate } from '../common/dates.ts'
 import { ErrorLine } from '../common/ErrorLine.tsx'
 import { Hint } from '../common/Hint.tsx'
 import { usePageData } from '../common/page-data.ts'
-import { formatCount, formatNumber } from '../common/units.ts'
+import { formatCount, formatNumber, megabytes } from '../common/units.ts'
 import type { FoodCountrySetting } from '../diary/diary-types.ts'
 import { useT } from '../i18n/index.ts'
 import { countryName } from './food-data-text.ts'
@@ -21,9 +21,6 @@ import { FoodCountrySelect } from './FoodCountrySelect.tsx'
 
 const url = '/api/foods/packs'
 const sources = { bls: 'BLS 4.0', usda: 'USDA FoodData Central', off: 'Open Food Facts' }
-
-/** "11 MB", "0.9 MB" */
-const megabytes = (bytes: number) => `${formatNumber(Math.max(bytes / 1e6, 0.1), { digits: bytes < 10e6 ? 1 : 0 })} MB`
 
 /** The packs' state, asked again every second while there is something to wait for. */
 const useFoodPacks = () => usePageData<FoodPacksStatus>(url, { pollMs: ({ running, list }) => (running || list === 'reading' ? 1000 : undefined) })

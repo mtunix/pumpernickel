@@ -2,7 +2,7 @@
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm'
 import { foodCountries } from '../../server/food-data/countries.ts'
 import type { PackProblem } from '../../shared/food-data/packs.ts'
-import { patiently } from '../open.ts'
+import { patiently, roomLeft } from '../open.ts'
 import { FillError, type FillStep } from './fill.ts'
 import type { PackTools } from './packs.ts'
 import { manifest } from './site.ts'
@@ -35,10 +35,7 @@ export async function browserTools(sqlite3: Sqlite3Static): Promise<Omit<PackToo
       ids: foodsFiles,
       remove: removeFoodsFile,
     },
-    room: async () => {
-      const { quota, usage } = await navigator.storage.estimate()
-      return quota === undefined ? undefined : quota - (usage ?? 0)
-    },
+    room: roomLeft,
   }
 }
 

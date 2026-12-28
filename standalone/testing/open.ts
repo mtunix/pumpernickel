@@ -8,6 +8,7 @@ export async function openStandalone(options: Partial<StandaloneOptions> = {}) {
   const { loadSqlite, wasmDialect } = await import('../wasm-sqlite.ts')
   const { standaloneApp } = await import('../app.ts')
   const sqlite3 = await loadSqlite()
-  const orm = await openDatabase(wasmDialect(sqlite3, new sqlite3.oo1.DB(':memory:')))
-  return { orm, app: standaloneApp(orm, { version: 'test', log: () => {}, ...options }) }
+  const db = new sqlite3.oo1.DB(':memory:')
+  const orm = await openDatabase(wasmDialect(sqlite3, db))
+  return { sqlite3, db, orm, app: standaloneApp(orm, { version: 'test', log: () => {}, ...options }) }
 }

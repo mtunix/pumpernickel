@@ -112,7 +112,7 @@ export function fakeBrowser() {
             closed = true
             return null
           },
-        } as Handlers
+        } as Partial<Handlers> as Handlers
       })
       worker = { terminate }
       return { port: page, terminate }

@@ -7,20 +7,24 @@ import { standalone } from '../common/standalone.ts'
 import { FoodPacksCard } from '../food-data/FoodPacks.tsx'
 import { FoodDatabaseCard } from '../food-data/FoodDatabaseCard.tsx'
 import { useT } from '../i18n/index.ts'
+import { BackupCard } from './BackupCard.tsx'
 import { DeviceCard } from './DeviceCard.tsx'
 import { saveAnswer } from './download.ts'
 import { OntImportCard } from './OntImportCard.tsx'
+import { RestoreCard } from './RestoreCard.tsx'
 
 /**
  * More → Data: download everything, e.g. as an extra backup or for a spreadsheet; import from OpenNutriTracker; which
- * country the food database is for. Without a server neither import is there (standalone/app.ts), and a card says where
- * the data is.
+ * country the food database is for. Without a server neither import is there (standalone/app.ts): first where the data is
+ * and how the browser keeps it, then the backup file and the way back from it.
  */
 export function DataPage() {
   return (
     <div className="flex flex-col gap-4">
-      <DownloadCard />
       {standalone && <DeviceCard />}
+      {standalone && <BackupCard />}
+      {standalone && <RestoreCard />}
+      <DownloadCard />
       {!standalone && <OntImportCard />}
       {standalone ? <FoodPacksCard /> : <FoodDatabaseCard />}
     </div>
@@ -29,12 +33,13 @@ export function DataPage() {
 
 /** Download everything of the person's (their data only: the server's export is theirs); also on More → Account. */
 export function DownloadCard() {
-  const t = useT().data.download
+  const all = useT()
+  const t = all.data.download
   return (
     <Card role="region" aria-label={t.title}>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">{t.title}</h2>
-        <CardDescription>{t.description}</CardDescription>
+        <CardDescription>{standalone ? all.standalone.downloads : t.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap gap-2">
         <DownloadLink url="/api/export.json">{t.json}</DownloadLink>

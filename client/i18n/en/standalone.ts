@@ -1,5 +1,5 @@
-// What only the app without a server says: standalone/, and of the client's own pages setup/HomeScreenFirst.tsx and
-// data/DeviceCard.tsx. Whoever reads it may never have heard of a server.
+// What only the app without a server says: standalone/, and of the client's own pages setup/HomeScreenFirst.tsx,
+// data/DeviceCard.tsx and the backup's in data/. Whoever reads it may never have heard of a server.
 export const standalone = {
   /** While the data is being opened (standalone/Cover.tsx); first: at the very first start on this device. */
   starting: {
@@ -24,7 +24,7 @@ export const standalone = {
   /** More → Data: where the data is. */
   device: {
     title: 'On this device',
-    description: 'Everything you enter stays in this browser on this device. There is no copy anywhere else.',
+    description: 'Everything you enter stays in this browser on this device. The only other copies are the backups you save.',
     mayBeCleared:
       'When a device runs out of space, its browser may delete the data of websites. You can ask it to leave yours alone. Some browsers then ask you to allow it.',
     keep: 'Ask the browser to keep it',
@@ -39,6 +39,12 @@ export const standalone = {
     held: "Another window of this browser has your data open and doesn't let go of it. Close the other windows of Pumpernickel, then try again.",
     other: "Your data couldn't be opened. Nothing was deleted. Try again; if it stays like this, restart your browser.",
     again: 'Try again',
+    /** Saving the file as it is, then a way back in. */
+    copy: 'Save a copy of your data',
+    copyHint: 'So that nothing is lost, whatever comes next. Pumpernickel can restore a backup here once the copy is saved.',
+    copied: (name: string) => `Saved: ${name}. Keep this file: what is in it may still be rescued.`,
+    noCopy: 'There is nothing here that could be saved.',
+    copyFailed: (why: string) => `The copy couldn't be saved. (${why})`,
   },
   /** This page is older than another one that is open, or than what last changed the data. */
   outdated: {
@@ -93,4 +99,63 @@ export const standalone = {
   /** More → About: the packs' own licence. */
   packs: 'The product files this site offers are databases made from it, under the same licence: free to download, use and share.',
   packFiles: 'Files and licences',
+  /** More → Data, the setup and Today: the backup file. */
+  backup: {
+    title: 'Backup',
+    description:
+      'A file with everything you entered. Save one now and then, and keep it somewhere else too: it brings your data back if this device or browser loses it. It is also the way to another device, browser or web address. The food database is not in it, as you can download that again.',
+    last: (date: string) => `Last backup: ${date}.`,
+    none: 'No backup yet.',
+    newDays: (days: number) => `${days} ${days === 1 ? 'day' : 'days'} logged since.`,
+    save: 'Save a backup',
+    /** The file is made and waits for a second tap (some browsers want one right before the share sheet). */
+    saveFile: 'Save the file',
+    saved: (name: string) => `Saved: ${name}`,
+    failed: (why: string) => `The backup couldn't be saved. (${why})`,
+    /** On Today, once a backup is due. */
+    reminder: {
+      title: 'Time for a backup',
+      never: (days: number) => `You have logged ${days} days, and they are only in this browser.`,
+      since: (days: number, date: string) => `You have logged ${days} days since the last one on ${date}, and they are only in this browser.`,
+      later: 'Later',
+    },
+    restore: {
+      title: 'Restore a backup',
+      description: 'From a file saved here or on another device. You see what is in it before anything changes.',
+      /** In the setup. */
+      haveOne: 'I have a backup',
+      file: 'Backup file (.db)',
+      reading: 'Reading…',
+      restoring: 'Restoring… Keep this page open.',
+      restore: 'Restore',
+      inFile: 'In the file',
+      here: 'Here now',
+      nothing: 'Nothing logged',
+      madeAt: (moment: string) => `Made on ${moment}`,
+      days: (n: number, count: string) => `${count} ${n === 1 ? 'day' : 'days'}`,
+      sets: (n: number, count: string) => `${count} ${n === 1 ? 'set' : 'sets'}`,
+      entries: (n: number, count: string) => `${count} diary ${n === 1 ? 'entry' : 'entries'}`,
+      weighIns: (n: number, count: string) => `${count} ${n === 1 ? 'weigh-in' : 'weigh-ins'}`,
+      newerHere: (date: string) => `What you logged here after ${date} is not in the file and will be gone.`,
+      nothingInFile: 'What you logged here is not in the file and will be gone.',
+      /** The file has another food country. */
+      otherFoods: (to: string, from: string) =>
+        `The food search changes to ${to}. Products downloaded for ${from} are removed from this device; you can download those for ${to} under More → Data.`,
+      confirmTitle: 'Replace what is here?',
+      confirmText: 'Everything here is replaced by what is in the file. To keep what is here, save a backup of it first.',
+      unreadable: (why: string) => `The file couldn't be read. (${why})`,
+      failed: (why: string) => `The backup couldn't be restored. Your data is as it was. (${why})`,
+      refused: {
+        notABackup: "This is not a backup of Pumpernickel. A backup's name ends in .db; the JSON and CSV downloads can't be restored.",
+        damaged: 'This file is damaged, so it was not restored. Try another copy of it, or an older backup.',
+        newer: 'This backup is from a newer version of Pumpernickel. Update the app first: close it everywhere and open it again.',
+        older: 'This file is from a very old version of Pumpernickel. Open it with a newer server once, then restore it here.',
+        noRoom: (size: string) =>
+          `There is not enough room on this device: this needs ${size}. Products downloaded for the food search take the most; you can remove them under More → Data.`,
+        people: (people: number) => `This file holds the data of ${people} people. The app without a server is for one, so it can't be restored here.`,
+      },
+    },
+  },
+  /** More → Data: the downloads, in place of data.download.description. */
+  downloads: 'For a spreadsheet or another program. To get your data back into Pumpernickel you need a backup, not these.',
 }

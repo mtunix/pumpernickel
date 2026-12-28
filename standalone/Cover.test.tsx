@@ -14,6 +14,7 @@ function cover(state: TabState, first = false) {
       first={first}
       onAgain={onAgain}
       onReload={onReload}
+      rescue={() => Promise.reject(new Error('not asked for'))}
     />,
   )
   const become = (next: TabState) =>

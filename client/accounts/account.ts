@@ -13,6 +13,7 @@ import { getT } from '../i18n/index.ts'
 import { HttpError, isNetworkError, json, onUnauthorized, send } from '../offline/http.ts'
 import { waitingIn } from '../offline/idb.ts'
 import { deleteDataOf, forgetSavedOf, showDataOf } from '../offline/person-data.ts'
+import { accountChannel, personChanged } from './tell-tabs.ts'
 import { flush, pendingWrites } from '../offline/queue.ts'
 import { activePerson, setActivePerson, type Me } from '../common/person.ts'
 import { navigate } from '../app/router.ts'
@@ -97,7 +98,7 @@ let channel: BroadcastChannel | undefined
 
 /** Tells the app's other tabs that who is signed in on this device changed: nothing else (no id, no data). */
 function announce() {
-  channel?.postMessage({ type: 'changed' })
+  channel?.postMessage(personChanged)
 }
 
 let checking: Promise<void> | undefined
@@ -138,9 +139,9 @@ let stopListening: (() => void) | undefined
 export async function startAccount() {
   stopListening ??= onUnauthorized(() => void checkMe())
   if (!channel && typeof BroadcastChannel === 'function') {
-    channel = new BroadcastChannel('pumpernickel-account')
+    channel = new BroadcastChannel(accountChannel)
     channel.onmessage = (event: MessageEvent) => {
-      if ((event.data as { type?: unknown } | null)?.type === 'changed') void checkMe()
+      if ((event.data as { type?: unknown } | null)?.type === personChanged.type) void checkMe()
     }
     ;(channel as { unref?: () => void }).unref?.() // (Node, in the tests: doesn't keep the process running)
   }
@@ -403,6 +404,17 @@ export async function startAdding() {
 /** Back from adding a person to the person signed in now. */
 export function cancelAdding() {
   if (account.status === 'signedIn') set({ status: 'signedIn', me: account.me })
+}
+
+/**
+ * The app without a server has other data now, a backup's, which is someone else's to it (standalone/backup.ts): shows
+ * them. (The worker tells the other tabs, standalone/serve.ts; what the device kept of the person before goes:
+ * standalone/forget-before.ts.)
+ */
+export async function personReplaced() {
+  signIns++ // an answer of GET /api/me asked before is out of date
+  await checking
+  await checkMe()
 }
 
 /** For tests: as before a start. */

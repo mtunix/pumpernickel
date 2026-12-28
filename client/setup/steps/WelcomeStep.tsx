@@ -1,15 +1,16 @@
-// The setup's first step (WelcomePage.tsx): the language & format, or an import from ONT.
+// The setup's first step (WelcomePage.tsx): the language & format, or an import from ONT; without a server a backup instead.
 import { useState } from 'react'
-import { ChevronRight, Upload } from 'lucide-react'
+import { ChevronRight, History, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api } from '../../common/api.ts'
+import { standalone } from '../../common/standalone.ts'
 import { OntImportCard } from '../../data/OntImportCard.tsx'
+import { RestoreCard } from '../../data/RestoreCard.tsx'
 import type { AppSettings } from '../../app/app-settings.ts'
 import { type Locale, localeNames, setLanguage, useLocale, useT } from '../../i18n/index.ts'
 import { locales } from '../../../shared/locale.ts'
 import { ChoiceRow, StepCard } from './step-parts.tsx'
 import { fileUrl } from '../../common/base.ts'
-import { standalone } from '../../common/standalone.ts'
 import { HomeScreenFirst } from '../HomeScreenFirst.tsx'
 
 /**
@@ -37,8 +38,10 @@ function LanguageChoice() {
 }
 
 export function WelcomeStep({ onNext }: { onNext: () => void }) {
-  const t = useT().setup.welcome
+  const all = useT()
+  const t = all.setup.welcome
   const [ont, setOnt] = useState(false)
+  const [backup, setBackup] = useState(false)
   return (
     <>
       <img src={fileUrl('icons/icon.svg')} alt="" className="mx-auto mt-2 size-24" />
@@ -53,12 +56,18 @@ export function WelcomeStep({ onNext }: { onNext: () => void }) {
         }
       >
         <LanguageChoice />
+        {standalone && !backup && (
+          <Button variant="outline" className="h-11" onClick={() => setBackup(true)}>
+            <History /> {all.standalone.backup.restore.haveOne}
+          </Button>
+        )}
         {!ont && !standalone && (
           <Button variant="outline" className="h-11" onClick={() => setOnt(true)}>
             <Upload /> {t.ont}
           </Button>
         )}
       </StepCard>
+      {backup && <RestoreCard />}
       {ont && <OntImportCard />}
     </>
   )

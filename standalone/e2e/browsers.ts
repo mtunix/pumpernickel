@@ -11,21 +11,30 @@ export type Engine = 'chromium' | 'firefox' | 'webkit'
 
 const engines = { chromium, firefox, webkit }
 
+/** A browser that has never seen the app; close deletes its profile. */
+export async function newBrowser(engine: Engine, baseURL: string | undefined) {
+  const profile = mkdtempSync(join(tmpdir(), 'pumpernickel-profile-'))
+  const context = await engines[engine].launchPersistentContext(profile, {
+    baseURL,
+    viewport: { width: 412, height: 839 },
+    hasTouch: true,
+    locale: 'en-GB',
+    acceptDownloads: true,
+    ...(engine === 'webkit' && process.env.WEBKIT_PATH && { executablePath: process.env.WEBKIT_PATH }),
+  })
+  const close = async () => {
+    await context.close()
+    rmSync(profile, { recursive: true, force: true })
+  }
+  return { context, close }
+}
+
 export const test = base.extend<{ engine: Engine }>({
   engine: ['chromium', { option: true }],
   context: async ({ engine, baseURL }, give) => {
-    const profile = mkdtempSync(join(tmpdir(), 'pumpernickel-profile-'))
-    const context = await engines[engine].launchPersistentContext(profile, {
-      baseURL,
-      viewport: { width: 412, height: 839 },
-      hasTouch: true,
-      locale: 'en-GB',
-      acceptDownloads: true,
-      ...(engine === 'webkit' && process.env.WEBKIT_PATH && { executablePath: process.env.WEBKIT_PATH }),
-    })
+    const { context, close } = await newBrowser(engine, baseURL)
     await give(context)
-    await context.close()
-    rmSync(profile, { recursive: true, force: true })
+    await close()
   },
   page: async ({ context }, give) => give(context.pages()[0] ?? (await context.newPage())),
 })

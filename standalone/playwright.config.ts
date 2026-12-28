@@ -7,7 +7,7 @@
 import { defineConfig } from '@playwright/test'
 import type { Engine } from './e2e/browsers.ts'
 
-const port = 3931
+const port = Number(process.env.STANDALONE_E2E_PORT ?? 3931) // (another one when two checkouts run it at once)
 const address = `http://localhost:${port}/`
 const others = (process.env.E2E_BROWSERS ?? '').split(',').filter(Boolean) as Engine[]
 
