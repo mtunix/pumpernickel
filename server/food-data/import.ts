@@ -6,21 +6,17 @@
 // Without --bls/--usda/--off the official downloads are used (--usda can be given once per zip). "keep" copies that
 // source from the current foods.db (only when that was built for the same country).
 // Writes <out>.new and renames it over <out> only when everything worked and the row counts look right.
-import { createReadStream, createWriteStream, existsSync, renameSync, statSync } from 'node:fs'
+import { existsSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { basename } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
-import type { ReadableStream } from 'node:stream/web'
 import { parseArgs } from 'node:util'
 import { blsDownloadUrl, readBls } from './bls.ts'
 import { foodCountry, type FoodCountry } from './countries.ts'
 import { importFoodCountry } from './import-country.ts'
-import { createFoodsWriter, type FoodsWriter } from './database-writer.ts'
+import { createFoodsWriter, type FoodsWriter } from './database-file.ts'
+import { downloadTo, fileVersion, isUrl, openSource } from './download.ts'
 import { countryOfMeta, readMeta } from './database.ts'
 import type { RefSource } from '../../shared/food-data/item.ts'
-import { userAgent } from './live.ts'
 import { emptyOffStats, offDownloadUrl, readOffCsv } from './off-export.ts'
 import { defaultFoodsDbPath } from './store.ts'
 import { emptyUsdaStats, readUsda, usdaDownloadUrls } from './usda.ts'
@@ -51,27 +47,6 @@ export type ImportProgress = {
 // Fewer rows than this means a broken download or a changed format: the old foods.db stays. The OFF floor is small,
 // so a country with few products can be imported; a re-import for the same country also has the 80 % check below.
 const defaultMinRows = { bls: 5000, usda: 5000, off: 100 }
-
-const isUrl = (source: string) => /^https?:\/\//.test(source)
-
-async function download(url: string) {
-  const response = await fetch(url, { headers: { 'User-Agent': userAgent } })
-  if (!response.ok || !response.body) throw new Error(`Download of ${url} failed: HTTP ${response.status}`)
-  const version = `${url} (${response.headers.get('last-modified') ?? 'no date'})`
-  const size = Number(response.headers.get('content-length')) || null
-  return { stream: Readable.fromWeb(response.body as ReadableStream), version, size }
-}
-
-/** Downloads url to the file path; returns its version. */
-async function downloadTo(path: string, url: string) {
-  const { stream, version } = await download(url)
-  await pipeline(stream, createWriteStream(path))
-  return version
-}
-
-function fileVersion(path: string) {
-  return `${basename(path)} (${statSync(path).mtime.toUTCString()})`
-}
 
 /** What the import of each source works with. */
 type Job = {
@@ -150,9 +125,7 @@ async function importOff(job: Job): Promise<Record<string, string>> {
     log(`OFF: kept ${writer.count('off')} products from ${options.out}`)
     return meta
   }
-  const { stream, version, size } = isUrl(options.off)
-    ? await download(options.off)
-    : { stream: createReadStream(options.off), version: fileVersion(options.off), size: statSync(options.off).size }
+  const { stream, version, size } = await openSource(options.off)
   const stats = emptyOffStats()
   let lastLog = Date.now()
   let lastProgress = Date.now()

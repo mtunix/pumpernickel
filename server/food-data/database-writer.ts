@@ -1,9 +1,6 @@
-// Making a foods.db (database.ts says what it is and reads it): its layout, and the writer the import (import.ts)
-// fills it with.
-import { existsSync, rmSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
-import { defaultFoodCountry } from './countries.ts'
-import { barcodeKey } from './database.ts'
+// Making a foods.db (database.ts says what it is and reads it) on any SQLite connection: its layout, and what fills it.
+// The import does it in a file of its own (database-file.ts); an app without a server from packs (pack.ts).
+import { barcodeKey, type FoodsDatabase } from './database.ts'
 import type { RefFood, RefSource } from '../../shared/food-data/item.ts'
 import { searchText } from '../../shared/food-data/normalize.ts'
 
@@ -40,8 +37,6 @@ const schema = `
     nutriscore TEXT
   );
   CREATE UNIQUE INDEX ref_foods_ref ON ref_foods (source, ref_id);
-  CREATE INDEX ref_foods_barcode ON ref_foods (barcode);
-  CREATE INDEX ref_foods_name ON ref_foods (source, search_name);
   -- Trigram index: finds any part of a word ("brot" in "vollkornbrot").
   CREATE VIRTUAL TABLE ref_foods_fts USING fts5(
     search_name, content = 'ref_foods', content_rowid = 'id', tokenize = 'trigram remove_diacritics 1'
@@ -49,7 +44,13 @@ const schema = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
-const columns = [
+/** The other indexes: made once the foods are in, which takes less time than keeping them up with each food. */
+const indexes = `
+  CREATE INDEX ref_foods_barcode ON ref_foods (barcode);
+  CREATE INDEX ref_foods_name ON ref_foods (source, search_name);
+`
+
+export const columns = [
   'source',
   'ref_id',
   'name',
@@ -76,17 +77,23 @@ const columns = [
   'nutriscore',
 ].join(', ')
 
-/** Writes a new foods.db at path (replacing whatever is there). */
-export function createFoodsWriter(path: string) {
-  rmSync(path, { force: true })
-  const db = new DatabaseSync(path)
+/** Makes the tables of a foods.db in the empty database db, to be filled: add the foods, then finish. */
+export function createFoods(db: FoodsDatabase) {
   // A fresh file that is thrown away on failure: no journal needed.
   db.exec('PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA cache_size = -32000')
   db.exec(schema)
   const insert = db.prepare(`INSERT OR IGNORE INTO ref_foods (${columns}) VALUES (${columns.replace(/\w+/g, '?')})`)
   let inTransaction = false
 
+  /** Ends the transaction of the foods added so far. */
+  function commit() {
+    if (inTransaction) db.exec('COMMIT')
+    inTransaction = false
+  }
+
   return {
+    commit,
+
     /** Adds a food; false when the source already has one with this id. */
     add(food: RefFood) {
       if (!inTransaction) db.exec('BEGIN')
@@ -121,61 +128,19 @@ export function createFoodsWriter(path: string) {
       return changes > 0
     },
 
-    /** Copies one source's foods from an existing foods.db of the same country (to re-import only the other source). */
-    copySource(oldPath: string, source: RefSource, country: string) {
-      if (inTransaction) db.exec('COMMIT')
-      inTransaction = false
-      if (!existsSync(oldPath)) throw new Error(`No ${oldPath} to keep the ${source} data from`)
-      db.prepare('ATTACH DATABASE ? AS old').run(oldPath)
-      try {
-        const version = db.prepare("SELECT value FROM old.meta WHERE key = 'schema_version'").get()?.value
-        if (version !== schemaVersion) throw new Error(`${oldPath} has another layout; import ${source} again`)
-        const oldCountry = db.prepare("SELECT value FROM old.meta WHERE key = 'country'").get()?.value ?? defaultFoodCountry
-        if (oldCountry !== country) throw new Error(`${oldPath} is for ${oldCountry}, not ${country}; import ${source} again`)
-        // the columns both files have (an older file has no portions)
-        const old = new Set(
-          db
-            .prepare("SELECT name FROM pragma_table_info('ref_foods', 'old')")
-            .all()
-            .map((row) => row.name),
-        )
-        const shared = columns
-          .split(', ')
-          .filter((column) => old.has(column))
-          .join(', ')
-        db.prepare(`INSERT INTO ref_foods (${shared}) SELECT ${shared} FROM old.ref_foods WHERE source = ?`).run(source)
-        return Object.fromEntries(
-          db
-            .prepare("SELECT key, value FROM old.meta WHERE key LIKE ? || '_%'")
-            .all(source)
-            .map((row) => [row.key, row.value]),
-        ) as Record<string, string>
-      } finally {
-        db.exec('DETACH DATABASE old')
-      }
-    },
-
     count(source: RefSource) {
       return Number(db.prepare('SELECT count(*) AS n FROM ref_foods WHERE source = ?').get(source)!.n)
     },
 
-    /** Builds the search index, stores the meta data and closes the file. */
+    /** Builds the indexes and stores the meta data. */
     finish(meta: Record<string, string>) {
-      if (inTransaction) db.exec('COMMIT')
-      inTransaction = false
+      commit()
+      db.exec(indexes)
       db.exec("INSERT INTO ref_foods_fts (ref_foods_fts) VALUES ('rebuild')")
       db.exec("INSERT INTO ref_foods_fts (ref_foods_fts) VALUES ('optimize')")
       const insertMeta = db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)')
       for (const [key, value] of Object.entries({ ...meta, schema_version: schemaVersion })) insertMeta.run(key, value)
       db.exec('ANALYZE')
-      db.close()
-    },
-
-    abort() {
-      if (db.isOpen) db.close()
-      rmSync(path, { force: true })
     },
   }
 }
-
-export type FoodsWriter = ReturnType<typeof createFoodsWriter>

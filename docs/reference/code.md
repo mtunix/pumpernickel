@@ -107,7 +107,8 @@ them (units, language & format, adding a theme, the tests).
   `countries.ts` (the food countries), `country.ts` (the food country setting; its API in `country.routes.ts`),
   `import-country.ts` (the import job's),
   `bls.ts`/`usda.ts`/`off-export.ts` (the sources), `off.ts` (what an OFF product becomes), `xlsx.ts` (the reader for
-  the BLS download, with `platform/zip.ts`), `database-writer.ts` (foods.db layout, making it), `database.ts` (search), `store.ts` (opening/reopening foods.db), `live.ts` (the live OFF API),
+  the BLS download, with `platform/zip.ts`), `database-writer.ts` (foods.db layout, filling one), `database-file.ts` (the
+  import's, in a file), `download.ts` (a source from a path or URL), `database.ts` (search), `store.ts` (opening/reopening foods.db), `live.ts` (the live OFF API),
   `foods.routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources). Its `index.ts` hands out
   `barcodeKey`, the `YourFoods` hook, the type of the reference food look-up (`RefFood`).
 - `server/diary/` — the food diary and your foods. `your-foods.ts`: your foods, portions, barcodes, the "yours" search

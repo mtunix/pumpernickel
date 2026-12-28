@@ -1,4 +1,3 @@
-import type { DatabaseSync } from 'node:sqlite'
 import { defaultFoodCountry } from './countries.ts'
 import { itemFromRef, type FoodItem, type RefFood, type RefSource } from '../../shared/food-data/item.ts'
 import { englishForms } from '../../shared/food-data/normalize.ts'
@@ -7,11 +6,28 @@ import { englishForms } from '../../shared/food-data/normalize.ts'
 // Germany, USDA for the English-speaking countries; meta key "country"). It is rebuilt by import.ts and can be
 // deleted any time. Reading it is here, making it in database-writer.ts.
 
+/**
+ * What reading and filling foods.db need of a SQLite connection: node:sqlite's DatabaseSync has it, and an adapter
+ * gives it to a SQLite elsewhere. get and run take their parameters in the order of the ?; all takes an object, its
+ * keys the names in the SQL without their $.
+ */
+export type FoodsDatabase = {
+  exec(sql: string): void
+  prepare(sql: string): {
+    get(...params: FoodsValue[]): FoodsRow | undefined
+    all(): FoodsRow[]
+    all(named: Record<string, FoodsValue>): FoodsRow[]
+    run(...params: FoodsValue[]): { changes: number | bigint }
+  }
+}
+type FoodsValue = string | number | null
+type FoodsRow = Record<string, unknown>
+
 export function barcodeKey(code: string) {
   return code.replace(/^0+/, '')
 }
 
-export function readMeta(db: DatabaseSync) {
+export function readMeta(db: FoodsDatabase) {
   const rows = db.prepare('SELECT key, value FROM meta').all()
   return Object.fromEntries(rows.map((row) => [row.key, String(row.value)])) as Record<string, string>
 }
@@ -54,14 +70,14 @@ function rowToItem(row: Row): FoodItem {
 // Reads take every column (*): a file from before the portions column has one fewer.
 
 /** One food by its API id ("bls:<code>", "usda:<fdc id>" or "off:<barcode>"). */
-export function findById(db: DatabaseSync, id: string) {
+export function findById(db: FoodsDatabase, id: string) {
   const [, source, refId] = id.match(/^(bls|usda|off):(.+)$/) ?? []
   if (!source) return null
   const row = db.prepare('SELECT * FROM ref_foods WHERE source = ? AND ref_id = ?').get(source, refId)
   return row ? rowToItem(row as Row) : null
 }
 
-export function findByBarcode(db: DatabaseSync, code: string) {
+export function findByBarcode(db: FoodsDatabase, code: string) {
   const row = db.prepare('SELECT * FROM ref_foods WHERE barcode = ? ORDER BY popularity DESC LIMIT 1').get(barcodeKey(code))
   return row ? rowToItem(row as Row) : null
 }
@@ -93,7 +109,7 @@ const outsideParens = `substr(f.name, 1, instr(f.name, '(') - 1) || ' ' || subst
  * word ("Milchreis", "Joghurt-Dip"), else 2. Ties: OFF by popularity (scans); then shorter names first ("Apfel roh" before
  * "Apfel getrocknet"). Words of 3+ letters use the trigram index; shorter ones must start a word.
  */
-export function searchFoods(db: DatabaseSync, words: string[], source: RefSource, limit: number) {
+export function searchFoods(db: FoodsDatabase, words: string[], source: RefSource, limit: number) {
   if (!words.length) return []
   // USDA names are English and often plural ("Apples, raw"): a word matches by the part its singular and plural share,
   // and either form counts as the whole word (shared/food-data/normalize.ts). Elsewhere the word is its only form.

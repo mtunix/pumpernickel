@@ -52,6 +52,10 @@ const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
   },
   'server/food-data/database.ts': { kinds: ['sql'], reason: "foods.db, the reference foods: a file of its own, nobody's data" },
   'server/food-data/database-writer.ts': { kinds: ['sql'], reason: "makes foods.db (reference foods, nobody's)" },
+  'server/food-data/database-file.ts': {
+    kinds: ['sql'],
+    reason: "makes the import's foods.db, copying a source from the last one (reference foods, nobody's)",
+  },
   'server/food-data/store.ts': { kinds: ['sql'], reason: "opens foods.db (reference foods, nobody's)" },
   'server/food-data/import.ts': { kinds: ['sql'], reason: "builds foods.db (reference foods, nobody's)" },
   'server/food-data/import-country.ts': { kinds: ['sql'], reason: "the import job's country from instance_settings (the instance's, nobody's), read-only" },

@@ -1,12 +1,10 @@
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
 import { countryNameOf, foodCountry, type FoodCountry } from './countries.ts'
-import { countryOfMeta, findByBarcode, findById, readMeta, searchFoods } from './database.ts'
+import { countryOfMeta, findByBarcode, findById, readMeta, searchFoods, type FoodsDatabase } from './database.ts'
 import type { FoodItem, RefSource } from '../../shared/food-data/item.ts'
 import type { FoodImportRunner } from './import-runner.ts'
 import { createOffClient, type LiveError, type OffClient } from './live.ts'
 import { queryWords } from '../../shared/food-data/normalize.ts'
-import type { FoodsStore } from './store.ts'
 import { t } from '../../shared/i18n/index.ts'
 
 /**
@@ -28,7 +26,7 @@ export type YourFoods = {
 export type FoodOptions = {
   envCountry?: string // FOOD_COUNTRY: the food country while none is stored in the app (country.ts)
   dbPath?: string // foods.db's path, for createApp, which opens it as the store (app.ts)
-  store?: Pick<FoodsStore, 'get'> // foods.db; without it (as in most tests) there is no reference data
+  store?: { get(): FoodsDatabase | null } // foods.db; without it (as in most tests) there is no reference data
   off?: OffClient
   fetch?: typeof fetch // for the live OFF calls (tests pass a fake)
   yours?: YourFoods
@@ -51,7 +49,7 @@ export function registerFoodRoutes(app: Express, options: Omit<FoodOptions, 'dbP
   const store = options.store ?? { get: () => null }
   const currentCountry = options.country ?? (() => foodCountry())
   const off = options.off ?? createOffClient({ fetch: options.fetch, country: currentCountry })
-  const metas = new WeakMap<DatabaseSync, Record<string, string>>() // read once per opened file
+  const metas = new WeakMap<FoodsDatabase, Record<string, string>>() // read once per opened file
 
   /**
    * foods.db when it can be used: there, and built for the food country. Else db is null; databaseCountry says
