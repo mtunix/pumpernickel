@@ -213,15 +213,66 @@ describe('which plans change', () => {
     expect(await week(call, 1)).toEqual(asWas)
   })
 
-  test('a later plan is there: both change where they are, no third is made', async () => {
+  test('a later plan is there: a new one starts before it, and the later one changes too', async () => {
     const { call } = await setUp()
     await call('post', '/api/plans', { startsOn: '2027-01-04', note: 'January' })
-    expect(await move(call, { to: advanced, from: tuck })).toMatchObject({ planId: 1, startsOn: today })
+    expect(await move(call, { to: advanced, from: tuck })).toMatchObject({ planId: 3, startsOn: today })
+    expect(await plans(call)).toEqual([
+      { id: 1, startsOn: '2026-11-02', endsOn: '2026-12-06', note: 'Winter' },
+      { id: 3, startsOn: today, endsOn: '2027-01-03', note: 'Front lever: Advanced tuck front lever' },
+      { id: 2, startsOn: '2027-01-04', endsOn: null, note: 'January' },
+    ])
+    expect(await week(call, 1)).toEqual(asWas)
+    for (const id of [2, 3]) expect(await week(call, id)).toEqual(weekWith(advanced, '8–12 s'))
+  })
+
+  test('with a later plan too, one that starts tomorrow leaves today as it was', async () => {
+    const { call, ids } = await setUp()
+    await call('post', '/api/plans', { startsOn: '2027-01-04', note: 'January' })
+    await logSets(call, today, ids[tuck], [15, 15, 15])
+    const before = (await call('get', `/api/days/${today}`)).body
+    expect(await move(call, { to: advanced, from: tuck })).toMatchObject({ startsOn: '2026-12-08' })
+    expect((await starts(call)).map(([startsOn]) => startsOn)).toEqual(['2026-11-02', '2026-12-08', '2027-01-04'])
+    expect((await call('get', `/api/days/${today}`)).body).toEqual(before)
+  })
+
+  test.each<[string, object]>([
+    ['in place of the old step', { to: 'elevated-pike-push-up', from: 'pike-push-up' }],
+    ['onto days', { to: 'elevated-pike-push-up', weekdays: [1, 3] }],
+  ])('a second skill moved after a move that starts tomorrow, %s: the days before stay', async (_, body) => {
+    const { call, ids } = await setUp()
+    const own = await addFromLibrary(call, 'pike-push-up')
+    await planOn(call, 1, own['pike-push-up'], { reps: '5–8' })
+    await logSets(call, '2026-11-30', own['pike-push-up'], [8, 8, 8])
+    await logSets(call, today, ids[tuck], [15, 15, 15])
+    const before = (await call('get', '/api/days/2026-11-30')).body
+    await move(call, { to: advanced, from: tuck }) // from tomorrow on
+    expect(await move(call, body, 'handstand-push-up')).toMatchObject({ planId: 3, startsOn: today })
+    expect((await call('get', '/api/days/2026-11-30')).body).toEqual(before)
     expect(await starts(call)).toEqual([
       ['2026-11-02', 'Winter'],
-      ['2027-01-04', 'January'],
+      [today, 'Handstand push-up: Elevated pike push-up'],
+      ['2026-12-08', 'Front lever: Advanced tuck front lever'],
     ])
-    for (const id of [1, 2]) expect(await week(call, id)).toEqual(weekWith(advanced, '8–12 s'))
+    const steps = async (planId: number) => (await week(call, planId)).map(([, id]) => id)
+    expect(await steps(1)).toEqual(expect.not.arrayContaining(['elevated-pike-push-up']))
+    for (const [planId, step] of [
+      [3, tuck],
+      [2, advanced],
+    ] as const)
+      expect(await steps(planId)).toEqual(expect.arrayContaining([step, 'elevated-pike-push-up']))
+    // And back the same evening: no plan more, each week as it was before this move.
+    if (!('from' in body)) return
+    await move(call, { to: 'pike-push-up', from: 'elevated-pike-push-up' }, 'handstand-push-up')
+    expect(await starts(call)).toHaveLength(3)
+    expect(await week(call, 3)).toEqual(await week(call, 1))
+  })
+
+  test('the first plan of all, when it starts today, is changed where it is: no plan can start on that day besides it', async () => {
+    const { call } = await setUp()
+    await call('put', '/api/plans/1', { startsOn: today })
+    expect(await move(call, { to: advanced, from: tuck })).toMatchObject({ planId: 1, startsOn: today })
+    expect(await starts(call)).toEqual([[today, 'Winter']])
   })
 
   test('planned only in a later plan: only that one changes, from its start', async () => {

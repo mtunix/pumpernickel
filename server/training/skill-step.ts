@@ -1,6 +1,6 @@
 // Moving to a step of a skill, up or back (POST /api/skills/:id/step): its exercise takes the place of the old step's in
 // the usual plan, from today on, or is put on days of its own. Past days keep what they were planned with: they are
-// worked out from the plan each time (asks.ts), so a plan that started before is not changed but followed by a new one.
+// worked out from the plan each time (asks.ts), so a plan that started before is not changed but split.
 // The rules are docs/reference/how-it-counts.md, "Skills"; a change of the plan by hand is plan.ts's.
 import type { EntityManager } from '@mikro-orm/core'
 import { addDays, localDate } from '../../shared/dates.ts'
@@ -11,7 +11,7 @@ import { plannedReps } from '../../shared/training/skills/standing.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { Exercise, SetLog } from './entities.ts'
 import { linkExercise, restoreExercise } from './exercises.ts'
-import { addEntry, addPlan, changeEntry, changePlan, deleteEntry, entriesOf, holidaysOf, type PlanEntryApart, type PlanRow, usualPlansFrom } from './plan.ts'
+import { addEntry, changeEntry, changePlan, deleteEntry, entriesOf, holidaysOf, type PlanEntryApart, type PlanRow, splitPlan, usualPlansFrom } from './plan.ts'
 import { addFromLibrary, libraryEntry } from './starter.ts'
 
 /** The step to go to, and the one it takes the place of or the weekdays (1–7) to put it on. */
@@ -98,8 +98,9 @@ async function changeWeek(em: EntityManager, skill: Skill, move: StepMove, week:
 
 /**
  * Moves the plan to a step, from today on; from tomorrow when sets of the old step are logged today, for which today's
- * plan then stays right. The usual plan in force then is followed by a new one with a note; it is changed in place when it
- * starts no earlier itself, or when a later one follows it (a new plan starts after the last), and that one with it. An
+ * plan then stays right. Past days are never planned anew: the usual plan in force on that day, when it started before
+ * it, is split there (splitPlan), and the copy changed, with a note. A plan that starts on that day itself is changed in
+ * place, as is every later one (and the first of all, which applies to the days before it too). An
  * entry keeps its sets, notes, place and optional; its reps are the new step's (plannedReps), its minutes none. Holidays
  * keep their own week. Asked again, it changes nothing. One transaction: whatever fails leaves all as it was.
  */
@@ -127,9 +128,9 @@ export async function moveStep(em: EntityManager, skill: Skill, move: StepMove, 
     const changeIn = (week: Week) => changeOf(week, old, steps, weekdays)
     if (!weeks.some((week) => isChange(changeIn(week)))) return movedTo(exerciseId, weeks, steps)
 
-    const isOlder = weeks.length === 1 && weeks[0].startsOn < startsOn
-    if (isOlder) await addPlan(em, { startsOn, note: noteOf(skill, move.to) })
-    for (const week of isOlder ? await weeksFrom(em, startsOn) : weeks) await changeWeek(em, skill, move, week, changeIn(week), exerciseId, today)
+    const isSplit = weeks[0].startsOn < startsOn && isChange(changeIn(weeks[0]))
+    if (isSplit) await splitPlan(em, { startsOn, note: noteOf(skill, move.to) })
+    for (const week of isSplit ? await weeksFrom(em, startsOn) : weeks) await changeWeek(em, skill, move, week, changeIn(week), exerciseId, today)
     return movedTo(exerciseId, await weeksFrom(em, startsOn), steps)
   })
 }

@@ -158,6 +158,13 @@ async function copyEntries(em: EntityManager, from: number, to: number) {
   )
 }
 
+/** A new usual plan with the entries of another; its id. */
+async function copyPlan(em: EntityManager, from: number, { startsOn, note }: { startsOn: string; note: string }) {
+  const id = Number(await em.insert(Plan, { startsOn, note }))
+  await copyEntries(em, from, id)
+  return id
+}
+
 /**
  * A new plan, starting after the last one, as a copy of its entries, so only what changes needs editing. The plan
  * before it then ends the day before. One transaction.
@@ -167,12 +174,19 @@ export async function addPlan(em: EntityManager, plan: { startsOn: string; note:
     const plans = await plansByStart(em)
     const last = plans[plans.length - 1]
     if (plan.startsOn <= last.startsOn) return { refused: 'not after the last', lastStartsOn: last.startsOn } as const
-    const id = Number(await em.insert(Plan, { startsOn: plan.startsOn, note: plan.note }))
-    await copyEntries(em, last.id, id)
-    return id
+    return copyPlan(em, last.id, plan)
   })
   if (typeof id !== 'number') return id
   return (await plansOf(em)).find((plan) => plan.id === id)!
+}
+
+/**
+ * Splits the usual plan in force on a day, which started before it: from that day until the next plan starts, a copy of
+ * it is in force, so what changes in the copy changes no day before. Unlike a new plan (addPlan) also with later ones
+ * there. In the caller's transaction.
+ */
+export async function splitPlan(em: EntityManager, plan: { startsOn: string; note: string }) {
+  await copyPlan(em, await usualPlanIdOn(em, plan.startsOn), plan)
 }
 
 /**

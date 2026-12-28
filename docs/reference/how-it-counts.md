@@ -262,13 +262,18 @@
     at least one) it puts `to` on these days. 200 `{ exerciseId, planId, startsOn, holidayUntil }`. All in one
     transaction: a refused or failed one leaves nothing behind.
     - **From when**: today; tomorrow once sets of `from` are logged today, so today still shows what was planned.
-    - **Which plan**: the usual one in force then is followed by a new one from that day (as Plan's "new plan", a copy)
-      with the note "Front lever: Advanced tuck front lever", the goal's and the step's name (moved to
-      the goal its name alone). So past days keep the step they had. When that plan starts on that day itself, or a later plan is there already (a new one starts after the
-      last), the plan is changed in place and no other made, and later ones with it: with a later plan, the days since
-      that plan's start then show the new step as planned; so do the days before the very first plan, which it applies to
-      as well, when that one starts today. Moving on from there changes the note a move gave it to the new step's; a note
-      of your own is never touched. So two moves on a day make one plan.
+    - **Which plan**: past days are never planned anew. The usual plan in force on that first day, when it started before
+      it, is split: a copy starts on that day, also before later plans, and is in force until the next one starts. Its
+      note is "Front lever: Advanced tuck front lever", the goal's and the step's name (moved to the goal its name
+      alone). The copy and every later plan get the step, the old plan never. A plan that starts on that very day is
+      changed in place, so two moves on a day make one plan. A plan that doesn't have the old step (or has the new one on
+      each day asked for) is not changed, nor split. Moving on from there changes the note a move gave a plan to the new
+      step's; a note of your own is never touched.
+      - After the tuck's sets on 7 December its move starts on the 8th. The pike push-up, not done that day, moved the
+        same evening, starts on the 7th: three plans, since November, the 7th with the new push-up, and the 8th with
+        both.
+      - The very first plan applies to the days before it as well. Starting today it is changed in place, so those days
+        show the new step as planned.
     - **In a week**: each entry of `from`, on any weekday, gets `to` with the reps of a new step (below); its sets, notes,
       place and optional stay, its minutes go. A day has `to` once: where it is already the entry of `from` goes instead,
       as does a second one. A new weekday's entry is at the end of the day, with the target's sets, unless that day has
