@@ -100,7 +100,8 @@ zip is read with Node's files and zlib, so it would need a reader of its own fir
   brings it back (`client/setup/DataGone.tsx`). Where all of a site goes at once (Firefox, Safari, and a person who clears
   it) nothing is left to tell it by, and it is a first start.
 - **More → Data** says where the data is, asks the browser to keep it and installs the app where the browser offers it.
-- **The internet** is needed for what Open Food Facts is asked only, and that says so itself.
+- **The internet** is needed for what Open Food Facts is asked only, and that says so itself: out of reach, it names this
+  device's connection first (a server's app can't know whose it is).
 
 ## On a web server
 
@@ -142,7 +143,8 @@ makes a `foods.db` of them on the device, and the features' code searches it as 
 answers.
 
 - **The food country** is the first of the browser's languages that has foods ("en-GB": the United Kingdom), until the
-  person picks one.
+  person picks one. With none of them it is the United States, whose generic foods have English names as the app then
+  has, or Germany for a browser in German.
 - **Its generic foods** (BLS or USDA) come without asking, at the first start with a connection; after that they are
   there offline. Their packs are among the files the service worker saves with the app (0.5 MB), so another country's come
   offline too. For a country with neither, the page says so.

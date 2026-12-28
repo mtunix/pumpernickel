@@ -2,6 +2,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { FoodPacksStatus, PackProblem } from '../../shared/food-data/packs.ts'
+import { scanOutcome } from '../diary/barcode/barcode.ts'
 import { FoodSearch } from '../diary/FoodSearch.tsx'
 import { setTransport } from '../offline/http.ts'
 import { AboutPage } from '../settings/AboutPage.tsx'
@@ -34,6 +35,7 @@ function worker(now: FoodPacksStatus) {
     const method = init?.method ?? 'GET'
     if (method !== 'GET') state.asked.push(`${method} ${url}${init?.body && init.body !== '{}' ? ` ${init.body}` : ''}`)
     if (url === '/api/foods/country') return Response.json({ code: state.now.country.code, countries: [germany, france] })
+    if (url.startsWith('/api/foods/search-other')) return Response.json({ items: [], error: 'unavailable' })
     if (url.startsWith('/api/foods/search'))
       return Response.json({ generic: [], products: [], yours: [], recipes: [], databaseMissing: !state.now.generic, country: state.now.country })
     if (method === 'DELETE') return new Response(null, { status: 204 })
@@ -123,6 +125,15 @@ test('nothing to offer: whether the site could not be asked, or has none', async
   state.now = status({ offer: null })
   render(<FoodPacksCard />)
   expect(await screen.findByText(/^There are none to download for Germany\./)).toBeVisible()
+})
+
+test('Open Food Facts out of reach is most likely the connection of this device', async () => {
+  worker(status())
+  const unreachable = "Open Food Facts can't be reached. Check your internet connection, or try again later."
+  render(<FoodSearch query="skyr" onQueryChange={() => {}} onPick={() => {}} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Other countries' }))
+  expect(await screen.findByText(unreachable)).toBeVisible()
+  expect(scanOutcome(404, { liveError: 'unavailable' })).toEqual({ action: 'retry', message: expect.stringContaining(unreachable) })
 })
 
 test('a search without the products says where they are to be had', async () => {

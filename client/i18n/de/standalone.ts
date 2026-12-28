@@ -65,6 +65,7 @@ export const standalone: Messages['standalone'] = {
     text: 'In diesem Browser läuft schon eine neuere Version. Lade diese Seite neu, um damit weiterzumachen. Es geht nichts verloren.',
     reload: 'Neu laden',
   },
+  unreachable: 'Open Food Facts ist nicht erreichbar. Prüfe deine Internetverbindung oder versuche es später noch einmal.',
   foods: {
     description: 'Was die Lebensmittelsuche außer deinen eigenen Lebensmitteln findet, für ein Land. Alles bleibt auf diesem Gerät.',
     step: 'Was die Lebensmittelsuche außer deinen eigenen Lebensmitteln findet. Du kannst weitermachen, während es lädt, und später alles unter Mehr → Daten ändern.',

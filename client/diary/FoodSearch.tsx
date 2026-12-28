@@ -170,7 +170,7 @@ export function FoodSearch(props: {
           {othersOpen && others?.query !== query && <p className="text-sm text-muted-foreground">{texts.searchingOff}</p>}
           {othersOpen && others?.query === query && (
             <>
-              {others.error && <Hint>{texts.liveErrors[others.error]}</Hint>}
+              {others.error && <Hint>{standalone && others.error === 'unavailable' ? t.standalone.unreachable : texts.liveErrors[others.error]}</Hint>}
               {!others.error && !others.items.length && <p className="text-sm text-muted-foreground">{texts.nothingInOthers}</p>}
               <FoodList foods={others.items} onPick={props.onPick} label={texts.otherCountriesFound} showCountries />
             </>

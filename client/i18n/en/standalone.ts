@@ -76,6 +76,8 @@ export const standalone = {
     text: 'A newer version is already in use in this browser. Reload this page to go on with it. Nothing is lost.',
     reload: 'Reload',
   },
+  /** Looking a food up online failed: a server's app can't know whose connection it is (diary.ts, barcode.ts), here it is this device's. */
+  unreachable: "Open Food Facts can't be reached. Check your internet connection, or try again later.",
   /** The food packs (food-data/FoodPacks.tsx): in More → Data, the setup and the food search. */
   foods: {
     description: 'What the food search finds besides your own foods, for one country. It is all kept on this device.',

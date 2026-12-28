@@ -44,5 +44,7 @@ test.each([
   [['de'], 'DE'],
   [['fr-CA'], 'CA'],
   [['ko', 'x', 'pt-BR'], 'BR'], // the first that has foods
-  [['ko'], undefined],
+  [['ko-KR', 'ko'], 'US'], // none that has foods: those of the app's language, English but for German
+  [['de-LI'], 'DE'],
+  [[], 'US'],
 ])('the languages %j suggest %s', (languages, country) => expect(suggestedCountry(languages)).toBe(country))
