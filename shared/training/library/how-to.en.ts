@@ -176,6 +176,8 @@ export const howTo: HowTo = {
     'Stand on the band and hold its ends at your shoulders, palms forward. Press up until your arms are straight, then lower slowly against the pull. Keep your stomach tight instead of leaning back.',
   'elevated-pike-push-up':
     'Put your feet on a chair or box, hands on the floor, hips high above your shoulders. Lower your head towards the floor slowly, then push up. Whatever your feet stand on must not slide, and a cushion under your head is a good idea at first.',
+  'negative-handstand-push-up':
+    "Kick up into a handstand against a wall, hands a little wider than your shoulders, a firm cushion under your head. Lower yourself for about 5 seconds until it touches lightly, then bring your feet down instead of pressing up. Never drop onto your head: start once you can hold a handstand at the wall for 30 seconds, and stop when you can't slow the way down.",
   'handstand-push-up':
     'Kick up into a handstand against a wall, hands a little wider than your shoulders, stomach tight. Lower slowly until your head touches lightly, then press up. Never drop onto your head: start once elevated pike push-ups are easy and you can hold the handstand for 30 seconds, and put a firm cushion there.',
   'wall-walk':

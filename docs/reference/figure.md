@@ -131,7 +131,8 @@ cable, a band, a strap, a wall, a bar it hangs from or a machine's pad holds the
 Name all of it: feet, hips, back, head, knees, forearms, a hand on the hip (`'thigh R'`, `'hips'`).
 
 A step (a lunge, walking) is a controlled fall: say when in `steps`, and only then may the weight be anywhere between both
-feet instead of over the one on the floor. A roll off the back onto an elbow or the seat is carried by its own swing: say
+feet instead of over the one on the floor. So is a foot coming down out of a handstand, and the kick up into one once the
+last foot has pushed off: the weight is then between the hands and the foot in the air. A roll off the back onto an elbow or the seat is carried by its own swing: say
 when in `swing`, and for that moment the weight may be up to 10 cm beside what the figure lies on.
 
 ## Working on one

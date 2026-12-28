@@ -167,8 +167,8 @@ export type Move = {
   /** Held or pulled by something, so its weight needn't be over its feet: say by what. */
   held?: string
   /**
-   * It steps from one foot to the other between these t (a lunge, walking): its weight may then be between the feet, the
-   * one in the air too. Only while a foot is off the floor.
+   * It steps from one foot to the other between these t (a lunge, walking), or into or out of a handstand: its weight may
+   * then be between what is on the floor and the feet, the one in the air too. Only while a foot is off the floor.
    */
   steps?: [number, number][]
   /**

@@ -2,7 +2,7 @@ import { band, bench, box, rod, ring, step } from '../gear.ts'
 import { ankleUp, instep, onBall, plant, wristUp } from '../stance.ts'
 import { shoeOf, size } from '../skeleton.ts'
 import type { Foot, Gear, Move, Pose, Side } from '../types.ts'
-import { type V, X, add, at, clamp, cos, front, lean, mix, mul, norm, sin, smooth, sum } from '../vec.ts'
+import { type V, X, add, at, cos, front, glide, lean, mix, mul, norm, sin, smooth, sum } from '../vec.ts'
 
 const chestPress = { main: ['chest'], help: ['triceps', 'Deltoid, front'] }
 const both: Side[] = [-1, 1]
@@ -78,14 +78,6 @@ function dip(
     ],
     flex: 35,
   }
-}
-
-/** 0…1 while t goes from `from` to `to`: evenly, but for a soft start and end. */
-function glide(t: number, from: number, to: number) {
-  const x = clamp((t - from) / (to - from))
-  const soft = 0.15
-  const early = (x: number) => (x < soft ? (x * x) / (2 * soft) : x - soft / 2) / (1 - soft)
-  return x < 0.5 ? early(x) : 1 - early(1 - x)
 }
 
 /** The step of the negative dip: high enough to stand on it with straight legs between straight arms. */

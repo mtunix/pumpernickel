@@ -267,8 +267,8 @@
     linked to none have no info.
   - **Variations** (`shared/training/library/families.ts`): families of library exercises, each from easy to hard (knee
     push-up, push-up, decline, archer, one-arm push-up; scapular pull-up, negative pull-up, pull-up, weighted pull-up;
-    13 in all), an exercise in one at most and only where the order is not in dispute: how hard an incline push-up is
-    depends on the height, so it is in none. Nor is one that trains something else (narrow push-ups, for the triceps) or
+    pike push-up, elevated, handstand push-up negative, handstand push-up; 13 in all), an exercise in one at most and
+    only where the order is not in dispute: how hard an incline push-up is depends on the height, so it is in none. Nor is one that trains something else (narrow push-ups, for the triceps) or
     has a risk of its own (Copenhagen planks, max hangs). The info shows the next one as **Easier** and **Harder**, with **Add** (one tap, as from the
     library). A tap on its name opens its info in place of this one, with Back; one that isn't yours has **Add to your
     exercises** there too. One you have already is shown instead: linked to it, of its name, or looking like it ("You have
@@ -311,10 +311,10 @@
     unlinked "Pike push-ups" are among the first three for a military press. Only here: Exercises still lists it as not
     said.
   - **Nothing risky first**: the library's demanding exercises (`demanding`: max hangs and repeaters, Nordic curls,
-    handstand, archer and one-arm push-ups, wall walks and handstands, archer and weighted pull-ups, lock-offs, front
-    levers, ring dips, pistol and sissy squats, Copenhagen planks) are only offered for one that is demanding itself; one
-    of yours always is. And of a family's equals the easiest is the first choice: sliding leg curls before Nordic curl
-    negatives.
+    handstand push-ups and their negatives, archer and one-arm push-ups, wall walks and handstands, archer and weighted
+    pull-ups, lock-offs, front levers, ring dips, pistol and sissy squats, Copenhagen planks) are only offered for one
+    that is demanding itself; one of yours always is. And of a family's equals the easiest is the first choice: sliding
+    leg curls before Nordic curl negatives.
   - Example, a holiday with bands, a pull-up bar and a 20 mm edge (a hangboard): for a military press (barbell) Pike
     push-up, Band overhead press, Elevated pike push-up; for single-leg Romanian deadlifts (dumbbells) Band Romanian
     deadlift, Band leg curl, Nordic curl negatives, which come second when they are yours.

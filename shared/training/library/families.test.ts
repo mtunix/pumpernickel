@@ -9,6 +9,7 @@ test('the next easier and harder variation: none at the ends of a family, nor wi
   expect(variationsOf('box-pistol')).toEqual({ easier: undefined, harder: 'pistol-squat' })
   expect(variationsOf('pistol-squat')).toEqual({ easier: 'box-pistol', harder: undefined })
   expect(variationsOf('single-leg-sliding-leg-curl')).toEqual({ easier: 'sliding-leg-curl', harder: 'negative-nordic-curl' })
+  expect(variationsOf('negative-handstand-push-up')).toEqual({ easier: 'elevated-pike-push-up', harder: 'handstand-push-up' })
   expect(variationsOf('max-hang')).toEqual({})
   expect(variationsOf('narrow-push-up')).toEqual({}) // (for the triceps, the other push-ups for the chest)
   expect(variationsOf('side-plank')).toEqual({}) // (the Copenhagen plank is for the groin, with a risk of its own)

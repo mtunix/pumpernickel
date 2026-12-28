@@ -20,7 +20,7 @@ export const families: StarterExerciseId[][] = [
   ['bodyweight-calf-raise', 'single-leg-calf-raise'],
   // Push
   ['knee-push-up', 'push-up', 'decline-push-up', 'archer-push-up', 'one-arm-push-up'],
-  ['pike-push-up', 'elevated-pike-push-up', 'handstand-push-up'],
+  ['pike-push-up', 'elevated-pike-push-up', 'negative-handstand-push-up', 'handstand-push-up'],
   ['negative-dip', 'dip', 'ring-dip'],
   // Pull
   ['scapular-pull-up', 'negative-pull-up', 'pull-up', 'weighted-pull-up'],

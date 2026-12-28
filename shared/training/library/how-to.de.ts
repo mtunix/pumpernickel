@@ -171,6 +171,8 @@ export const howTo: HowTo = {
     'Stell dich auf das Band und halte die Enden an den Schultern, Handflächen nach vorn. Drück nach oben, bis die Arme gestreckt sind, und geh gegen den Zug langsam zurück. Spann den Bauch an, statt dich zurückzulehnen.',
   'elevated-pike-push-up':
     'Stell die Füße auf einen Stuhl oder eine Box, die Hände auf den Boden, die Hüfte hoch über den Schultern. Senk den Kopf langsam zum Boden und drück dich hoch. Worauf die Füße stehen, darf nicht rutschen; ein Kissen unter dem Kopf ist am Anfang eine gute Idee.',
+  'negative-handstand-push-up':
+    'Schwing dich an einer Wand in den Handstand, die Hände etwas breiter als die Schultern, ein festes Kissen unter dem Kopf. Senk dich etwa 5 Sekunden lang ab, bis er leicht aufsetzt, und hol die Füße runter, statt dich hochzudrücken. Lass dich nie auf den Kopf fallen: Fang erst an, wenn du den Handstand 30 Sekunden hältst, und hör auf, wenn du nicht mehr bremsen kannst.',
   'handstand-push-up':
     'Schwing dich an einer Wand in den Handstand, die Hände etwas breiter als die Schultern, der Bauch angespannt. Senk dich langsam ab, bis der Kopf leicht den Boden berührt, und drück dich hoch. Lass dich nie auf den Kopf fallen: Fang erst an, wenn Pike-Push-ups mit erhöhten Füßen leichtfallen und du den Handstand 30 Sekunden hältst, und leg ein festes Kissen hin.',
   'wall-walk':

@@ -961,6 +961,18 @@ const exercises = library([
     easier: 'Pike push-ups',
   },
   {
+    id: 'negative-handstand-push-up',
+    name: 'Negative handstand push-up',
+    aliases: ['Negative HSPU', 'Eccentric handstand push-up', 'Negative wall handstand push-up', 'Handstand negative'],
+    primary: ['Shoulders'],
+    secondary: ['Triceps'],
+    needs: [],
+    pattern: 'vertical-push',
+    ...bodyweight,
+    easier: 'Pike push-ups',
+    demanding: true,
+  },
+  {
     id: 'handstand-push-up',
     name: 'Handstand push-up',
     aliases: ['Wall handstand push-up', 'HSPU'],

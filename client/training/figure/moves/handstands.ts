@@ -1,8 +1,8 @@
-import { wall } from '../gear.ts'
+import { box, wall } from '../gear.ts'
 import { shoeOf } from '../skeleton.ts'
 import { wristUp } from '../stance.ts'
 import { type Foot, type Move, type Pose, type Side, sides } from '../types.ts'
-import { type V, Y, add, at, cos, front, lean, len, mix, mul, sin, smooth, sub, sum } from '../vec.ts'
+import { type V, Y, add, at, cos, front, glide, lean, len, mix, mul, sin, smooth, sub, sum } from '../vec.ts'
 
 const down = mul(Y, -1)
 const deltoids = ['Deltoid, front', 'Deltoid, side']
@@ -156,6 +156,77 @@ function touchedOnWalk(): Move['touch'] {
   return touch
 }
 
+// ---------- the back to a wall, which is ahead of the hands ----------
+
+// The figure faces away from the wall (-x), the fingers towards it. The head comes down ahead of the hands, a little
+// nearer to the wall; the heels slide down it.
+const wallAt = 0.3
+const heelsAt = wallAt - 0.09
+/** On straight arms (0), and down until the head touches (1). */
+const lowered = (t: number) => ({ pel: [mix(0.05, 0.14, t), mix(1.103, 0.84, t), 0] as V, p: mix(183, 181, t), head: mix(180, 184, t) })
+/** The ankles with the heels on the wall. */
+const heelsOnWall = (pel: V): V => [heelsAt, pel[1] + Math.sqrt(legLong ** 2 - (heelsAt - pel[0]) ** 2), 0]
+const byTheWall = {
+  grip: 'flat',
+  palm: () => down,
+  point: (s: Side): V => [1, 0, s * 0.12],
+  hand: (s: Side): V => [0, wristUp, s * 0.25],
+  elbow: (s: Side): V => [-1, 0.2, s * 0.75],
+  // The wall ends just past the near heel, so that it doesn't stand before the shoulders.
+  gear: () => [
+    ...wall(wallAt, -1, { height: 2.15, width: 0.68, z: -0.21 }),
+    box('cushion', [0.1, 0.02, 0], [0.11, 0.02, 0.13], 'pad', undefined, { r: 0.012 }),
+  ],
+} satisfies Partial<Pose>
+
+/** 0…1 while t goes from `from` to `to`, softly. */
+const during = (t: number, from: number, to: number) => smooth((t - from) / (to - from))
+/** A direction and a length from the hips, as an angle from upright over the front of a body on its head. */
+const round = (v: V) => ({ angle: (Math.atan2(-v[0], v[1]) * 180) / Math.PI, long: len(v) })
+
+/**
+ * The negative at t: in 5 s down until the head touches; then a foot after the other to the floor, the knees bent, the
+ * head and the hands staying where they are; up on straight arms, the feet carrying; and a kick up into the handstand.
+ */
+function negative(t: number): Pose {
+  const top = lowered(0)
+  const low = lowered(glide(t, 0, 0.5))
+  const tipped = during(t, 0.55, 0.69)
+  const push = during(t, 0.69, 0.785)
+  const kick = during(t, 0.785, 0.965)
+
+  // the trunk tips over the head, whose crown stays on the cushion
+  const crown = sum(low.pel, mul(lean(low.p), 0.585), mul(lean(low.head), 0.112))
+  const tippedTo = { p: mix(low.p, 142, tipped), head: mix(low.head, 172, tipped) }
+  const overHead = sum(crown, mul(lean(tippedTo.head), -0.112), mul(lean(tippedTo.p), trunkLong - 0.585))
+  // from there the shoulders go up over the hands, and with the kick the hips over the shoulders
+  const p = mix(mix(tippedTo.p, 132, push), top.p, kick)
+  const shoulders = at(at(overHead, [-0.07, 0.592, 0], push), add(top.pel, mul(lean(top.p), trunkLong)), kick)
+  const pel = add(shoulders, mul(lean(p), -trunkLong))
+
+  const leg = (s: Side) => {
+    // the right foot comes down first and goes up first, the left one pushes off
+    const [off, up] = s > 0 ? [during(t, 0.53, 0.655), during(t, 0.77, 0.92)] : [during(t, 0.555, 0.68), during(t, 0.825, 0.98)]
+    const on = off * (1 - up) // the floor (1) or the wall (0)
+    const standing = onBall(-0.69, mix(48, 72, during(t, 0.77, 0.85)))
+    // round the hips from one to the other, the knee bent on the way
+    const [a, b] = [round(sub(heelsOnWall(pel), pel)), round(sub(standing.ankle, pel))]
+    const angle = mix(a.angle, b.angle, on)
+    const bent = up ? (s > 0 ? 0.06 : 0.18) : 0.36
+    const long = Math.min(legLong, mix(a.long, b.long, on) * (1 - bent * sin(180 * on)))
+    const placed = { ankle: add(pel, mul(lean(-angle), long)), tip: mix(380 - p, standing.tip, on), curl: standing.curl * on ** 4 }
+    return { placed, knee: sub([0, 0, s * 0.1], front(-angle)) }
+  }
+  return {
+    ...byTheWall,
+    pel,
+    p,
+    head: mix(mix(tippedTo.head, 156, push), top.head, kick),
+    foot: (s) => footOf(leg(s).placed, s * 0.07),
+    knee: (s) => leg(s).knee,
+  }
+}
+
 export const handstands: Record<string, Move> = {
   'wall-walk': {
     kind: 'path',
@@ -176,5 +247,51 @@ export const handstands: Record<string, Move> = {
     help: ['triceps'],
     touch: { ...onHands, 'toes L': 'wall', 'toes R': 'wall' },
     pose: (t) => ({ ...facingWall(walk.length), breath: t }),
+  },
+  'negative-handstand-push-up': {
+    kind: 'loop',
+    seconds: 10.5,
+    keys: 96,
+    yaw: -24,
+    pitch: 8,
+    main: deltoids,
+    help: ['triceps'],
+    touch: {
+      ...onHands,
+      'heel R': [
+        ['wall', 0, 0.53],
+        ['wall', 0.92, 1],
+      ],
+      'heel L': [
+        ['wall', 0, 0.555],
+        ['wall', 0.98, 1],
+      ],
+      head: [['cushion', 0.5, 0.69]],
+      'toes R': [['floor', 0.655, 0.77]],
+      'toes L': [['floor', 0.68, 0.825]],
+    },
+    // the first foot about to land, and the kick once the last one has pushed off
+    steps: [
+      [0.6, 0.655],
+      [0.825, 0.93],
+    ],
+    pose: negative,
+  },
+  'handstand-push-up': {
+    kind: 'rep',
+    yaw: 14,
+    pitch: 8,
+    main: deltoids,
+    help: ['triceps'],
+    touch: { ...onHands, 'heel L': 'wall', 'heel R': 'wall', head: [['cushion', 1, 1]] },
+    pose(t) {
+      const body = lowered(t)
+      return {
+        ...byTheWall,
+        ...body,
+        foot: (s) => ({ ankle: add(heelsOnWall(body.pel), [0, 0, s * 0.07]), point: 20 }),
+        knee: () => [-1, 0, 0],
+      }
+    },
   },
 }

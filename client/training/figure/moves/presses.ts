@@ -1,4 +1,4 @@
-import { adjustableBench, arc, band, barbell, box, disc, dumbbell, line, rod, step, wall, weightStack } from '../gear.ts'
+import { adjustableBench, arc, band, barbell, box, disc, dumbbell, line, rod, step, weightStack } from '../gear.ts'
 import { plant, wristUp } from '../stance.ts'
 import type { Gear, Move, Pose, Side, Skeleton } from '../types.ts'
 import { type V, Z, add, cos, front, lean, mix, mul, norm, sin, smooth, sum } from '../vec.ts'
@@ -241,37 +241,5 @@ export const presses: Record<string, Move> = {
     help: ['triceps'],
     touch: { ...onHands, 'ball L': 'step', 'ball R': 'step' },
     pose: (t) => pike(t, { on: 0.45, legs: [56, 77], p: [160, 160], head: [164, 170], heel: [40, 50], hands: 0.85 }),
-  },
-  'handstand-push-up': {
-    kind: 'rep',
-    yaw: 14,
-    pitch: 8,
-    main: ['Deltoid, front', 'Deltoid, side'],
-    help: ['triceps'],
-    touch: { ...onHands, 'heel L': 'wall', 'heel R': 'wall', head: [['cushion', 1, 1]] },
-    pose(t) {
-      // Its back to the wall, so it faces away from it (-x), the fingers towards the wall. The head comes down ahead of
-      // the hands, a little nearer to the wall; the heels slide down it.
-      // The wall ends just past the near heel, so that it doesn't stand before the shoulders.
-      const wallAt = 0.3
-      const pel: V = [mix(0.05, 0.14, t), mix(1.103, 0.84, t), 0]
-      const ankle = wallAt - 0.09
-      return {
-        pel,
-        p: mix(183, 181, t),
-        head: mix(180, 184, t),
-        grip: 'flat',
-        palm: () => [0, -1, 0],
-        point: (s) => [1, 0, s * 0.12],
-        hand: (s) => [0, wristUp, s * 0.25],
-        elbow: (s) => [-1, 0.2, s * 0.75],
-        foot: (s) => ({ ankle: [ankle, pel[1] + Math.sqrt(0.857 ** 2 - (ankle - pel[0]) ** 2), s * 0.07], point: 20 }),
-        knee: () => [-1, 0, 0],
-        gear: () => [
-          ...wall(wallAt, -1, { height: 2.15, width: 0.68, z: -0.21 }),
-          box('cushion', [0.1, 0.02, 0], [0.11, 0.02, 0.13], 'pad', undefined, { r: 0.012 }),
-        ],
-      }
-    },
   },
 }

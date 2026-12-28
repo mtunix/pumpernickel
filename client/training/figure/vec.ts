@@ -21,6 +21,14 @@ export const smooth = (x: number) => {
   return t * t * (3 - 2 * t)
 }
 
+/** 0…1 while t goes from `from` to `to`: evenly, but for a soft start and end. */
+export function glide(t: number, from: number, to: number) {
+  const x = clamp((t - from) / (to - from))
+  const soft = 0.15
+  const early = (x: number) => (x < soft ? (x * x) / (2 * soft) : x - soft / 2) / (1 - soft)
+  return x < 0.5 ? early(x) : 1 - early(1 - x)
+}
+
 export const D = Math.PI / 180
 export const cos = (degrees: number) => Math.cos(degrees * D)
 export const sin = (degrees: number) => Math.sin(degrees * D)
