@@ -8,6 +8,7 @@
 //   /more/foods/<tab>     Foods on its Recipes or Combos tab
 //   /more/exercises/<tab> Exercises on its Bands, Gyms or Equipment tab; gyms?add=1 with the form for a first gym open
 //   /welcome              the first-run setup (full screen, no bottom bar; App opens it once for a new install)
+// (In a folder, as the app without a server may be, each path follows the folder's: common/base.ts.)
 // Outside the app (Root.tsx): the sign-in page, at any address while nobody is signed in (after signing in, the page of
 // that address opens); /setup/admin?token=… (the admin's setup link from the server's log), /login/link?token=… (a
 // sign-in link from the command line), /invite?token=… (an admin's invite) and /reset?token=… (an admin's reset link),
@@ -16,6 +17,7 @@
 // The server and the service worker answer every such path with index.html (server/platform/client.ts, client/sw.js).
 import { useSyncExternalStore } from 'react'
 import { isDate } from '../../shared/dates.ts'
+import { addressOf, pathOf } from '../common/base.ts'
 
 export const tabNames = ['today', 'training', 'history', 'more'] as const
 export type Tab = (typeof tabNames)[number]
@@ -48,7 +50,7 @@ const oneOf = <T extends string>(names: readonly T[], value: string | undefined)
 
 /** The route of a URL; an unknown path is Today. */
 export function parseRoute(url: { pathname: string; search: string }): Route {
-  const [first, second, third] = url.pathname.split('/').filter(Boolean)
+  const [first, second, third] = pathOf(url.pathname).split('/').filter(Boolean)
   const date = new URLSearchParams(url.search).get('date')
   if (!first || first === 'today' || first === 'index.html') return isDate(date) ? { tab: 'today', date } : { tab: 'today' }
   if (first === 'training') return isDate(date) ? { tab: 'training', date } : { tab: 'training' }
@@ -68,7 +70,9 @@ export function parseRoute(url: { pathname: string; search: string }): Route {
 }
 
 /** The URL of a route (path and query): the inverse of parseRoute. */
-export function routeUrl(route: Route): string {
+export const routeUrl = (route: Route) => addressOf(routePath(route))
+
+function routePath(route: Route): string {
   const query = route.date && (route.tab === 'today' || route.tab === 'training') ? `?date=${route.date}` : ''
   if (route.tab === 'today') return `/${query}`
   if (route.tab !== 'more') return `/${route.tab}${query}`
@@ -114,8 +118,11 @@ export function navigateUp(route: Route) {
   else navigate(route, { replace: true })
 }
 
-/** The path of the current URL (Root.tsx: the pages outside the app); the component renders again when it changes. */
-export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname)
+/** The app's path in the current URL. */
+export const currentPath = () => pathOf(window.location.pathname)
+
+/** The same (Root.tsx: the pages outside the app); the component renders again when it changes. */
+export const usePathname = () => useSyncExternalStore(subscribe, currentPath)
 
 /** The route of the current URL; the component renders again when it changes. */
 export function useRoute(): Route {

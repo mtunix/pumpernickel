@@ -22,11 +22,12 @@ import {
   WelcomePage,
 } from './pages.ts'
 import { setupNeeded } from '../setup/setup-check.ts'
-import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute } from './router.ts'
+import { currentPath, navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute } from './router.ts'
 import { SwitcherButton } from '../accounts/Switcher.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from '../today/TodayOverview.tsx'
 import { useToday } from './today.ts'
+import { fileUrl } from '../common/base.ts'
 
 const tabs = [
   { name: 'today', icon: House },
@@ -52,7 +53,7 @@ export function App() {
   useEffect(() => {
     loadSettings()
     setupNeeded().then((needed) => {
-      if (needed && window.location.pathname !== '/welcome') navigate({ tab: 'welcome' }, { replace: true })
+      if (needed && currentPath() !== '/welcome') navigate({ tab: 'welcome' }, { replace: true })
     })
   }, [])
 
@@ -84,7 +85,7 @@ export function App() {
               <ChevronLeft />
             </Button>
           ) : (
-            <img src="/icons/icon.svg" alt="" className="size-8 shrink-0" />
+            <img src={fileUrl('icons/icon.svg')} alt="" className="size-8 shrink-0" />
           )}
           <h1 className="font-semibold">{title}</h1>
           {me?.auth === 'accounts' && <SwitcherButton me={me} />}

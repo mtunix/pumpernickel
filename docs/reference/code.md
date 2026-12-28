@@ -220,7 +220,7 @@ them (units, language & format, adding a theme, the tests).
   (`show`: reps being typed) is laid over the answer to a read already on its way. Only the
   latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
   shown.
-  `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
+  `base.ts` (the folder of the address the app is served from), `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
   `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time, or one
@@ -313,7 +313,7 @@ them (units, language & format, adding a theme, the tests).
     `link-page.tsx` (what the pages opened by a link share: asking what it is for, sending, a link that doesn't work),
     `Passkey.tsx` (a passkey's outcome, the note where they work), `webauthn.ts` (the browser's passkeys, a seam the
     tests replace), `SignInAgain.tsx`, `oidc-result.ts`.
-- `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
+- `client/offline/` — offline: `http.ts` (the transport, fetch unless another is set, and errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes: a builder each, `writes.sets(…)`, with its url's pattern, its label and what it shows over
   loaded data until sent; the answers they show in, one table), `diary-overlay.ts` (the sums that follow from them in
   the day's diary and its energy), `training-overlay.ts` (what one of the training does to the exercises of its day, once for the

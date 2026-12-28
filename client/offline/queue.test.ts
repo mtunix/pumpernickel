@@ -1,6 +1,7 @@
 import { api } from '../common/api.ts'
 import { writes } from './writes.ts'
 import type { DiaryDay } from '../diary/diary-types.ts'
+import { setTransport } from './http.ts'
 import { startTestApi } from '../testing/test-api.ts'
 import { optimisticQuick } from './optimistic.ts'
 import { databasePerson, deleteDatabase, setDatabasePerson } from './idb.ts'
@@ -329,6 +330,18 @@ test('a write made while an earlier one is still on its way waits for it: the or
   await flush()
   expect(getStatus().pending).toBe(0)
   expect((await server.get(`/api/days/${date}/status`)).body.complete).toBe(false)
+})
+
+test('over a transport that keeps the order itself, a write does not wait for the answer to the one before', async () => {
+  onTestFinished(() => setTransport((url, init) => fetch(url, init)))
+  const asked: string[] = []
+  const answers: ((response: Response) => void)[] = []
+  setTransport((url) => (asked.push(url), new Promise((answer) => answers.push(answer))), { inOrder: true })
+  const both = [api.send(writes.sets({ date, exerciseId: 1 }, 1)), api.send(writes.dayNote({ date }, 'Heavy'))]
+  await vi.waitFor(() => expect(asked).toHaveLength(2)) // neither is answered yet: a page closed now has sent both
+  expect(asked[0]).toBe(`/api/days/${date}/exercises/1`)
+  for (const answer of answers) answer(Response.json({}))
+  await Promise.all(both)
 })
 
 test('a read that hangs (server down, VPN up) gives up and shows what was loaded before', async () => {

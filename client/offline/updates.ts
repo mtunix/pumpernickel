@@ -3,6 +3,7 @@
 //   on the next launch, before anything is shown for long;
 // - one found while the app is open shows "Reload" (status bar); it is checked when the app comes back to the front
 //   and every hour.
+import { fileUrl } from '../common/base.ts'
 import { setStatus } from './status.ts'
 
 let waiting: ServiceWorker | null = null
@@ -23,7 +24,7 @@ export function registerServiceWorker() {
   })
 
   container
-    .register('/sw.js')
+    .register(fileUrl('sw.js'))
     .then((registration) => {
       if (registration.waiting && container.controller) registration.waiting.postMessage('skipWaiting') // the next launch
       const track = (worker: ServiceWorker | null) =>

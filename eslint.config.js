@@ -8,7 +8,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig(
-  globalIgnores(['dist/', 'data/', '.cache/', '.claude/']),
+  globalIgnores(['dist/', 'dist-standalone/', '.scratch/', 'data/', '.cache/', '.claude/']),
   js.configs.recommended,
   tseslint.configs.recommended,
   {
@@ -19,7 +19,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['client/**/*.{ts,tsx}'],
+    files: ['client/**/*.{ts,tsx}', 'standalone/**/*.{ts,tsx}'],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { globals: globals.browser },
     rules: {
@@ -34,8 +34,8 @@ export default defineConfig(
   },
   {
     files: ['client/sw.js'],
-    // __PRECACHE__ and __LAZY__ are replaced at build time (sw-plugin.ts).
-    languageOptions: { globals: { ...globals.serviceworker, __PRECACHE__: 'readonly', __LAZY__: 'readonly' } },
+    // __PRECACHE__, __LAZY__ and __BASE__ are replaced at build time (sw-plugin.ts).
+    languageOptions: { globals: { ...globals.serviceworker, __PRECACHE__: 'readonly', __LAZY__: 'readonly', __BASE__: 'readonly' } },
   },
   { files: ['server/**', 'scripts/**', 'mcp/**', 'e2e/**', '*.{ts,js}'], languageOptions: { globals: globals.node } },
   // Vitest runs with globals: true (vite.config.ts).

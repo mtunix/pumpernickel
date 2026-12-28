@@ -1,4 +1,4 @@
-import { onUnauthorized, retryAfterOf, send } from './http.ts'
+import { callApi, setTransport, onUnauthorized, retryAfterOf, send } from './http.ts'
 
 const answer = (headers: Record<string, string>) => new Response(null, { status: 429, headers })
 
@@ -45,4 +45,17 @@ test('a 401 of a request made for someone is told (account.ts asks who is signed
   await expect(send('POST', '/api/auth/login', {}, undefined, null)).rejects.toThrow('Please sign in.') // (a wrong password)
   expect(heard).toHaveBeenCalledTimes(1)
   stop()
+})
+
+test('another transport answers every request, also one that is no JSON', async () => {
+  const fetched = vi.fn()
+  vi.stubGlobal('fetch', fetched)
+  onTestFinished(() => setTransport((url, init) => fetch(url, init)))
+  const asked = vi.fn(async (url: string, _init: RequestInit) => Response.json({ url }))
+  setTransport(asked)
+  expect(await (await send('PUT', '/api/weights/2026-12-28', { kg: 70 }, 'key-1')).json()).toEqual({ url: '/api/weights/2026-12-28' })
+  expect(asked.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: '{"kg":70}', headers: { 'Idempotency-Key': 'key-1' } })
+  await callApi('/api/import/ont', { method: 'POST', body: new Blob(['zip']) })
+  expect(asked).toHaveBeenCalledTimes(2)
+  expect(fetched).not.toHaveBeenCalled()
 })

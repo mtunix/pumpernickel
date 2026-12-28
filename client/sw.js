@@ -14,6 +14,7 @@
 const VERSION = '__VERSION__'
 const PRECACHE = __PRECACHE__
 const LAZY = __LAZY__
+const BASE = __BASE__ // where the app is: '/', or a folder with a slash at both ends (Vite's base)
 
 const SHELL = `shell-${VERSION}`
 const ASSETS = 'assets'
@@ -68,7 +69,8 @@ self.addEventListener('fetch', (event) => {
     return
   }
   // Every page's address (/, /training, /more/profile, see app/router.ts) is the app: index.html, offline too.
-  if (request.mode === 'navigate' && !PRECACHE.includes(url.pathname) && !LAZY.includes(url.pathname)) event.respondWith(fromShell('/index.html', request))
+  if (request.mode === 'navigate' && !PRECACHE.includes(url.pathname) && !LAZY.includes(url.pathname))
+    event.respondWith(fromShell(`${BASE}index.html`, request))
   else if (PRECACHE.includes(url.pathname)) event.respondWith(fromShell(url.pathname, request))
   else if (LAZY.includes(url.pathname)) event.respondWith(cacheFirst(request))
 })

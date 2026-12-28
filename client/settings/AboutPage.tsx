@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { useT } from '../i18n/index.ts'
 import { json, send } from '../offline/http.ts'
+import { fileUrl } from '../common/base.ts'
 
 // Where the source lives and where the data comes from. The AGPL asks a server to offer the source to everyone using
 // it, and the food and activity data ask to be credited (see NOTICE.md).
@@ -75,7 +76,7 @@ export function AboutPage() {
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
-            <img src="/icons/icon.svg" alt="" className="size-14 shrink-0" />
+            <img src={fileUrl('icons/icon.svg')} alt="" className="size-14 shrink-0" />
             <div>
               <h2 className="font-heading text-base font-semibold">Pumpernickel</h2>
               {version && <p className="text-sm text-muted-foreground">{t.version(version)}</p>}
@@ -86,7 +87,7 @@ export function AboutPage() {
         <CardContent className="flex flex-col items-start gap-2 text-sm">
           <Link href={sourceUrl}>{t.sourceCode}</Link>
           <Link href="https://www.gnu.org/licenses/agpl-3.0.html">{t.licence}</Link>
-          <Link href="/third-party-licenses.txt">{t.thirdParty}</Link>
+          <Link href={fileUrl('third-party-licenses.txt')}>{t.thirdParty}</Link>
         </CardContent>
       </Card>
 

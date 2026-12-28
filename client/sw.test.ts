@@ -7,8 +7,8 @@ import { fakeCaches } from './testing/test-caches.ts'
 const origin = 'https://app.test' // (the fake caches' too)
 const source = readFileSync(path.resolve(import.meta.dirname, 'sw.js'), 'utf8')
 
-function build(files: Record<string, string>) {
-  return serviceWorkerSource(source, new Map(Object.entries(files)))
+function build(files: Record<string, string>, options?: Parameters<typeof serviceWorkerSource>[2]) {
+  return serviceWorkerSource(source, new Map(Object.entries(files)), options)
 }
 
 const files = {
@@ -88,6 +88,18 @@ test('install caches the app shell; the page is served from it, offline too', as
   for (const page of ['/training?date=2026-12-14', '/more/profile', '/more/foods/recipes'])
     expect(await (await worker.request(page, { mode: 'navigate' }))!.text(), page).toBe('cached /index.html')
   expect(await (await worker.request('/assets/index-abc.js'))!.text()).toBe('cached /assets/index-abc.js')
+})
+
+test("in a folder (Vite's base) every file is cached there, and its pages are served from it", async () => {
+  const code = build(files, { base: '/pumpernickel/', isLazy: (file) => file.includes('detector') })
+  expect(code).toContain('const LAZY = ["/pumpernickel/assets/zxing-detector-def.js"]')
+  const caches = fakeCaches()
+  const worker = runWorker(code, caches, offline)
+  await worker.waitUntil('install')
+  const shell = [...caches.stores.values()][0]
+  expect([...shell.keys()]).toContain(`${origin}/pumpernickel/assets/zxing_reader-123.wasm`)
+  for (const page of ['/pumpernickel/', '/pumpernickel/more/foods'])
+    expect(await (await worker.request(page, { mode: 'navigate' }))!.text(), page).toBe('cached /pumpernickel/index.html')
 })
 
 test('API reads: network first and saved; offline the saved answer, marked; writes and searches are left alone', async () => {

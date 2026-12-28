@@ -8,6 +8,7 @@ import type { AppSettings } from '../../app/app-settings.ts'
 import { type Locale, localeNames, setLanguage, useLocale, useT } from '../../i18n/index.ts'
 import { locales } from '../../../shared/locale.ts'
 import { ChoiceRow, StepCard } from './step-parts.tsx'
+import { fileUrl } from '../../common/base.ts'
 
 /**
  * The very first question: the language & format, preselected from the browser ('auto' resolved). A choice shows at
@@ -38,7 +39,7 @@ export function WelcomeStep({ onNext }: { onNext: () => void }) {
   const [ont, setOnt] = useState(false)
   return (
     <>
-      <img src="/icons/icon.svg" alt="" className="mx-auto mt-2 size-24" />
+      <img src={fileUrl('icons/icon.svg')} alt="" className="mx-auto mt-2 size-24" />
       <StepCard
         title={t.title}
         description={t.description}

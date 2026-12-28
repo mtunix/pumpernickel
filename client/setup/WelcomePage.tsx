@@ -18,6 +18,7 @@ import { YouStep } from './steps/YouStep.tsx'
 import { TrainingStep } from './steps/TrainingStep.tsx'
 import { FoodStep } from './steps/FoodStep.tsx'
 import { DoneStep } from './steps/DoneStep.tsx'
+import { fileUrl } from '../common/base.ts'
 
 type Step = 'welcome' | 'uses' | 'you' | 'training' | 'food' | 'done'
 
@@ -70,7 +71,7 @@ export function WelcomePage({ today }: { today: string }) {
     <div className="min-h-svh bg-muted">
       <header className="sticky top-0 z-10 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-3">
-          <img src="/icons/icon.svg" alt="" className="size-8 shrink-0" />
+          <img src={fileUrl('icons/icon.svg')} alt="" className="size-8 shrink-0" />
           <ol aria-label={t.stepOf(index + 1, steps.length)} className="flex flex-1 justify-center gap-1.5">
             {steps.map((s, i) => (
               <li key={s} className={cn('size-2 rounded-full bg-border', i <= index && 'bg-primary')} />
