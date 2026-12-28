@@ -108,7 +108,7 @@ them (units, language & format, adding a theme, the tests).
   `import-country.ts` (the import job's),
   `bls.ts`/`usda.ts`/`off-export.ts` (the sources), `off.ts` (what an OFF product becomes), `xlsx.ts` (the reader for
   the BLS download, with `platform/zip.ts`), `database-writer.ts` (foods.db layout, filling one), `database-file.ts` (the
-  import's, in a file), `download.ts` (a source from a path or URL), `database.ts` (search), `store.ts` (opening/reopening foods.db), `live.ts` (the live OFF API),
+  import's, in a file), `pack.ts` (food packs), `download.ts` (a source from a path or URL), `database.ts` (search), `store.ts` (opening/reopening foods.db), `live.ts` (the live OFF API),
   `foods.routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources). Its `index.ts` hands out
   `barcodeKey`, the `YourFoods` hook, the type of the reference food look-up (`RefFood`).
 - `server/diary/` — the food diary and your foods. `your-foods.ts`: your foods, portions, barcodes, the "yours" search
@@ -370,7 +370,7 @@ them (units, language & format, adding a theme, the tests).
   `orm-spike-measure.ts` (start-up time, memory and request times of checkouts side by side), `screenshots.ts` (`npm run
   screenshots`, see Develop), `dev-instance.ts` and `shot.ts` (a throwaway instance and a look at it, see Develop;
   `instance-guard.ts` ends its server with it), `demo-data.ts` (the made-up data of `screenshots.ts` and
-  `dev-instance.ts --seed`), `phone.ts` (the phone-sized Chromium they look through); and `architecture.test.ts`, the
+  `dev-instance.ts --seed`), `food-packs.ts` (the food packs, see Food data), `phone.ts` (the phone-sized Chromium they look through); and `architecture.test.ts`, the
   import structure above, and `spec-citations.test.ts`, the citations of the spec (`docs/reference.md`, its index,
   says how to cite it).
 - `mcp/` — the MCP adapter: a local MCP server for Claude Code (README.md, "Use it with Claude"), run by Node from a

@@ -179,6 +179,27 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
 and USDA without a version and 0 rows when not used), `GET/PUT /api/foods/country` (`{ code, name, generic, from:
 stored|env|default, countries }`; PUT `{ code }`, 400 for a code not in the table).
 
+**Food packs** (`scripts/food-packs.ts`, `server/food-data/pack.ts`): the foods as files for an app without a server,
+which can't run the import (the export is 1.5 GB, to be read whole). One pack is one source's foods: the BLS, the USDA's,
+or the OFF products of one country. The app makes a `foods.db` of its own from a country's generic pack, and its OFF pack
+if wanted, with the import's own code (`createFoods` in `server/food-data/database-writer.ts`); so the search answers as
+on a server (`server/food-data/pack.test.ts` compares them).
+
+- A pack is gzipped lines of JSON: what it is (format, source, country, date, the download's version, credit and
+  licence), a food a line, and last how many foods there are. A pack that is cut off or of another format is refused.
+  The folded search names, the barcode keys and the indexes are left out: the device makes them. With the export of
+  December 2026 all 38 countries' packs are 143 MB together: France and the United States 35 MB each, Germany 11 MB
+  (252,000 products, a `foods.db` of 130 MB), the BLS and the USDA's 0.2 and 0.3 MB.
+- `node scripts/food-packs.ts --out <folder>` builds them all, reading the OFF export once for all countries. The folder
+  gets the packs, the manifest `foods.json` (`{ format, made, packs: [{ source, country, made, version, file, bytes,
+  foods, sha256 }] }`) and `README.txt` (whose data it is). A pack's file name has part of its content's hash, so
+  a manifest never names a file of another build.
+- The sanity floors are the import's (5,000 BLS, 5,000 USDA, 100 OFF). A country with fewer OFF products has no pack.
+  With `--previous <manifest>` (a path or URL: the one in use) a country that lost its pack, or more than 20 % of its
+  foods, stops the build (`--force` accepts it), and so do packs of more than 900 MB together (`--max-mb`; a GitHub Pages
+  site may have 1 GB). A build that fails leaves the folder as it was. Nothing is uploaded.
+- Publishing the packs shares databases made from OFF's and the BLS's: NOTICE.md, "Food packs", says under which terms.
+
 More → Data → Food database: the food country picker (a new country is confirmed first, then the import starts),
 which country `foods.db` is for, when it was imported, its rows per source, the message when it is missing or for
 another country, and the import: its progress, the last failure with Retry, Rebuild now (`client/food-data/FoodDatabaseCard.tsx`,

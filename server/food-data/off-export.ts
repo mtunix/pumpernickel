@@ -47,53 +47,68 @@ export const emptyOffStats = (): OffStats => ({ bytes: 0, lines: 0, inCountry: 0
  * e.g. the first few hundred MB of the export, and drops its incomplete last line.
  */
 export async function* readOffCsv(input: Readable, country: FoodCountry, stats: OffStats = emptyOffStats(), allowTruncated = false): AsyncGenerator<RefFood> {
+  for await (const { food } of readOffProducts(input, [country], stats, allowTruncated)) yield food
+}
+
+/**
+ * readOffCsv for several countries in one pass: a product sold in more than one comes once for each, named in that
+ * country's languages (stats counts it as often).
+ */
+export async function* readOffProducts(
+  input: Readable,
+  countries: readonly FoodCountry[],
+  stats: OffStats = emptyOffStats(),
+  allowTruncated = false,
+): AsyncGenerator<{ country: FoodCountry; food: RefFood }> {
   const gunzip = createGunzip()
   input.on('error', (error) => gunzip.destroy(error))
   const lines = input.pipe(gunzip).setEncoding('utf8')
   input.on('data', (chunk: Buffer) => (stats.bytes += chunk.length)) // compressed bytes, for progress logs
+  const anyTag = new RegExp(countries.map(({ tag }) => tag).join('|')) // (one look at a line, however many countries)
   let index: Record<string, number> | null = null
   let columnCount = 0
   let rest = ''
 
-  function parse(line: string) {
+  function* parse(line: string) {
     if (!index) {
       const header = line.split('\t')
       index = Object.fromEntries(csvColumns.map((column) => [column, header.indexOf(column)]))
       const missing = csvColumns.filter((column) => index![column] < 0)
       if (missing.length) throw new Error(`OFF export lacks the columns ${missing.join(', ')}`)
       columnCount = header.length
-      return null
+      return
     }
     stats.lines++
-    if (!line.includes(country.tag)) return null // cheap test before splitting the 200 columns
+    if (!anyTag.test(line)) return // cheap test before splitting the 200 columns
     const fields = line.split('\t')
     if (fields.length !== columnCount) {
       stats.malformed++
-      return null
+      return
     }
-    if (!fields[index.countries_tags].split(',').includes(country.tag)) return null // the tag itself, not one containing it
-    stats.inCountry++
+    const tags = new Set(fields[index.countries_tags].split(',')) // the tag itself, not one containing it
+    const soldIn = countries.filter(({ tag }) => tags.has(tag))
+    if (!soldIn.length) return
+    stats.inCountry += soldIn.length
     const product = Object.fromEntries(csvColumns.map((column) => [column, fields[index![column]]]))
-    const food = offToRef(product, product.countries_en.split(',').filter(Boolean), country.languages)
-    if (!food || food.nutrients.kcal === null) return null
-    stats.kept++
-    return food
+    const names = product.countries_en.split(',').filter(Boolean)
+    for (const country of soldIn) {
+      const food = offToRef(product, names, country.languages)
+      if (!food || food.nutrients.kcal === null) continue
+      stats.kept++
+      yield { country, food }
+    }
   }
 
   try {
     for await (const chunk of lines) {
       const parts = (rest + chunk).split('\n')
       rest = parts.pop()!
-      for (const line of parts) {
-        const food = parse(line)
-        if (food) yield food
-      }
+      for (const line of parts) yield* parse(line)
     }
   } catch (error) {
     if (!allowTruncated || (error as { code?: string }).code !== 'Z_BUF_ERROR') throw error
     stats.truncated = true
     rest = '' // the last line is incomplete
   }
-  const food = rest ? parse(rest) : null
-  if (food) yield food
+  if (rest) yield* parse(rest)
 }
