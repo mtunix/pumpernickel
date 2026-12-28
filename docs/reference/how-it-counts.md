@@ -283,6 +283,14 @@
     - **Holidays** keep their own week; `holidayUntil` is the last day of the one it starts in, else null.
     - `planId` is the first plan with the step, `startsOn` the day from which that is in force. Asked again there is
       nothing of `from` left (or each day has `to`): the same answer, nothing changed.
+    - **Asked before**: `GET /api/skills/:id/step?to=…&from=…` (`from` may be left out) answers what the move would do
+      now and writes nothing: `{ replaces, startsOn, holidayUntil, days, taken }`, worked out by the functions the move
+      itself uses (`workOut`, `changeOf`). `replaces`: `from` is planned from `startsOn` on, in the plan in force or a later
+      one, so `{ to, from }` is the move to send; else it is `{ to, weekdays }`, and `startsOn` is that one's, today. `days`,
+      where it replaces: each day that changes, `{ plan, weekday, sets, reps, isThere }`, by plan (null: the one in force
+      from `startsOn`; else the first day of the later one), then weekday; `isThere`: the day has `to` already, with these
+      sets and reps, and only the old entry goes. `taken`, else: the weekdays that have `to` in each of these plans, where
+      the move would add nothing. 400 and 404 as the move.
     - 400: a `to` or `from` that is no step of the skill, both the same, both or neither of `from` and `weekdays`; 409:
       neither `from` nor `to` is in the usual plan from then on, so there are days to choose.
   - **Reps of a new step** (`plannedReps`): from 60 % of the target, rounded up, to the target: 5–8, 3–5, 2–3, 9–15 s,

@@ -164,8 +164,9 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     with its level-ups; rare); taking an extra without a set off its day (`DELETE /api/days/:date/extras/:exerciseId`:
     `DELETE …/exercises/:exerciseId` does it); milestones (`GET` + `POST /api/milestones`, `PUT` + `DELETE /api/milestones/:id`:
     entered by hand, rarely; the records include them); the band writes (`POST /api/bands`, `PUT /api/bands/:id`:
-    rare; a band's range ranks every set with it anew); the history (`GET /api/history/:date`) and the boulders of
-    every session (`GET /api/climbs`): reads no tool needs yet, so closed by default; and `GET /api/export.csv` (every set at once, closed as the export is: a leaked `read`
+    rare; a band's range ranks every set with it anew); the history (`GET /api/history/:date`), the boulders of
+    every session (`GET /api/climbs`) and what a skill's move would do (`GET /api/skills/:id/step`): reads no tool needs
+    yet, so closed by default; and `GET /api/export.csv` (every set at once, closed as the export is: a leaked `read`
     token would take the whole log in one request).
 - **Read or write**: a `read` token reaches only `GET` and `HEAD`; any other method answers `403 { error, reason:
   "read-only" }`, on the list or off it. A `write` token reaches every route on the list. The instance's routes

@@ -2,7 +2,7 @@
 import type { Express } from 'express'
 import request from 'supertest'
 import { skillOf } from '../../shared/training/skills/graph.ts'
-import type { SkillDetail, StepMoved } from '../../shared/training/skills/answers.ts'
+import type { SkillDetail, StepMoved, StepPreview } from '../../shared/training/skills/answers.ts'
 import { send } from '../testing/requests.ts'
 import { appWithoutLogin, describeDatabases, firstUserEm, type TestDatabase, testDatabase, testDatabases } from '../testing/test-databases.ts'
 import { addFromLibrary, type Call, callsTo, logSets, planOn } from '../testing/training.ts'
@@ -374,6 +374,83 @@ describe('the steps', () => {
     await inGerman({ to: 'negative-handstand-push-up', weekdays: [2] }).expect(200)
     expect((await starts(call))[1]).toEqual([today, 'Handstand-Liegestütz: Negativer Handstand-Liegestütz'])
     expect((await inGerman({ to: 'elevated-pike-push-up', from: 'pike-push-up' }).expect(409)).body.error).toMatch(/^Weder .* noch .* deinem Plan/)
+  })
+})
+
+/** What moving would do, asked twice; asking changes nothing. */
+async function preview(call: Call, query: string, skill = 'front-lever') {
+  const before = await everything(call)
+  const ask = async () => (await call('get', `/api/skills/${skill}/step?${query}`)).body as StepPreview
+  const answer = await ask()
+  expect(await ask()).toEqual(answer)
+  expect(await everything(call)).toBe(before)
+  return answer
+}
+
+describe('what a move would do, asked before (GET)', () => {
+  test('in place of a planned step: from when, and each day with its sets and the new reps', async () => {
+    const { call, ids } = await setUp()
+    const change = { reps: '8–12 s', isThere: false }
+    const days = [
+      { plan: null, weekday: 1, sets: '3–4', ...change },
+      { plan: null, weekday: 4, sets: '3', ...change },
+    ]
+    const query = `to=${advanced}&from=${tuck}`
+    expect(await preview(call, query)).toEqual({ replaces: true, startsOn: today, holidayUntil: null, days, taken: [] })
+    // A later plan, that has the new step on Mondays already; sets logged today; a holiday from tomorrow on.
+    const own = await addFromLibrary(call, advanced)
+    await call('post', '/api/plans', { startsOn: '2027-01-04', note: 'January' })
+    await call('post', '/api/plan', { planId: 2, weekday: 1, exerciseId: own[advanced], sets: '5', reps: '6 s', notes: '' })
+    await logSets(call, today, ids[tuck], [15, 15, 15])
+    await call('post', '/api/holidays', { startsOn: '2026-12-08', endsOn: '2026-12-10' })
+    expect(await preview(call, query)).toEqual({
+      replaces: true,
+      startsOn: '2026-12-08',
+      holidayUntil: '2026-12-10',
+      days: [...days, { plan: '2027-01-04', weekday: 1, sets: '5', reps: '6 s', isThere: true }, { plan: '2027-01-04', weekday: 4, sets: '3', ...change }],
+      taken: [],
+    })
+  })
+
+  test('nothing to take the place of: the days that have the step already; from when goes by the days’ move, not by the old step', async () => {
+    const { call, ids } = await setUp()
+    const none = { replaces: false, startsOn: today, holidayUntil: null, days: [], taken: [] }
+    for (const query of [`to=${advanced}`, `to=${straddle}&from=${advanced}`]) expect(await preview(call, query)).toEqual(none)
+    expect(await preview(call, `to=${tuck}`)).toEqual({ ...none, taken: [1, 4] })
+    await call('post', '/api/plans', { startsOn: '2027-01-04', note: 'January' })
+    await call('post', '/api/plan', { planId: 2, weekday: 5, exerciseId: ids[tuck], sets: '3', reps: '9 s', notes: '' })
+    expect(await preview(call, `to=${tuck}`)).toEqual({ ...none, taken: [1, 4] }) // (Friday still lacks it until January)
+    await logSets(call, today, ids[tuck], [15])
+    await move(call, { to: advanced, from: tuck })
+    expect(await preview(call, `to=${advanced}&from=${tuck}`)).toEqual(none) // moved already: today's plan has it on no day
+  })
+
+  test('the new step there by its name only counts as there', async () => {
+    const { call } = await setUp()
+    const named = (await call('post', '/api/exercises', { name: 'Advanced tuck front lever', groupIds: [] })).body as { id: number }
+    await planOn(call, 4, named.id, { sets: '2', reps: '5 s' })
+    expect((await preview(call, `to=${advanced}&from=${tuck}`)).days).toMatchObject([
+      { weekday: 1, isThere: false },
+      { weekday: 4, sets: '2', reps: '5 s', isThere: true },
+    ])
+    expect((await preview(call, `to=${advanced}`)).taken).toEqual([4])
+  })
+
+  test('400 and 404 as the move', async () => {
+    const { app } = await setUp()
+    const refused = async (skill: string, query: string, status: number) =>
+      (await send(app, 'get', `/api/skills/${skill}/step?${query}`, undefined, { status })).body.error as string
+    for (const query of [
+      '',
+      `from=${tuck}`,
+      `to=pull-up`,
+      `to=${advanced}&from=pike-push-up`,
+      `to=${advanced}&from=`,
+      `to=${tuck}&from=${tuck}`,
+      `to=${tuck}&to=${advanced}`,
+    ])
+      expect(await refused('front-lever', query, 400)).toMatch(/step/)
+    expect(await refused('planche', `to=${tuck}`, 404)).toBe('There is no such skill.')
   })
 })
 

@@ -45,7 +45,7 @@ function templateExercises(id: TemplateId): LocalStarterExercise[] {
 }
 
 const ownFields = ['id', 'name', 'archived', 'libraryId'] as const
-type Own = Pick<InferEntity<typeof Exercise>, 'id' | 'name' | 'archived' | 'libraryId'>
+export type Own = Pick<InferEntity<typeof Exercise>, 'id' | 'name' | 'archived' | 'libraryId'>
 
 /**
  * The person's own exercise of each library one that has any linked to it, by library id. Of several (a copy keeps the
@@ -69,6 +69,9 @@ function* namesFor({ name, aliases = [] }: LocalStarterExercise) {
   yield* [name, ...aliases]
   for (let n = 2; ; n++) yield `${name} ${n}`
 }
+
+/** Whether an exercise with a library exercise's name is another one of the library, renamed to it. */
+const isAnothers = ({ libraryId }: Own, id: string) => libraryId !== id && isLibraryId(libraryId)
 
 /** Adds muscle groups not there yet, by name; how many there were to add. */
 async function addGroups(em: EntityManager, names: string[]) {
@@ -103,7 +106,7 @@ async function addExercises(em: EntityManager, exercises: LocalStarterExercise[]
       const id = (await insertIfNew(em, Exercise, { name, ...columns }))?.id
       const [named] = await plainRows(em, Exercise, { name }, { fields: [...ownFields] })
       // The name is another library exercise's, renamed to it: that one is not this one, so it takes its next name.
-      if (id === undefined && named.libraryId !== e.id && isLibraryId(named.libraryId)) continue
+      if (id === undefined && isAnothers(named, e.id)) continue
       own.set(e.id, named)
       if (id === undefined) break // one of its name is there already: left as it is too, linked to nothing
       added++
@@ -117,6 +120,17 @@ async function addExercises(em: EntityManager, exercises: LocalStarterExercise[]
 
 /** The library exercise of an id, named in the language now. */
 export const libraryEntry = (id: StarterExerciseId) => libraryExercise(id)!
+
+/**
+ * The person's exercise that only has a library exercise's name, which addFromLibrary would answer rather than add one,
+ * for one that none of theirs is linked to; undefined: it would add it.
+ */
+export async function namedAs(em: EntityManager, id: StarterExerciseId): Promise<Own | undefined> {
+  for (const name of namesFor(libraryEntry(id))) {
+    const [named] = await plainRows(em, Exercise, { name }, { fields: [...ownFields] })
+    if (!named || !isAnothers(named, id)) return named
+  }
+}
 
 /**
  * Adds one library exercise and its groups as addStarter does: the person's own one afterwards, which may be one of its

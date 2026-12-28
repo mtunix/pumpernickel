@@ -58,6 +58,17 @@ export type SkillDetail = SkillSummary & { needs: NeedAnswer[]; steps: StepAnswe
  */
 export type StepMoved = { exerciseId: number; planId: number; startsOn: string; holidayUntil: string | null }
 
+/** What moving to a step would do now. replaces: `from` is planned, in the plan in force from startsOn on or a later one, so the new step takes its place; else one picks weekdays. */
+export type StepPreview = {
+  replaces: boolean
+  startsOn: string // the first day it is in force
+  holidayUntil: string | null // the last day of the holiday startsOn lies in, whose week stays
+  days: PreviewDay[] // replaces: every day that changes, by plan, then weekday; else empty
+  taken: number[] // not replaces: the weekdays that have the step already
+}
+/** plan: the first day of the later plan it is in, null: the one in force from startsOn. isThere: the day has the new step already, with these sets and reps; the old one goes. */
+export type PreviewDay = { plan: string | null; weekday: number; sets: string; reps: string; isThere: boolean }
+
 /**
  * One of the person's exercises linked to the library, archived ones too, with what was logged of it up to the day
  * asked: its sessions (as the stall takes them), its milestones, and every date with a set done, noted or not.
