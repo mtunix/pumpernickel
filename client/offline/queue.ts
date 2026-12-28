@@ -7,7 +7,7 @@
 // it (401) rather than take it as someone else's; after a 401 it waits (paused) until that person signs in again.
 import { activePerson } from '../common/person.ts'
 import * as idb from './idb.ts'
-import { HttpError, isNetworkError, json, RateLimited, send } from './http.ts'
+import { HttpError, isNetworkError, json, keepsOrder, RateLimited, reachable, send } from './http.ts'
 import { getT } from '../i18n/index.ts'
 import { getStatus, notifySynced, setStatus } from './status.ts'
 import { labelOf, type Method, type PendingWrite } from './writes.ts'
@@ -180,7 +180,8 @@ function announce({ method, url, body, optimistic }: PendingWrite, answer: unkno
 export async function write<T>(method: Method, url: string, body?: unknown, options: { optimistic?: T } = {}): Promise<T> {
   // One write at a time: one sent while an earlier one is still on its way could overtake it (and if the earlier one
   // then fails for lack of a network, it would be queued and sent after it), e.g. "day complete" on, off.
-  const earlier = writing
+  // (A transport that keeps the order itself gets each at once: a page closed meanwhile has sent them all.)
+  const earlier = keepsOrder() ? undefined : writing
   const person = activePerson()?.id ?? null // whose change it is: the person using the app when it was made
   let done = () => {}
   writing = new Promise<void>((resolve) => (done = resolve))
@@ -201,7 +202,7 @@ async function writeNow<T>(method: Method, url: string, body: unknown, options: 
   if (owner !== person || (activePerson()?.id ?? null) !== person) throw new Error(getT().offline.errors.otherPerson)
   url = resolveUrl(url)
   const key = newKey()
-  if (!items.length && !tempIdsIn(url).length && navigator.onLine !== false && Date.now() >= notBefore && !paused) {
+  if (!items.length && !tempIdsIn(url).length && reachable() && Date.now() >= notBefore && !paused) {
     try {
       const answer = await json<T>(await send(method, url, body, key, owner))
       setStatus({ online: true })
@@ -355,7 +356,8 @@ export function startSync() {
     setStatus({ online: true })
     void catchUp()
   })
-  window.addEventListener('offline', () => setStatus({ online: false }))
+  window.addEventListener('offline', () => setStatus({ online: reachable() }))
+  setStatus({ online: reachable() })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void catchUp()
   })
@@ -366,7 +368,7 @@ export function startSync() {
 
 async function catchUp() {
   const sent = await flush()
-  if (!sent && getStatus().stale && navigator.onLine !== false && document.visibilityState !== 'hidden') notifySynced()
+  if (!sent && getStatus().stale && reachable() && document.visibilityState !== 'hidden') notifySynced()
 }
 
 /** Sends again what is waiting (the person is signed in again, or another person's queue was loaded). */

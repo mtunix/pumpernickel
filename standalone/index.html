@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#fbf8f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#17110d" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Pumpernickel: training and nutrition tracker" />
+    <!-- Installable app (PWA): see public/manifest.webmanifest -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Pumpernickel" />
+    <title>Pumpernickel</title>
+  </head>
+  <body>
+    <!-- Until the data is open (standalone/Cover.tsx, which goes on from this). -->
+    <div id="start">
+      <style>
+        /* The app's styles may still be on their way, and no script has said which theme: these colours are every theme's. */
+        html {
+          background: #f3ece1;
+          color: #24160e;
+        }
+        @media (prefers-color-scheme: dark) {
+          html {
+            background: #2b2118;
+            color: #f6ebd6;
+          }
+        }
+        #start img {
+          position: fixed;
+          z-index: -10;
+          top: calc(50% - 2.5rem);
+          left: calc(50% - 2.5rem);
+          width: 5rem;
+          height: 5rem;
+        }
+        /* Said once the start takes long. In a browser too old for the app it is all there will be. */
+        #start p {
+          position: fixed;
+          z-index: -10;
+          top: calc(50% + 4rem);
+          left: 50%;
+          width: 18rem;
+          margin: 0 0 0 -9rem;
+          font:
+            0.875rem/1.4 system-ui,
+            sans-serif;
+          text-align: center;
+          visibility: hidden;
+          animation: said-late 0s 8s forwards;
+        }
+        #start p + p {
+          top: calc(50% + 9rem);
+        }
+        @keyframes said-late {
+          to {
+            visibility: visible;
+          }
+        }
+      </style>
+      <img src="/icons/icon.svg" alt="" />
+      <p>Still loading… If nothing happens, check your internet connection or update your browser.</p>
+      <p lang="de">Lädt noch … Wenn nichts passiert, prüfe deine Internetverbindung oder aktualisiere deinen Browser.</p>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

@@ -57,7 +57,8 @@ progress dots at the top, every step can be skipped and "Skip setup" ends it (an
 
 1. **Welcome**: the language & format first (English (UK), English (US), Deutsch; preselected from the browser, a tap
    switches at once and saves it, see Screens), what the app does, "Get started", and "I have OpenNutriTracker data"
-   (the ONT import card of More → Data). Starter content of the later steps is added in that language.
+   (the ONT import card of More → Data); without a server also "I have a backup" (see Without a server). Starter content
+   of the later steps is added in that language.
 2. **What is it for?** Training and Nutrition, both ticked; kept as `uses`. It decides the steps that follow and which
    button the last one puts first. Below them the units (Metric / Imperial, see Units), saved as the setting; the
    steps after it ask in them.

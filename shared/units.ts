@@ -56,6 +56,9 @@ export const formatKcal = (kcal: number) => formatNumber(Math.round(kcal), { dig
 /** A count as shown: grouped, "12,345 products", "12.345 Produkte". */
 export const formatCount = (count: number) => formatNumber(count, { digits: 0, grouping: true })
 
+/** "11 MB", "0.9 MB" */
+export const megabytes = (bytes: number) => `${formatNumber(Math.max(bytes / 1e6, 0.1), { digits: bytes < 10e6 ? 1 : 0 })} MB`
+
 /**
  * A number as a field holds it (to `digits` decimals, default 2): the locale's decimal separator, never grouped and
  * with a plain "-", so parseNumber reads it back ("80,5" in German).

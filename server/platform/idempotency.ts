@@ -31,13 +31,14 @@ const keepDays = 7
 
 /**
  * Forgets the keys older than 7 days, every person's (also a disabled person's: nobody else would), each on an
- * EntityManager of theirs, as everything of someone's is deleted (owner.ts). Returns how many went.
+ * EntityManager of theirs, as everything of someone's is deleted (owner.ts). except: keys that stay all the same (the
+ * app without a server knows which changes may still be sent again). Returns how many went.
  */
-export async function pruneIdempotencyKeys(orm: Orm, now = new Date()) {
+export async function pruneIdempotencyKeys(orm: Orm, now = new Date(), except: string[] = []) {
   const before = new Date(now.getTime() - keepDays * 86_400_000).toISOString()
   let pruned = 0
   for (const user of await orm.em.fork().find(User, {}, { orderBy: { id: 'asc' } }))
-    pruned += await userEm(orm, user.id).nativeDelete(IdempotencyKey, { createdAt: { $lt: before } })
+    pruned += await userEm(orm, user.id).nativeDelete(IdempotencyKey, { createdAt: { $lt: before }, ...(except.length && { key: { $nin: except } }) })
   return pruned
 }
 
@@ -87,7 +88,7 @@ export function idempotency() {
       res.set('Idempotent-Replay', 'true').status(Number(known.status))
       return known.body === null ? res.end() : res.type('json').send(String(known.body))
     }
-    if (alreadyRunning) return res.status(409).json({ error: t().stillSaving })
+    if (alreadyRunning) return res.status(409).json({ error: t().stillSaving, reason: 'running' })
 
     // Store the answer before it goes out, so a resend right after it finds it (res.json ends in res.send, that in
     // res.end): a success is sent once it is stored. When storing fails, the request answers with that error, as
@@ -119,7 +120,14 @@ export function idempotency() {
     }
     const send = res.send.bind(res)
     res.send = (data?: unknown) => {
-      const text = data === undefined || data === null ? null : Buffer.isBuffer(data) ? data.toString() : typeof data === 'string' ? data : JSON.stringify(data)
+      const text =
+        data === undefined || data === null
+          ? null
+          : typeof data === 'string'
+            ? data
+            : ArrayBuffer.isView(data)
+              ? new TextDecoder().decode(data)
+              : JSON.stringify(data)
       const storing = remember(text === '' ? null : text)
       if (!storing) return answered(() => send(data))
       storing.then(() => answered(() => send(data))).catch((error) => answered(() => next(error)))

@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url'
 import type { Migration, Migrator } from '@mikro-orm/migrations'
 import { DatabaseSchema, type AbstractSqlConnection, type AbstractSqlPlatform, type DatabaseTable } from '@mikro-orm/sql'
 import type { Orm } from './orm.ts'
-import { checksIn } from './orm-sqlite.ts'
+import { checksIn } from './sqlite-driver.ts'
 
 // The tables as each module created them, in the order db.ts ran them.
 // As it was in training/plan.ts:

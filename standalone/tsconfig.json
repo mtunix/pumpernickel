@@ -1,0 +1,8 @@
+{
+  // The app without a server: the client's settings (it is bundled by Vite), with the server's code it runs.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client", "vitest/globals", "@testing-library/jest-dom/vitest"]
+  },
+  "include": [".", "../client/globals.d.ts"]
+}

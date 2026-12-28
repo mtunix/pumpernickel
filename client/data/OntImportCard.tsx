@@ -9,12 +9,12 @@ import { localDate } from '../../shared/dates.ts'
 import { formatShortDayOrDate, formatTime } from '../common/dates.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { formatCount, formatNumber, formatWeight, getUnits } from '../common/units.ts'
-import { languageHeaders, personHeaders } from '../offline/http.ts'
+import { callApi, languageHeaders, personHeaders } from '../offline/http.ts'
 import { formatKcal, type ImportOptions, type ImportPlan, type ImportResult } from '../energy/history-types.ts'
 
 /** Sends the zip as the request body (no multipart): ?dryRun=1 for the summary, else the import with options. */
 async function upload<T>(file: File, query: string): Promise<T> {
-  const response = await fetch(`/api/import/ont?${query}`, {
+  const response = await callApi(`/api/import/ont?${query}`, {
     method: 'POST',
     // (Not JSON: X-Pumpernickel says it is the app's own request, not another site's; server/auth/csrf.ts.)
     headers: { 'Content-Type': 'application/zip', 'X-Pumpernickel': '1', ...languageHeaders(), ...personHeaders() },
@@ -192,9 +192,7 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
                 )}
               </li>
             )}
-            {profile.lastWeight && (
-              <li>{t.lastWeight(formatWeight(profile.lastWeight.kg, getUnits(), { digits: 2 }), shortDay(profile.lastWeight.date))}</li>
-            )}
+            {profile.lastWeight && <li>{t.lastWeight(formatWeight(profile.lastWeight.kg, getUnits(), { digits: 2 }), shortDay(profile.lastWeight.date))}</li>}
           </ul>
           <p className="mt-1 text-xs text-muted-foreground">{t.noProfile}</p>
         </div>

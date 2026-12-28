@@ -1,10 +1,11 @@
-// The one place that calls fetch() for the API: JSON in and out, errors of the server as HttpError.
+// The one place that sends requests to the API (by fetch(), or whatever transport is set): JSON in and out, errors of
+// the server as HttpError.
 import { getLocale, getT } from '../i18n/index.ts'
 import { activePerson, sameActivePerson } from '../common/person.ts'
 
 /**
  * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
- * 'auto' (server/settings/request-locale.ts). Also for the few fetch() calls of their own (uploads).
+ * 'auto' (server/settings/request-locale.ts). Also for what sends no JSON (callApi: uploads).
  */
 export const languageHeaders = () => ({ 'Accept-Language': getLocale() })
 
@@ -96,6 +97,35 @@ const writeTimeout = 15_000
  */
 const readTimeout = 10_000
 
+/** Takes a request to the API to whoever answers it: fetch() to the server, or what the app without one sets. */
+export type Transport = (url: string, init: RequestInit) => Promise<Response>
+
+let transport: Transport = (url, init) => fetch(url, init)
+let inOrder = false
+let onDevice = false
+
+/**
+ * Sets who answers the API's requests, before the app starts (standalone/main.tsx: the worker in the browser). inOrder:
+ * in the order they are made (keepsOrder). onDevice: on this device, so without a connection too (reachable).
+ */
+export function setTransport(next: Transport, options: { inOrder?: boolean; onDevice?: boolean } = {}) {
+  transport = next
+  inOrder = options.inOrder ?? false
+  onDevice = options.onDevice ?? false
+}
+
+/**
+ * A request to the API as it is, for what isn't JSON (the upload of a file); everything else goes through request and
+ * send, which end here too.
+ */
+export const callApi: Transport = (url, init) => transport(url, init)
+
+/** Whether requests are answered in the order they are made: a write then need not wait for the one before (queue.ts). */
+export const keepsOrder = () => inOrder
+
+/** Whether requests can get to who answers them, as far as the browser knows: it is online, or needn't be. */
+export const reachable = () => onDevice || navigator.onLine !== false
+
 /**
  * A request to the API and its answer, whatever its status; throws (isNetworkError) when the app gave none: no network,
  * not in time, or only the proxy answered. person as for send.
@@ -103,7 +133,7 @@ const readTimeout = 10_000
 export async function request(method: string, url: string, body?: unknown, idempotencyKey?: string, person?: string | null) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...languageHeaders(), ...personHeaders(person) }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
-  const response = await fetch(url, {
+  const response = await callApi(url, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

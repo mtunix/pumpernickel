@@ -76,8 +76,9 @@ any status but 2xx or the refusal the test names; a helper of a test's own does 
 
 The server's features, in order: `settings` → `auth` → `food-data` → `diary` → `supplements` → `body` → `training`
 → `activities` → `energy` → `reminders` → `import-ont` → `setup` → `export`. A feature imports only those to its left,
-`server/platform/` and `shared/`; the composition files (`main.ts`, `app.ts`, `cli.ts`, `db.ts`, `entities.ts`) put
-them together.
+`server/platform/` and `shared/`; the composition files (`main.ts`, `app.ts`, `features.ts`, `cli.ts`,
+`db.ts`, `start.ts`, `entities.ts`) put them together. The features' code loads without Node (no `node:` import; the check says
+which routes are exempt): what opens a file goes in a file of its own, handed in by a composition file.
 
 In `server/<feature>/`:
 
@@ -90,13 +91,16 @@ In `server/<feature>/`:
 
 Reach another feature through its `index.ts` only, and ask its functions for its data: its tables are its own. When
 a feature needs one to its right, its callers pass the function in, as `trainingDates` reaches the supplements
-(from `app.ts`, the energy and the reminders).
+(from `features.ts`, the energy and the reminders).
 
 A rule the client needs too (a calculation, a check of input, starter data) goes in `shared/`, which imports only
 `shared/`.
 
 The client's folders are by feature (`client/training/`, `client/diary/`, …; `app/` the frame, `common/` what several
 share). Import the file itself: the client has no `index.ts` barrels, and takes server code only from `shared/`.
+
+`standalone/` (the app without a server, docs/reference/standalone.md) runs the server's features and the client in the
+browser; nothing imports it. A new route of a feature needs a request in `standalone/same.test.ts`.
 
 `mcp/` (the MCP adapter for Claude) reaches the server through its HTTP API only: it imports `mcp/`, `shared/` and
 packages, never `server/` (its tests aside). A tool wraps one route a token reaches; the route keeps the checks.

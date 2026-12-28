@@ -3,7 +3,7 @@
 // that opens the app gets a copy. The server's packages keep their own licence files in node_modules.
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import type { Plugin } from 'vite'
+import type { Plugin, Rollup } from 'vite'
 
 export const licensesFile = 'third-party-licenses.txt'
 
@@ -45,24 +45,42 @@ export function licensesText(packages: BundledPackage[]) {
   return `${[header.join('\n'), ...sections].join('\n\n')}\n`
 }
 
+/** Adds the packages of a bundle to dirs. Only modules with code in the output: radix-ui imports every component, most are tree-shaken away. */
+function addBundled(dirs: Set<string>, bundle: Rollup.OutputBundle) {
+  for (const item of Object.values(bundle)) {
+    if (item.type !== 'chunk') continue
+    for (const [id, module] of Object.entries(item.modules)) {
+      const dir = module.renderedLength > 0 ? packageDir(id) : undefined
+      if (dir) dirs.add(dir)
+    }
+  }
+}
+
+/** For a worker's bundle (Vite's worker.plugins): the packages it has go into dirs, for thirdPartyLicenses to list. */
+export const bundledPackages = (dirs: Set<string>): Plugin => ({
+  name: 'bundled-packages',
+  apply: 'build',
+  generateBundle: (_output, bundle) => addBundled(dirs, bundle),
+})
+
 /**
  * `packages`: also listed when the module graph doesn't show them (the font, imported by CSS).
+ * `inWorkers`: the packages a worker's bundle has (bundledPackages, which Vite makes on its own, before the page's).
  * `extra`: software inside a package under its own licence (zxing-cpp, compiled into zxing-wasm's reader).
  */
-export function thirdPartyLicenses(options: { root: string; packages: string[]; extra: (Omit<BundledPackage, 'text'> & { file: string })[] }): Plugin {
+export function thirdPartyLicenses(options: {
+  root: string
+  packages: string[]
+  extra: (Omit<BundledPackage, 'text'> & { file: string })[]
+  inWorkers?: Set<string>
+}): Plugin {
   return {
     name: 'third-party-licenses',
     apply: 'build',
     generateBundle(_output, bundle) {
       const dirs = new Set(options.packages.map((name) => path.join(options.root, 'node_modules', name)))
-      // Only modules with code in the output: radix-ui imports every component, most are tree-shaken away.
-      for (const item of Object.values(bundle)) {
-        if (item.type !== 'chunk') continue
-        for (const [id, module] of Object.entries(item.modules)) {
-          const dir = module.renderedLength > 0 ? packageDir(id) : undefined
-          if (dir) dirs.add(dir)
-        }
-      }
+      for (const dir of options.inWorkers ?? []) dirs.add(dir)
+      addBundled(dirs, bundle)
       const packages = [...dirs].map(readPackage)
       for (const { file, ...extra } of options.extra) packages.push({ ...extra, text: readFileSync(path.join(options.root, file), 'utf8').trim() })
       this.emitFile({ type: 'asset', fileName: licensesFile, source: licensesText(packages) })

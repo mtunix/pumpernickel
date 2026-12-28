@@ -23,6 +23,15 @@ const browsers: [RegExp, string][] = [
 
 const find = (list: [RegExp, string][], userAgent: string) => list.find(([pattern]) => pattern.test(userAgent))?.[1]
 
+/**
+ * Whether the page is in Safari on an iPhone or iPad, not opened from the home screen. (An iPad says it is a Mac, which
+ * has no touch screen; every other browser there says Safari too, and its own name.)
+ */
+export function inMobileSafari({ userAgent, maxTouchPoints = 0, standalone }: { userAgent: string; maxTouchPoints?: number; standalone?: boolean }) {
+  const { browser, system } = deviceOf(userAgent)
+  return browser === 'Safari' && !standalone && (system === 'iPhone' || system === 'iPad' || (system === 'macOS' && maxTouchPoints > 1))
+}
+
 /** The browser and system of a User-Agent, each undefined when unknown. */
 export function deviceOf(userAgent: string) {
   return { browser: find(browsers, userAgent), system: find(systems, userAgent) }

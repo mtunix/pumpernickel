@@ -21,7 +21,7 @@ function fold(text: string, spellOut: boolean) {
  */
 export function searchText(text: string) {
   const spelled = fold(text, true).split(' ')
-  const stripped = fold(text, false).split(' ')
+  const stripped = /[äöüß]/i.test(text.normalize('NFC')) ? fold(text, false).split(' ') : spelled // (else the same)
   const differing = spelled.flatMap((word, i) => (stripped[i] && stripped[i] !== word ? [stripped[i]] : []))
   const joined = spelled.flatMap((word, i) => (i > 0 && /^\p{L}+$/u.test(word) && /^\p{L}+$/u.test(spelled[i - 1]) ? [spelled[i - 1] + word] : []))
   return [...spelled, ...differing, ...joined].join(' ')

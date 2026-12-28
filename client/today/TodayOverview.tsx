@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Dumbbell, UserRound } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -8,17 +8,19 @@ import { cn } from '@/lib/utils'
 import { ActivitiesCard } from '../activities/ActivitiesCard.tsx'
 import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
+import { BackupReminder } from '../data/BackupReminder.tsx'
 import { MondayCheckIn } from '../energy/CheckInCard.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { addDays, formatDay, formatShortDayOrDate } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
+import { standalone } from '../common/standalone.ts'
+import { Together, useWaits } from '../common/Together.tsx'
 import { DiaryMeals } from '../diary/DiaryMeals.tsx'
 import { useT } from '../i18n/index.ts'
 import { SupplementsCard } from '../supplements/SupplementsCard.tsx'
 import type { Energy } from '../energy/nutrition-types.ts'
 import { formatKcal, formatLength, formatNumber, getUnits } from '../common/units.ts'
-import type { Waist } from '../body/body-types.ts'
-import { WaistEntry } from '../body/WaistEntry.tsx'
+import { useWaist, WaistEntry } from '../body/WaistEntry.tsx'
 import { WeightCard } from '../body/WeightCard.tsx'
 
 /** "2,450", "2.450" (common/units.ts). */
@@ -42,12 +44,11 @@ export function TodayOverview(props: {
   const setDate = props.onDateChange ?? setOwnDate
   // save: a refused change says why at the top; after any change the numbers load again.
   const { data: shown, failed, error, save, reload } = usePageData<Energy>(`/api/energy/${date}`)
-  // The waist of the shown date, as the waist entry loaded it: the weight card folds once weighed in and measured lately.
-  const [waist, setWaist] = useState<Waist>()
-  const onWaist = useCallback((loaded: Waist) => setWaist(loaded), [])
-  const waistOfDate = waist?.date === date ? waist : undefined
+  // The weight card folds once weighed in and the waist measured lately.
+  const waist = useWaist(date)
+  const waistOfDate = waist.data
   const weighedIn = shown?.weight?.weighIn != null
-  // Waist about weekly: measured in the 7 days up to the date. Not known yet: folded (the usual day), opens if not.
+  // Waist about weekly: measured in the 7 days up to the date. Not known (it didn't load): folded, the usual day.
   const waistRecent = waistOfDate ? !!waistOfDate.last && waistOfDate.last.date >= addDays(date, -6) : true
 
   return (
@@ -99,43 +100,52 @@ export function TodayOverview(props: {
         </Card>
       )}
 
-      {date === props.today && <MondayCheckIn today={props.today} onChange={reload} />}
+      <Together of={date} className="flex flex-col gap-4">
+        <Waits on={(!shown && !failed) || waist.loading} />
+        {standalone && date === props.today && <BackupReminder today={props.today} />}
+        {date === props.today && <MondayCheckIn today={props.today} onChange={reload} />}
 
-      {shown?.ready && <Numbers energy={shown} today={props.today} />}
+        {shown?.ready && <Numbers energy={shown} today={props.today} />}
 
-      {/* After the numbers have loaded, so the card doesn't jump down when they arrive. */}
-      {(shown || failed) && <SupplementsCard key={date} date={date} save={save} onManage={() => props.onOpenSupplements?.()} />}
+        <SupplementsCard key={date} date={date} save={save} onManage={() => props.onOpenSupplements?.()} />
 
-      {shown && (
-        <WeightCard
-          date={date}
-          weight={shown.weight}
-          goal={shown.ready ? shown.goalWeight : null}
-          done={weighedIn && waistRecent}
-          summary={
-            waistOfDate?.last
-              ? t.today.waistSummary(
-                  formatLength(waistOfDate.last.cm, getUnits()),
-                  waistOfDate.last.date !== date ? formatShortDayOrDate(waistOfDate.last.date, date) : undefined,
-                )
-              : undefined
-          }
-          onSave={(kg) => save(api.send(writes.weighIn({ date }, kg)))}
-          onDelete={() => save(api.send(writes.weighIn({ date }, null)))}
-        >
-          <WaistEntry date={date} save={save} onLoaded={onWaist} />
-        </WeightCard>
-      )}
+        {shown && (
+          <WeightCard
+            date={date}
+            weight={shown.weight}
+            goal={shown.ready ? shown.goalWeight : null}
+            done={weighedIn && waistRecent}
+            summary={
+              waistOfDate?.last
+                ? t.today.waistSummary(
+                    formatLength(waistOfDate.last.cm, getUnits()),
+                    waistOfDate.last.date !== date ? formatShortDayOrDate(waistOfDate.last.date, date) : undefined,
+                  )
+                : undefined
+            }
+            onSave={(kg) => save(api.send(writes.weighIn({ date }, kg)))}
+            onDelete={() => save(api.send(writes.weighIn({ date }, null)))}
+          >
+            <WaistEntry date={date} save={save} waist={waist} />
+          </WeightCard>
+        )}
 
-      <DiaryMeals date={date} onChange={reload} />
+        <DiaryMeals date={date} onChange={reload} />
 
-      {shown && <ActivitiesCard date={date} activities={shown.activities} planned={shown.planned ?? []} save={save} />}
+        {shown && <ActivitiesCard date={date} activities={shown.activities} planned={shown.planned ?? []} save={save} />}
 
-      <Button variant="outline" className="self-start" onClick={props.onOpenTraining}>
-        <Dumbbell /> {date === props.today ? t.today.todaysTraining : t.today.training}
-      </Button>
+        <Button variant="outline" className="self-start" onClick={props.onOpenTraining}>
+          <Dumbbell /> {date === props.today ? t.today.todaysTraining : t.today.training}
+        </Button>
+      </Together>
     </div>
   )
+}
+
+/** What this page loads itself, for the Together below it. */
+function Waits({ on }: { on: boolean }) {
+  useWaits(on)
+  return null
 }
 
 /** kcal left with the target, eaten and activities, the macros and the week; the base and nutrient limits fold away. */

@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { useT } from '../i18n/index.ts'
 import { json, send } from '../offline/http.ts'
+import { fileUrl } from '../common/base.ts'
+import { storage } from '../common/person.ts'
+import { standalone } from '../common/standalone.ts'
 
 // Where the source lives and where the data comes from. The AGPL asks a server to offer the source to everyone using
 // it, and the food and activity data ask to be credited (see NOTICE.md).
@@ -14,27 +17,15 @@ export const sourceUrl = __SOURCE_URL__
 // api.get, as whether this one answer arrives says nothing about the data shown (api.get sets the sync status from it).
 const versionKey = 'appVersion'
 
-function rememberedVersion() {
-  try {
-    return localStorage.getItem(versionKey)
-  } catch {
-    return null // storage blocked
-  }
-}
-
 function useAppVersion() {
-  const [version, setVersion] = useState(rememberedVersion)
+  const [version, setVersion] = useState(() => storage.get(versionKey))
   useEffect(() => {
     let shown = true
     void (async () => {
       try {
         const { version } = await json<{ version?: unknown }>(await send('GET', '/api/health'))
         if (typeof version !== 'string' || !version) return // a server from before versions: keep what is known
-        try {
-          localStorage.setItem(versionKey, version)
-        } catch {
-          // storage blocked: kept for this page only
-        }
+        storage.set(versionKey, version)
         if (shown) setVersion(version)
       } catch {
         // offline: the remembered version, if any
@@ -67,7 +58,8 @@ function Source({ title, children }: { title: string; children: React.ReactNode 
 
 /** More → About: version, licence, source code, open-source software and the credits for the data. */
 export function AboutPage() {
-  const t = useT().about
+  const all = useT()
+  const t = all.about
   const s = t.sources
   const version = useAppVersion()
   return (
@@ -75,7 +67,7 @@ export function AboutPage() {
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
-            <img src="/icons/icon.svg" alt="" className="size-14 shrink-0" />
+            <img src={fileUrl('icons/icon.svg')} alt="" className="size-14 shrink-0" />
             <div>
               <h2 className="font-heading text-base font-semibold">Pumpernickel</h2>
               {version && <p className="text-sm text-muted-foreground">{t.version(version)}</p>}
@@ -86,14 +78,14 @@ export function AboutPage() {
         <CardContent className="flex flex-col items-start gap-2 text-sm">
           <Link href={sourceUrl}>{t.sourceCode}</Link>
           <Link href="https://www.gnu.org/licenses/agpl-3.0.html">{t.licence}</Link>
-          <Link href="/third-party-licenses.txt">{t.thirdParty}</Link>
+          <Link href={fileUrl('third-party-licenses.txt')}>{t.thirdParty}</Link>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">{s.title}</h2>
-          <CardDescription>{s.description}</CardDescription>
+          <CardDescription>{standalone ? s.descriptionOnDevice : s.description}</CardDescription>
         </CardHeader>
         <CardContent>
           <ul className="flex flex-col gap-4">
@@ -120,10 +112,13 @@ export function AboutPage() {
               </p>
             </Source>
             <Source title={s.products('Open Food Facts')}>
-              <p>{s.off}</p>
+              <p>
+                {s.off} {standalone && all.standalone.packs}
+              </p>
               <p className="flex flex-wrap gap-x-4">
                 <Link href="https://world.openfoodfacts.org">openfoodfacts.org</Link>
                 <Link href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</Link>
+                {standalone && <Link href={fileUrl('foods/README.txt')}>{all.standalone.packFiles}</Link>}
               </p>
             </Source>
             <Source title={s.activities('Compendium of Physical Activities')}>

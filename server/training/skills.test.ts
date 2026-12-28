@@ -2,7 +2,7 @@
 // from (the person's sets, milestones and plan). The rules themselves are pinned in shared/training/skills/*.test.ts.
 import request from 'supertest'
 import { createApp } from '../app.ts'
-import { startUser } from '../db.ts'
+import { startUser } from '../start.ts'
 import { addDays } from '../../shared/dates.ts'
 import type { SkillDetail, SkillSummary } from '../../shared/training/skills/answers.ts'
 import type { DaySkill } from '../../shared/training/skills/standing.ts'

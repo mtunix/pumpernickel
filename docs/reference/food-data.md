@@ -72,8 +72,8 @@ Sources:
   values outside 0–100 g dropped), Nutri-Score, scans (`unique_scans_n`) as popularity, countries.
   The fixture is 13 real rows of the export.
 - **Open Food Facts, live**: barcodes not in `foods.db` (v2 product API) and the "other countries" list
-  (search-a-licious, `search.openfoodfacts.org`, query `… -countries_tags:"en:germany"` with the food country's tag,
-  `langs` its languages plus `en`). Names in the country's languages are asked for (`product_name_de`, …) and
+  (search-a-licious, `search.openfoodfacts.org`, query `… -countries:"en:germany"` with the food country's tag,
+  `langs` its languages plus `en`; it answers a product's countries as `countries` and its brands as `xx:Name`). Names in the country's languages are asked for (`product_name_de`, …) and
   preferred, in its order (Switzerland: de, fr, it), then `product_name`. Sent with the
   User-Agent `Pumpernickel (+<repository.url>)` (from `package.json`, as the About link); at most 60 product and 8 search calls per minute
   (OFF allows 100 and 10), answers kept 10 minutes (at most 100), 5 s timeout. The products a search found are kept as
@@ -123,7 +123,7 @@ same time, so use `FOOD_IMPORT=off` or wait for the app's to finish):
 - Without arguments it downloads the sources of that country (BLS only for Germany, USDA only for its six countries;
   `--bls`/`--usda` for another country is an error; `--usda` is given once per zip). The OFF export is streamed (download → gunzip → line by line),
   never held in memory; only lines containing the country's tag are split into columns. The BLS zip is saved, its
-  .xlsx unpacked next to the output and its 100 MB sheet XML read in chunks (no xlsx library: `zip.ts` and
+  .xlsx unpacked next to the output and its 100 MB sheet XML read in chunks (no xlsx library: `server/platform/zip.ts` and
   `xlsx.ts` are small readers on `node:zlib`). `keep` copies that source from the current `foods.db`.
 - The USDA zips (10 MB) are saved, read and deleted; the CSVs are streamed from the zip (`zip.ts`) line by line and
   only the wanted nutrients of the wanted foods are kept: on the laptop 1.5 s to read all 8,070 foods (2.5 s with
@@ -179,7 +179,30 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
 and USDA without a version and 0 rows when not used), `GET/PUT /api/foods/country` (`{ code, name, generic, from:
 stored|env|default, countries }`; PUT `{ code }`, 400 for a code not in the table).
 
+**Food packs** (`scripts/food-packs.ts`, `server/food-data/pack.ts`): the foods as files for an app without a server,
+which can't run the import (the export is 1.5 GB, to be read whole). One pack is one source's foods: the BLS, the USDA's,
+or the OFF products of one country. The app makes a `foods.db` of its own from a country's generic pack, and its OFF pack
+if wanted ([Without a server](standalone.md), "The foods"), with the import's own code (`createFoods` in `server/food-data/database-writer.ts`); so the search answers as
+on a server (`server/food-data/pack.test.ts` compares them).
+
+- A pack is gzipped lines of JSON: what it is (format, source, country, date, the download's version, credit and
+  licence), a food a line, and last how many foods there are. A pack that is cut off or of another format is refused.
+  The folded search names, the barcode keys and the indexes are left out: the device makes them. With the export of
+  December 2026 all 38 countries' packs are 143 MB together: France and the United States 35 MB each, Germany 11 MB
+  (252,000 products, a `foods.db` of 130 MB), the BLS and the USDA's 0.2 and 0.3 MB.
+- `node scripts/food-packs.ts --out <folder>` builds them all, reading the OFF export once for all countries. The folder
+  gets the packs, the manifest `foods.json` (`{ format, made, packs: [{ source, country, made, version, file, bytes,
+  foods, sha256 }] }`) and `README.txt` (whose data it is). A pack's file name has part of its content's hash, so
+  a manifest never names a file of another build.
+- The sanity floors are the import's (5,000 BLS, 5,000 USDA, 100 OFF). A country with fewer OFF products has no pack.
+  With `--previous <manifest>` (a path or URL: the one in use) a country that lost its pack, or more than 20 % of its
+  foods, stops the build (`--force` accepts it), and so do packs of more than 900 MB together (`--max-mb`; a GitHub Pages
+  site may have 1 GB). A build that fails leaves the folder as it was. Nothing is uploaded.
+- `--copy <manifest>` instead takes the packs beside that manifest as they are, each checked against its SHA-256: a new
+  version of the app is published with the packs in use.
+- Publishing the packs shares databases made from OFF's and the BLS's: NOTICE.md, "Food packs", says under which terms.
+
 More → Data → Food database: the food country picker (a new country is confirmed first, then the import starts),
 which country `foods.db` is for, when it was imported, its rows per source, the message when it is missing or for
 another country, and the import: its progress, the last failure with Retry, Rebuild now (`client/food-data/FoodDatabaseCard.tsx`,
-`client/food-data/FoodImport.tsx`).
+`client/food-data/FoodImport.tsx`). The app without a server has its packs there (`client/food-data/FoodPacks.tsx`).

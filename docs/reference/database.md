@@ -5,7 +5,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 
 - **ORM**: the server reads and writes `training.db` only through MikroORM 7. Each table is an entity, defined with
   its feature (`Weight` in `body/entities.ts`, …); `server/entities.ts` lists them all. On SQLite the ORM opens the file
-  itself, on one connection, with foreign keys switched on (`server/platform/orm-sqlite.ts`, on `node:sqlite`); on PostgreSQL
+  itself, on one connection, with foreign keys switched on (`server/platform/orm-sqlite.ts`, on `node:sqlite`; the driver is `sqlite-driver.ts`); on PostgreSQL
   it uses `pg`.
 - **Write-ahead log (SQLite)**: once a file is opened and its tables are up to date (a file that is refused is left
   as it was), it is switched to `journal_mode = WAL`, with `synchronous = NORMAL` (`writeAhead`,
@@ -142,7 +142,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - **Settings** are a person's (`user_settings`: language, theme, units, uses, setup) or the instance's
   (`instance_settings`: the food country, `setup_checked`, `instance_setup_done`, the keys of the flow cookies
   `oidc_state_key` and `passkey_flow_key` (never exported), `device_data_owner`: set once at
-  start to the oldest account, whose is what a device kept from before there were accounts, `Me.first`). Background work (reminders,
+  start to the oldest account, whose is what a device kept from before there were accounts, `Me.first`; `backed_up_at`: the last backup of the app
+  without a server). Background work (reminders,
   completing past days, pruning idempotency keys, start-up) runs for each person, on an EntityManager of theirs; but for
   pruning, nothing for a disabled (or deleted) person. Deleted people are removed with all their rows 30 days after
   the delete (Accounts and sign-in, "People"). A failed food import is sent to every admin who is not disabled, in their language.

@@ -1,0 +1,192 @@
+# The app without a server (docs/reference/standalone.md, "Publishing") on GitHub Pages: the newest release's app with
+# the food packs, whole, as Pages takes a site.
+#
+# It is off until the repository variable SITE_URL is set: the site's whole address, as https://pumpernickel.example.com/.
+# A fork that sets none publishes nothing.
+#
+#   after a release     the Image workflow calls it -> foods "keep"
+#   once a month        foods.yml calls it          -> foods "renew"
+#   by hand             Actions -> Site -> Run workflow, with a choice of foods
+#
+#   keep    the packs the site has, copied and checked by their SHA-256
+#   renew   new packs from the sources (a 1.5 GB export, read as it comes: nothing of it is kept on the disk), refused
+#           when a country lost its pack or more than a fifth of its products against the site's
+#   first   new packs with nothing to compare them with. The very first run needs it, as there is no site to copy from or
+#           compare with: until then the other two fail.
+#
+# What is published is always a release's own code, whoever starts it: a release exists once CI passed on its commit (the
+# Image workflow makes it), and nothing not released gets on the site. The built site is then gone through in a browser.
+# Publishing is the last step and takes the place of the whole site at once: a run that fails before it leaves the site as
+# it is.
+name: Site
+
+on:
+  workflow_dispatch:
+    inputs:
+      foods:
+        description: The foods (first = the very first run)
+        type: choice
+        options: [keep, renew, first]
+        default: keep
+  workflow_call:
+    inputs:
+      foods:
+        type: string
+        required: true
+      release:
+        description: The tag of the release just made, which the newest one must not be older than
+        type: string
+
+permissions: {}
+
+# One at a time: a release's run waits for the month's, then puts the new app on the site with its foods. All of them wait
+# (queue), as only the last would by default, and the month's foods would be left out.
+concurrency:
+  group: site
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  build:
+    # (By hand without the variable: it runs, to say what is missing.)
+    if: vars.SITE_URL != '' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60 # the foods take about 10 of them
+    permissions:
+      contents: read
+      pages: read # is Pages on, and where
+      actions: read # is the monthly workflow still on
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      # Published at another address than it was built for, the app would find none of its files.
+      - name: Check the address
+        run: |
+          set -euo pipefail
+          if [[ -z "$SITE_URL" ]]; then
+            echo "::error::Set the repository variable SITE_URL to the site's address (Settings -> Secrets and variables -> Actions -> Variables)"
+            exit 1
+          fi
+          if ! pages="$(gh api "repos/$GITHUB_REPOSITORY/pages")"; then
+            echo "::error::GitHub Pages is off (Settings -> Pages -> Source: GitHub Actions)"
+            exit 1
+          fi
+          if [[ "$(jq -r .build_type <<<"$pages")" != workflow ]]; then
+            echo "::error::GitHub Pages publishes a branch (Settings -> Pages -> Source: GitHub Actions)"
+            exit 1
+          fi
+          at="$(jq -r .html_url <<<"$pages")"
+          if [[ "${at%/}" != "${SITE_URL%/}" ]]; then
+            echo "::error::GitHub Pages is at $at, SITE_URL says $SITE_URL (http instead of https: Settings -> Pages -> Enforce HTTPS)"
+            exit 1
+          fi
+
+      # The newest one, also when an older release's run is started again or waited behind a newer one's: an older app
+      # can't open what a newer one has brought up to date. And one the Image workflow made: a release written by hand
+      # may be of a commit CI never passed on.
+      - name: Find the release
+        id: release
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
+          tag="$(jq -r .tag_name <<<"$release")"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected release \"$tag\""
+            exit 1
+          fi
+          if [[ "$(jq -r .author.login <<<"$release")" != "github-actions[bot]" ]]; then
+            echo "::error::$tag was not released by the Image workflow, so nothing says that CI passed on it"
+            exit 1
+          fi
+          if [[ -n "$RELEASE" && "$(printf '%s\n' "$RELEASE" "$tag" | sort -V | tail -1)" != "$tag" ]]; then
+            echo "::error::GitHub's newest release is $tag, older than $RELEASE: run it again in a few minutes"
+            exit 1
+          fi
+          echo "Publishing $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+      # GitHub stops a public repository's schedules after 60 days in which nothing happened in it.
+      - name: Is the monthly workflow on?
+        run: |
+          state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/foods.yml" --jq .state || echo unknown)"
+          if [[ "$state" != active ]]; then
+            echo "::warning::The monthly foods workflow is $state: turn it on again under Actions -> Foods -> Enable workflow"
+          fi
+
+      - name: Check out the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26 # the same major as the Dockerfile's node image
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Get the foods
+        env:
+          FOODS: ${{ inputs.foods }}
+        run: |
+          set -euo pipefail
+          published="${SITE_URL%/}/foods/foods.json"
+          case "$FOODS" in
+            keep) from=(--copy "$published") ;;
+            renew) from=(--previous "$published") ;;
+            first) from=() ;;
+            *) echo "::error::Unknown foods \"$FOODS\"" && exit 1 ;;
+          esac
+          if ! node scripts/food-packs.ts --out food-packs "${from[@]}"; then
+            echo "::error::No foods, so nothing is published and the site stays as it is. The very first run needs foods = first; a release that reads another format of packs needs renew."
+            exit 1
+          fi
+
+      - name: Build
+        run: npm run build:standalone
+        env:
+          APP_VERSION: ${{ steps.release.outputs.version }}
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Go through the built site
+        run: node standalone/check-site.ts dist-standalone
+
+      - name: Keep the picture of a failed check
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-check
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Hand the site over
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist-standalone
+          retention-days: 1
+
+  # A job of its own, as only it may publish: it runs none of the repository's code.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15 # GitHub gives a deployment 10
+    permissions:
+      pages: write
+      id-token: write # shows Pages that this workflow, on the default branch, publishes
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

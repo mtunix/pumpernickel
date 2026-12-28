@@ -29,10 +29,11 @@ Karlsruhe. DOI: [10.25826/Data20251217-134202-0](https://doi.org/10.25826/Data20
 Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source: <https://blsdb.de>.
 
 - Not shipped: the food import downloads it to each server and builds `foods.db` from it.
+- The app without a server gets them as a food pack (see Food packs).
 - Used only when the food country is Germany (`FOOD_COUNTRY=DE` or Germany picked in the app, the default); for other
   countries it is neither downloaded nor shown.
-- Changes: only energy and seven nutrients per 100 g are kept (protein, carbohydrate, sugar, fat, saturated fat,
-  fibre, salt); "<LOD", "<LOQ" and traces count as 0; missing salt is sodium × 2.5.
+- Changes: only energy, seven nutrients per 100 g (protein, carbohydrate, sugar, fat, saturated fat, fibre, salt) and
+  alcohol are kept; "<LOD", "<LOQ" and traces count as 0; missing salt is sodium × 2.5.
 - `server/food-data/fixtures/bls-sample.zip` holds 11 rows of it as a test fixture, under the same licence.
 
 ### USDA FoodData Central (generic foods)
@@ -44,9 +45,10 @@ In the public domain, published under [CC0 1.0](https://creativecommons.org/publ
 named as the source (the citation above, as suggested on its home page).
 
 - Not shipped: the food import downloads it to each server and builds `foods.db` from it.
+- The app without a server gets them as a food pack (see Food packs).
 - Used only when the food country is the United States, the United Kingdom, Ireland, Canada, Australia or New Zealand;
   for other countries it is neither downloaded nor shown.
-- Changes: only energy and seven nutrients per 100 g and the household portions are kept; carbohydrate is by
+- Changes: only energy, seven nutrients per 100 g, alcohol and the household portions are kept; carbohydrate is by
   difference minus fibre; salt is sodium × 2.5; the note "(Includes foods for USDA's Food Distribution Program)" is
   taken off names; a food named alike in both datasets is kept once.
 - `server/food-data/fixtures/usda-sample.zip` holds rows of 30 of its foods as a test fixture, also under CC0 1.0.
@@ -63,7 +65,23 @@ under the [Database Contents License (DbCL) 1.0](https://opendatacommons.org/lic
 - `foods.db` built from the export is a derived database under the ODbL. Keeping it for your own use needs nothing
   more. If you make it public, offer it, or the means to rebuild it, under the ODbL: `server/food-data/import.ts` is
   that means.
+- The food packs of the app without a server are such public databases (see Food packs).
 - `server/food-data/fixtures/off-sample.csv.gz` holds 13 rows of the export as a test fixture, under the ODbL.
+
+### Food packs
+
+The app without a server has nothing to run the food import on, so the site it is on offers the foods as files made
+from the sources above (`scripts/food-packs.ts`). Whoever publishes such a site shares these databases:
+
+- `off-<country>-….jsonl.gz`: made from the Open Food Facts export, a derived database, made available under the
+  [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/), its contents under the
+  [Database Contents License (DbCL) 1.0](https://opendatacommons.org/licenses/dbcl/1-0/). Contains data from
+  [Open Food Facts](https://openfoodfacts.org), available under the Open Database License. Anyone may download, use and
+  share the files under the same terms; they are the whole derived database, in a machine-readable form.
+- `bls-….jsonl.gz`: made from the BLS 4.0, under CC BY 4.0, with the citation and the changes above.
+- `usda-….jsonl.gz`: made from USDA FoodData Central, under CC0 1.0.
+- Each file starts with its source, licence and what was changed; `README.txt` next to them says the same, and More →
+  About names the sources in the app.
 
 ### 2024 Adult Compendium of Physical Activities (activities and MET values)
 
@@ -78,10 +96,14 @@ DOI: [10.1016/j.jshs.2023.10.010](https://doi.org/10.1016/j.jshs.2023.10.010). W
 
 ## Third-party software
 
-- Browser app: the build writes `dist/third-party-licenses.txt` (`licenses-plugin.ts`) with the name, version and
-  licence text of every npm package in the bundle. The app serves it at `/third-party-licenses.txt`, linked from
-  More → About. All are permissive: MIT, ISC, 0BSD, Apache-2.0, and the Geist font under the SIL Open Font
-  License 1.1.
+- Browser app: the build writes `third-party-licenses.txt` (`licenses-plugin.ts`) beside it, in `dist/` and, for the app
+  without a server, `dist-standalone/`, with the name, version and licence text of every npm package in the bundle. The
+  app serves it at `/third-party-licenses.txt`, linked from More → About. All are permissive: MIT, ISC, 0BSD,
+  Apache-2.0, and the Geist font under the SIL Open Font License 1.1.
 - The barcode reader's WebAssembly is [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) (Apache-2.0), compiled by
   zxing-wasm (MIT). Its licence: [licenses/zxing-cpp.txt](licenses/zxing-cpp.txt).
+- The app without a server has the parts of the server it runs in the browser (MikroORM and Kysely, both MIT) and
+  [SQLite](https://www.sqlite.org) compiled to WebAssembly by the package `@sqlite.org/sqlite-wasm`: SQLite is in the
+  [public domain](https://www.sqlite.org/copyright.html), the package's own code under Apache-2.0. All of them are in its
+  `third-party-licenses.txt`.
 - Server: the npm packages keep their own licence files in `node_modules`, in the Docker image too.

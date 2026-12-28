@@ -3,6 +3,7 @@ import { api, isSavedCopy, withWrite } from './api.ts'
 import { useOnSynced } from '../offline/status.ts'
 import type { PendingWrite } from '../offline/writes.ts'
 import { copyBehind, copyCurrent } from './saved-copies.ts'
+import { useWaits } from './Together.tsx'
 
 /** What a page shows from one url, and how it changes it. */
 export type PageData<T> = {
@@ -55,6 +56,8 @@ export type PageData<T> = {
  * typed (the Training day). pollMs: how long after an answer to read again (undefined: not), e.g. while an import runs; a
  * poll that fails is tried again as long after. A failed read never rejects: it sets `readError`, and `failed` when there
  * is nothing to show.
+ *
+ * In a Together (Today) it is waited for, before that shows its parts.
  *
  * A form keeps what is typed apart from the answer, over it (More → Profile), so that reading again never undoes it.
  */
@@ -168,6 +171,7 @@ export function usePageData<T>(
   // keep: another url's answer only while this one loads; once its read failed, nothing (failed: NotLoaded)
   const data = loaded?.url === url ? loaded.data : options.keep && url !== null && failedUrl !== url ? loaded?.data : undefined
   const loading = url !== null && loaded?.url !== url && failedUrl !== url
+  useWaits(loading)
   const readError = failure && failedUrl === url ? failure.message : ''
   return { data, loading, failed: data === undefined && failedUrl === url, readError, error, clearError: () => setError(''), save, show, reload }
 }

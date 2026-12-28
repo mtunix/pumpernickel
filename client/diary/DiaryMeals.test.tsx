@@ -205,7 +205,7 @@ test('"Other countries" is asked only when opened, each product with its countri
   const hit = {
     code: '8001',
     product_name: 'Pesto Genovese',
-    countries_tags: ['en:italy', 'en:san-marino'],
+    countries: ['en:italy', 'en:san-marino'], // (the search's name for them; a product's own is countries_tags)
     nutriments: { 'energy-kcal_100g': 516, proteins_100g: 5, carbohydrates_100g: 6, fat_100g: 51 },
   }
   const fetch = (async (url: string) => {

@@ -1,6 +1,7 @@
 // Barcode scanning without the camera: the detector (the browser's BarcodeDetector, else zxing-wasm), reading
 // a code twice before trusting it, and what to do with the lookup's answer. The camera view is BarcodeScanner.tsx.
 import type { FoodItem } from '../diary-types.ts'
+import { standalone } from '../../common/standalone.ts'
 import { getT } from '../../i18n/index.ts'
 import { request } from '../../offline/http.ts'
 import { offlineBarcode } from '../../offline/local-data.ts'
@@ -77,7 +78,13 @@ export function scanOutcome(status: number, body: { error?: string; liveError?: 
   const t = getT().barcode
   const answer = body as { error?: string; liveError?: string | null }
   if (status === 404 && !answer.liveError) return { action: 'create', message: t.notFound }
-  if (status === 404) return { action: 'retry', message: `${t.notInFoods} ${t.liveErrors[answer.liveError!] ?? t.liveErrors.unavailable}` }
+  if (status === 404) {
+    const unavailable = standalone ? getT().standalone.unreachable : t.liveErrors.unavailable
+    return {
+      action: 'retry',
+      message: `${t.notInFoods} ${answer.liveError === 'unavailable' ? unavailable : (t.liveErrors[answer.liveError!] ?? unavailable)}`,
+    }
+  }
   return { action: 'retry', message: answer.error ?? t.failed(status) }
 }
 

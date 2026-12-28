@@ -9,7 +9,10 @@
 //   of before there were people, put aside for the first admin (putLegacyAside);
 // - IndexedDB `pumpernickel-offline-<id>`: a person's offline queue and saved foods (offline/idb.ts);
 // - the service worker's cache `api-<id>`: a person's saved API answers (sw.js, by the X-Pumpernickel-Person header).
+// The app without a server has its own name in front of each (own-names.ts).
 // offline/person-data.ts switches between people and deletes a person's data on signing out.
+
+import { ownName } from './own-names.ts'
 
 /** The signed-in person, as GET /api/me (and signing in) answers. */
 export type Me = {
@@ -31,26 +34,31 @@ export type Me = {
 
 const activeKey = 'person'
 
-/** localStorage, or nothing when the browser blocks it (then what would be kept lasts for this page only). */
+/**
+ * localStorage, or nothing when the browser blocks it (then what would be kept lasts for this page only). Every key goes
+ * through here and gets the build's name in front (own-names.ts): the keys said here and answered by keys() are without it.
+ */
 export const storage = {
   get(key: string): string | null {
     try {
-      return localStorage.getItem(key)
+      return localStorage.getItem(ownName(key))
     } catch {
       return null
     }
   },
   set(key: string, value: string | null) {
     try {
-      if (value === null) localStorage.removeItem(key)
-      else localStorage.setItem(key, value)
+      if (value === null) localStorage.removeItem(ownName(key))
+      else localStorage.setItem(ownName(key), value)
     } catch {
       // storage blocked
     }
   },
+  /** The app's own keys. */
   keys(): string[] {
     try {
-      return Object.keys(localStorage)
+      const own = ownName('')
+      return Object.keys(localStorage).flatMap((key) => (key.startsWith(own) ? [key.slice(own.length)] : []))
     } catch {
       return []
     }
@@ -136,7 +144,7 @@ export function forgetKept() {
 }
 
 /** The service worker's cache of a person's API answers (sw.js). */
-export const apiCacheName = (personId: string) => `api-${personId}`
+export const apiCacheName = (personId: string) => ownName(`api-${personId}`)
 
 /** The localStorage key of a person's own `key`. */
 export const personalKey = (personId: string, key: string) => `person:${personId}:${key}`

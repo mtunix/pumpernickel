@@ -3,6 +3,9 @@
 //   on the next launch, before anything is shown for long;
 // - one found while the app is open shows "Reload" (status bar); it is checked when the app comes back to the front
 //   and every hour.
+// Taking over loads every open page of the app anew, so it does neither by itself while another page is in view, where
+// something may be half typed: "Reload" shows then.
+import { fileUrl } from '../common/base.ts'
 import { setStatus } from './status.ts'
 
 let waiting: ServiceWorker | null = null
@@ -23,15 +26,22 @@ export function registerServiceWorker() {
   })
 
   container
-    .register('/sw.js')
+    .register(fileUrl('sw.js'))
     .then((registration) => {
-      if (registration.waiting && container.controller) registration.waiting.postMessage('skipWaiting') // the next launch
+      const ready = (worker: ServiceWorker) => {
+        waiting = worker
+        setStatus({ updateReady: true })
+      }
+      const left = registration.waiting
+      if (left && container.controller) {
+        left.postMessage('skipWaitingUnseen') // the next launch
+        setTimeout(() => registration.waiting === left && ready(left), 3000) // (it did not: another page is in view)
+      }
       const track = (worker: ServiceWorker | null) =>
         worker?.addEventListener('statechange', () => {
           if (worker.state !== 'installed' || !container.controller) return
-          if (document.visibilityState === 'hidden') return worker.postMessage('skipWaiting') // nobody is looking
-          waiting = worker
-          setStatus({ updateReady: true })
+          if (document.visibilityState === 'hidden') worker.postMessage('skipWaitingUnseen') // nobody is looking
+          ready(worker)
         })
       track(registration.installing) // found by the browser's own check on this launch, before we listened
       registration.addEventListener('updatefound', () => track(registration.installing))
@@ -42,6 +52,20 @@ export function registerServiceWorker() {
       setInterval(check, 3_600_000)
     })
     .catch((error) => console.warn('service worker: not registered', error))
+}
+
+/**
+ * For a page that is older than the app's data (standalone/tabs.ts): loads the newest version there is. The service
+ * worker would give this page its old one again, so the new one is fetched first, and takes over.
+ */
+export async function reloadNewest() {
+  const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
+  await registration?.update().catch(() => {})
+  const newer = registration?.waiting ?? registration?.installing
+  if (!newer || !navigator.serviceWorker.controller) return location.reload()
+  const takeOver = () => newer.postMessage('skipWaiting') // (the page reloads then: controllerchange above)
+  if (newer.state === 'installed') takeOver()
+  else newer.addEventListener('statechange', () => newer.state === 'installed' && takeOver())
 }
 
 /** "Reload": the new version takes over and the page reloads (controllerchange above). */

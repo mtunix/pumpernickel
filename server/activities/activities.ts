@@ -1,7 +1,5 @@
 // Activities: the Compendium search, manual activities per date, and "From training" (done sets → minutes → kcal).
 // The tables are in entities.ts, the routes in activities.routes.ts.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { localDate } from '../../shared/dates.ts'
 import { trainingSourcesFrom } from '../training/index.ts'
 import { curatedCodes } from './curated.ts'
@@ -10,10 +8,11 @@ import { activitiesDone, type DayActivity } from '../../shared/day-energy.ts'
 import type { EntityManager } from '@mikro-orm/core'
 import { batches, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { Activity, TrainingMinutes } from './entities.ts'
+import compendium2024 from './compendium-2024.json' with { type: 'json' }
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
 
-export const compendium: CompendiumActivity[] = JSON.parse(readFileSync(join(import.meta.dirname, 'compendium-2024.json'), 'utf8'))
+export const compendium: CompendiumActivity[] = compendium2024
 export const byCode = new Map(compendium.map((activity) => [activity.code, activity]))
 
 export function compendiumActivity(code: string) {

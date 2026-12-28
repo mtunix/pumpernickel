@@ -1,5 +1,6 @@
 # Type check, lint, formatting check, unit tests, the licence check and the migrations check on every branch push and
-# pull request; the server's tests once more on Postgres; the end-to-end happy paths in Chromium (npm run e2e).
+# pull request; the server's tests once more on Postgres; the end-to-end happy paths in Chromium (npm run e2e);
+# the app without a server in three browsers (npm run e2e:standalone).
 name: CI
 
 on:
@@ -125,4 +126,52 @@ jobs:
         with:
           name: playwright-report
           path: playwright-report/
+          retention-days: 14
+
+  # The app without a server (docs/reference/standalone.md) in each browser it runs in, on machines of their own: they
+  # run beside the job check, which takes longer.
+  e2e-standalone:
+    name: e2e without a server (${{ matrix.where }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # where: the project in standalone/playwright.config.ts
+          - { where: at the root, browser: chromium }
+          - { where: in a folder, browser: chromium }
+          - { where: firefox, browser: firefox }
+          - { where: webkit, browser: webkit }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26 # the same major as the Dockerfile's node image
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps --only-shell ${{ matrix.browser }}
+
+      # A test that fails is tried once more, and listed as flaky if it passes then: Firefox failed once in ten runs, for
+      # a reason not found yet. The trace of the first try is kept to find it.
+      - name: Run the journeys
+        run: npm run e2e:standalone -- --project "${{ matrix.where }}" --retries 1 --trace retain-on-first-failure
+        env:
+          E2E_BROWSERS: firefox,webkit
+
+      - name: Keep the traces of what failed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: standalone-${{ matrix.browser }}-${{ strategy.job-index }}
+          path: test-results/standalone/
+          if-no-files-found: ignore
           retention-days: 14

@@ -4,7 +4,10 @@ import { HistoryPage } from '../history/HistoryPage.tsx'
 import { RemindersCard } from '../reminders/RemindersCard.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { TodayOverview } from '../today/TodayOverview.tsx'
-import { WaistEntry } from './WaistEntry.tsx'
+import { useWaist, WaistEntry } from './WaistEntry.tsx'
+
+/** As Today has it, which loads the waist. */
+const Waist = (props: { date: string; save: (request: Promise<unknown>) => Promise<boolean> }) => <WaistEntry {...props} waist={useWaist(props.date)} />
 
 test('waist: measured below the weigh-in, the last one shown on later days, charted in History', async () => {
   const api = startTestApi()
@@ -72,7 +75,7 @@ test('waist: a slower answer for a date already left does not replace the date s
   const api = startTestApi()
   await api.put('/api/waist/2026-11-02').send({ cm: 90 })
   const save = async () => true
-  const { rerender } = render(<WaistEntry date="2026-11-10" save={save} />)
+  const { rerender } = render(<Waist date="2026-11-10" save={save} />)
   const waist = within(screen.getByRole('group', { name: 'Waist' }))
   expect(await waist.findByText('90 cm')).toBeInTheDocument()
   const fetchToApi = globalThis.fetch
@@ -81,8 +84,8 @@ test('waist: a slower answer for a date already left does not replace the date s
     return fetchToApi(url, init)
   })
 
-  rerender(<WaistEntry date="2026-11-09" save={save} />)
-  rerender(<WaistEntry date="2026-11-08" save={save} />)
+  rerender(<Waist date="2026-11-09" save={save} />)
+  rerender(<Waist date="2026-11-08" save={save} />)
   expect(await waist.findByText('90 cm')).toBeInTheDocument()
   await new Promise((resolve) => setTimeout(resolve, 500)) // the answer for the 9th has arrived
   expect(waist.getByText('90 cm')).toBeInTheDocument()

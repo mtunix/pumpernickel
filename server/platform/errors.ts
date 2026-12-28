@@ -2,7 +2,6 @@
 // middleware of the API (app.ts) and of the built app (client.ts). Without it Express answers an HTML page, with the
 // stack and the server's paths unless NODE_ENV is production, and logs the error with all its properties: of a body
 // that isn't JSON that is the whole body, a password in it too.
-import { STATUS_CODES } from 'node:http'
 import { DriverException, ValidationError, type MetadataStorage } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
 import { serverMessages } from '../../shared/i18n/index.ts'
@@ -41,23 +40,33 @@ function traceOf(error: Error) {
   return [`${error.name} (its message is left out: it can quote what was sent)`, ...frames].join('\n')
 }
 
+/** Whether SQLite could not write its file, in the app without a server: mostly there is no room left on the device. */
+const cantWrite = (error: Error) => /SQLITE_(FULL|IOERR|CANTOPEN)|disk I\/O error|disk is full|unable to open database file/.test(error.message)
+
 /**
  * Answers an error, whatever NODE_ENV says. What a constraint of tables refused is the person's input, no fault: a 400
  * that says it in words (refusals.ts). Any other: under /api JSON, elsewhere a line of text, never the error's own
  * words. log hears the method, the path (without the query, where a link's token stands) and, for a fault, the stack;
- * for a refusal only its kind. Never the body, a header or the error's other properties.
+ * for a refusal only its kind. onDevice: in the app without a server (standalone/app.ts), whose words say nothing of
+ * one. Never the body, a header or the error's other properties.
  */
-export function answerErrors({ log = console.error, tables }: { log?: (message: string) => void; tables?: MetadataStorage } = {}) {
+export function answerErrors({
+  log = console.error,
+  tables,
+  onDevice,
+}: { log?: (message: string) => void; tables?: MetadataStorage; onDevice?: boolean } = {}) {
   return (error: RequestError, req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(error) // too late for an answer: Express breaks the connection off
     const constraint = tables && refusalText(error, tables)
     if (constraint !== undefined) return void res.status(400).json({ error: constraint })
     const refused = refusedWith(error)
     log(`${req.method} ${req.path}: ${refused ? `${refused} ${error.type ?? error.code ?? error.name}` : traceOf(error)}`)
+    if (!isApi(req)) return void res.sendStatus(refused ?? 500) // (a line of text: the status in words)
     res.status(refused ?? 500)
-    if (!isApi(req)) return void res.type('text').send(STATUS_CODES[refused ?? 500])
     const { errors } = messagesFor(req)
-    res.json({ error: refused === 413 ? errors.tooLarge : refused ? errors.unreadable : errors.fault })
+    if (refused) return void res.json({ error: refused === 413 ? errors.tooLarge : errors.unreadable })
+    const notSaved = req.method !== 'GET' && cantWrite(error)
+    res.json({ error: !onDevice ? errors.fault : notSaved ? errors.noRoomOnDevice : errors.faultOnDevice })
   }
 }
 

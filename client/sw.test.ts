@@ -7,8 +7,8 @@ import { fakeCaches } from './testing/test-caches.ts'
 const origin = 'https://app.test' // (the fake caches' too)
 const source = readFileSync(path.resolve(import.meta.dirname, 'sw.js'), 'utf8')
 
-function build(files: Record<string, string>) {
-  return serviceWorkerSource(source, new Map(Object.entries(files)))
+function build(files: Record<string, string>, options?: Parameters<typeof serviceWorkerSource>[2]) {
+  return serviceWorkerSource(source, new Map(Object.entries(files)), options)
 }
 
 const files = {
@@ -90,6 +90,27 @@ test('install caches the app shell; the page is served from it, offline too', as
   expect(await (await worker.request('/assets/index-abc.js'))!.text()).toBe('cached /assets/index-abc.js')
 })
 
+test("in a folder (Vite's base) every file is cached there, and its pages are served from it", async () => {
+  const code = build(files, { base: '/pumpernickel/', isLazy: (file) => file.includes('detector') })
+  expect(code).toContain('const LAZY = ["/pumpernickel/assets/zxing-detector-def.js"]')
+  const caches = fakeCaches()
+  const worker = runWorker(code, caches, offline)
+  await worker.waitUntil('install')
+  const shell = [...caches.stores.values()][0]
+  expect([...shell.keys()]).toContain(`${origin}/pumpernickel/assets/zxing_reader-123.wasm`)
+  for (const page of ['/pumpernickel/', '/pumpernickel/more/foods'])
+    expect(await (await worker.request(page, { mode: 'navigate' }))!.text(), page).toBe('cached /pumpernickel/index.html')
+})
+
+test('the food packs beside the app are left to the web server, but those saved with it', async () => {
+  const code = build({ ...files, 'foods/bls-1.jsonl.gz': 'generic foods' }, { base: '/pumpernickel/' })
+  const worker = runWorker(code, fakeCaches(), online)
+  await worker.waitUntil('install')
+  expect(await (await worker.request('/pumpernickel/foods/bls-1.jsonl.gz'))!.text()).toBe('cached /pumpernickel/foods/bls-1.jsonl.gz')
+  expect(await worker.request('/pumpernickel/foods/off-de-1.jsonl.gz', { mode: 'navigate' })).toBeUndefined()
+  expect(await worker.request('/pumpernickel/foods/foods.json')).toBeUndefined()
+})
+
 test('API reads: network first and saved; offline the saved answer, marked; writes and searches are left alone', async () => {
   const caches = fakeCaches()
   let network = online
@@ -129,11 +150,52 @@ test('the barcode reader is cached on first use; a new version drops old shells 
   expect(v2.self.clients.claim).toHaveBeenCalled()
 })
 
+test("with names of its own (an address shared with other sites) it keeps to them, and leaves another site's caches", async () => {
+  const caches = fakeCaches()
+  const theirs = ['shell-theirs', 'assets', 'api-ann-id', 'workbox-precache']
+  for (const name of theirs) await (await caches.open(name)).put(new Request(`${origin}/theirs.js`), new Response('theirs'))
+  const start = async (page: string) => {
+    const worker = runWorker(build({ ...files, 'index.html': page }, { names: 'pumpernickel-' }), caches, online)
+    await worker.waitUntil('install')
+    await worker.waitUntil('activate')
+    return worker
+  }
+  await start('<html>v1</html>')
+  const worker = await start('<html>v2</html>')
+  await worker.request('/assets/zxing_reader-123.wasm')
+  await worker.request('/api/energy/2026-11-19', ann)
+
+  const ours = [...caches.stores.keys()].filter((name) => !theirs.includes(name))
+  expect(ours.sort()).toEqual(['pumpernickel-api-ann-id', 'pumpernickel-assets', expect.stringMatching(/^pumpernickel-shell-\w+$/)])
+  for (const name of theirs) expect([...caches.stores.get(name)!.keys()]).toEqual([`${origin}/theirs.js`])
+})
+
 test('a new version takes over only when the page says so', () => {
   const worker = runWorker(build(files), fakeCaches(), online)
   worker.listeners.get('message')!({ data: 'hello' })
   expect(worker.self.skipWaiting).not.toHaveBeenCalled()
   worker.listeners.get('message')!({ data: 'skipWaiting' })
+  expect(worker.self.skipWaiting).toHaveBeenCalled()
+})
+
+test('a new version found by a page nobody sees waits while another page of the app is in view', async () => {
+  const worker = runWorker(build(files), fakeCaches(), online)
+  const asking = { id: 'a', visibilityState: 'visible', url: `${origin}/` }
+  const another = { id: 'b', url: `${origin}/training` }
+  let pages = [asking, { ...another, visibilityState: 'visible' }]
+  Object.assign(worker.self.clients, { matchAll: async () => pages })
+  await worker.waitUntil('message', { data: 'skipWaitingUnseen', source: asking })
+  expect(worker.self.skipWaiting).not.toHaveBeenCalled()
+  pages = [asking, { ...another, visibilityState: 'hidden' }]
+  await worker.waitUntil('message', { data: 'skipWaitingUnseen', source: asking })
+  expect(worker.self.skipWaiting).toHaveBeenCalled()
+})
+
+test('a page of another site on the address holds no new version up', async () => {
+  const worker = runWorker(build(files, { base: '/pumpernickel/' }), fakeCaches(), online)
+  const asking = { id: 'a', visibilityState: 'visible', url: `${origin}/pumpernickel/` }
+  Object.assign(worker.self.clients, { matchAll: async () => [asking, { id: 'b', visibilityState: 'visible', url: `${origin}/other/` }] })
+  await worker.waitUntil('message', { data: 'skipWaitingUnseen', source: asking })
   expect(worker.self.skipWaiting).toHaveBeenCalled()
 })
 

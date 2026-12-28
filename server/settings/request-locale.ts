@@ -2,15 +2,15 @@
 // Accept-Language (the client sends the locale it shows), else en-GB. Kept per request in an AsyncLocalStorage, so
 // any message made while answering (deep in a module, t() of shared/i18n/) is in that language without passing it
 // around. Work without a request (the reminders' ntfy messages) runs withLocale(await storedLocale(em)).
-import { AsyncLocalStorage } from 'node:async_hooks'
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
 import { acceptedLanguages, type LanguageSetting, type Locale, localeFromLanguages, setScopedLocale } from '../../shared/locale.ts'
+import { asyncContext } from '../platform/async-context.ts'
 import { personOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { languageSettingOf } from './settings.ts'
 
-const requestLocale = new AsyncLocalStorage<Locale>()
+const requestLocale = asyncContext<Locale>()
 
 setScopedLocale(() => requestLocale.getStore())
 

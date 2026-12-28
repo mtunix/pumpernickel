@@ -2,6 +2,7 @@
 // there were people to its first admin, and deleting a person's data from the device when they sign out.
 import { showStoredPreferences } from '../app/app-settings.ts'
 import { apiCacheName, forgetKept, forgetPersonal, legacyKeys, type Me, personalKey, setActivePerson, storage, takeLegacySettings } from '../common/person.ts'
+import { standalone } from '../common/standalone.ts'
 import * as idb from './idb.ts'
 import { type QueuedWrite, resumeSync, unloadQueue } from './queue.ts'
 
@@ -43,7 +44,7 @@ async function switchTo(me: Me | null) {
   setActivePerson(me)
   idb.setDatabasePerson(me?.id ?? null)
   showing = me?.id ?? null
-  if (me?.first) await moveLegacyData(me)
+  if (me?.first && !standalone) await moveLegacyData(me) // (without a server there is no before, and those names are anyone's)
   showStoredPreferences()
   if (!me) return
   resumeSync()

@@ -14,14 +14,20 @@
 const VERSION = '__VERSION__'
 const PRECACHE = __PRECACHE__
 const LAZY = __LAZY__
+const BASE = __BASE__ // where the app is: '/', or a folder with a slash at both ends (Vite's base)
 
-const SHELL = `shell-${VERSION}`
-const ASSETS = 'assets'
+// In front of every cache's name: '' in a server's app; the app without one may share its address, and so the caches,
+// with other sites, whose caches it never touches (docs/reference/standalone.md, "Names").
+const OWN = __OWN_NAMES__
+
+const SHELLS = `${OWN}shell-` // one per version
+const SHELL = SHELLS + VERSION
+const ASSETS = `${OWN}assets`
 const personHeader = 'X-Pumpernickel-Person'
 /** The cache of a person's API answers; none for a request without a person (or with an odd one). */
 function apiCache(request) {
   const person = request.headers.get(personHeader)
-  return person && /^[\w-]{1,64}$/.test(person) ? `api-${person}` : undefined
+  return person && /^[\w-]{1,64}$/.test(person) ? `${OWN}api-${person}` : undefined
 }
 const apiTimeout = 6000 // a bad connection falls back to the saved answer after this long
 const apiEntries = 400 // at most this many saved API answers (oldest go first)
@@ -33,7 +39,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) if (name.startsWith('shell-') && name !== SHELL) await caches.delete(name)
+      for (const name of await caches.keys()) if (name.startsWith(SHELLS) && name !== SHELL) await caches.delete(name)
       const assets = await caches.open(ASSETS)
       for (const request of await assets.keys()) if (!LAZY.includes(new URL(request.url).pathname)) await assets.delete(request)
       await self.clients.claim()
@@ -43,7 +49,15 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data === 'skipWaiting') self.skipWaiting()
+  if (event.data === 'skipWaitingUnseen') event.waitUntil(skipWaitingUnseen(event.source))
 })
+
+/** Takes over, which loads every open page of the app anew, unless someone may be looking at another one than asking. (The browser lists the address's pages, other sites' too.) */
+async function skipWaitingUnseen(asking) {
+  const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const inView = (page) => page.visibilityState === 'visible' && new URL(page.url).pathname.startsWith(BASE)
+  if (!pages.some((page) => inView(page) && page.id !== asking?.id)) await self.skipWaiting()
+}
 
 /** API answers worth keeping for offline: not downloads, not searches (the page searches its saved foods), not signing in. */
 function savable(url) {
@@ -67,8 +81,11 @@ self.addEventListener('fetch', (event) => {
     if (cache && savable(url)) event.respondWith(networkFirst(request, cache))
     return
   }
+  // The food packs of the app without a server (standalone/foods/): the products' are the site's to hand out.
+  if (url.pathname.startsWith(`${BASE}foods/`) && !PRECACHE.includes(url.pathname)) return
   // Every page's address (/, /training, /more/profile, see app/router.ts) is the app: index.html, offline too.
-  if (request.mode === 'navigate' && !PRECACHE.includes(url.pathname) && !LAZY.includes(url.pathname)) event.respondWith(fromShell('/index.html', request))
+  if (request.mode === 'navigate' && !PRECACHE.includes(url.pathname) && !LAZY.includes(url.pathname))
+    event.respondWith(fromShell(`${BASE}index.html`, request))
   else if (PRECACHE.includes(url.pathname)) event.respondWith(fromShell(url.pathname, request))
   else if (LAZY.includes(url.pathname)) event.respondWith(cacheFirst(request))
 })

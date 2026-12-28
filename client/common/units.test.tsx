@@ -6,7 +6,7 @@ import { portionLabel } from '../diary/AmountStep.tsx'
 import { App } from '../app/App.tsx'
 import { FoodsPage } from '../diary/FoodsPage.tsx'
 import { ProfilePage } from '../body/ProfilePage.tsx'
-import { WaistEntry } from '../body/WaistEntry.tsx'
+import { useWaist, WaistEntry } from '../body/WaistEntry.tsx'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
 import { buildTestFoodsDb } from '../testing/test-foods.ts'
 import { personalKey } from './person.ts'
@@ -15,6 +15,9 @@ import { TodayOverview } from '../today/TodayOverview.tsx'
 import { TrainingPage } from '../training/TrainingPage.tsx'
 import { detailsLabel, loadText, parseKg, recordGain, setLabel } from '../training/sets.ts'
 import { getUnits, kgPerLb, setUnits } from './units.ts'
+
+/** As Today has it, which loads the waist. */
+const Waist = (props: { date: string; save: (request: Promise<unknown>) => Promise<boolean> }) => <WaistEntry {...props} waist={useWaist(props.date)} />
 
 test('sets in lb: typed lb become exact kg, shown as lb again', () => {
   expect(parseKg('185', 'imperial')).toBe(185 * kgPerLb)
@@ -120,7 +123,7 @@ test('a weigh-in left as it shows in lb keeps its exact kg', async () => {
 test('a waist kept in the other unit can be saved again with the neck added, and keeps its exact cm', async () => {
   const api = startTestApi()
   const measure = async (date: string, neck: string) => {
-    const { unmount } = render(<WaistEntry date={date} save={(request) => request.then(() => true)} />)
+    const { unmount } = render(<Waist date={date} save={(request) => request.then(() => true)} />)
     await userEvent.click(await screen.findByRole('button', { name: 'Change waist' }))
     await userEvent.type(screen.getByRole('textbox', { name: /^Neck/ }), neck)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))

@@ -14,6 +14,7 @@ npm run commits:check  # the messages of the commits not on origin/dev yet (CLAU
 npm run hooks:install  # once per clone: check each commit's message as it is made
 npm run dev:server     # API on :3000 (DB in data/training.db)
 npm run dev:client     # UI on :5173, proxies /api to :3000
+npm run dev:standalone # the app without a server on :5174 (standalone.md; also build:, preview: and e2e:standalone)
 npm run screenshots    # the README's screenshots (docs/screenshots/), from made-up data
 npm run red-check      # the new and changed tests fail on the code of before the change
 node scripts/dev-instance.ts --seed  # a throwaway instance with made-up data, to look at (below)
@@ -42,7 +43,7 @@ is where HEAD left `--base <ref>` (`git merge-base HEAD <ref>`: `--base dev` che
 `dev` moved on), or the commit `--base-exact <ref>` names, as it is. Without either: `HEAD` while the working tree has
 changes not committed to tracked files, or untracked test files or helpers (checking what is about to be committed; any
 other untracked file counts for nothing), else `HEAD~1` (the last commit). It takes the test files (`*.test.ts`,
-`*.test.tsx`, not `e2e/`) added or changed between the base and the working tree, untracked ones too, or the files given
+`*.test.tsx`, not `e2e/` or `standalone/e2e/`) added or changed between the base and the working tree, untracked ones too, or the files given
 (in the repository); a renamed one (`git mv`, as `git diff -M` finds it) is compared with its old name. In a temporary
 git worktree of the base (`pumpernickel-red-check-*` in the temporary folder, locked with the reason `red-check pid
 <pid> start <start>`, its start in clock ticks after boot from `/proc/<pid>/stat`), with the checkout's `node_modules`
@@ -161,7 +162,9 @@ with Chromium's virtual authenticator; on devices of their own), `body`, `diary`
 `training` (last in it a skill, as that changes the plan). Locators are what a person sees (roles, labels, the English texts); waits are on what the page shows or on
 the server's answer, never a fixed time. Not covered: the camera (barcode scanning) and the food import (1.5 GB). CI
 runs them too, as the job `e2e` (`.github/workflows/ci.yml`; on a failure the report with each failed test's trace is
-kept as the artifact `playwright-report`).
+kept as the artifact `playwright-report`). The app without a server has journeys of its own, which CI runs as the jobs
+`e2e without a server` in Chromium (at the root of an address and in a folder), Firefox and WebKit, each on a machine of its own;
+one that fails is tried once more and listed as flaky if it passes then, with the trace of the first try as an artifact.
 
 **Licence check** (`scripts/check-licenses.ts`): reads only `package-lock.json` (no `node_modules` needed) and checks
 every package not marked `dev`, which is what ships (the server's dependencies and the client's, bundled by Vite; all
@@ -274,4 +277,5 @@ which the server reports in `GET /api/health` and More → About shows; any othe
 or `master`, on that commit: for `dev` it pushes `edge` and `sha-<commit>`; for `master` it runs the Dockerfile's test
 stage on each platform, pushes `X.Y.Z`, `X.Y`, `X` and `latest`, then tags the commit `vX.Y.Z` and creates the
 GitHub Release. A `master` whose `vX.Y.Z` is on another commit, or that is older than the newest release, fails and
-publishes nothing.
+publishes nothing. After the release it calls the Site workflow, which publishes the release's app without a server where the
+repository variable `SITE_URL` says ([Without a server](standalone.md), "Publishing"); unset, there is no such site.

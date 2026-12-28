@@ -35,12 +35,13 @@ const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
   'server/platform/orm.ts': { kinds: ['sql'], reason: '`select 1` to connect (health check, sqliteConnection): reads no table' },
   'server/platform/orm-sqlite.ts': {
     kinds: ['sql'],
-    reason: 'the SQLite driver itself (node:sqlite) and the schema it reads (pragma foreign_key_list): no rows',
+    reason: 'the connection of the SQLite driver (node:sqlite)',
   },
   'server/platform/owner.ts': {
     kinds: ['sql'],
     reason: "inTurn locks the person's own row in users (by its id, a lock MikroORM has no name for): reads nothing else",
   },
+  'server/platform/sqlite-driver.ts': { kinds: ['sql'], reason: 'the schema the SQLite driver reads (pragma foreign_key_list): no rows' },
   'server/platform/orm-types.ts': { kinds: ['sql'], reason: 'raw() only writes ±Infinity as a value (RealType); plainRows is a filtered query builder' },
   'server/export/export.ts': { kinds: ['sql'], reason: "raw() only quotes column names in a filtered query builder (applyFilters, the person's rows)" },
   'server/platform/legacy-schema.ts': {
@@ -54,9 +55,14 @@ const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
       "counts each table's rows of a file and runs SQLite's checks (the deploy's comparison): reads no row, writes nothing (query_only, or read-only beside a -wal)",
   },
   'server/food-data/database.ts': { kinds: ['sql'], reason: "foods.db, the reference foods: a file of its own, nobody's data" },
+  'server/food-data/database-writer.ts': { kinds: ['sql'], reason: "makes foods.db (reference foods, nobody's)" },
+  'server/food-data/database-file.ts': {
+    kinds: ['sql'],
+    reason: "makes the import's foods.db, copying a source from the last one (reference foods, nobody's)",
+  },
   'server/food-data/store.ts': { kinds: ['sql'], reason: "opens foods.db (reference foods, nobody's)" },
   'server/food-data/import.ts': { kinds: ['sql'], reason: "builds foods.db (reference foods, nobody's)" },
-  'server/food-data/country.ts': { kinds: ['sql'], reason: "the import job's country from instance_settings (the instance's, nobody's), read-only" },
+  'server/food-data/import-country.ts': { kinds: ['sql'], reason: "the import job's country from instance_settings (the instance's, nobody's), read-only" },
   'server/testing/test-databases.ts': { kinds: ['sql'], reason: 'tests only: empties and makes test databases (truncate, schemas, node:sqlite copies)' },
   'server/testing/test-pglite.ts': { kinds: ['sql'], reason: "tests only: the connection's PGlite, to save a copy of a migrated one (no rows)" },
 }

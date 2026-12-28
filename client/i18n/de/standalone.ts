@@ -1,0 +1,167 @@
+import type { Messages } from '../en/index.ts'
+
+export const standalone: Messages['standalone'] = {
+  starting: {
+    first: 'Wird auf diesem Gerät eingerichtet. Das dauert beim ersten Mal ein paar Sekunden.',
+    again: 'Deine Daten werden geöffnet …',
+  },
+  silent: {
+    title: 'Ein anderer Tab hat deine Daten',
+    text: 'Pumpernickel ist auch in einem anderen Tab oder Fenster offen, und der antwortet nicht. Öffne ihn kurz oder schließe ihn: Dann geht es hier von selbst weiter.',
+  },
+  homeScreen: {
+    title: 'Leg Pumpernickel zuerst auf den Home-Bildschirm',
+    why: 'Safari löscht, was du auf einer Website eingibst, wenn du sie sieben Tage lang nicht öffnest. Eine App auf dem Home-Bildschirm behält es. Sie fängt leer an, also mach das, bevor du etwas eingibst.',
+    steps: [
+      'Tippe in Safari auf „Teilen“. Wenn du es nicht siehst, tippe zuerst auf den Knopf mit den drei Punkten.',
+      'Wähle „Zum Home-Bildschirm“, dann „Hinzufügen“.',
+      'Öffne Pumpernickel vom Home-Bildschirm und mach dort weiter.',
+    ],
+  },
+  done: 'Was du eingibst, bleibt in diesem Browser auf diesem Gerät, und nur dort. Sichere ab und zu ein Backup unter Mehr → Daten. In einem privaten Fenster ist alles weg, sobald du es schließt.',
+  device: {
+    title: 'Auf diesem Gerät',
+    description:
+      'Alles, was du eingibst, bleibt in diesem Browser auf diesem Gerät. Es kann verloren gehen, wenn du die Browserdaten löschst, die App löschst oder das Gerät verlierst. Andere Kopien gibt es nur, wenn du Backups sicherst.',
+    mayBeCleared:
+      'Wenn auf einem Gerät der Platz ausgeht, löscht der Browser manchmal die Daten von Websites. Du kannst ihn bitten, deine zu behalten. Manche Browser fragen dich dann, ob das erlaubt ist.',
+    keep: 'Browser bitten, sie zu behalten',
+    kept: 'Der Browser behält deine Daten, auch wenn der Platz ausgeht.',
+    refused: 'Der Browser hat vorerst nicht zugestimmt. Oft tut er es, wenn du die App öfter benutzt oder installiert hast. Deine Daten bleiben, wo sie sind.',
+    install: 'Als App installieren',
+    safari: {
+      why: 'Safari löscht, was du hier eingegeben hast, wenn du Pumpernickel sieben Tage lang nicht öffnest. Eine App auf dem Home-Bildschirm behält es, fängt aber leer an. So nimmst du deine Daten mit:',
+      backup: 'Sichere ein Backup (weiter unten), mit „In Dateien sichern“.',
+      restore: 'Öffne Pumpernickel vom Home-Bildschirm, tippe auf „Ich habe ein Backup“ und wähle die Datei aus.',
+    },
+  },
+  cannotStart: {
+    title: 'Pumpernickel startet nicht',
+    notLoaded: 'Pumpernickel wurde nicht vollständig geladen. Prüfe deine Internetverbindung und versuche es noch einmal.',
+    noStorage:
+      'Dieses Fenster speichert keine Daten. Das ist in privaten Fenstern und alten Browsern so. Öffne Pumpernickel in einem normalen Fenster eines aktuellen Browsers.',
+    held: 'Ein anderes Fenster dieses Browsers hat deine Daten offen und gibt sie nicht frei. Schließe die anderen Fenster von Pumpernickel und versuche es noch einmal.',
+    other: 'Deine Daten ließen sich nicht öffnen. Gelöscht wurde nichts. Versuche es noch einmal; bleibt es so, starte den Browser neu.',
+    again: 'Noch einmal versuchen',
+    copy: 'Kopie deiner Daten sichern',
+    copyHint: 'Damit nichts verloren geht, was auch kommt. Ist die Kopie gesichert, kannst du hier ein Backup wiederherstellen.',
+    copied: (name) => `Kopie erstellt: ${name}. Sieh nach, ob die Datei da ist, und behalte sie: Was darin ist, lässt sich vielleicht noch retten.`,
+    startEmpty:
+      'Kein Backup? Dann kann Pumpernickel nur leer neu anfangen: Lösche in den Einstellungen deines Browsers die Daten dieser Website, auf einem iPhone oder iPad die App vom Home-Bildschirm. Behalte die Kopie.',
+    noCopy: 'Hier ist nichts, was sich sichern ließe.',
+    copyFailed: (why) => `Die Kopie ließ sich nicht sichern. (${why})`,
+  },
+  leftBehind: {
+    title: 'Eine Änderung wurde nicht gespeichert',
+    text: (why) => `Du hast sie gemacht, kurz bevor die App zuletzt geschlossen wurde. Brauchst du sie noch, mach sie noch einmal.${why ? ` (${why})` : ''}`,
+    ok: 'OK',
+  },
+  dataGone: {
+    title: 'Deine Daten sind nicht mehr hier',
+    text: 'In diesem Browser waren schon Daten von Pumpernickel, jetzt sind sie weg. Hast du sie nicht selbst gelöscht, war es wohl der Browser: Das kann passieren, wenn auf dem Gerät der Platz knapp wird. Hast du ein Backup, bringt es sie hier zurück.',
+  },
+  outdated: {
+    title: 'Pumpernickel wurde aktualisiert',
+    text: 'In diesem Browser läuft schon eine neuere Version. Lade diese Seite neu, um damit weiterzumachen. Es geht nichts verloren.',
+    reload: 'Neu laden',
+  },
+  unreachable: 'Open Food Facts ist nicht erreichbar. Prüfe deine Internetverbindung oder versuche es später noch einmal.',
+  foods: {
+    description: 'Was die Lebensmittelsuche außer deinen eigenen Lebensmitteln findet, für ein Land. Alles bleibt auf diesem Gerät.',
+    step: 'Was die Lebensmittelsuche außer deinen eigenen Lebensmitteln findet. Du kannst weitermachen, während es lädt, und später alles unter Mehr → Daten ändern.',
+    generic: 'Allgemeine Lebensmittel',
+    genericHere: (source, count) => `${count} Lebensmittel ohne Marke, aus: ${source}.`,
+    genericComing: 'Die allgemeinen Lebensmittel sind unterwegs.',
+    noGeneric: (country) => `Für ${country} gibt es keine: Nur Deutschland und einige englischsprachige Länder haben welche.`,
+    products: (country) => `Produkte für ${country}`,
+    productsHere: (count, date) => `${count} Produkte aus Open Food Facts, Stand ${date}.`,
+    offer: (count, size, room) =>
+      `${count} Produkte aus Open Food Facts, zum Suchen und Scannen ohne Verbindung: ${size} Download, etwa ${room} auf diesem Gerät. Sie durchsuchbar zu machen, dauert ein paar Minuten.`,
+    noProducts: (country) => `Für ${country} gibt es keine zum Herunterladen. Gescannte Barcodes werden online nachgeschlagen.`,
+    reading: 'Es wird nachgesehen, was es zum Herunterladen gibt…',
+    download: (size) => `${size} herunterladen`,
+    update: (size) => `Aktualisieren, ${size}`,
+    newer: (date) => `Es gibt eine neuere Version, Stand ${date}.`,
+    remove: 'Produkte entfernen',
+    confirmRemove: (country) =>
+      `Die Produkte für ${country} von diesem Gerät entfernen? Was du eingetragen hast, bleibt, und du kannst sie wieder herunterladen.`,
+    confirmSwitch: (to, from) => `Auf ${to} umstellen? Die Produkte für ${from} werden von diesem Gerät entfernt. Was du eingetragen hast, bleibt.`,
+    working: 'Lebensmittel-Download',
+    steps: { download: 'Wird heruntergeladen', fill: 'Produkte werden eingelesen', index: 'Wird durchsuchbar gemacht' },
+    removing: 'Produkte werden entfernt',
+    meanwhile: 'Das kann ein paar Minuten dauern. Du kannst die App solange benutzen, aber lass sie offen.',
+    problems: {
+      offline: 'Der Download konnte nicht beginnen: Es scheint keine Verbindung zu geben.',
+      gone: 'Die Datei ist nicht mehr oder noch nicht da. Versuche es später noch einmal.',
+      cutOff: 'Der Download ist abgebrochen.',
+      damaged: 'Der Download kam beschädigt an und wurde verworfen.',
+      noRoom: 'Auf diesem Gerät ist nicht genug Platz für die Produkte.',
+      interrupted: 'Die App wurde geschlossen, bevor die Produkte fertig waren.',
+      newer: 'Diese Lebensmittel sind für eine neuere Version der App. Lade sie neu und versuche es noch einmal.',
+      other: 'Beim Vorbereiten der Lebensmittel ist etwas schiefgegangen.',
+    },
+    stillHere: 'Die Produkte von vorher sind noch da.',
+    missing:
+      'Auf diesem Gerät sind keine Lebensmittel für dein Land. Produkte kannst du unter Mehr → Daten → Lebensmitteldatenbank herunterladen. Deine eigenen Lebensmittel, Barcodes (online nachgeschlagen) und Schnelleinträge gehen auch ohne.',
+    notHere: (country) => `Die Produkte für ${country} sind nicht auf diesem Gerät. Lade sie unter Mehr → Daten → Lebensmitteldatenbank herunter.`,
+    productsComing: 'Die Produkte werden heruntergeladen. Sobald sie fertig sind, findest du sie hier.',
+  },
+  packs:
+    'Die Produktdateien, die diese Seite anbietet, sind daraus gemachte Datenbanken unter derselben Lizenz: Du darfst sie frei herunterladen, nutzen und weitergeben.',
+  packFiles: 'Dateien und Lizenzen',
+  backup: {
+    title: 'Backup',
+    description:
+      'Eine Datei mit allem, was du eingetragen hast. Sichere ab und zu eine und bewahre sie auch woanders auf. So ziehst du auch auf ein anderes Gerät, in einen anderen Browser oder zu einer anderen Webadresse um. Die Lebensmitteldatenbank ist nicht dabei, die kannst du wieder herunterladen.',
+    last: (date) => `Letztes Backup: ${date}.`,
+    none: 'Noch kein Backup.',
+    newDays: (days) => `Seitdem ${days === 1 ? 'ein Tag' : `${days} Tage`} eingetragen.`,
+    save: 'Backup sichern',
+    saveFile: 'Datei sichern',
+    saved: (name) => `Backup erstellt: ${name}. Sieh nach, ob die Datei da ist, und bewahre eine Kopie auch woanders auf.`,
+    failed: (why) => `Das Backup ließ sich nicht sichern. (${why})`,
+    reminder: {
+      title: 'Zeit für ein Backup',
+      never: (days) => `Du hast ${days} Tage eingetragen, und sie sind nur in diesem Browser.`,
+      since: (days, date) => `Seit dem letzten am ${date} hast du ${days} Tage eingetragen, und sie sind nur in diesem Browser.`,
+      later: 'Später',
+    },
+    restore: {
+      title: 'Backup wiederherstellen',
+      description: 'Aus einer Datei, die du hier oder auf einem anderen Gerät gesichert hast. Du siehst, was darin ist, bevor sich etwas ändert.',
+      haveOne: 'Ich habe ein Backup',
+      file: 'Backup-Datei (.db)',
+      reading: 'Wird gelesen…',
+      restoring: 'Wird wiederhergestellt… Lass diese Seite offen.',
+      restore: 'Wiederherstellen',
+      inFile: 'In der Datei',
+      here: 'Jetzt hier',
+      nothing: 'Nichts eingetragen',
+      madeAt: (moment) => `Gesichert am ${moment}`,
+      days: (n, count) => `${count} ${n === 1 ? 'Tag' : 'Tage'}`,
+      sets: (n, count) => `${count} ${n === 1 ? 'Satz' : 'Sätze'}`,
+      entries: (n, count) => `${count} ${n === 1 ? 'Eintrag' : 'Einträge'} im Tagebuch`,
+      weighIns: (n, count) => `${count}-mal gewogen`,
+      newerHere: (date) => `Was du hier nach dem ${date} eingetragen hast, ist nicht in der Datei und dann weg.`,
+      nothingInFile: 'Was du hier eingetragen hast, ist nicht in der Datei und dann weg.',
+      fromServer:
+        'Diese Datei ist die Datenbank eines Servers. Wurde sie kopiert, während der Server lief, können die neuesten Einträge fehlen: Prüfe oben den letzten Tag. In einer Datei vom Backup-Befehl des Servers sind alle.',
+      otherFoods: (to, from) =>
+        `Die Lebensmittelsuche wechselt auf ${to}. Heruntergeladene Produkte für ${from} werden von diesem Gerät entfernt; die für ${to} kannst du unter Mehr → Daten herunterladen.`,
+      confirmTitle: 'Ersetzen, was hier ist?',
+      confirmText: 'Alles hier wird durch den Inhalt der Datei ersetzt. Willst du behalten, was hier ist, sichere davon zuerst ein Backup.',
+      unreadable: (why) => `Die Datei ließ sich nicht lesen. (${why})`,
+      failed: (why) => `Das Backup ließ sich nicht wiederherstellen. Deine Daten sind, wie sie waren. (${why})`,
+      refused: {
+        notABackup: 'Das ist kein Backup von Pumpernickel. Ein Backup endet auf .db; die Downloads als JSON und CSV lassen sich nicht wiederherstellen.',
+        damaged: 'Diese Datei ist beschädigt und wurde nicht wiederhergestellt. Versuche es mit einer anderen Kopie oder einem älteren Backup.',
+        newer: 'Dieses Backup ist von einer neueren Version von Pumpernickel. Aktualisiere zuerst die App: Schließe sie überall und öffne sie neu.',
+        older: 'Diese Datei ist von einer sehr alten Version von Pumpernickel. Öffne sie einmal mit einem neueren Server und stelle sie dann hier wieder her.',
+        noRoom: (size) =>
+          `Auf diesem Gerät ist nicht genug Platz: Dafür braucht es ${size}. Am meisten belegen heruntergeladene Produkte für die Lebensmittelsuche; du kannst sie unter Mehr → Daten entfernen.`,
+        people: (people) => `In dieser Datei sind die Daten von ${people} Personen. Die App ohne Server ist für eine, darum geht das hier nicht.`,
+      },
+    },
+  },
+  downloads: 'Für eine Tabelle oder ein anderes Programm. Zurück nach Pumpernickel kommen deine Daten nur mit einem Backup, nicht hiermit.',
+}

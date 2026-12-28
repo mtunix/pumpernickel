@@ -32,6 +32,11 @@ export const app = {
     account: 'Name, password, signed-in devices, your data',
     users: 'Invite people, reset links, accounts',
   },
+  /** Without a server (standalone/): neither imports nor reminders. */
+  moreOnDevice: {
+    data: 'Where your data is, backup',
+    settings: 'Language, units, theme, rest timer …',
+  },
   /** With AUTH=header (the proxy in front signs people in): no password, devices, invites or reset links here. */
   moreByProxy: {
     account: 'Name, your data',

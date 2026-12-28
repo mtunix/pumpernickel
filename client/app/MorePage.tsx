@@ -2,6 +2,7 @@ import { Apple, CalendarDays, ChevronRight, CircleUserRound, HardDriveDownload, 
 import { Card } from '@/components/ui/card'
 import { useMe } from '../accounts/account.ts'
 import { SignOutButton } from '../accounts/SignOutButton.tsx'
+import { standalone } from '../common/standalone.ts'
 import { useT } from '../i18n/index.ts'
 import type { MorePageName } from './router.ts'
 
@@ -43,6 +44,11 @@ export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {
   // Signed in: on the app's page (accounts) or by the proxy in front (header).
   const accounts = me?.auth === 'accounts' || me?.auth === 'header'
   const admin = accounts && me.role === 'admin'
+  const descriptionOf = (page: Entry['page']) => {
+    if (page === 'users' && me?.auth === 'header') return t.app.moreByProxy.users
+    if (standalone && (page === 'data' || page === 'settings')) return t.app.moreOnDevice[page]
+    return t.app.moreDescriptions[page]
+  }
   return (
     <div className="flex flex-col gap-4">
       {accounts && (
@@ -87,9 +93,7 @@ export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {
                       <Icon className="size-5 text-primary" aria-hidden />
                       <span className="flex flex-1 flex-col">
                         <span className="font-medium">{t.app.morePages[page]}</span>
-                        <span className="text-sm text-muted-foreground">
-                          {page === 'users' && me?.auth === 'header' ? t.app.moreByProxy.users : t.app.moreDescriptions[page]}
-                        </span>
+                        <span className="text-sm text-muted-foreground">{descriptionOf(page)}</span>
                       </span>
                       <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
                     </button>

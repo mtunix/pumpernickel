@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { App } from './App.tsx'
 import { cancelAdding, useAccount } from '../accounts/account.ts'
+import { standalone } from '../common/standalone.ts'
 import { useT } from '../i18n/index.ts'
 import { InvitePage, LinkPage, ResetPage, SetupPage, SignInPage } from './pages.ts'
 import { usePathname } from './router.ts'
@@ -24,6 +25,8 @@ function Page() {
   const account = useAccount()
   const path = usePathname()
   const t = useT()
+  // Without a server nobody signs in: no link leads to those pages, and the person is always known.
+  if (standalone) return account.status === 'signedIn' ? <App key={account.me.id} /> : null
   if (path === '/setup/admin') return <SetupPage />
   if (path === '/login/link') return <LinkPage />
   if (path === '/invite') return <InvitePage />

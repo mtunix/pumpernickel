@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { useMe } from '../accounts/account.ts'
 import { loadSettings } from './app-settings.ts'
 import { useT } from '../i18n/index.ts'
+import { LostChanges } from './LostChanges.tsx'
 import { MorePage } from './MorePage.tsx'
 import {
   AboutPage,
@@ -23,11 +24,13 @@ import {
   WelcomePage,
 } from './pages.ts'
 import { setupNeeded } from '../setup/setup-check.ts'
-import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute } from './router.ts'
+import { currentPath, navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute } from './router.ts'
 import { SwitcherButton } from '../accounts/Switcher.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from '../today/TodayOverview.tsx'
 import { useToday } from './today.ts'
+import { fileUrl } from '../common/base.ts'
+import { standalone } from '../common/standalone.ts'
 
 const tabs = [
   { name: 'today', icon: House },
@@ -53,7 +56,7 @@ export function App() {
   useEffect(() => {
     loadSettings()
     setupNeeded().then((needed) => {
-      if (needed && window.location.pathname !== '/welcome') navigate({ tab: 'welcome' }, { replace: true })
+      if (needed && currentPath() !== '/welcome') navigate({ tab: 'welcome' }, { replace: true })
     })
   }, [])
 
@@ -91,7 +94,7 @@ export function App() {
               <ChevronLeft />
             </Button>
           ) : (
-            <img src="/icons/icon.svg" alt="" className="size-8 shrink-0" />
+            <img src={fileUrl('icons/icon.svg')} alt="" className="size-8 shrink-0" />
           )}
           <h1 className="font-semibold">{title}</h1>
           {me?.auth === 'accounts' && <SwitcherButton me={me} />}
@@ -132,6 +135,7 @@ export function App() {
           {tab === 'more' && morePage === 'users' && <UsersPage />}
         </Suspense>
       </main>
+      {standalone && <LostChanges />}
       <nav
         aria-label={t.app.mainNav}
         className="main-nav fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg"

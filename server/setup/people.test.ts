@@ -3,7 +3,7 @@
 // database.
 import request from 'supertest'
 import { createApp } from '../app.ts'
-import { startDatabase, startUser } from '../db.ts'
+import { startDatabase, startUser } from '../start.ts'
 import { userEm } from '../platform/owner.ts'
 import { getInstanceSetting, setSetting } from '../settings/settings.ts'
 import { signedInCookie, testDatabase } from '../testing/test-databases.ts'

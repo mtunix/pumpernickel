@@ -1,17 +1,34 @@
 // What the setup's steps are made of: a step's card and the big tick boxes.
+import { useEffect, useRef } from 'react'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { useT } from '../../i18n/index.ts'
 
-/** A step's card: title, a line on it, its content and, at the bottom, its main button and "Skip". */
-export function StepCard(props: { title: string; description?: React.ReactNode; children?: React.ReactNode; action?: React.ReactNode; onSkip?: () => void }) {
+/**
+ * A step's card: title, a line on it, its content and, at the bottom, its main button and "Skip". The title takes the
+ * focus, which the button of the card before had; not the setup's first card's.
+ */
+export function StepCard(props: {
+  first?: boolean
+  title: string
+  description?: React.ReactNode
+  children?: React.ReactNode
+  action?: React.ReactNode
+  onSkip?: () => void
+}) {
   const t = useT().setup
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!props.first) heading.current?.focus({ preventScroll: true })
+  }, [props.first, props.title])
   return (
     <Card role="region" aria-label={props.title}>
       <CardHeader>
-        <h2 className="font-heading text-lg font-semibold">{props.title}</h2>
+        <h2 ref={heading} tabIndex={-1} className="font-heading text-lg font-semibold outline-none">
+          {props.title}
+        </h2>
         {props.description && <CardDescription>{props.description}</CardDescription>}
       </CardHeader>
       {props.children && <CardContent className="flex flex-col gap-4">{props.children}</CardContent>}

@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useT } from '../../i18n/index.ts'
+import { fileUrl } from '../../common/base.ts'
 
 /** The page: the app's icon and name above one card with a title. */
 export function SignInFrame(props: { title: string; description?: string; children: React.ReactNode }) {
@@ -12,7 +13,7 @@ export function SignInFrame(props: { title: string; description?: string; childr
     <div className="min-h-svh bg-muted">
       <main className="mx-auto flex w-full max-w-sm flex-col gap-6 px-4 pt-[calc(3rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <div className="flex items-center justify-center gap-2">
-          <img src="/icons/icon.svg" alt="" className="size-10" />
+          <img src={fileUrl('icons/icon.svg')} alt="" className="size-10" />
           <span className="font-heading text-xl font-semibold">Pumpernickel</span>
         </div>
         <Card role="region" aria-label={props.title}>

@@ -97,7 +97,8 @@ The app keeps working without a connection to the server (no network, VPN down, 
 - **Updates after a deploy**: the browser checks `/sw.js` on every start (and the app every hour and whenever it comes
   back to the front). A new build has a new version, so a new worker installs in the background. If the app is open,
   "A new version of the app is ready — Reload" appears; otherwise the waiting version takes over on the next launch
-  (the page reloads itself right away). Queued changes survive the reload. Old shell caches are deleted then.
+  (the page reloads itself right away). Taking over reloads every open page of the app, so it doesn't by itself while
+  another one is in view: that launch shows "Reload" too. Queued changes survive the reload. Old shell caches are deleted then.
 - **HTTP caching** (`server/platform/client.ts`): `/assets/*` (Vite puts the content's hash in each name, so a new build has
   new names) is `Cache-Control: public, max-age=31536000, immutable`. Everything else keeps its name across builds and
   is `no-cache`, so the browser and any proxy ask again each time (a 304 with the ETag when unchanged): `index.html`

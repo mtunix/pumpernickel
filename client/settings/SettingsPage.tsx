@@ -9,6 +9,7 @@ import { formatShortDay, formatTime, localToday } from '../common/dates.ts'
 import { type LanguageSetting, localeNames, useLanguageSetting, useT } from '../i18n/index.ts'
 import { unitsExample } from '../setup/WelcomePage.tsx'
 import { keptOfPerson, sameActivePerson } from '../common/person.ts'
+import { standalone } from '../common/standalone.ts'
 import { MealNamesCard } from '../diary/MealNamesCard.tsx'
 import { RemindersCard } from '../reminders/RemindersCard.tsx'
 import { useDarkMode, useThemeId } from '../common/theme.ts'
@@ -19,7 +20,7 @@ import { restTimers } from '../../shared/training/rest.ts'
 
 /**
  * More → Settings, a card each: language & format, units, theme and rest timer, saved with the tap that chooses; the
- * meal names and the reminders, which are typed, with a Save of their own.
+ * meal names and the reminders, which are typed, with a Save of their own. (Reminders are a server's: it sends them.)
  */
 export function SettingsPage() {
   return (
@@ -29,7 +30,7 @@ export function SettingsPage() {
       <ThemeSection />
       <RestTimerSection />
       <MealNamesCard />
-      <RemindersCard />
+      {!standalone && <RemindersCard />}
     </div>
   )
 }

@@ -1,28 +1,18 @@
 import express from 'express'
 import { rateLimit, type Options as RateLimitGroup } from 'express-rate-limit'
-import { registerActivityRoutes } from './activities/activities.routes.ts'
-import { registerAdaptiveRoutes } from './energy/adaptive.routes.ts'
-import { registerBodyRoutes } from './body/body.routes.ts'
-import { registerComboRoutes } from './diary/combos.routes.ts'
-import { registerDiaryRoutes } from './diary/diary.routes.ts'
-import { yourFoodsHook } from './diary/your-foods.ts'
-import { registerRecipeRoutes } from './diary/recipes.routes.ts'
-import { registerEnergyRoutes } from './energy/energy.routes.ts'
-import { startUser } from './db.ts'
-import { registerExportRoutes } from './export/export.routes.ts'
-import { currentFoodCountry, envFoodCountry } from './food-data/country.ts'
-import { registerFoodCountryRoutes } from './food-data/country.routes.ts'
+import { startUser } from './start.ts'
 import { registerFoodImportRoutes } from './food-data/import-runner.routes.ts'
-import { registerFoodRoutes, type FoodOptions } from './food-data/foods.routes.ts'
+import { registerFeatures } from './features.ts'
+import type { FoodOptions } from './food-data/foods.routes.ts'
+import { openFoodsStore } from './food-data/store.ts'
 import { registerOntImportRoutes } from './import-ont/import.routes.ts'
-import { registerNutritionHistoryRoutes } from './energy/nutrition-history.routes.ts'
 import type { Orm } from './platform/orm.ts'
 import { answerErrors } from './platform/errors.ts'
 import { jsonBody } from './platform/json-body.ts'
 import { idempotency } from './platform/idempotency.ts'
 import { withSecurityHeaders } from './platform/headers.ts'
 import { registerReminderRoutes } from './reminders/reminders.routes.ts'
-import { firstUserOfRequest, ormContext, requestEm, type UserOfRequest } from './platform/request-em.ts'
+import { firstUserOfRequest, ormContext, type UserOfRequest } from './platform/request-em.ts'
 import { requirePerson } from './auth/guards.ts'
 import { asUser } from './platform/owner.ts'
 import { normalUsername } from './platform/users.ts'
@@ -34,26 +24,15 @@ import { headerSignIn } from './auth/header.ts'
 import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth/oidc.ts'
 import { registerPasskeyFlowRoutes, registerPasskeyRoutes } from './auth/passkeys.ts'
 import { registerPinRoutes, registerSwitchRoutes } from './auth/switch.ts'
-import { deviceSessions, personIdOf } from './auth/sessions.ts'
+import { personIdOf } from './auth/request-auth.ts'
+import { deviceSessions } from './auth/sessions.ts'
 import { apiTokens, registerApiTokenRoutes, tokenRefuses, tokenScope } from './auth/api-tokens.ts'
 import { signInLimits } from './auth/limits.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './platform/rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './settings/request-locale.ts'
-import { registerAppSettingsRoutes, type SettingsOptions } from './settings/settings.routes.ts'
-import { registerSetupRoutes } from './setup/setup.routes.ts'
-import { registerSupplementRoutes } from './supplements/supplements.routes.ts'
-import { registerBandRoutes } from './training/bands.routes.ts'
-import { registerGymRoutes } from './training/gyms.routes.ts'
-import { registerExerciseRoutes } from './training/exercises.routes.ts'
-import { registerLogRoutes } from './training/log.routes.ts'
-import { trainingDates } from './training/index.ts'
-import { registerPlanRoutes } from './training/plan.routes.ts'
-import { registerRecordRoutes } from './training/records.routes.ts'
-import { registerSettingRoutes } from './training/setting.routes.ts'
-import { registerSkillRoutes } from './training/skills.routes.ts'
+import type { SettingsOptions } from './settings/settings.routes.ts'
 import { appVersion } from './platform/version.ts'
-import { registerWaistRoutes } from './body/waist.routes.ts'
 import { t } from '../shared/i18n/index.ts'
 
 export type AppOptions = {
@@ -160,35 +139,11 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   registerPeopleRoutes(app, signInRoutes) // the admin's management of people: /api/admin, admins only
   app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice (per person)
 
-  registerExportRoutes(app)
-  registerExerciseRoutes(app)
-  registerPlanRoutes(app)
-  registerLogRoutes(app)
-  registerRecordRoutes(app)
-  registerSettingRoutes(app)
-  registerSkillRoutes(app)
-  registerBandRoutes(app)
-  registerGymRoutes(app)
-  registerBodyRoutes(app)
-  registerActivityRoutes(app)
-  registerEnergyRoutes(app)
-  // The food country: stored in the app, else FOOD_COUNTRY (foods.envCountry), else Germany; asked per request.
-  const countryDefault = envFoodCountry(foods.envCountry)
-  registerFoodCountryRoutes(app, countryDefault)
-  const country = async () => (await currentFoodCountry(requestEm(), countryDefault)).country
-  const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(), country, ...foods })
+  const { country } = registerFeatures(app, { foods: { store: openFoodsStore(foods.dbPath), ...foods }, languageChanged: options.languageChanged })
+  // What only a server has (features.ts: the app without one runs the features alone).
   registerFoodImportRoutes(app, foods.importRunner, country)
-  registerDiaryRoutes(app, { refFood })
-  registerRecipeRoutes(app, { refFood })
-  registerComboRoutes(app, { refFood })
-  registerAdaptiveRoutes(app)
-  registerNutritionHistoryRoutes(app)
   registerOntImportRoutes(app)
-  registerWaistRoutes(app)
-  registerSupplementRoutes(app, { trainingDates })
   registerReminderRoutes(app, { fetch: foods.fetch })
-  registerSetupRoutes(app, { foodsStatus })
-  registerAppSettingsRoutes(app, { languageChanged: options.languageChanged })
 
   app.use(answerErrors({ log: options.log, tables: orm.getMetadata() })) // what a route didn't answer itself (platform/errors.ts)
 

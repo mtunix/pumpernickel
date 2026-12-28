@@ -24,6 +24,8 @@ One file per part, in this order:
 - [Diary](reference/diary.md): meals, your foods, entries, quick adds, recipes and combos, and their routes.
 - [Barcode scanning](reference/barcode-scanning.md): the camera view, reading codes and looking them up.
 - [Offline](reference/offline.md): the service worker, the queue of changes and the caching headers.
+- [Without a server](reference/standalone.md): the app that runs in the browser alone: the worker in place of the
+  server, its database, its address and its tests.
 - [Reminders](reference/reminders.md): the ntfy push reminders.
 - [Accounts and sign-in](reference/accounts.md): ways to sign in, roles, devices and sessions, API tokens, links,
   passkeys, the switcher, security headers, the API of signing in and the app's pages for it.

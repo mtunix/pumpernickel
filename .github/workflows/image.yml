@@ -9,7 +9,7 @@
 #
 # Jobs: prepare (CI result, version check, metadata) -> build (amd64 + arm64; on master the tests first; push by
 #       digest) -> merge (manifest list, provenance attestation) -> scan (Trivy, per platform) and release (master
-#       only: git tag, then GitHub Release)
+#       only: git tag, then GitHub Release) -> site (the app without a server, if the variable SITE_URL is set)
 #
 # workflow_run takes this file from the default branch (master), whichever branch CI ran on: a change to it takes
 # effect once it is on master. To retry a failed run, re-run its jobs (same commit, same event).
@@ -478,3 +478,18 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" --verify-tag --generate-notes --title "Pumpernickel $TAG"
+
+  # The release's app without a server on its site, with the foods the site has. Called from here because a release made
+  # with GITHUB_TOKEN starts no workflow. (Off until the repository variable SITE_URL is set: site.yml.)
+  site:
+    if: needs.prepare.outputs.release == 'true' && vars.SITE_URL != ''
+    needs: [prepare, release]
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/site.yml
+    with:
+      foods: keep
+      release: v${{ needs.prepare.outputs.version }}

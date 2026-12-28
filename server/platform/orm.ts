@@ -67,13 +67,13 @@
 //   raw-sql.test.ts fails on all of these outside its allow-list of files, each with its reason.
 import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platform } from '@mikro-orm/core'
-import { Migrator } from '@mikro-orm/migrations'
+import { MikroORM, type Options } from '@mikro-orm/core'
+import type { Migrator } from '@mikro-orm/migrations'
 import { SqlitePlatform, type AbstractSqlDriver } from '@mikro-orm/sql'
 import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
-import { NodeSqliteDialect, NodeSqliteDriver, writeAhead, type SqliteOpen } from './orm-sqlite.ts'
-import { OwnedEntityManager, OwnerCheck, ownerFilter } from './owner.ts'
-import { entities, ownedEntities } from '../entities.ts'
+import { commonOptions } from './orm-options.ts'
+import { NodeSqliteDialect, writeAhead, type SqliteOpen } from './orm-sqlite.ts'
+import { TrainingSqliteDriver } from './sqlite-driver.ts'
 
 /** Where the SQLite file is without DB_PATH: from the working folder. */
 const defaultSqlitePath = 'data/training.db'
@@ -110,40 +110,13 @@ export type Orm = MikroORM<AbstractSqlDriver>
 const migrationsPath = (kind: DatabaseConfig['kind']) => join(import.meta.dirname, '..', 'migrations', kind === 'sqlite' ? 'sqlite' : 'postgres')
 
 /**
- * What only Postgres needs, set here once for all entities (SQLite has no collation "C" and no TRIM(BOTH FROM …)):
- * - every text column is COLLATE "C": compared and ordered byte by byte, as SQLite's BINARY does, whatever the
- *   database's own collation is. So ORDER BY name, min(), unique names and comparisons come out as in SQLite (with a
- *   language's collation "b" < "B" < "c", and the order would change with the server's locale);
- * - a CHECK's trim(x) is written as TRIM(BOTH FROM x), the same function, which is how Postgres hands it back: else the
- *   drift check and every new migration would see the CHECK as changed.
- */
-function forPostgres(storage: MetadataStorage, platform: Platform) {
-  if (platform instanceof SqlitePlatform) return
-  for (const meta of storage.getAll().values()) {
-    for (const prop of meta.props) if (prop.kind === ReferenceKind.SCALAR && prop.columnTypes?.[0] === 'text') prop.collation = 'C'
-    for (const check of meta.checks)
-      if (typeof check.expression === 'string') check.expression = check.expression.replace(/\btrim\((\w+)\)/g, 'TRIM(BOTH FROM $1)')
-  }
-}
-
-/**
- * What both databases share: the entities, the migrations (one folder per database, made from the same entities).
- * Tests and scripts/migrations.ts add other drivers (PGlite) to it.
+ * What both databases share: the common options (orm-options.ts) and the migrations (one folder per database, made from
+ * the same entities). Tests and scripts/migrations.ts add other drivers (PGlite) to it.
  */
 export function baseOptions(kind: DatabaseConfig['kind']) {
   const path = migrationsPath(kind)
   return {
-    entities,
-    // Every query of someone's data only theirs, every new row theirs (owner.ts).
-    // (A SqlEntityManager for both drivers: its type wants each driver's own subclass of it, which adds nothing used here.)
-    entityManager: OwnedEntityManager as never,
-    filters: { owner: ownerFilter(ownedEntities) },
-    // Not a join to every referenced row to apply its filter (a set's exercise, a diary entry's food): each table has
-    // its own user_id, which the filter checks; the joins only cost time (the history of 8 weeks took twice as long).
-    autoJoinRefsForFilters: false,
-    subscribers: [new OwnerCheck()],
-    extensions: [Migrator],
-    discovery: { afterDiscovered: forPostgres },
+    ...commonOptions(),
     migrations: {
       path,
       pathTs: path,
@@ -164,7 +137,7 @@ export function baseOptions(kind: DatabaseConfig['kind']) {
 export function sqliteOptions(path: string, open: SqliteOpen = path) {
   return {
     ...baseOptions('sqlite'),
-    driver: NodeSqliteDriver,
+    driver: TrainingSqliteDriver,
     dbName: path,
     driverOptions: new NodeSqliteDialect(open),
   } satisfies Partial<Options>

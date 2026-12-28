@@ -29,7 +29,7 @@ test('shows a dry run of an ONT export, then imports it', async () => {
   expect((await api.get('/api/days/2026-10-06/status')).body.complete).toBe(true)
 })
 
-test("dates of another year say it: an export is often years old", async () => {
+test('dates of another year say it: an export is often years old', async () => {
   vi.setSystemTime(new Date('2027-01-02T12:00:00'))
   startTestApi()
   render(<DataPage />)

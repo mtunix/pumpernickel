@@ -6,7 +6,7 @@ import { rateLimit, type Options } from 'express-rate-limit'
 import type { Orm } from '../platform/orm.ts'
 import type { SignInOptions } from './answers.ts'
 import { knownDevice } from './known-devices.ts'
-import { personIdOf } from './sessions.ts'
+import { personIdOf } from './request-auth.ts'
 
 /**
  * Marks a route of a signed-in person: only a wrong password counts there (res.locals.wrongPassword, set where one is

@@ -3,15 +3,15 @@ import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useMe } from '../accounts/account.ts'
 import { api } from '../common/api.ts'
 import { usePageData } from '../common/page-data.ts'
 import type { FoodCountrySetting, FoodStatus } from '../diary/diary-types.ts'
 import { formatMomentDate } from '../common/dates.ts'
 import { countryName, mismatchText } from './food-data-text.ts'
+import { FoodCountrySelect } from './FoodCountrySelect.tsx'
 import { FoodImportPanel, useFoodImport } from './FoodImport.tsx'
-import { getLocale, useT } from '../i18n/index.ts'
+import { useT } from '../i18n/index.ts'
 import { formatCount, formatNumber } from '../common/units.ts'
 
 /** A count with its noun, from the texts: count(3, t.products) → "3 products". */
@@ -65,10 +65,6 @@ export function FoodDatabaseCard() {
   const mismatch = status && mismatchText(status.country, status.databaseCountry)
   const problem = status?.databaseMissing ? text.missing : mismatch
   const importedAt = status?.importedAt ? formatMomentDate(status.importedAt) : null
-  const options = (setting?.countries ?? [])
-    .map((country) => ({ code: country.code, name: countryName(country, true) }))
-    .sort((a, b) => a.name.localeCompare(b.name, getLocale()))
-
   return (
     <Card>
       <CardHeader>
@@ -77,23 +73,13 @@ export function FoodDatabaseCard() {
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
         {setting && (
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="food-country" className="font-medium">
-              {text.countryLabel}
-            </label>
-            <NativeSelect id="food-country" value={setting.code} disabled={!admin} onChange={(e) => pick(e.target.value)}>
-              {options.map((country) => (
-                <NativeSelectOption key={country.code} value={country.code}>
-                  {country.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+          <FoodCountrySelect setting={setting} disabled={!admin} onPick={pick}>
             {(saved || settingRead.error) && (
               <span role="status" className="text-muted-foreground">
                 {settingRead.error || t.common.saved}
               </span>
             )}
-          </div>
+          </FoodCountrySelect>
         )}
         {switchTo && (
           <div role="group" aria-label={text.switchGroup} className="flex flex-col gap-2 rounded-lg border p-2.5">

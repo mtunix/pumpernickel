@@ -16,8 +16,10 @@ import { ChoiceRow, StepCard } from './steps/step-parts.tsx'
 import { WelcomeStep } from './steps/WelcomeStep.tsx'
 import { YouStep } from './steps/YouStep.tsx'
 import { TrainingStep } from './steps/TrainingStep.tsx'
-import { FoodStep } from './steps/FoodStep.tsx'
+import { FoodPacksStep, FoodStep } from './steps/FoodStep.tsx'
 import { DoneStep } from './steps/DoneStep.tsx'
+import { fileUrl } from '../common/base.ts'
+import { standalone } from '../common/standalone.ts'
 
 type Step = 'welcome' | 'uses' | 'you' | 'training' | 'food' | 'done'
 
@@ -50,7 +52,8 @@ export function WelcomePage({ today }: { today: string }) {
   const setupRead = usePageData<Setup>('/api/setup')
   const setup = setupRead.data
   const uses = picked ?? setup?.uses ?? { training: true, nutrition: true } // as chosen here, else in an earlier try
-  const instanceSteps = setup?.instanceSteps === true // (not known yet: none; the food step comes after the others)
+  // (not known yet: none; the food step comes after the others)
+  const instanceSteps = setup?.instanceSteps === true
   const steps = stepsFor(uses, instanceSteps)
   const index = steps.indexOf(step)
 
@@ -70,7 +73,7 @@ export function WelcomePage({ today }: { today: string }) {
     <div className="min-h-svh bg-muted">
       <header className="sticky top-0 z-10 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-3">
-          <img src="/icons/icon.svg" alt="" className="size-8 shrink-0" />
+          <img src={fileUrl('icons/icon.svg')} alt="" className="size-8 shrink-0" />
           <ol aria-label={t.stepOf(index + 1, steps.length)} className="flex flex-1 justify-center gap-1.5">
             {steps.map((s, i) => (
               <li key={s} className={cn('size-2 rounded-full bg-border', i <= index && 'bg-primary')} />
@@ -86,7 +89,8 @@ export function WelcomePage({ today }: { today: string }) {
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 pt-4 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-        {step === 'welcome' && <WelcomeStep onNext={next} />}
+        {/* (Without a server the step may say that there was data before: known first, as that would push it down.) */}
+        {step === 'welcome' && !(standalone && setupRead.loading) && <WelcomeStep empty={setup?.needed === true} onNext={next} />}
         {step === 'uses' && (
           <UsesStep
             uses={uses}
@@ -108,7 +112,7 @@ export function WelcomePage({ today }: { today: string }) {
         )}
         {step === 'you' && <YouStep today={today} onNext={next} />}
         {step === 'training' && <TrainingStep onNext={next} />}
-        {step === 'food' && <FoodStep setup={setup} onNext={next} onImported={setupRead.reload} />}
+        {step === 'food' && (standalone ? <FoodPacksStep onNext={next} /> : <FoodStep setup={setup} onNext={next} onImported={setupRead.reload} />)}
         {step === 'done' && <DoneStep uses={uses} onDone={finish} />}
       </main>
     </div>

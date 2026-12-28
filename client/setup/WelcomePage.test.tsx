@@ -218,3 +218,18 @@ test("a member's setup: their own steps, not the instance's (no food data step);
   await click(await step('Welcome'), /Get started/)
   expect(await screen.findByRole('list', { name: 'Step 2 of 6' })).toBeInTheDocument()
 })
+
+test('each new step has the focus on its title, so that a screen reader goes on from there; the first is left alone', async () => {
+  startTestApi()
+  render(<WelcomePage today="2026-12-16" />)
+  const heading = async (title: string) => within(await step(title)).getByRole('heading', { name: title })
+  expect(await heading('Welcome')).not.toHaveFocus()
+  await click(await step('Welcome'), /Get started/)
+  expect(await heading('What is it for?')).toHaveFocus()
+  await click(await step('What is it for?'), /Next/)
+  await click(await step('About you'), 'Skip this step')
+  const training = await step('Your training')
+  await userEvent.click(within(training).getByRole('radio', { name: /^Bodyweight at home/ }))
+  await click(training, 'Use this plan')
+  expect(await heading('Your plan')).toHaveFocus() // (the same step, another card)
+})

@@ -5,12 +5,11 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../platform/owner.ts'
 import { normalUsername, User, usernameLength, usernameProblem, type UserRow } from '../platform/users.ts'
-import { getInstanceSetting } from '../settings/index.ts'
 import type { LinkProblem } from './links.ts'
 import type { OidcProvider } from './oidc.ts'
 import { passwordLength, passwordProblem } from './passwords.ts'
 import type { RedeemProblem } from './redeem.ts'
-import { signInMethods, type AuthSettings } from './settings.ts'
+import type { AuthSettings } from './settings.ts'
 
 export type SignInOptions = {
   settings: AuthSettings
@@ -39,29 +38,6 @@ export type SignInOptions = {
 
 /** A display name: trimmed, 1 to 100 characters. */
 export const displayNameLength = 100
-
-/**
- * The person as GET /api/me (and a sign-in) answers. hasPassword: they have a password and it is a way in now;
- * hasPin: they set a PIN for the account switcher (AUTH=accounts only).
- */
-export async function me(em: EntityManager, userId: string, settings: AuthSettings) {
-  const user = await em.findOneOrFail(User, { id: userId })
-  // first: whether this is the account the migration to accounts gave every row there was (db.ts keeps its id): what
-  // a device kept from before there were accounts (its offline queue, saved answers, settings) is theirs, and moves
-  // to them on the device (client/offline/person-data.ts), never to anyone else, an admin included.
-  const owner = await getInstanceSetting<string>(em, 'device_data_owner')
-  return {
-    id: user.id,
-    username: user.username,
-    displayName: user.displayName,
-    role: user.role,
-    first: owner === user.id,
-    auth: settings.mode,
-    methods: signInMethods(settings),
-    hasPassword: settings.mode === 'accounts' && settings.passwordLogin && !!user.passwordHash,
-    hasPin: settings.mode === 'accounts' && !!user.switchPinHash,
-  }
-}
 
 /**
  * The answer of a route of signing in that settings' mode has not: 404 with why (AUTH=none: nobody signs in;

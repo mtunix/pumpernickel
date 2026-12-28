@@ -1,6 +1,6 @@
 # Code
 
-One bullet per folder: `shared/`, the server's, the client's, `scripts/`, `mcp/`; then what runs through several of
+One bullet per folder: `shared/`, the server's, the client's, `scripts/`, `mcp/`, `standalone/`; then what runs through several of
 them (units, language & format, adding a theme, the tests).
 
 - `shared/` — pure code that both the server and the client run, so a rule is written once. It imports only
@@ -38,34 +38,39 @@ them (units, language & format, adding a theme, the tests).
     combos are matched and ordered in a search;
   - `supplements.ts`: the units, times of day and schedules a supplement can have, and whether a day's amount is
     complete, partial or above its dose;
-  - `food-data/`: `item.ts`, a food item and its nutrients; `normalize.ts`, the folding for search;
+  - `food-data/`: `item.ts`, a food item and its nutrients; `packs.ts`, the state of the food packs without a server; `normalize.ts`, the folding for search;
   - `activities/from-training.ts`: From training (done sets → minutes → kcal), also run offline by the client.
   - `day-energy.ts`: everything the app says about a day's energy from its inputs (`dayEnergy`), and the weekly line,
     also run offline by the client.
 - `server/` — the Express API; `training.db` through the ORM (see Database). Node runs the `.ts` files directly.
   The composition files put the features together, and only they may import every feature: `main.ts` starts the
   server (the environment's settings, the database, the app, the jobs that run outside requests, the stop on a
-  signal); `app.ts` puts the routes together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker
-  healthcheck and More → About); `cli.ts` the command line (`login-link`, `api-token`, `api-tokens`, `revoke-token`, `backup`,
-  `migrate-dry-run`, `row-counts`); `db.ts` opens the database
-  (`openDatabase`: SQLite or PostgreSQL, migrations, then the start-up fix-ups); `entities.ts` lists every feature's
-  tables for the ORM.
-  The features build on each other in this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`,
-  `training`, `activities`, `energy`, `reminders`, `import-ont`, `setup`, `export`. A feature's code imports only its
-  own folder, the features before it, `platform/` and `shared/`, and another feature only through its `index.ts`,
-  which only re-exports what the feature hands out: functions and types, and of its tables only the lists the export
-  takes. Within a feature, the tables are in `entities.ts`, the reads, writes and server-only logic in a file per
-  topic (`<topic>.ts`), the HTTP in `<topic>.routes.ts`. Only the routes files, `platform/` and the composition files
-  import `express`, and only `entities.ts` files and `platform/` define tables (`defineEntity`). Two lasting
-  exceptions take `express` elsewhere: `auth/`, whose sign-in flows are HTTP through and through, and
-  `settings/request-locale.ts`, an Express middleware. A feature's tables are its own: another feature reads and
-  writes them only through the functions its `index.ts` exports, never with queries of its own.
-  `scripts/architecture.test.ts` checks all of this. Writes that belong together run in one `em.transactional`
-  (nested ones are savepoints).
+  signal); `features.ts` registers the features' routes, for the server and for the app without one alike; `app.ts`
+  puts them together with what only a server has (plus `/api/health`, which answers `{ ok: true, version }` for the
+  Docker healthcheck and More → About); `cli.ts` the command line (`login-link`, `api-token`, `api-tokens`,
+  `revoke-token`, `backup`, `migrate-dry-run`, `row-counts`); `db.ts` opens the database (`openDatabase`: SQLite or
+  PostgreSQL, migrations, then `start.ts`); `start.ts` what every start does (`startDatabase`) and what a new person
+  needs (`startUser`); `entities.ts` lists every feature's tables for the ORM. The features build on each other in
+  this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`, `training`, `activities`, `energy`,
+  `reminders`, `import-ont`, `setup`, `export`. A feature's code imports only its own folder, the features before it,
+  `platform/` and `shared/`, and another feature only through its `index.ts`, which only re-exports what the feature
+  hands out: functions and types, and of its tables only the lists the export takes. Within a feature, the tables are
+  in `entities.ts`, the reads, writes and server-only logic in a file per topic (`<topic>.ts`), the HTTP in
+  `<topic>.routes.ts`. Only the routes files, `platform/` and the composition files import `express`, and only
+  `entities.ts` files and `platform/` define tables (`defineEntity`). Two lasting exceptions take `express` elsewhere:
+  `auth/`, whose sign-in flows are HTTP through and through, and `settings/request-locale.ts`, an Express middleware.
+  A feature's tables are its own: another feature reads and writes them only through the functions its `index.ts`
+  exports, never with queries of its own. The features' code also runs without Node, as an app without a server needs
+  it: what the routes, the entities, `start.ts` and SQLite's migrations load imports no `node:` module and no package
+  but the ORM. What opens a file, a socket or a process is in a file of its own that a composition file hands in
+  (`food-data/store.ts`, `platform/orm.ts`). Left out are the routes only a server has: `auth/`, `import-ont/`,
+  `reminders/` and the food import. `scripts/architecture.test.ts` checks all of this. Writes that belong together run
+  in one `em.transactional` (nested ones are savepoints).
 - `server/platform/` — what every feature builds on. It imports none of them but the list of tables
-  (`server/entities.ts`, which the ORM needs; `scripts/architecture.test.ts` checks it): `orm.ts` the ORM (options,
-  migrations, conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
-  `orm-sqlite.ts` its SQLite driver, `refusals.ts` what a broken constraint says (see Database), `errors.ts` the answer
+  (`server/entities.ts`, which the ORM needs; `scripts/architecture.test.ts` checks it): `orm.ts` the ORM (opening
+  the databases, migrations, conventions), `orm-options.ts` its options that need no file, `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
+  `sqlite-driver.ts` its SQLite driver, `orm-sqlite.ts` the connection of it on `node:sqlite`, `async-context.ts` what
+  belongs to the request being answered (AsyncLocalStorage), `zip.ts` a reader of zip files, `refusals.ts` what a broken constraint says (see Database), `errors.ts` the answer
   and the log line of any other error (see Accounts and sign-in, Errors no route answers), `json-body.ts` reading a
   request's JSON, `users.ts` the
   people (and what a username may be), `owner.ts` whose rows (see Database), `request-em.ts` each request's
@@ -87,11 +92,12 @@ them (units, language & format, adding a theme, the tests).
   through the routes).
 - `server/settings/` — key/value settings as JSON (`settings.ts`): a person's in `user_settings`, the units, the
   language, the theme, the rest timer, how secondary muscle groups count, the equipment they have and the skills
-  they follow; the instance's in `instance_settings`, the food country, `setup_checked`, `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`,
+  they follow; the instance's in
+  `instance_settings`, the food country, `setup_checked`, `instance_setup_done`, `device_data_owner` and `backed_up_at`. The two tables are in `entities.ts`,
   `GET/PUT /api/settings` in `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
-- `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
+- `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment), `me.ts` (what `/api/me` says of the person, also without a server),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
-  `sessions.ts`, `known-devices.ts` (the devices a person signed in on, which failed tries for their name don't lock
+  `sessions.ts`, `request-auth.ts` (whom signing in found for a request), `known-devices.ts` (the devices a person signed in on, which failed tries for their name don't lock
   out), `api-tokens.ts` (API tokens: the Bearer sign-in, the routes a token reaches, `GET /api/me/token`; making, listing and
   revoking them),
   `links.ts` (the one-time links), `redeem.ts` (using one), `setup.ts` (the first admin, and
@@ -106,10 +112,12 @@ them (units, language & format, adding a theme, the tests).
   run by the server, in a child process `import-child.ts`; its API in `import-runner.routes.ts`),
   `import-schedule.ts` (first start, monthly, `FOOD_IMPORT`), `fake-import.ts` (a fake child for tests),
   `countries.ts` (the food countries), `country.ts` (the food country setting; its API in `country.routes.ts`),
-  `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts` (readers for the BLS and USDA downloads),
-  `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db), `live.ts` (the live OFF API),
+  `import-country.ts` (the import job's),
+  `bls.ts`/`usda.ts`/`off-export.ts` (the sources), `off.ts` (what an OFF product becomes), `xlsx.ts` (the reader for
+  the BLS download, with `platform/zip.ts`), `database-writer.ts` (foods.db layout, filling one), `database-file.ts` (the
+  import's, in a file), `pack.ts` (food packs), `download.ts` (a source from a path or URL), `database.ts` (search), `store.ts` (opening/reopening foods.db), `live.ts` (the live OFF API),
   `foods.routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources). Its `index.ts` hands out
-  `barcodeKey`, the `YourFoods` hook, the type of the reference food look-up (`RefFood`) and the zip reader.
+  `barcodeKey`, the `YourFoods` hook, the type of the reference food look-up (`RefFood`).
 - `server/diary/` — the food diary and your foods. `your-foods.ts`: your foods, portions, barcodes, the "yours" search
   hook, suggestions; `createFood` makes a food with its portions and barcodes, also for recipes, copies and the
   import. `suggest.ts` scores foods per meal, steady amounts and the usual foods. `meals.ts`: meal keys and names.
@@ -207,7 +215,7 @@ them (units, language & format, adding a theme, the tests).
   (`scripts/architecture.test.ts` checks both).
 - `client/app/` — the frame: `Root.tsx` (the app or a page outside it; see Accounts and sign-in, "The app"), `App`
   (the bottom bar), `router.ts` (the open page in the URL, see Screens), `today.ts` (which day is today, see Screens),
-  `pages.ts` (the lazy pages), `MorePage`, `SyncStatus` (the bar under the header), `keyboard.ts` (the phone's
+  `pages.ts` (the lazy pages), `MorePage`, `SyncStatus` (the bar under the header), `LostChanges` (without a server), `keyboard.ts` (the phone's
   on-screen keyboard), `app-settings.ts` (loads the units, the language, the theme and the rest timer's setting once
   per start).
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
@@ -221,11 +229,13 @@ them (units, language & format, adding a theme, the tests).
   queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it; one only shown
   (`show`: reps being typed) is laid over the answer to a read already on its way. Only the
   latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
-  shown.
-  `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
+  shown. `Together.tsx` hides parts of a page that load on their own until none waits any more (`usePageData` says so by
+  itself, the backup reminder with `useWaits`), then shows them at once: Today.
+  `base.ts` (the folder of the address the app is served from), `own-names.ts` (the app's name in front of what that build keeps in the browser), `standalone.ts` (whether it is the app without a server, see Without
+  a server), `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
-  `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time, or one
+  `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `install.ts` (the browser's offer to install the app), `use-busy.ts` (one submit at a time, or one
   per thing), `opened.ts` (the sheet or form that is open, closed only by the answer to its own save),
   `use-debounced.ts` (a value once typing pauses), `unsaved.ts` (what is typed over a saved row, once a part of it is
   saved), `in-turn.ts` (requests sent one after another, for changes that build on each other; and a page's
@@ -289,6 +299,7 @@ them (units, language & format, adding a theme, the tests).
   - `barcode/`: `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector, twice-in-a-row, what to do with
     a lookup), `zxing-detector.ts` (the lazily loaded fallback).
 - `client/food-data/` — `FoodDatabaseCard` (More → Data → Food database), `FoodImport` (the import run by the server),
+  `FoodCountrySelect` (the country picker), `FoodPacks` (the same card in the app without a server, and the setup's step),
   `food-data-text.ts` (what the app says about the food data, also in the food search and the setup).
 - `client/body/` — `ProfilePage` (`form-fields.tsx`: the parts of its form, also for the setup's About you;
   `profile-form.ts`: what the form shows and saves of the settings; `profile-draft.ts`: what is typed there and not
@@ -304,7 +315,10 @@ them (units, language & format, adding a theme, the tests).
 - `client/reminders/` — `RemindersCard`.
 - `client/history/` — `HistoryPage`, with `TrainingWeeks` (sets per muscle group and training days, two tables) and
   `ExerciseProgress` (an exercise's sessions; which measure its chart shows is in `session-chart.ts`).
-- `client/data/` — `DataPage`, `OntImportCard` (More → Data).
+- `client/data/` — `DataPage`, `download.ts` (its downloads without a server), `OntImportCard` (More → Data); without a
+  server `DeviceCard` (where the data is) and the backup file (see Without a server): `backup.ts` (who makes it, set by
+  the app's entry), `BackupCard`, `RestoreCard`, `BackupReminder` (on Today), `hand-over.ts` (the share sheet or a
+  download).
 - `client/settings/` — `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme, Rest
   timer, and the diary's `MealNamesCard` and the reminders' `RemindersCard`),
   `AboutPage` (version, licence, source link, data credits; the source URL comes from `package.json` through Vite's
@@ -318,7 +332,7 @@ them (units, language & format, adding a theme, the tests).
     `link-page.tsx` (what the pages opened by a link share: asking what it is for, sending, a link that doesn't work),
     `Passkey.tsx` (a passkey's outcome, the note where they work), `webauthn.ts` (the browser's passkeys, a seam the
     tests replace), `SignInAgain.tsx`, `oidc-result.ts`.
-- `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
+- `client/offline/` — offline: `http.ts` (the transport, fetch unless another is set, and errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes: a builder each, `writes.sets(…)`, with its url's pattern, its label and what it shows over
   loaded data until sent; the answers they show in, one table), `diary-overlay.ts` (the sums that follow from them in
   the day's diary and its energy), `training-overlay.ts` (what one of the training does to the exercises of its day, once for the
@@ -373,7 +387,7 @@ them (units, language & format, adding a theme, the tests).
   `orm-spike-measure.ts` (start-up time, memory and request times of checkouts side by side), `screenshots.ts` (`npm run
   screenshots`, see Develop), `dev-instance.ts` and `shot.ts` (a throwaway instance and a look at it, see Develop;
   `instance-guard.ts` ends its server with it), `demo-data.ts` (the made-up data of `screenshots.ts` and
-  `dev-instance.ts --seed`), `phone.ts` (the phone-sized Chromium they look through); and `architecture.test.ts`, the
+  `dev-instance.ts --seed`), `food-packs.ts` (the food packs, see Food data), `phone.ts` (the phone-sized Chromium they look through); and `architecture.test.ts`, the
   import structure above, and `spec-citations.test.ts`, the citations of the spec (`docs/reference.md`, its index,
   says how to cite it).
 - `mcp/` — the MCP adapter: a local MCP server for Claude Code (README.md, "Use it with Claude"), run by Node from a
@@ -462,6 +476,17 @@ them (units, language & format, adding a theme, the tests).
   line the app draws), `follow_skill` (`follow` false: `DELETE`) and `move_step` (`POST /api/skills/:id/step`, with
   `from` or `weekdays`, not both). The server names steps and needs by their library ids; the answers here add the names
   in the language of the settings, which is read first, and what a target counts (`measure`, `perSide`).
+- `standalone/` — the app without a server, in the browser alone (see [Without a server](standalone.md)): `main.tsx` the
+  page's entry, `transport.ts` and `unanswered.ts` its requests to the worker, `tabs.ts` which tab has the worker,
+  `calls.ts` what page and worker say to each other;
+  `worker.ts` and `serve.ts` the worker, `app.ts` the features' routes in it, `router.ts` and `body.ts` in place of
+  Express, `turns.ts` and `node-globals.ts` in place of Node's, `transaction.ts` a change and its key at once, `open.ts`,
+  `wasm-sqlite.ts` and `database.ts` the database; `foods/` the reference foods from their packs (`packs.ts` which are here
+  and the work, `fill-worker.ts` and `fill.ts` the work itself, `sqlite.ts` their databases, `store.ts` the downloads,
+  `routes.ts`, `browser.ts` and `site.ts` what they need of the browser and the site, `vite-plugin.ts` the packs beside the
+  build); `backup.ts` the backup file and the restore, `page-backups.ts` and `forget-before.ts` the page's side of them;
+  `Cover.tsx` what is shown while its data can't be had, `WayOut.tsx` and `rescue.ts` the copy and the restore then;
+  `vite.config.ts` its build, `static-host.ts` what a web server would add to it.
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

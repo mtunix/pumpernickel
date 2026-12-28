@@ -1,13 +1,18 @@
-// The setup's first step (WelcomePage.tsx): the language & format, or an import from ONT.
+// The setup's first step (WelcomePage.tsx): the language & format, or an import from ONT; without a server a backup instead.
 import { useState } from 'react'
-import { ChevronRight, Upload } from 'lucide-react'
+import { ChevronRight, History, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api } from '../../common/api.ts'
+import { standalone } from '../../common/standalone.ts'
 import { OntImportCard } from '../../data/OntImportCard.tsx'
+import { RestoreCard } from '../../data/RestoreCard.tsx'
 import type { AppSettings } from '../../app/app-settings.ts'
 import { type Locale, localeNames, setLanguage, useLocale, useT } from '../../i18n/index.ts'
 import { locales } from '../../../shared/locale.ts'
 import { ChoiceRow, StepCard } from './step-parts.tsx'
+import { fileUrl } from '../../common/base.ts'
+import { DataGone } from '../DataGone.tsx'
+import { HomeScreenFirst } from '../HomeScreenFirst.tsx'
 
 /**
  * The very first question: the language & format, preselected from the browser ('auto' resolved). A choice shows at
@@ -33,13 +38,19 @@ function LanguageChoice() {
   )
 }
 
-export function WelcomeStep({ onNext }: { onNext: () => void }) {
-  const t = useT().setup.welcome
+/** empty: the setup was never done with the data there is now. */
+export function WelcomeStep({ empty, onNext }: { empty: boolean; onNext: () => void }) {
+  const all = useT()
+  const t = all.setup.welcome
   const [ont, setOnt] = useState(false)
+  const [backup, setBackup] = useState(false)
   return (
     <>
-      <img src="/icons/icon.svg" alt="" className="mx-auto mt-2 size-24" />
+      <img src={fileUrl('icons/icon.svg')} alt="" className="mx-auto mt-2 size-24" />
+      {standalone && empty && <DataGone />}
+      {standalone && <HomeScreenFirst />}
       <StepCard
+        first
         title={t.title}
         description={t.description}
         action={
@@ -49,11 +60,18 @@ export function WelcomeStep({ onNext }: { onNext: () => void }) {
         }
       >
         <LanguageChoice />
-        {!ont && (
-          <Button variant="outline" className="h-11" onClick={() => setOnt(true)}>
+        {standalone && (
+          <Button variant="outline" className="h-11" aria-expanded={backup} onClick={() => setBackup(true)}>
+            <History /> {all.standalone.backup.restore.haveOne}
+          </Button>
+        )}
+        {!standalone && (
+          <Button variant="outline" className="h-11" aria-expanded={ont} onClick={() => setOnt(true)}>
             <Upload /> {t.ont}
           </Button>
         )}
+        {/* (Right below its button, which stays: "Get started" goes down, not under the finger.) */}
+        {backup && <RestoreCard />}
       </StepCard>
       {ont && <OntImportCard />}
     </>

@@ -19,8 +19,10 @@ import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { User, uuidOf } from '../platform/users.ts'
 import { hashPassword, verifyPassword } from './passwords.ts'
-import { me, offIn, type SignInOptions } from './answers.ts'
-import { authOf, deviceCookieHeader, endSession, sessionEnded } from './sessions.ts'
+import { offIn, type SignInOptions } from './answers.ts'
+import { me } from './me.ts'
+import { authOf } from './request-auth.ts'
+import { deviceCookieHeader, endSession, sessionEnded } from './sessions.ts'
 import { Device, Session } from './entities.ts'
 
 /** A test's way in between countTry's read and its write (switch.test.ts holds tries there, so they read at once). */
