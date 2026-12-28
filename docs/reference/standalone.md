@@ -194,7 +194,8 @@ another country: its generic foods come, the products of the one before go, and 
 file that names none (a server's that was never asked) keeps the one here.
 
 **The reminder** on Today: with at least 7 days logged since the last backup, and that 30 days old or none made yet.
-"Later" puts it off for 14 days on this device.
+"Later" puts it off for 14 days on this device. A date later than now counts as none: the clock was ahead when it was
+noted.
 
 **A restore** (More → Data, and "I have a backup" in the setup) takes such a file or a server's own `training.db`. It
 shows what is in the file next to what is here, and asks before it replaces anything. In these steps:

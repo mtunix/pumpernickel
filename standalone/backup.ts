@@ -49,6 +49,11 @@ const setSetting = (db: Database, key: string, value: string) =>
   })
 
 const madeAtOf = (db: Database) => settingOf(db, madeAtKey)
+/** The same; none when it is later than now: the clock was ahead then, and no reminder would come until that day. */
+const pastMadeAtOf = (db: Database, now: Date) => {
+  const madeAt = madeAtOf(db)
+  return madeAt && Date.parse(madeAt) <= now.getTime() ? madeAt : undefined
+}
 const setMadeAt = (db: Database, madeAt: string) => setSetting(db, madeAtKey, madeAt)
 
 /** The food country picked in db, if one is and this version knows it. */
@@ -77,7 +82,7 @@ const due = { newDays: 7, afterDays: 30 }
 
 /** The last backup, how many days up to today were logged since, and whether another is due. */
 export function backupState(db: Database, now = new Date()) {
-  const madeAt = madeAtOf(db)
+  const madeAt = pastMadeAtOf(db, now)
   const newDays = Number(
     db.selectValue(`SELECT count(*) FROM (${days}) WHERE date > ? AND date <= ?`, [madeAt ? localDate(new Date(madeAt)) : '', localDate(now)]),
   )
@@ -151,8 +156,8 @@ export function makeBackup(sqlite3: Sqlite, live: Database, madeAt = new Date().
 }
 
 /** Notes in live that the person has the backup made at madeAt; not when a later one is, or it was of data replaced since (person). */
-export function keepMadeAt(live: Database, { madeAt, person }: { madeAt: string; person: string }) {
-  if (isOf(live, person) && madeAt > (madeAtOf(live) ?? '')) setMadeAt(live, madeAt)
+export function keepMadeAt(live: Database, { madeAt, person }: { madeAt: string; person: string }, now = new Date()) {
+  if (isOf(live, person) && madeAt > (pastMadeAtOf(live, now) ?? '')) setMadeAt(live, madeAt)
 }
 
 /** The database in bytes, opened in memory; a file that is no database is refused. */

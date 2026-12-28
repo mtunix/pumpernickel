@@ -478,6 +478,16 @@ describe('another backup is due', () => {
     expect(backup.backupState(db, at('2026-12-31'))).toMatchObject({ newDays: 6 })
   })
 
+  test('a backup made while the clock was ahead counts as none once it is right again', async () => {
+    const { db } = await filled('Rows', days(20))
+    const person = db.selectValue('SELECT id FROM users') as string
+    backup.keepMadeAt(db, { madeAt: at('2030-05-01').toISOString(), person }, at('2030-05-01'))
+    expect(backup.backupState(db, at('2026-11-25'))).toEqual({ madeAt: undefined, newDays: 20, due: true })
+    const madeAt = at('2026-11-20').toISOString()
+    backup.keepMadeAt(db, { madeAt, person }, at('2026-11-25'))
+    expect(backup.backupState(db, at('2026-11-25'))).toEqual({ madeAt, newDays: 0, due: false })
+  })
+
   test('a restored file says itself when it was made', async () => {
     const from = await filled('Rows', days(9))
     const { calls, stop } = await startOn(new FakeOpfs())
