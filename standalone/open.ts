@@ -2,15 +2,16 @@
 // Chromium, Firefox and WebKit, 2026-12-28). Nothing here, nor in what uses it, deletes or replaces the database
 // because it could not be opened: what failed today may open tomorrow.
 //
-// - A private window has no such files, and says so only when asked: WebKit then never answers SQLite's own opening.
-//   So the storage is asked for first, with a time limit (storageHere).
+// - A private window of Firefox or Safari has no such files, and says so only when asked: WebKit then never answers
+//   SQLite's own opening. So the storage is asked for first, with a time limit (storageHere). (One of Chromium has them,
+//   and deletes them when it is closed.)
 // - The files are held for one worker at a time. After a reload the one before may hold them for a moment more, so
 //   opening is tried again for a while (patiently), whatever the error: browsers name it differently.
 
 /**
- * Why the app can't start here: noStorage, this window keeps no files (a private one, or a browser too old); held, the
- * database is open elsewhere (another window that is not the app's: its tabs share it, tabs.ts); newer, a newer version
- * of the app has changed the database (database.ts); other, anything else.
+ * Why the app can't start here: noStorage, this window keeps no files (a private one of Firefox or Safari, or a browser
+ * too old); held, the database is open elsewhere (another window that is not the app's: its tabs share it, tabs.ts);
+ * newer, a newer version of the app has changed the database (database.ts); other, anything else.
  */
 export type StartProblem = 'noStorage' | 'held' | 'newer' | 'other'
 
