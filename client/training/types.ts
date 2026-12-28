@@ -1,6 +1,7 @@
 // Shapes of the API's JSON (see server/training/).
 import type { SetDetail, Setting, SetValues, Timer, Track } from '../../shared/training/rules.ts'
 import type { ClimbedBefore, Climbs } from '../../shared/training/climbs.ts'
+import type { DaySkill } from '../../shared/training/skills/standing.ts'
 import type { DayStall } from '../../shared/training/stall.ts'
 import type { Equipment } from '../../shared/training/starter/equipment.ts'
 import type { GroupWeek, WeekSources } from '../../shared/training/week.ts'
@@ -81,6 +82,9 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> &
   // the lighter week after a stall: the kg to use (null: without any), those to go back to once it is over (null: none;
   // missing as stall is)
   lighterWeek?: { kg: number | null; over: boolean } | null
+  // how it stands as a step of a skill followed (missing when it is none, on an extra added offline, and in a day saved
+  // on the phone before there were skills)
+  skill?: DaySkill
 }
 
 /** How hard a day felt, session RPE 1–10: exerciseId 0 is all exercises without an effort of their own. */

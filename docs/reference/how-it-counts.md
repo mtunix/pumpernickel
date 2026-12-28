@@ -209,9 +209,8 @@
     - **Too hard** is a session whose best set, with help or without, is below a third of the target: under 5 s for the
       tuck, under 1.67 s for the front lever, under 1 rep for the negatives.
   - **On the Training day** (`daySkill` in `standing.ts`) a step of a followed skill stands at one of these, from the
-    sessions before the date and what the plan in force on it holds on any weekday. The amount asked is `upTo`: the
-    target's, or the top of the planned range when that is higher. Planned 5–8 s, the tuck asks 15 s; planned 12–20 s,
-    20 s.
+    sessions before the date and what is planned on any weekday. The amount asked is `upTo`: the target's, or the top
+    of the planned range when that is higher. Planned 5–8 s, the tuck asks 15 s; planned 12–20 s, 20 s.
     - **ready** for the next step: the last two sessions reached it in a row, the last fewer than 21 days ago: 15, 15, 15
       then 16, 15, 15. From the advanced tuck there are two to choose from. **once**: only the last one did, or the two
       are not in a row. Neither for the goal.
@@ -225,6 +224,12 @@
       back to the tuck, its first good session is once and the second ready; without this it would be ready
       at once, and the advanced tuck, moved up to again, be sent back at once. On the same day as the session it changes
       nothing.
+    - `GET /api/days/:date` sends it as `skill: { id, standing, to, upTo }` with each entry whose exercise is linked to
+      such a step, an extra too (`skillsOn` in `server/training/skills.ts`); every other entry has no `skill`. Each
+      exercise goes by its own sessions, also when two are one step.
+    - Planned is what the plan in force on the date holds (a holiday's while on one), and also the usual plan then and
+      every later one. So a step moved to from tomorrow on, or during a holiday, is not offered again.
+    - An exercise a holiday keeps apart goes by the sessions kept apart, any other by the rest, as Last time does.
   - **The states of the steps** (`answers.ts`), the first that applies. Here the target's amount alone counts, and the
     plan says nothing of the number of sets (two at 15 s reach the tuck's, however many are planned):
     - *reached*: two sessions in a row at some time; the goal: one session, or a milestone of as many reps or seconds

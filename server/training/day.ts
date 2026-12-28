@@ -9,6 +9,7 @@ import { DayNote } from './entities.ts'
 import { bodyKgOn, effortsOn, setDetails } from './log.ts'
 import { recordOf, recordSetsOf } from './records.ts'
 import { settingOn } from './setting.ts'
+import { skillsOn } from './skills.ts'
 import { effortsBefore, loggingOf, othersPlannedIn, sessionsOf, skippedIn } from './stall.ts'
 import { rankingOf } from '../../shared/training/rules.ts'
 import { lighterWeek, stallOf, type DayStall, type StallSession } from '../../shared/training/stall.ts'
@@ -25,7 +26,7 @@ async function lastTime(em: EntityManager, weights: WeightLog, exerciseId: numbe
  * (and since when), whether it is kept apart and last time, record, stall (and the lighter week it asked for), note; the
  * holiday the date lies in (or null). Last time, the record and the stall are of the sessions before date: what is
  * logged on it changes none of them. Boulders only where there are any: an entry's climbs, and what was climbed before
- * the day.
+ * the day; a skill only where the exercise is a step of one followed (skills.ts).
  */
 export async function trainingDay(em: EntityManager, date: string) {
   const calendar = await calendarOf(em)
@@ -40,6 +41,12 @@ export async function trainingDay(em: EntityManager, date: string) {
   const setsBefore = await recordSetsOf(em, ids, date) // read once: the records, last time and the stalls
   const othersPlanned = await othersPlannedIn(em, calendar, ids)
   const skippedOn = await skippedIn(em, ids)
+  const skillOf = await skillsOn(
+    em,
+    date,
+    calendar,
+    exercises.map((row) => row.exercise),
+  )
   const losing = (await profileOn(em, date))?.goal === 'cut'
   const dayEntries = []
   for (const { exercise, entry, sets, reps, optional, setsDone, extra, skipped, insteadOf } of exercises) {
@@ -56,6 +63,7 @@ export async function trainingDay(em: EntityManager, date: string) {
     const last = sessions.at(-1)
     const others = othersPlanned(exerciseId, reps) // planned with other reps then: a stall says nothing about these
     const stall = last && !others(last.date) ? stallOf(sessions, logging, bands, date) : null
+    const skill = skillOf(exercise, { sets, reps, sessions, apart })
     dayEntries.push({
       exerciseId,
       name,
@@ -75,6 +83,7 @@ export async function trainingDay(em: EntityManager, date: string) {
       ...(climbs.has(exerciseId) && { climbs: climbs.get(exerciseId) }),
       stall: stall && ({ sessions: stall.sessions, since: stall.since, hard: stall.hard, holding: losing && stall.held } satisfies DayStall),
       lighterWeek: lighterWeek(sessions, logging, bands, date, others),
+      ...(skill && { skill }),
     })
   }
   return {

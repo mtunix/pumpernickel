@@ -16,11 +16,13 @@ import {
 import { skillOf } from '../../shared/training/skills/graph.ts'
 import type { JudgedExercise } from '../../shared/training/skills/sessions.ts'
 import { type Skill, skills } from '../../shared/training/skills/skills.ts'
+import { type DaySkill, daySkill } from '../../shared/training/skills/standing.ts'
+import type { StallSession } from '../../shared/training/stall.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { groupBy, plainRows } from '../platform/orm-types.ts'
 import { getSetting, setSetting } from '../settings/index.ts'
 import { Exercise, PlanEntry, SetLog } from './entities.ts'
-import { calendarOf, type Holiday, keptApart, planIdIn } from './plan.ts'
+import { type Calendar, calendarOf, type Holiday, keptApart, planIdIn, usualPlansIn } from './plan.ts'
 import { recordSetsOf } from './records.ts'
 import { loggingOf, sessionsOf, skippedIn } from './stall.ts'
 
@@ -97,6 +99,39 @@ async function inputsOf(em: EntityManager, asked: Skill[], today: string): Promi
   const exerciseId = { $in: own.map(({ id }) => id) }
   const planned = await plainRows(em, PlanEntry, { planId, exerciseId }, { fields: ['exerciseId', 'weekday'] })
   return (skill) => ({ own, planned, followed: followed.includes(skill.id), on: today })
+}
+
+/** An entry of the Training day: as planned (empty: an extra), its exercise's sessions before the date, kept apart or not. */
+type StepEntry = { sets: string; reps: string; sessions: StallSession[]; apart: boolean }
+
+/**
+ * What the Training day says of these exercises as steps of the skills followed: a function of an exercise and its
+ * entry, null when it is no such step. Planned is what the plan in force on the date holds, a holiday's too, and the usual
+ * plan then with every later one: what somebody moved to already is not offered again. Days a step was done on are of the
+ * entry's kind, kept apart by a holiday or not, as its sessions are. Read at once, and only the setting without any step.
+ */
+export async function skillsOn(em: EntityManager, date: string, calendar: Calendar, exercises: InferEntity<typeof Exercise>[]) {
+  const followed = await followedSkills(em)
+  const asked = skills.filter(({ id, steps }) => followed.includes(id) && steps.some((step) => exercises.some(({ libraryId }) => libraryId === step.exercise)))
+  if (!asked.length) return () => null
+
+  const libraryIds = asked.flatMap(({ steps }) => steps.map((step) => step.exercise))
+  const own = await plainRows(em, Exercise, { libraryId: { $in: libraryIds } }, { fields: ['id', 'libraryId'] })
+  const exerciseId = { $in: own.map(({ id }) => id) }
+  const planId = { $in: [planIdIn(calendar, date)!, ...usualPlansIn(calendar.plans, date).map(({ id }) => id)] }
+  const entries = await plainRows(em, PlanEntry, { planId, exerciseId }, { fields: ['exerciseId'] })
+  const plannedIds = new Set(entries.map((entry) => entry.exerciseId))
+  const planned = own.filter(({ id }) => plannedIds.has(id)).map(({ libraryId }) => libraryId!)
+  const doneOf = await doneBefore(em, exerciseId.$in, date, calendar.holidays)
+  return (exercise: InferEntity<typeof Exercise>, { sets, reps, sessions, apart }: StepEntry): DaySkill | null => {
+    const doneOn = (step: string) =>
+      own
+        .filter(({ libraryId }) => libraryId === step)
+        .flatMap(({ id }) => doneOf.get(id) ?? [])
+        .filter((done) => done.apart === apart)
+        .map((done) => done.date)
+    return daySkill(judged(exercise), { date, sets, reps, sessions, followed, planned, doneOn })
+  }
 }
 
 /** Every skill there is, in order: followed or not, and the step the person is on. */

@@ -5,6 +5,7 @@ import { createApp } from '../app.ts'
 import { startUser } from '../db.ts'
 import { addDays } from '../../shared/dates.ts'
 import type { SkillDetail, SkillSummary } from '../../shared/training/skills/answers.ts'
+import type { DaySkill } from '../../shared/training/skills/standing.ts'
 import { createUser } from '../platform/users.ts'
 import { userEm } from '../platform/owner.ts'
 import { getSetting, setSetting } from '../settings/settings.ts'
@@ -239,4 +240,116 @@ test('two people: neither sees the other’s sets, plan or skills, nor changes t
   await bea('delete', '/api/skills/front-lever/followed')
   expect(await follows(ann)).toEqual(['front-lever'])
   expect(await stepIn(ann, tuck)).toMatchObject({ state: 'training', planned: [1] })
+})
+
+describe('on the Training day', () => {
+  type DayAnswer = { entries: { exerciseId: number; skill?: DaySkill }[] }
+  const dayOn = async (call: Call, date: string) => (await call('get', `/api/days/${date}`)).body as DayAnswer
+  /** What the day says of an exercise as a step (undefined: nothing). */
+  const skillOn = async (call: Call, date: string, exerciseId: number) =>
+    (await dayOn(call, date)).entries.find((entry) => entry.exerciseId === exerciseId)!.skill
+  const full = [15, 15, 15]
+  const next = '2026-12-10' // a Thursday
+
+  /** The front lever followed, the tuck planned on Thursdays since November and done in full on 30 November and 3 December. */
+  async function onTheTuck() {
+    const { app, orm, call } = await setUp()
+    await call('put', '/api/plans/1', { startsOn: '2026-11-02' })
+    const own = await addFromLibrary(call, tuck, advanced, 'push-up')
+    await planOn(call, 4, own[tuck])
+    await planOn(call, 4, own['push-up'], { reps: '8–12' })
+    for (const date of ['2026-11-30', '2026-12-03']) await logSets(call, date, own[tuck], full)
+    await call('put', '/api/skills/front-lever/followed')
+    return { app, orm, call, own }
+  }
+
+  test('a step of a followed skill says how it stands, from the sessions before the day; nothing else changes', async () => {
+    const { call, own } = await onTheTuck()
+    expect(await skillOn(call, next, own[tuck])).toEqual({ id: 'front-lever', standing: 'ready', to: [advanced], upTo: 15 })
+    expect(await skillOn(call, '2026-12-03', own[tuck])).toMatchObject({ standing: 'once' })
+    const followed = await dayOn(call, next)
+    expect(followed.entries.find(({ exerciseId }) => exerciseId === own['push-up'])).not.toHaveProperty('skill')
+    await call('delete', '/api/skills/front-lever/followed')
+    const { entries, ...rest } = followed
+    expect(await dayOn(call, next)).toEqual({ ...rest, entries: entries.map(({ skill: _, ...entry }) => entry) })
+    for (const entry of (await dayOn(call, next)).entries) expect(entry).not.toHaveProperty('skill')
+  })
+
+  test('the planned range counts; an extra goes by the target', async () => {
+    const { call, own } = await onTheTuck()
+    const { id } = ((await call('get', '/api/plan')).body as { id: number; exerciseId: number }[]).find(({ exerciseId }) => exerciseId === own[tuck])!
+    await call('put', `/api/plan/${id}`, { weekday: 4, exerciseId: own[tuck], sets: '3', reps: '12–20 s', notes: '', optional: false })
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: null, to: [], upTo: 20 })
+    await call('put', `/api/days/2026-12-11/extras/${own[tuck]}`)
+    expect(await skillOn(call, '2026-12-11', own[tuck])).toMatchObject({ standing: 'ready', upTo: 15 })
+  })
+
+  test('nothing offers a step that is planned: on another day, from tomorrow on, or in the usual plan while on holiday', async () => {
+    const { call, own } = await onTheTuck()
+    await call('post', '/api/holidays', { startsOn: next, endsOn: '2026-12-13' }) // (its week still has the tuck)
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready' })
+    await logSets(call, today, own[tuck], full)
+    expect(await skillOn(call, today, own[tuck])).toMatchObject({ standing: 'ready' })
+    await call('post', '/api/skills/front-lever/step', { to: advanced, from: tuck })
+    expect(await skillOn(call, today, own[tuck])).toMatchObject({ standing: null, to: [], upTo: 15 }) // a plan from tomorrow on
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: null }) // on holiday
+  })
+
+  test('a day with the next step between two sessions starts the count anew; one a holiday kept apart does not', async () => {
+    const { call, own } = await onTheTuck()
+    await logSets(call, '2026-12-02', own[advanced], [4, 4])
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'once' })
+    const holiday = (await call('post', '/api/holidays', { startsOn: '2026-12-01', endsOn: '2026-12-02' })).body as { id: number }
+    await call('put', `/api/holidays/${holiday.id}/apart/${own[advanced]}`)
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready' })
+  })
+
+  test('kept apart on a holiday: its sessions go on from each other, and the usual ones from before', async () => {
+    const { call, own } = await onTheTuck()
+    const holiday = (await call('post', '/api/holidays', { startsOn: '2026-12-02', endsOn: '2026-12-04' })).body as { id: number }
+    await call('put', `/api/holidays/${holiday.id}/apart/${own[tuck]}`)
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'once' }) // 30 November's
+    expect(await skillOn(call, '2026-12-03', own[tuck])).toMatchObject({ standing: null }) // none kept apart before
+    await logSets(call, '2026-12-02', own[tuck], full)
+    expect(await skillOn(call, '2026-12-03', own[tuck])).toMatchObject({ standing: 'once' })
+  })
+
+  test('two exercises that are one step: each by its own sessions', async () => {
+    const { call, own } = await onTheTuck()
+    const rings = ((await call('post', `/api/exercises/${own[tuck]}/copy`, { name: 'Tuck on rings' })).body as { id: number }).id
+    await planOn(call, 4, rings)
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready' })
+    expect(await skillOn(call, next, rings)).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 15 })
+  })
+
+  test('back to the steps before: only those done before, whichever of the person’s exercises they were', async () => {
+    const { call } = await onTheTuck()
+    const more = await addFromLibrary(call, 'one-leg-front-lever', 'straddle-front-lever', 'front-lever')
+    const rings = ((await call('post', `/api/exercises/${more['straddle-front-lever']}/copy`, { name: 'Straddle on rings' })).body as { id: number }).id
+    await planOn(call, 2, more['front-lever'], { reps: '3–5 s' })
+    for (const date of ['2026-12-01', '2026-12-04']) await logSets(call, date, more['front-lever'], [1])
+    const both = ['one-leg-front-lever', 'straddle-front-lever']
+    expect(await skillOn(call, '2026-12-08', more['front-lever'])).toMatchObject({ standing: 'back', to: both })
+    await logSets(call, '2026-11-20', rings, [10])
+    expect(await skillOn(call, '2026-12-08', more['front-lever'])).toMatchObject({ standing: 'back', to: ['straddle-front-lever'] })
+  })
+
+  test('without a step of a followed skill on the day no query but the setting’s; with one as many for many sessions', async () => {
+    const { call, orm, own } = await onTheTuck()
+    const queries = captureQueries(orm)
+    const queriesOf = async () => {
+      queries.length = 0
+      await call('get', `/api/days/${next}`)
+      return [...queries]
+    }
+    const few = (await queriesOf()).length
+    for (let i = 1; i <= 12; i++) await logSets(call, addDays('2026-11-30', -2 * i), own[tuck], [9, 9])
+    expect(await queriesOf()).toHaveLength(few)
+    await call('delete', '/api/skills/front-lever/followed')
+    const none = await queriesOf()
+    await call('put', '/api/skills/wall-handstand/followed') // no step of it on the day
+    expect(await queriesOf()).toHaveLength(none.length)
+    expect(none.filter((query) => query.includes('user_settings'))).toHaveLength(2) // the request’s language, and the skills followed
+    expect(few - none.length).toBe(3) // the exercises that are its steps, where they are planned, when they were done
+  })
 })

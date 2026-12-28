@@ -18,7 +18,7 @@ export type DaySkill = { id: string; standing: 'ready' | 'once' | 'back' | null;
  * passed over).
  * - sets, reps: as planned that day (empty: an extra);
  * - sessions: the exercise's before the date, oldest first, as the stall takes them;
- * - planned: the library exercises in the plan in force on the date, on any weekday;
+ * - planned: the library exercises in the plan in force on the date or in the usual one from then on, on any weekday;
  * - doneOn: the dates a library exercise was done on. Asked only for the steps right before and after this one.
  */
 export function daySkill(
