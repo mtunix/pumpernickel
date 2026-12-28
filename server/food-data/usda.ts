@@ -1,6 +1,8 @@
 import type { Readable } from 'node:stream'
+import { setTimeout } from 'node:timers/promises'
 import { round, type Nutrients, type Portion, type RefFood } from '../../shared/food-data/item.ts'
 import { openZipEntry, readZipEntries, type ZipEntry } from '../platform/zip.ts'
+import { downloadTo } from './download.ts'
 
 /**
  * USDA FoodData Central (public domain, CC0 1.0), the CSV downloads from https://fdc.nal.usda.gov/download-datasets:
@@ -236,6 +238,29 @@ function toRef(food: UsdaFood): RefFood {
 
 const known = (food: RefFood) => Object.values(food.nutrients).filter((value) => value !== null).length
 
+/** A zip's files by name, and its folders with the tables of SR Legacy or Foundation Foods that are read here. */
+async function usdaZip(path: string) {
+  const entries = new Map((await readZipEntries(path)).map((entry) => [entry.name, entry]))
+  const folders = [...entries.keys()]
+    .filter((name) => /(^|\/)(foundation_food|sr_legacy_food)\.csv$/.test(name))
+    .map((name) => name.replace(/[^/]*$/, ''))
+    .filter((folder) => entries.has(`${folder}food.csv`) && entries.has(`${folder}food_nutrient.csv`))
+  return { entries, folders }
+}
+
+/**
+ * Downloads a zip of FoodData Central to the file path; returns its version. Its server has two files at the address of
+ * the Foundation Foods and hands out either, one of them without food.csv and food_nutrient.csv (December 2026: every
+ * other time), so a zip without them is asked for again. The last one is left as it is: readUsda says what it lacks.
+ */
+export async function downloadUsda(path: string, url: string) {
+  for (let left = 12; ; left--) {
+    const version = await downloadTo(path, url)
+    if (left === 1 || (await usdaZip(path)).folders.length) return version
+    await setTimeout(500)
+  }
+}
+
 /**
  * Reads FoodData Central CSV downloads (zips; each may hold SR Legacy or Foundation Foods) and yields their foods
  * with energy. A name in both (96 foods, e.g. "Broccoli, raw") is kept once: the one with more nutrients known, on a
@@ -245,11 +270,7 @@ const known = (food: RefFood) => Object.values(food.nutrients).filter((value) =>
 export async function* readUsda(paths: string[], stats: UsdaStats = emptyUsdaStats()): AsyncGenerator<RefFood> {
   const byName = new Map<string, RefFood & { foundation: boolean }>()
   for (const path of paths) {
-    const entries = new Map((await readZipEntries(path)).map((entry) => [entry.name, entry]))
-    const folders = [...entries.keys()]
-      .filter((name) => /(^|\/)(foundation_food|sr_legacy_food)\.csv$/.test(name))
-      .map((name) => name.replace(/[^/]*$/, ''))
-      .filter((folder) => entries.has(`${folder}food.csv`) && entries.has(`${folder}food_nutrient.csv`))
+    const { entries, folders } = await usdaZip(path)
     if (!folders.length) throw new Error(`${path} holds no FoodData Central SR Legacy or Foundation Foods CSV files`)
     for (const folder of folders) {
       for (const food of await readDataset(path, entries, folder)) {

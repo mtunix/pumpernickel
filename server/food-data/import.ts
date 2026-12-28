@@ -19,7 +19,7 @@ import { countryOfMeta, readMeta } from './database.ts'
 import type { RefSource } from '../../shared/food-data/item.ts'
 import { emptyOffStats, offDownloadUrl, readOffCsv } from './off-export.ts'
 import { defaultFoodsDbPath } from './store.ts'
-import { emptyUsdaStats, readUsda, usdaDownloadUrls } from './usda.ts'
+import { downloadUsda, emptyUsdaStats, readUsda, usdaDownloadUrls } from './usda.ts'
 
 export type ImportOptions = {
   out: string
@@ -98,7 +98,7 @@ async function importUsda(job: Job): Promise<Record<string, string>> {
       if (isUrl(zip)) {
         const path = `${options.out}.usda-download-${downloads.length}`
         downloads.push(path)
-        versions.push(await downloadTo(path, zip))
+        versions.push(await downloadUsda(path, zip))
         files.push(path)
       } else {
         files.push(zip)

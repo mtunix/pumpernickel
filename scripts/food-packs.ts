@@ -20,7 +20,7 @@ import { foodCountries, foodCountry, type FoodCountry } from '../server/food-dat
 import { downloadTo, fileVersion, isUrl, openSource } from '../server/food-data/download.ts'
 import { emptyOffStats, offDownloadUrl, readOffProducts } from '../server/food-data/off-export.ts'
 import { packCredits, packEnd, packFood, packFormat, packStart, type FoodPack, type FoodPacks, type PackAbout } from '../server/food-data/pack.ts'
-import { emptyUsdaStats, readUsda, usdaDownloadUrls } from '../server/food-data/usda.ts'
+import { downloadUsda, emptyUsdaStats, readUsda, usdaDownloadUrls } from '../server/food-data/usda.ts'
 import type { RefFood, RefSource } from '../shared/food-data/item.ts'
 
 export type PacksOptions = {
@@ -149,10 +149,10 @@ export async function buildFoodPacks(options: PacksOptions): Promise<FoodPacks> 
   mkdirSync(work, { recursive: true })
 
   /** The path of a source, downloaded into the work folder if it is a URL, with its version. */
-  async function fileOf(source: string, name: string) {
+  async function fileOf(source: string, name: string, download = downloadTo) {
     if (!isUrl(source)) return { file: source, version: fileVersion(source) }
     const file = path.join(work, name)
-    return { file, version: await downloadTo(file, source) }
+    return { file, version: await download(file, source) }
   }
   function enough(source: RefSource, foods: number) {
     if (foods < minRows[source]) throw new Error(`Only ${foods} ${source} foods (expected at least ${minRows[source]})`)
@@ -170,7 +170,7 @@ export async function buildFoodPacks(options: PacksOptions): Promise<FoodPacks> 
   try {
     const bls = await fileOf(options.bls ?? blsDownloadUrl, 'bls-download')
     await generic('bls', bls.version, readBls(bls.file, path.join(work, 'bls-sheet')))
-    const usda = await Promise.all((options.usda ?? usdaDownloadUrls).map((zip, i) => fileOf(zip, `usda-download-${i}`)))
+    const usda = await Promise.all((options.usda ?? usdaDownloadUrls).map((zip, i) => fileOf(zip, `usda-download-${i}`, downloadUsda)))
     const names = usda.map(({ version }) => version).join('; ')
     await generic(
       'usda',

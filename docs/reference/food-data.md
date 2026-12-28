@@ -125,8 +125,10 @@ same time, so use `FOOD_IMPORT=off` or wait for the app's to finish):
   never held in memory; only lines containing the country's tag are split into columns. The BLS zip is saved, its
   .xlsx unpacked next to the output and its 100 MB sheet XML read in chunks (no xlsx library: `server/platform/zip.ts` and
   `xlsx.ts` are small readers on `node:zlib`). `keep` copies that source from the current `foods.db`.
-- The USDA zips (10 MB) are saved, read and deleted; the CSVs are streamed from the zip (`zip.ts`) line by line and
-  only the wanted nutrients of the wanted foods are kept: on the laptop 1.5 s to read all 8,070 foods (2.5 s with
+- The USDA zips (10 MB) are saved, read and deleted. The USDA's server hands out one of two files at the Foundation
+  Foods' address, one of them without `food.csv` and `food_nutrient.csv` (December 2026: every other time): a download
+  without them is asked for again, up to 12 times, here and for the food packs. The CSVs are streamed from the zip
+  (`zip.ts`) line by line and only the wanted nutrients of the wanted foods are kept: on the laptop 1.5 s to read all 8,070 foods (2.5 s with
   writing them), under 50 MB of heap (it also runs with `--max-old-space-size=48`); a few seconds on a Raspberry Pi 5. Its progress stage is `usda`.
 - It writes `foods.db.new` and renames it over `foods.db` only when its sources have enough rows: at least 5,000 BLS,
   5,000 USDA and a sanity floor of 100 OFF rows (`--min-bls`, `--min-usda`, `--min-off`), and, when the current

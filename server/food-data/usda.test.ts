@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -165,6 +165,21 @@ describe('import for an English-speaking country', () => {
     expect(meta).toMatchObject({ country: 'US', usda_rows: '27', off_rows: '0' })
     expect(meta.usda_version).toContain('usda-sample.zip')
     expect(meta.bls_rows).toBeUndefined()
+  })
+
+  test("a download without the tables read here (the USDA's server hands out an older file at times) is asked for again", async () => {
+    const answers = [blsSample, blsSample, usdaSample] // (the BLS's is a zip without them)
+    const asked = vi.fn(async () => {
+      const file = answers[Math.min(asked.mock.calls.length, answers.length) - 1]
+      return new Response(readFileSync(file), { headers: { 'last-modified': `answer ${asked.mock.calls.length}` } })
+    })
+    vi.stubGlobal('fetch', asked)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const out = join(dir, 'again.db')
+    const url = 'https://fdc.nal.usda.gov/fdc-datasets/some.zip'
+    expect(await importFoods({ out, country: us, usda: url, off: offSample, minRows, log: quiet })).toMatchObject({ usda: 27 })
+    expect(metaOf(out).usda_version).toBe(`${url} (answer 3)`)
+    expect(asked).toHaveBeenCalledTimes(3)
   })
 
   test('reports the USDA stage', async () => {
