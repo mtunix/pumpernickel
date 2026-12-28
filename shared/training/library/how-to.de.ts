@@ -256,6 +256,12 @@ export const howTo: HowTo = {
     'Häng dich mit gestreckten Armen etwa schulterbreit an die Stange und zieh die Schultern nach unten. Zieh die Knie zur Brust, lehn dich zurück, bis die Hüfte so hoch ist wie die Schultern, und halte. Der häufigste Fehler sind gebeugte Ellbogen: Lass die Arme gestreckt, fang mit etwa 5 Sekunden an und hör auf, wenn die Ellbogen wehtun.',
   'advanced-tuck-front-lever':
     'Mach im Tuck Front Lever den Rücken flach und schieb die Knie weg, bis die Oberschenkel senkrecht nach oben zeigen. Halte mit gestreckten Armen, die Schultern nach unten gezogen, die Hüfte auf einer Höhe mit ihnen. Wird der Rücken rund oder sinkt die Hüfte, geh zurück zum Tuck: Fang erst an, wenn du ihn 15 Sekunden hältst, und hör auf, wenn die Ellbogen wehtun.',
+  'one-leg-front-lever':
+    'Streck aus dem Advanced Tuck Front Lever ein Bein in einer Linie mit dem Körper aus und zieh das andere Knie zur Brust. Halte mit gestreckten Armen, die Schultern nach unten gezogen, die Hüfte auf einer Höhe mit ihnen. Sinkt oder kippt sie, beende den Satz; fang mit wenigen Sekunden an und hör auf, wenn die Ellbogen wehtun. Sekunden zählen pro Bein.',
+  'straddle-front-lever':
+    'Streck aus dem Advanced Tuck Front Lever beide Beine waagerecht aus, so weit gegrätscht, wie du kannst. Halte mit gestreckten Armen, die Schultern nach unten gezogen, und lass die Hüfte nicht darunter absinken. Je weiter die Grätsche, desto leichter: Fang weit und mit wenigen Sekunden an, schließ sie über die Wochen etwas und hör auf, wenn die Ellbogen wehtun.',
+  'front-lever':
+    'Häng dich mit gestreckten Armen an die Stange, zieh die Schultern nach unten und heb den Körper, bis er von den Schultern bis zu den Zehen eine waagerechte Linie bildet. Halte mit geschlossenen Beinen, Bauch und Po fest. Hüfte oben, Arme gestreckt: Fang mit 1 bis 2 Sekunden an, wenn du ihn gegrätscht oder einbeinig 10 hältst, und hör auf, wenn die Ellbogen wehtun.',
   'lock-off-hold':
     'Zieh dich hoch oder steig hinauf, bis die Ellbogen etwa 90 Grad haben oder das Kinn über der Stange ist. Halte diese Position ruhig, die Schultern tief, und atme weiter. Hör auf, wenn du absinkst, und steig ab, statt in die gestreckten Arme zu fallen.',
   'straight-arm-pulldown':

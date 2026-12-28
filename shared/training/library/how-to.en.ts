@@ -261,6 +261,12 @@ export const howTo: HowTo = {
     'Hang with straight arms, hands about shoulder width, and pull your shoulders down. Draw your knees to your chest, lean back until your hips are as high as your shoulders, and hold. Bent elbows are the usual mistake: keep your arms straight, start with holds of about 5 seconds, and stop if your elbows hurt.',
   'advanced-tuck-front-lever':
     'From the tuck front lever, flatten your back and move your knees away until your thighs point straight up. Hold with straight arms, shoulders pulled down and hips level with them. If your back rounds or your hips sink, go back to the tuck: start once you can hold that for 15 seconds, and stop if your elbows hurt.',
+  'one-leg-front-lever':
+    'From the advanced tuck front lever, stretch one leg out in line with your body and pull the other knee to your chest. Hold with straight arms, shoulders pulled down and hips level with them. If your hips sink or tip to one side, end the set; start with a few seconds, and stop if your elbows hurt. Seconds count per leg.',
+  'straddle-front-lever':
+    'From the advanced tuck front lever, stretch both legs out level, as wide apart as you can. Hold with straight arms, shoulders pulled down; the usual mistake is letting your hips sink below them. The wider your legs, the easier it is: start wide with a few seconds, close them a little over the weeks, and stop if your elbows hurt.',
+  'front-lever':
+    "Hang with straight arms, pull your shoulders down and raise your body until it is one level line from shoulders to toes, legs together. Tighten your stomach and glutes, hold and keep breathing. Don't let your hips sink or your elbows bend: start with 1 or 2 seconds once you hold a straddle or one-leg lever for 10, and stop if your elbows hurt.",
   'lock-off-hold':
     'Pull up, or step up, until your elbows are at about 90 degrees or your chin is over the bar. Hold that position still, shoulders down, and keep breathing. End the hold when you begin to sink, and step down rather than dropping into long arms.',
   'straight-arm-pulldown':

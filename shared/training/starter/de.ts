@@ -164,6 +164,9 @@ export const de: StarterTranslation = {
     // Pull: front levers
     'Tuck front lever': 'Tuck Front Lever',
     'Advanced tuck front lever': 'Advanced Tuck Front Lever',
+    'One-leg front lever': 'Einbeiniger Front Lever',
+    'Straddle front lever': 'Straddle Front Lever',
+    'Front lever': 'Front Lever',
     // Pull: biceps
     'Barbell curl': 'Langhantelcurl',
     'Cable curl': 'Bizepscurl am Kabel',
@@ -345,6 +348,9 @@ export const de: StarterTranslation = {
     // Pull: front levers
     'tuck-front-lever': ['Gehockter Front Lever', 'Front Lever mit angezogenen Beinen'],
     'advanced-tuck-front-lever': ['Front Lever mit flachem Rücken'],
+    'one-leg-front-lever': ['Front Lever mit einem Bein'],
+    'straddle-front-lever': ['Gegrätschter Front Lever', 'Front Lever mit gegrätschten Beinen'],
+    'front-lever': ['Hangwaage', 'Hangwaage vorlings'],
     // Pull: biceps
     'barbell-curl': ['Bizepscurl mit Langhantel', 'SZ-Curl'],
     'cable-curl': ['Kabelcurl'],

@@ -1,8 +1,8 @@
-// Front levers: held level under the bar on straight arms, face up.
+// Front levers, from the tuck to the whole body in one line: held level under the bar on straight arms, face up.
 import { pullUpBar } from '../gear.ts'
 import { solve } from '../skeleton.ts'
 import type { Move, Pose, Side } from '../types.ts'
-import { type V, Z, add, cross, lean, sub } from '../vec.ts'
+import { type V, Z, add, cos, cross, lean, sin, sub } from '../vec.ts'
 
 const bar: V = [0, 2.25, 0]
 /** Half the way between the hands, a little more than the shoulders'; and from the shoulder to the bar, the elbow locked. */
@@ -35,6 +35,7 @@ function lever(t: number, { ahead, ...body }: Lever): Pose {
   }
   return pose
 }
+const level = lean(90)
 /** The back flat and level, the head in line with it but for the chin, which is tucked in a little. */
 const flat = { p: -90, head: -80 }
 
@@ -65,5 +66,24 @@ export const levers: Record<string, Move> = {
   'advanced-tuck-front-lever': {
     ...held,
     pose: (t) => lever(t, { ...flat, ahead: 0.2, leg: () => [lean(0), lean(108)], flex: 45 }),
+  },
+  'one-leg-front-lever': {
+    ...held,
+    pose: (t) => lever(t, { ...flat, ahead: 0.177, leg: (s) => (s > 0 ? [level, level] : [lean(-34), lean(114)]), flex: 60 }),
+  },
+  'straddle-front-lever': {
+    ...held,
+    pitch: 18, // from higher up, for how far apart the legs are
+    pose: (t) => {
+      const out = (s: Side): V => [cos(42), 0, s * sin(42)]
+      return lever(t, { ...flat, ahead: 0.135, leg: (s) => [out(s), out(s)], flex: 61 })
+    },
+  },
+  'front-lever': {
+    ...held,
+    pose: (t) => {
+      const together = (s: Side): V => [1, 0, -s * 0.07]
+      return lever(t, { ...flat, ahead: 0.103, leg: (s) => [together(s), together(s)], flex: 61 })
+    },
   },
 }
