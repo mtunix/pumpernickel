@@ -123,6 +123,12 @@ export const tokenRoutes = [
   'DELETE /api/holidays/:id',
   'PUT /api/holidays/:id/apart/:exerciseId',
   'DELETE /api/holidays/:id/apart/:exerciseId',
+  // The skills: how far the person is, which ones they follow, and another step in the plan (training/skills.routes.ts).
+  'GET /api/skills',
+  'GET /api/skills/:id',
+  'PUT /api/skills/:id/followed',
+  'DELETE /api/skills/:id/followed',
+  'POST /api/skills/:id/step',
 ]
 
 /**

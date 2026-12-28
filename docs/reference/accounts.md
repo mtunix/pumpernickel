@@ -109,7 +109,8 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
   /api/gyms/:id`, `GET` + `PUT /api/settings`, `GET /api/records`,
   `GET /api/plans`, `GET` + `POST /api/plan`, `PUT` + `DELETE /api/plan/:id`, `PUT
   /api/plans/:id/days/:weekday/order`, `GET` + `POST /api/holidays`, `PUT` + `DELETE /api/holidays/:id`, `PUT` +
-  `DELETE /api/holidays/:id/apart/:exerciseId`; a `GET` also answers `HEAD`. Each is
+  `DELETE /api/holidays/:id/apart/:exerciseId`, `GET /api/skills`, `GET /api/skills/:id`, `PUT` + `DELETE
+  /api/skills/:id/followed`, `POST /api/skills/:id/step`; a `GET` also answers `HEAD`. Each is
   matched as Express matches its route: the whole path, in any case, with one trailing slash or none, a parameter one
   segment, the path undecoded (`%2F` is no slash). Every other `/api` route, the public ones and `/api/health` too,
   answers a token `403 { error, reason: "token-scope" }` (checked before the public routes): a new route is closed to
@@ -140,8 +141,13 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     /api/exercises/:id/library`) and the gyms (`POST /api/gyms`, `PUT /api/gyms/:id`: nothing of them is ever deleted,
     but the order of the colours is what "harder" goes by) can be put back. The settings (`GET` + `PUT /api/settings`)
     hold the usual equipment, the rest timer and how secondary groups count, and also the units, the language and the
-    theme: all choices, none of them data. The rest only
-    read, and with the training they read the body weight: `bodyKg` (the 7-day average of the date) in the day, its
+    theme: all choices, none of them data. Following a skill (`PUT` + `DELETE /api/skills/:id/followed`) is such a
+    choice too. Moving to a step (`POST /api/skills/:id/step`) does no more than what is open: it adds the step's exercise
+    from the library, or links, or restores it, and writes entries of the usual plan, which can be written back. It may
+    also start a plan, which `POST /api/plans` stays closed for; but only a copy of the current one, from today or
+    tomorrow and at most one a day, so that plan re-plans no day before it, and no plan's start is moved or week deleted;
+    only the app deletes it again. The skills' reads say no more than the sessions, the records and the plans do. The
+    rest only read, and with the training they read the body weight: `bodyKg` (the 7-day average of the date) in the day, its
     `previous` and `best`, the sessions and the records. The week (`GET /api/weeks/:date`: its start and end, per
     muscle group the sets done and still planned, and as `sources` what these are counted from: each exercise's muscle
     groups, how the person counts secondary ones, and per day its sets planned and done, whether it is skipped and what it was swapped in for)

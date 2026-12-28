@@ -1,5 +1,5 @@
-// The MCP adapter's tools: food-tools.ts (foods, recipes, the diary), training-tools.ts (training, plans, holidays) and
-// setup-tools.ts (what training is set up with); what a tool is made of is in tool.ts. Each wraps one route of the API that
+// The MCP adapter's tools: food-tools.ts (foods, recipes, the diary), training-tools.ts (training, plans, holidays),
+// setup-tools.ts (what training is set up with) and skill-tools.ts (the skills); what a tool is made of is in tool.ts. Each wraps one route of the API that
 // a token reaches (server/auth/api-tokens.ts tokenRoutes), with an input schema read off the route's own checks and a
 // description of the app's rules the model needs (docs/reference/).
 // The schemas check the shape (names, types, a real date (shared/dates.ts isDate), the meal keys) and refuse a field the
@@ -16,6 +16,7 @@ import * as z from 'zod'
 import { ApiError, type Api } from './api.ts'
 import { foodTools } from './food-tools.ts'
 import { setupTools } from './setup-tools.ts'
+import { skillTools } from './skill-tools.ts'
 import { reads, Refusal, type Tool, tool } from './tool.ts'
 import { trainingTools } from './training-tools.ts'
 
@@ -43,4 +44,5 @@ export const tools: Tool[] = [
   ...foodTools,
   ...trainingTools,
   ...setupTools,
+  ...skillTools,
 ]

@@ -345,6 +345,32 @@ test('a write token changes and links none of another person’s exercises, nor 
   await request(app).delete(`/api/exercises/${dips}`).set(writes).set('X-Pumpernickel', '1').expect(403, outOfScope)
 })
 
+test('a write token follows a skill and moves its step in its own person’s plan, and starts, moves and deletes no plan otherwise; a read token does neither', async () => {
+  const { orm, app, ann, writes, reads } = await training()
+  const anns = await signedInCookie(orm, ann)
+  const seenByAnn = async () => {
+    const answers = []
+    for (const path of ['/api/skills', '/api/plans', '/api/exercises']) answers.push((await request(app).get(path).set('Cookie', anns).expect(200)).body)
+    return answers
+  }
+  const before = await seenByAnn()
+  const skill = '/api/skills/front-lever'
+  const step = { to: 'tuck-front-lever', weekdays: [3] }
+  await request(app).put(`${skill}/followed`).set(reads).set('X-Pumpernickel', '1').expect(403, readOnly)
+  await request(app).post(`${skill}/step`).set(reads).send(step).expect(403, readOnly)
+  await request(app).put(`${skill}/followed`).set(writes).set('X-Pumpernickel', '1').expect(204)
+  const { planId } = (await request(app).post(`${skill}/step`).set(writes).send(step).expect(200)).body
+  expect((await request(app).get(skill).set(reads).expect(200)).body).toMatchObject({
+    followed: true,
+    step: 'tuck-front-lever',
+    steps: [{ planned: [3] }, {}, {}, {}, {}],
+  })
+  expect(await seenByAnn()).toEqual(before)
+  await request(app).post('/api/plans').set(writes).send({ startsOn: '2027-01-04', note: '' }).expect(403, outOfScope)
+  await request(app).put(`/api/plans/${planId}`).set(writes).send({ note: 'Mine now' }).expect(403, outOfScope)
+  await request(app).delete(`/api/plans/${planId}`).set(writes).set('X-Pumpernickel', '1').expect(403, outOfScope)
+})
+
 test('a read token reaches every training read; a training write is read-only to it as any change is (403)', async () => {
   const { app, dips, reads, writes } = await training()
   const day = '/api/days/2026-12-23'
@@ -360,6 +386,8 @@ test('a read token reaches every training read; a training write is read-only to
     '/api/plans',
     '/api/plan',
     '/api/holidays',
+    '/api/skills',
+    '/api/skills/front-lever',
     '/api/weeks/2026-12-23',
     '/api/check-in/2026-12-23',
     '/api/settings',
@@ -557,6 +585,11 @@ const tokenRoutes = [
   'DELETE /api/holidays/:id',
   'PUT /api/holidays/:id/apart/:exerciseId',
   'DELETE /api/holidays/:id/apart/:exerciseId',
+  'GET /api/skills',
+  'GET /api/skills/:id',
+  'PUT /api/skills/:id/followed',
+  'DELETE /api/skills/:id/followed',
+  'POST /api/skills/:id/step',
 ]
 
 test('a write token reaches only the routes on the allowlist, also with the path in other letters or a trailing slash: every other answers 403 token-scope', async () => {

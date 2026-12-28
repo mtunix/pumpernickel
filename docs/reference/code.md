@@ -383,8 +383,8 @@ them (units, language & format, adding a theme, the tests).
   the server's `{ error }`; a redirect is not followed, as fetch would make a POST a GET without its body and leave the
   token out on another origin: it throws, naming where to and that `PUMPERNICKEL_URL` should be that address; one not
   answered within 30 s throws, saying so), `tools.ts` the list of the tools, from `food-tools.ts` (foods, recipes, the
-  diary), `training-tools.ts` (training, plans, holidays) and `setup-tools.ts` (what training is set up with, below),
-  and `tool.ts` what a tool is made of. From the environment: `PUMPERNICKEL_URL` (needed:
+  diary), `training-tools.ts` (training, plans, holidays), `setup-tools.ts` (what training is set up with, below) and
+  `skill-tools.ts` (the skills, below), and `tool.ts` what a tool is made of. From the environment: `PUMPERNICKEL_URL` (needed:
   http or https) and `PUMPERNICKEL_TOKEN` (optional: without it, a server with `AUTH=none`). With a token the start
   asks `GET /api/me/token`: a `read` token gets only the reading tools; 401 (wrong, revoked or expired), 404 (a server
   that takes no tokens) or no answer stops the start with what to do; the token is never shown. Without one it asks
@@ -442,7 +442,7 @@ them (units, language & format, adding a theme, the tests).
   made, read, logged and its ingredient archived; a holiday made with dips kept apart and changed in its week only,
   its dips logged (3 × 15 and 13 at body weight), "Last time" on holiday and back home; the start without
   `PUMPERNICKEL_URL`), and training set up (exercises of the library, one changed and linked, a gym, the equipment, a
-  swap on holiday, the check-in).
+  swap on holiday, the check-in), and a skill followed whose step is planned, reached and moved on from.
   Setting training up (`setup-tools.ts`): `list_library`, `get_library_exercise` (with its how-to and its easier and
   harder variation) and `suggest_swaps` (`swapsFor`, as Training's Swap: with the holiday's equipment on its dates, else
   the usual; `equipment` given comes before both) read the library in `shared/training/`, not a route, and ask the
@@ -455,6 +455,10 @@ them (units, language & format, adding a theme, the tests).
   colour missing in `colours` is refused, nothing sent), `get_training_settings` and `update_training_settings`
   (`/api/settings`, of which they show and take only `equipment`, `restTimer` and `secondarySets`) and `get_check_in`
   (`GET /api/check-in/:date`).
+  The skills (`skill-tools.ts`): `list_skills` (`GET /api/skills`), `get_skill` (`GET /api/skills/:id`, without the
+  line the app draws), `follow_skill` (`follow` false: `DELETE`) and `move_step` (`POST /api/skills/:id/step`, with
+  `from` or `weekdays`, not both). The server names steps and needs by their library ids; the answers here add the names
+  in the language of the settings, which is read first, and what a target counts (`measure`, `perSide`).
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

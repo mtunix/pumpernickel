@@ -1,5 +1,5 @@
 // The adapter as Claude Code starts it: `node mcp/server.ts`, over stdio. Against the real app (a testApp listening
-// on a free port, a real token), through the recipe flow, the holiday flow and setting training up, which pin the tools' requests against
+// on a free port, a real token), through the recipe flow, the holiday flow, setting training up and a skill's step, which pin the tools' requests against
 // the routes that take them; and the start without PUMPERNICKEL_URL.
 import { execFile } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
@@ -13,6 +13,7 @@ import { makeApiToken } from '../server/auth/api-tokens.ts'
 import { authSettings } from '../server/auth/settings.ts'
 import { firstUserId } from '../server/platform/users.ts'
 import { signedInCookie, testApp } from '../server/testing/test-databases.ts'
+import { addDays, localDate } from '../shared/dates.ts'
 
 const root = path.join(import.meta.dirname, '..')
 
@@ -194,5 +195,34 @@ test('training set up by the tools against the real app: exercises of the librar
 
   await call('log_sets', { date: '2027-02-10', exerciseId: pike.id, setsDone: 3 })
   expect((await call('get_check_in', { date: '2027-02-15' })).training.days).toMatchObject({ done: 1 })
+  expect(out.stderr).toBe('')
+})
+
+test('a skill followed, its first step planned, held twice and moved on from, by the tools against the real app', async () => {
+  const { app, orm } = await testApp({ fetch: offline }, { auth: authSettings({}) })
+  const { token } = await makeApiToken(orm.em.fork(), await firstUserId(orm.em.fork()), { name: 'Claude', scope: 'write' })
+  const { call, out } = await adapterFor(app, token)
+  const today = localDate()
+  const weekdayOf = (date: string) => new Date(`${date}T12:00:00`).getDay() || 7
+  const tuck = 'tuck-front-lever'
+  const skillId = 'front-lever'
+
+  expect(await call('follow_skill', { skillId })).toEqual({ followed: true })
+  const planned = await call('move_step', { skillId, to: tuck, weekdays: [weekdayOf(today)] })
+  expect(planned).toMatchObject({ step: { libraryId: tuck, name: 'Tuck front lever' }, startsOn: today, holidayUntil: null })
+  const sets = [1, 2, 3].map((setNumber) => ({ setNumber, reps: 15 }))
+  for (const days of [-5, -2]) await call('log_sets', { date: addDays(today, days), exerciseId: planned.exerciseId, setsDone: 3, sets })
+  const { entries } = await call('get_training_day', { date: today })
+  expect(entries).toMatchObject([{ exerciseId: planned.exerciseId, skill: { id: skillId, standing: 'ready', to: ['advanced-tuck-front-lever'], upTo: 15 } }])
+
+  const moved = await call('move_step', { skillId, to: entries[0].skill.to[0], from: tuck })
+  expect(moved).toMatchObject({ step: { name: 'Advanced tuck front lever' }, startsOn: today })
+  expect(await call('get_plan', { planId: moved.planId })).toMatchObject([{ exerciseId: moved.exerciseId, sets: '3', reps: '8–12 s' }])
+  const skill = await call('get_skill', { skillId })
+  expect(skill).toMatchObject({ name: 'Front lever', followed: true, step: { name: 'Advanced tuck front lever' }, level: 2, levels: 4 })
+  expect(skill.steps.slice(0, 2)).toMatchObject([
+    { state: 'reached', best: { amounts: [15, 15, 15] } },
+    { state: 'training', planned: [weekdayOf(today)] },
+  ])
   expect(out.stderr).toBe('')
 })

@@ -191,6 +191,8 @@ const requests: [string, Record<string, unknown>, string, string, unknown][] = [
   ['delete_holiday', { holidayId: 3 }, 'DELETE', '/api/holidays/3', undefined],
   ['keep_apart', { holidayId: 3, exerciseId: 4, apart: true }, 'PUT', '/api/holidays/3/apart/4', undefined],
   ['keep_apart', { holidayId: 3, exerciseId: 4, apart: false }, 'DELETE', '/api/holidays/3/apart/4', undefined],
+  ['follow_skill', { skillId: 'front-lever' }, 'PUT', '/api/skills/front-lever/followed', undefined],
+  ['follow_skill', { skillId: 'front-lever', follow: false }, 'DELETE', '/api/skills/front-lever/followed', undefined],
 ]
 
 test.each(requests)('%s %j sends %s %s with the token', async (name, args, method, path, body) => {
@@ -460,6 +462,78 @@ test('suggest_swaps goes by what is there: the holiday’s equipment, else the u
   expect((await ask('suggest_swaps', { exerciseId: 2, date: '2027-02-10' })).isError).toBe(true)
 })
 
+test('the skills: steps and needs with their names, in the language of the settings, what an amount counts, and the steps each comes after', async () => {
+  const summary = { id: 'front-lever', followed: true, step: 'advanced-tuck-front-lever', level: 2, levels: 4, done: false }
+  const step = {
+    exercise: 'straddle-front-lever',
+    target: { sets: 3, amount: 10 },
+    level: 3,
+    state: 'open',
+    exerciseId: null,
+    tracked: true,
+    planned: [],
+    best: null,
+  }
+  const detail = {
+    ...summary,
+    needs: [{ exercise: 'pull-up', target: { sets: 1, amount: 8 }, met: true, before: null }],
+    steps: [step],
+    line: [{ date: '2026-12-01', exercise: 'tuck-front-lever', level: 1, amount: 9, value: 1.6 }],
+  }
+  const moved = { exerciseId: 9, planId: 3, startsOn: '2026-12-24', holidayUntil: null }
+  const asked = async (language: string) => {
+    const { fetch, sent } = fakeFetch(({ method, url }) => {
+      const path = url.slice(base.length)
+      if (path === '/api/settings') return { body: { language } }
+      if (path === '/api/skills') return { body: [summary, { ...summary, id: 'planche', step: 'planche-lean' }] }
+      return { body: method === 'POST' ? moved : detail }
+    })
+    const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+    const ask = async (name: string, args = {}) => JSON.parse(text(await client.callTool({ name, arguments: args })))
+    return { ask, sent }
+  }
+  const { ask, sent } = await asked('en-GB')
+  const front = {
+    ...summary,
+    name: 'Front lever',
+    straightArm: true,
+    step: { libraryId: 'advanced-tuck-front-lever', name: 'Advanced tuck front lever' },
+  }
+  // (One only a newer server knows: by its ids.)
+  expect(await ask('list_skills')).toEqual([
+    front,
+    { ...front, id: 'planche', name: 'planche', straightArm: false, step: { libraryId: 'planche-lean', name: 'planche-lean' } },
+  ])
+  expect(await ask('get_skill', { skillId: 'front-lever' })).toEqual({
+    ...front,
+    needs: [{ libraryId: 'pull-up', name: 'Pull-up', target: { sets: 1, amount: 8, measure: 'reps' }, met: true, before: null }],
+    steps: [
+      {
+        libraryId: 'straddle-front-lever',
+        name: 'Straddle front lever',
+        target: { sets: 3, amount: 10, measure: 'seconds' },
+        level: 3,
+        after: ['advanced-tuck-front-lever'],
+        state: 'open',
+        exerciseId: null,
+        tracked: true,
+        planned: [],
+        best: null,
+      },
+    ],
+  })
+  sent.length = 0
+  const move = { to: 'straddle-front-lever', from: 'advanced-tuck-front-lever' }
+  expect(await ask('move_step', { skillId: 'front-lever', ...move })).toEqual({
+    step: { libraryId: 'straddle-front-lever', name: 'Straddle front lever' },
+    ...moved,
+  })
+  expect(sentAs(sent).at(-1)).toEqual({ method: 'POST', path: '/api/skills/front-lever/step', body: move })
+  const german = await asked('de-DE')
+  expect((await german.ask('list_skills'))[0].name).not.toBe('')
+  expect((await german.ask('get_skill', { skillId: 'handstand-push-up' })).needs[0].name).toBe('Klimmzug')
+})
+
 test('log_sets that fails part way says what was written and what was not, and that calling it again is safe', async () => {
   const bandsRefused = "A set's bands are up to 3 of your bands, each at most as often as you have it."
   const { sent, fetch } = fakeFetch(({ url }) =>
@@ -562,6 +636,8 @@ test('a training tool that changes something but answers nothing says what it di
     ['delete_holiday', { holidayId: 3 }, { deleted: true }],
     ['keep_apart', { holidayId: 3, exerciseId: 4, apart: true }, { apart: true }],
     ['keep_apart', { holidayId: 3, exerciseId: 4, apart: false }, { apart: false }],
+    ['follow_skill', { skillId: 'front-lever' }, { followed: true }],
+    ['follow_skill', { skillId: 'front-lever', follow: false }, { followed: false }],
   ] as const)
     expect(JSON.parse(text(await client.callTool({ name, arguments: args }))), `${name} ${JSON.stringify(args)}`).toEqual(answer)
 })
@@ -618,6 +694,9 @@ test('training arguments a route cannot take, or would take as something other t
     ['update_plan_entry', { planId: 3, entryId: 10, apart: true }, undefined],
     ['create_holiday', { startsOn: '2026-12-23', endsOn: '2026-02-30' }, undefined],
     ['keep_apart', { holidayId: 3, exerciseId: 4 }, undefined],
+    ['move_step', { skillId: 'front-lever', to: 'advanced-tuck-front-lever' }, 'Give either from or weekdays.'],
+    ['move_step', { skillId: 'front-lever', to: 'advanced-tuck-front-lever', from: 'tuck-front-lever', weekdays: [1] }, 'Give either from or weekdays.'],
+    ['move_step', { skillId: 'front-lever', to: 'advanced-tuck-front-lever', weekdays: [8] }, undefined],
     ['create_exercise', { name: 'Nordic curls', track: 'amount' }, undefined],
     ['create_exercise', { name: '   ' }, undefined],
     ['create_exercise', { name: 'Dips', equipment: ['trampoline'] }, undefined],
@@ -810,6 +889,8 @@ const readers = [
   'suggest_swaps',
   'get_training_settings',
   'get_check_in',
+  'list_skills',
+  'get_skill',
   'get_sessions',
   'get_records',
   'list_plans',
@@ -849,6 +930,8 @@ const writers = [
   'update_holiday',
   'delete_holiday',
   'keep_apart',
+  'follow_skill',
+  'move_step',
   'create_exercise',
   'copy_exercise',
 ]

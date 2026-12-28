@@ -34,7 +34,7 @@ export async function exerciseOf(api: Api, exerciseId: number) {
 }
 
 /** The person's settings; the library is in their language from then on (automatic: English, as the server answers a program). */
-async function settingsOf(api: Api) {
+export async function settingsOf(api: Api) {
   const settings = (await api.get('/api/settings')) as TrainingSettings & { language?: unknown }
   const { language } = settings
   const locale = isLanguageSetting(language) && language !== 'auto' ? language : localeFromLanguages([])
