@@ -1,0 +1,72 @@
+# Without a server
+
+`npm run build:standalone` builds a second app from the same code into `dist-standalone/`: files for any web server, for
+someone who has none to run Pumpernickel on. The browser does the server's work and keeps the data; nothing is sent
+anywhere but the questions to Open Food Facts. It is one person's, without signing in, as a server with `AUTH=none`.
+
+It is under way: the reference foods, the backup and restore, several tabs and hiding what only a server has are not
+there yet.
+
+## How it works
+
+The page is the client as it is. Its requests go to a worker in place of a server, and the worker runs the features'
+own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), on a file in the browser's own storage
+(OPFS). `standalone/` holds what this takes; it may import `server/`, `client/` and `shared/`, and nothing imports it
+(`scripts/architecture.test.ts` checks it).
+
+- **The transport** (`setTransport` in `client/offline/http.ts`): who answers the client's requests, `fetch()` unless
+  the app's entry sets another. `standalone/main.tsx` sets the worker (`transport.ts`), which also gives every change an
+  Idempotency-Key where the client gave none, so any change may be sent again. It is set as `inOrder`: the worker
+  answers in the order it is asked, so the client sends a change without waiting for the answer to the one before.
+- **Changes on their way** (`unanswered.ts`): the worker ends with its page, and a server's request doesn't. So each
+  change is noted in localStorage before it is sent and struck out once answered; the next start first sends what is
+  left, with the same Idempotency-Key.
+- **The worker's calls** (`calls.ts`): the page and the worker talk in typed calls, `request` and `close`; a new one is
+  a line in `Calls` and a handler in `serve.ts`. The worker also says how far its start is (`loading`, `opening`,
+  `updating`). `close` lets go of the database once what came before is answered; whatever comes after fails with a
+  `ClosedError` and was not run.
+- **The app in the worker** (`standaloneApp` in `app.ts`): the routes of `server/features.ts`, `GET /api/me` and
+  `GET /api/health`, on the ORM it is given. It knows nothing of the browser, so the tests run it in Node. Any other
+  route (signing in, tokens, people, the imports, the reminders) is a 404. `router.ts` stands in for Express.
+- **One request at a time** (`turns.ts`): Node's AsyncLocalStorage says whose request is answered and in which
+  transaction; browsers have none. A plain variable stands in for it, which is right only while one request is answered
+  at a time and its code does one thing after another: requests wait for their turn, and the features' code has no
+  `Promise.all` (`scripts/architecture.test.ts` checks it). Only while Open Food Facts is asked do others go first.
+- **The constant** `standalone` (`client/common/standalone.ts`), true in this build: for a page that must differ. More →
+  Data uses it to make its downloads itself (`client/data/download.ts`), as a link to the API would ask the web server.
+
+## Opening the database
+
+`standalone/open.ts` and `wasm-sqlite.ts`. The migrations are the server's own (`server/migrations/sqlite/`), and a
+start does what a server's start does (`server/start.ts`).
+
+- **Nothing deletes the database because it can't be opened** or brought up to date: what fails today may open tomorrow.
+  SQLite's own opening of the browser's files deletes them all after a failure unless told `preserveOnInitFailure`.
+- **The storage is asked for first**, with a time limit of 3 s: a private window has none, and in WebKit SQLite would
+  wait for it for ever.
+- **Opening is tried again** every 50 ms for 8 s, whatever the error: after a reload the worker before may hold the
+  files a moment longer.
+- **When it can't start**, a page says why (`CannotStartPage.tsx`): no storage here (a private window, or a browser too
+  old), the database open in another tab, or anything else, with the error.
+
+It needs Chrome 108, Firefox 114 or Safari 16.4.
+
+## The address
+
+`--base /pumpernickel/` builds it for a folder of an address; without it, for the root. The client's addresses go through
+`client/common/base.ts` (`fileUrl` for a file, `addressOf` and `pathOf` for a page), and the service worker and the
+manifest follow. The web server has to answer a page's address with `index.html` until the service worker does.
+
+## Commands and tests
+
+```sh
+npm run dev:standalone      # on :5174, with Vite's hot reload
+npm run build:standalone    # to dist-standalone/ (-- --base /pumpernickel/ for a folder)
+npm run preview:standalone  # serves the build
+npm run e2e:standalone      # its journey in a browser, at the root and in a folder
+```
+
+`standalone/same.test.ts` sends the same requests to the server (`AUTH=none`) and to the app without one, and expects the
+same answers: status, body and the headers the client reads. It fails when a route of the features gets no request, so
+a new route needs one there. `standalone/router.test.ts` does the same with small routes on Express and on the router.
+The journey (`standalone/e2e/`) is the setup, a set, a food, a reload and a download.

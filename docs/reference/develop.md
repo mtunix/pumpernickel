@@ -14,6 +14,7 @@ npm run commits:check  # the messages of the commits not on origin/dev yet (CLAU
 npm run hooks:install  # once per clone: check each commit's message as it is made
 npm run dev:server     # API on :3000 (DB in data/training.db)
 npm run dev:client     # UI on :5173, proxies /api to :3000
+npm run dev:standalone # the app without a server on :5174 (standalone.md; also build:, preview: and e2e:standalone)
 npm run screenshots    # the README's screenshots (docs/screenshots/), from made-up data
 npm run red-check      # the new and changed tests fail on the code of before the change
 node scripts/dev-instance.ts --seed  # a throwaway instance with made-up data, to look at (below)
@@ -42,7 +43,7 @@ is where HEAD left `--base <ref>` (`git merge-base HEAD <ref>`: `--base dev` che
 `dev` moved on), or the commit `--base-exact <ref>` names, as it is. Without either: `HEAD` while the working tree has
 changes not committed to tracked files, or untracked test files or helpers (checking what is about to be committed; any
 other untracked file counts for nothing), else `HEAD~1` (the last commit). It takes the test files (`*.test.ts`,
-`*.test.tsx`, not `e2e/`) added or changed between the base and the working tree, untracked ones too, or the files given
+`*.test.tsx`, not `e2e/` or `standalone/e2e/`) added or changed between the base and the working tree, untracked ones too, or the files given
 (in the repository); a renamed one (`git mv`, as `git diff -M` finds it) is compared with its old name. In a temporary
 git worktree of the base (`pumpernickel-red-check-*` in the temporary folder, locked with the reason `red-check pid
 <pid> start <start>`, its start in clock ticks after boot from `/proc/<pid>/stat`), with the checkout's `node_modules`

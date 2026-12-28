@@ -66,6 +66,7 @@ import { records } from './records.ts'
 import { sets } from './sets.ts'
 import { settings } from './settings.ts'
 import { setup } from './setup.ts'
+import { standalone } from './standalone.ts'
 import { supplements } from './supplements.ts'
 import { today } from './today.ts'
 import { training } from './training.ts'
@@ -92,4 +93,5 @@ export const de: Messages = {
   offline,
   account,
   people,
+  standalone,
 }

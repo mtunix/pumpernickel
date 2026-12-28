@@ -19,7 +19,7 @@ export default defineConfig({
     serviceWorker({ source: path.resolve(import.meta.dirname, 'client/sw.js'), publicDir: path.resolve(import.meta.dirname, 'client/public') }),
   ],
   // The source code link of More → About (the AGPL asks a server to offer its users the source).
-  define: { __SOURCE_URL__: JSON.stringify(pkg.repository.url) },
+  define: { __SOURCE_URL__: JSON.stringify(pkg.repository.url), __STANDALONE__: 'false' },
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'client') } },
   build: { outDir: '../dist', emptyOutDir: true },
   // In development the API runs separately (npm run dev:server).
@@ -39,7 +39,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'server',
-          include: ['server/**/*.test.ts', 'shared/**/*.test.ts', 'scripts/**/*.test.ts', 'mcp/**/*.test.ts', '*.test.ts'],
+          include: ['server/**/*.test.ts', 'shared/**/*.test.ts', 'scripts/**/*.test.ts', 'mcp/**/*.test.ts', 'standalone/**/*.test.ts', '*.test.ts'],
           environment: 'node',
           setupFiles: ['server/testing/test-setup.ts'],
           // Room for a machine busy with other runs: at a load of 30 to 42 on 8 cores the slowest ran out of 5 s
@@ -56,7 +56,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'client',
-          include: ['client/**/*.test.{ts,tsx}'],
+          include: ['client/**/*.test.{ts,tsx}', 'standalone/**/*.test.tsx'],
           environment: 'jsdom',
           setupFiles: ['server/testing/test-setup.ts', 'client/testing/test-setup.ts'],
           // Page tests walk whole flows (a recipe takes ~3 s on a laptop); the image's test stage may run them on a Raspberry Pi.

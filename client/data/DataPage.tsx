@@ -1,8 +1,12 @@
+import { useState } from 'react'
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
+import { ErrorLine } from '../common/ErrorLine.tsx'
+import { standalone } from '../common/standalone.ts'
 import { FoodDatabaseCard } from '../food-data/FoodDatabaseCard.tsx'
 import { useT } from '../i18n/index.ts'
+import { saveAnswer } from './download.ts'
 import { OntImportCard } from './OntImportCard.tsx'
 
 /**
@@ -29,22 +33,34 @@ export function DownloadCard() {
         <CardDescription>{t.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap gap-2">
-        <Button variant="outline" asChild>
-          <a href="/api/export.json" download>
-            <Download /> {t.json}
-          </a>
-        </Button>
-        <Button variant="outline" asChild>
-          <a href="/api/export.csv" download>
-            <Download /> {t.sets}
-          </a>
-        </Button>
-        <Button variant="outline" asChild>
-          <a href="/api/export-diary.csv" download>
-            <Download /> {t.diary}
-          </a>
-        </Button>
+        <DownloadLink url="/api/export.json">{t.json}</DownloadLink>
+        <DownloadLink url="/api/export.csv">{t.sets}</DownloadLink>
+        <DownloadLink url="/api/export-diary.csv">{t.diary}</DownloadLink>
       </CardContent>
     </Card>
+  )
+}
+
+/** A link the browser downloads from the server; without one, the app makes the file itself (download.ts). */
+function DownloadLink({ url, children }: { url: string; children: React.ReactNode }) {
+  const [error, setError] = useState('')
+  async function save(event: React.MouseEvent) {
+    event.preventDefault()
+    setError('')
+    try {
+      await saveAnswer(url)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <>
+      <Button variant="outline" asChild>
+        <a href={url} download onClick={standalone ? save : undefined}>
+          <Download /> {children}
+        </a>
+      </Button>
+      <ErrorLine error={error} />
+    </>
   )
 }

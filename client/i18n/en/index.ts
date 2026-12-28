@@ -22,6 +22,7 @@
 //   offline    sync status, offline messages                           (app/SyncStatus.tsx, offline/, common/api.ts, common/page-data.ts)
 //   account    signing in, the account                                 (accounts/signin/, accounts/account.ts, accounts/AccountPage.tsx and its cards)
 //   people     More → Users: an admin's people, invites, reset links   (accounts/UsersPage.tsx)
+//   standalone what only the app without a server says                 (standalone/)
 import { about } from './about.ts'
 import { account } from './account.ts'
 import { app } from './app.ts'
@@ -40,6 +41,7 @@ import { records } from './records.ts'
 import { sets } from './sets.ts'
 import { settings } from './settings.ts'
 import { setup } from './setup.ts'
+import { standalone } from './standalone.ts'
 import { supplements } from './supplements.ts'
 import { today } from './today.ts'
 import { training } from './training.ts'
@@ -66,6 +68,7 @@ export const en = {
   offline,
   account,
   people,
+  standalone,
 }
 
 export type Messages = typeof en

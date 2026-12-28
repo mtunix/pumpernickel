@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { licensesText, packageDir, readPackage } from './licenses-plugin.ts'
+import { bundledPackages, licensesText, packageDir, readPackage } from './licenses-plugin.ts'
 
 test('a module belongs to the package directory it sits in, scoped names too', () => {
   expect(packageDir('/app/node_modules/react/cjs/react.production.js')).toBe('/app/node_modules/react')
@@ -36,4 +36,16 @@ test('the file lists each package once, sorted, then every licence text', () => 
   expect(text).toContain('  clsx 2.1.1 (MIT)\n  react 19.0.0 (MIT)')
   expect(text.match(/React licence/g)).toHaveLength(1)
   expect(text.indexOf('clsx licence')).toBeLessThan(text.indexOf('React licence'))
+})
+
+test("a worker's bundle names its packages, those with code in it", () => {
+  const dirs = new Set<string>()
+  const modules = {
+    '/app/node_modules/kysely/a.js': { renderedLength: 9 },
+    '/app/node_modules/dayjs/b.js': { renderedLength: 0 },
+    '/app/server/app.ts': { renderedLength: 9 },
+  }
+  const { generateBundle } = bundledPackages(dirs)
+  ;(generateBundle as unknown as (options: object, bundle: object) => void)({}, { 'worker.js': { type: 'chunk', modules }, 'sqlite3.wasm': { type: 'asset' } })
+  expect([...dirs]).toEqual(['/app/node_modules/kysely'])
 })

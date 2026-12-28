@@ -99,6 +99,9 @@ A rule the client needs too (a calculation, a check of input, starter data) goes
 The client's folders are by feature (`client/training/`, `client/diary/`, …; `app/` the frame, `common/` what several
 share). Import the file itself: the client has no `index.ts` barrels, and takes server code only from `shared/`.
 
+`standalone/` (the app without a server, docs/reference/standalone.md) runs the server's features and the client in the
+browser; nothing imports it. A new route of a feature needs a request in `standalone/same.test.ts`.
+
 `mcp/` (the MCP adapter for Claude) reaches the server through its HTTP API only: it imports `mcp/`, `shared/` and
 packages, never `server/` (its tests aside). A tool wraps one route a token reaches; the route keeps the checks.
 

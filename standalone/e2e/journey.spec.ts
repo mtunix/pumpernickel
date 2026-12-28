@@ -1,0 +1,81 @@
+// A person's first minutes with the app without a server (docs/reference/standalone.md): the setup, a set and a food
+// logged, their file saved; then everything is still there after a reload.
+import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+test('set the app up, log a set and a food, and find them again', async ({ page, baseURL }) => {
+  const faults: string[] = []
+  // (SQLite prints each try at opening files that the worker before the reload still held: open.ts tries again.)
+  const heldForNow = /NoModificationAllowedError: Failed to execute 'createSyncAccessHandle'/
+  page.on('pageerror', (error) => faults.push(String(error)))
+  page.on('console', (message) => void (message.type() === 'error' && !heldForNow.test(message.text()) && faults.push(message.text())))
+  const asked: string[] = []
+  page.on('request', (request) => void (new URL(request.url()).pathname.includes('/api/') && asked.push(request.url())))
+
+  await page.goto('./')
+  await expect(page).toHaveURL('./welcome')
+  await page.getByRole('radio', { name: 'English (UK)' }).click()
+  await page.getByRole('button', { name: 'Get started' }).click()
+  await page.getByRole('radio', { name: /^Metric/ }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('radio', { name: 'Female' }).click()
+  await page.getByLabel('Birth date').fill('1990-05-01')
+  await page.getByLabel('Height (cm)').fill('168')
+  await page.getByLabel('Weight today (kg)').fill('64.5')
+  await page.getByRole('radio', { name: /^On your feet a fair bit/ }).click()
+  await page.getByRole('radio', { name: 'Keep' }).click()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('region', { name: 'Your target' })).toContainText('kcal')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('radio', { name: /^Full body/ }).click()
+  await page.getByRole('button', { name: 'Use this plan' }).click()
+  await expect(page.getByText(/^Full body: 16 exercises/)).toBeVisible()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Next' }).click() // (food data)
+  await page.getByRole('button', { name: 'Log your first meal' }).click()
+  await expect(page).toHaveURL('./')
+
+  // (Styled: Tailwind finds the client's classes from this build's root too.)
+  await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCSS('position', 'fixed')
+
+  // A food
+  const lunch = page.getByRole('region', { name: 'Lunch' })
+  await lunch.getByRole('button', { name: 'Add to Lunch' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Quick add' }).click()
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Lentil soup')
+  await sheet.getByRole('textbox', { name: 'kcal' }).fill('380')
+  await sheet.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(lunch.getByRole('button', { name: /^Lentil soup.*380 kcal/ })).toBeVisible()
+
+  // A set, on a Monday: a day of the plan just made
+  const monday = await page.evaluate(() => {
+    const date = new Date()
+    date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
+    return date.toLocaleDateString('sv-SE')
+  })
+  await page.goto(`./training?date=${monday}`)
+  const squat = page.getByRole('listitem', { name: 'Back squat' })
+  await squat.getByLabel('Reps of next set').fill('8')
+  await squat.getByLabel('kg of next set').fill('60')
+  await squat.getByRole('button', { name: 'Log set 1 · 8 × 60 kg' }).click()
+  await expect(squat.getByRole('button', { name: 'Log set 2 · 8 × 60 kg' })).toBeVisible()
+
+  // Still there: the page loaded anew right after, with a new worker on the same files (standalone/unanswered.ts)
+  await page.reload()
+  await expect(squat.getByRole('button', { name: 'Log set 2 · 8 × 60 kg' })).toBeVisible()
+  await page.goto('./')
+  await expect(lunch.getByRole('button', { name: /^Lentil soup.*380 kcal/ })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Weigh-in (kg)' })).toHaveValue('64.5')
+
+  await page.goto('./more/data')
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'All data (JSON)' }).click()
+  const file = await downloading
+  expect(file.suggestedFilename()).toMatch(/^training-\d{4}-\d{2}-\d{2}\.json$/)
+  expect(JSON.parse(await readFile((await file.path())!, 'utf8')).diary_entries).toContainEqual(expect.objectContaining({ name: 'Lentil soup', kcal: 380 }))
+
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope)).toBe(baseURL)
+  expect(asked).toEqual([]) // no request to an API left the page
+  expect(faults).toEqual([])
+})

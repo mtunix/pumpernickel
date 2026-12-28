@@ -1,6 +1,6 @@
 # Code
 
-One bullet per folder: `shared/`, the server's, the client's, `scripts/`, `mcp/`; then what runs through several of
+One bullet per folder: `shared/`, the server's, the client's, `scripts/`, `mcp/`, `standalone/`; then what runs through several of
 them (units, language & format, adding a theme, the tests).
 
 - `shared/` — pure code that both the server and the client run, so a rule is written once. It imports only
@@ -220,7 +220,8 @@ them (units, language & format, adding a theme, the tests).
   (`show`: reps being typed) is laid over the answer to a read already on its way. Only the
   latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
   shown.
-  `base.ts` (the folder of the address the app is served from), `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
+  `base.ts` (the folder of the address the app is served from), `standalone.ts` (whether it is the app without a server, see Without
+  a server), `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
   `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time, or one
@@ -299,7 +300,7 @@ them (units, language & format, adding a theme, the tests).
 - `client/reminders/` — `RemindersCard`.
 - `client/history/` — `HistoryPage`, with `TrainingWeeks` (sets per muscle group and training days, two tables) and
   `ExerciseProgress` (an exercise's sessions; which measure its chart shows is in `session-chart.ts`).
-- `client/data/` — `DataPage`, `OntImportCard` (More → Data).
+- `client/data/` — `DataPage`, `download.ts` (its downloads without a server), `OntImportCard` (More → Data).
 - `client/settings/` — `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme, Rest
   timer, and the diary's `MealNamesCard` and the reminders' `RemindersCard`),
   `AboutPage` (version, licence, source link, data credits; the source URL comes from `package.json` through Vite's
@@ -453,6 +454,11 @@ them (units, language & format, adding a theme, the tests).
   colour missing in `colours` is refused, nothing sent), `get_training_settings` and `update_training_settings`
   (`/api/settings`, of which they show and take only `equipment`, `restTimer` and `secondarySets`) and `get_check_in`
   (`GET /api/check-in/:date`).
+- `standalone/` — the app without a server, in the browser alone (see [Without a server](standalone.md)): `main.tsx` the
+  page's entry, `transport.ts` and `unanswered.ts` its requests to the worker, `calls.ts` what the two say to each other;
+  `worker.ts` and `serve.ts` the worker, `app.ts` the features' routes in it, `router.ts` and `body.ts` in place of
+  Express, `turns.ts` and `node-globals.ts` in place of Node's, `open.ts`, `wasm-sqlite.ts` and `database.ts` the
+  database; `CannotStartPage.tsx` what it says when it can't start; `vite.config.ts` its build.
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

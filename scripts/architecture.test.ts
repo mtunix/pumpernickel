@@ -9,7 +9,7 @@ import path from 'node:path'
 import { isTestCode } from './is-test-code.ts' // exempt from everything but the cycles
 
 const root = path.join(import.meta.dirname, '..')
-const sourceFolders = ['server', 'shared', 'client', 'scripts', 'mcp', 'e2e']
+const sourceFolders = ['server', 'shared', 'client', 'scripts', 'mcp', 'e2e', 'standalone']
 
 /**
  * The server's features, in their order (docs/reference/code.md, "Code", names it): each builds on those to its left
@@ -157,6 +157,14 @@ test('mcp/ imports only mcp/, shared/ and packages', () => {
   expect([...new Set(outside)]).toEqual([])
 })
 
+test('nothing imports standalone/, the app without a server', () => {
+  // It puts the server's features and the client together, as server/app.ts and client/main.tsx do for the app with
+  // one; so it may import both, and neither may come to need it.
+  expect(files).toContain('standalone/app.ts')
+  const inwards = imports.filter(({ from, to }) => !from.startsWith('standalone/') && to.startsWith('standalone/'))
+  expect(inwards.map(({ from, to }) => `${from} → ${to}`)).toEqual([])
+})
+
 test('platform/ imports only platform/, shared/ and packages', () => {
   // Type imports count too: this is about what platform/ knows, not only what it runs. The one lasting exception is
   // the list of entities: the ORM needs every feature's tables, and server/entities.ts is where they are put together.
@@ -235,6 +243,23 @@ test('only routes files, platform/ and the composition files import express', ()
   expect(found).toEqual([])
 })
 
+/** What runs in the browser of the app without a server (standalone/serve.ts, app.ts), each file by the one that imports it. */
+function reachedWithoutNode(entries: string[]) {
+  const reached = new Map(entries.map((file) => [file, file]))
+  for (const file of reached.keys())
+    for (const { from, to, runtime } of imports) if (from === file && runtime && files.includes(to) && !reached.has(to)) reached.set(to, file)
+  return reached
+}
+
+test('one thing after another: the code the app without a server runs starts no two at once', () => {
+  // There a plain variable stands in for AsyncLocalStorage (standalone/turns.ts): two branches of a Promise.all, each
+  // with a transaction or a locale of its own, would take each other's.
+  const reached = [...reachedWithoutNode(['standalone/app.ts', 'standalone/database.ts']).keys()].filter((file) => /^(server|shared)\//.test(file))
+  expect(reached).toContain('server/diary/diary.ts')
+  const found = reached.filter((file) => /\bPromise\.(all|allSettled|any|race)\(/.test(readFileSync(path.join(root, file), 'utf8')))
+  expect(found).toEqual([])
+})
+
 test('the features run without Node, as an app without a server needs them', () => {
   // The routes of the features, the tables, what every start does and SQLite's migrations load with nothing but the
   // ORM: what opens a file, a socket or a process is in files of its own, which the composition files hand in
@@ -246,18 +271,26 @@ test('the features run without Node, as an app without a server needs them', () 
       !isTestCode(file) &&
       ((/^server\/[\w-]+\/[\w-]+\.routes\.ts$/.test(file) && !serverOnly.test(file)) ||
         file.startsWith('server/migrations/sqlite/') ||
-        ['server/features.ts', 'server/start.ts', 'server/platform/errors.ts', 'server/platform/orm-options.ts', 'server/platform/sqlite-driver.ts'].includes(
-          file,
-        )),
+        [
+          'standalone/app.ts',
+          'standalone/serve.ts',
+          'server/features.ts',
+          'server/start.ts',
+          'server/platform/errors.ts',
+          'server/platform/orm-options.ts',
+          'server/platform/sqlite-driver.ts',
+        ].includes(file)),
   )
-  expect(entries).toEqual(expect.arrayContaining(['server/features.ts', 'server/diary/diary.routes.ts', 'server/start.ts', 'server/platform/orm-options.ts']))
-  const reached = new Map<string, string>(entries.map((file) => [file, file])) // each file by the one that imports it
+  expect(entries).toEqual(
+    expect.arrayContaining(['standalone/app.ts', 'server/features.ts', 'server/diary/diary.routes.ts', 'server/start.ts', 'server/platform/orm-options.ts']),
+  )
+  const reached = reachedWithoutNode(entries)
   const found: string[] = []
   for (const file of reached.keys()) {
     for (const { from, to, runtime } of imports) {
       if (from !== file || !runtime) continue
-      if (files.includes(to)) reached.set(to, reached.get(to) ?? file)
-      else if (!to.endsWith('.json') && !/^(@mikro-orm\/|kysely$)/.test(to)) found.push(`${file} → ${to} (imported by ${reached.get(file)})`)
+      if (!files.includes(to) && !to.endsWith('.json') && !/^(@mikro-orm\/|kysely$|@sqlite\.org\/sqlite-wasm$)/.test(to))
+        found.push(`${file} → ${to} (imported by ${reached.get(file)})`)
     }
     const code = readFileSync(path.join(root, file), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '')
     if (/\bBuffer\.|\b__dirname\b|import\.meta\.(dirname|filename)/.test(code)) found.push(`${file} uses a global of Node's`)
