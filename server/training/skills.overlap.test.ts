@@ -7,7 +7,7 @@
 import { localDate } from '../../shared/dates.ts'
 import { skills } from '../../shared/training/skills/skills.ts'
 import type { SkillSummary } from '../../shared/training/skills/answers.ts'
-import { appWithoutLogin, captureQueries, describeDatabases, longTest, testDatabase, testDatabases } from '../testing/test-databases.ts'
+import { appWithoutLogin, captureQueries, describeDatabases, testDatabase, testDatabases } from '../testing/test-databases.ts'
 import { addFromLibrary, type Call, callsTo, planOn } from '../testing/training.ts'
 
 const [tuck, advanced] = ['tuck-front-lever', 'advanced-tuck-front-lever']
@@ -45,50 +45,42 @@ describeDatabases(testDatabases)('on $name', (database) => {
       await ask()
       const begin = queries.findIndex((query) => query.includes('begin'))
       expect(begin).toBeGreaterThanOrEqual(0)
-      expect(queries[begin + 1]).toMatch(database.kind === 'postgres' ? /from "users" .* for update/ : /from `users`(?!.*for update)/)
+      expect(queries[begin + 1]).toMatch(database.kind === 'postgres' ? /from ("\w+"\.)?"users" .* for update/ : /from `users`(?!.*for update)/)
     }
   })
 })
 
-describe.runIf(/^postgres/.test(process.env.TEST_DATABASE_URL ?? ''))('at the same moment, on a PostgreSQL server', () => {
-  const tries = 10
-  /** Each try in a database emptied for it. */
-  const often = async (once: (call: Call) => Promise<void>, startsOn?: string) => {
-    for (let n = 0; n < tries; n++) await once((await setUp({ startsOn })).call)
-  }
+// Each test 10 times, each time in a database emptied for it, whose connections are closed before the next (as one test
+// with a loop they would all stay open until its end, more than the server lends out).
+describe.runIf(/^postgres/.test(process.env.TEST_DATABASE_URL ?? ''))('at the same moment, on a PostgreSQL server', { repeats: 9 }, () => {
+  test('the same move twice: the same answer to both, made once', async () => {
+    const { call } = await setUp()
+    const body = { to: advanced, from: tuck }
+    const [first, second] = await Promise.all([move(call, 'front-lever', body), move(call, 'front-lever', body)])
+    expect(second).toEqual(first)
+    expect(await plans(call)).toHaveLength(2)
+    expect(await lastWeek(call)).toEqual([`1 ${advanced}`, `1 ${pike}`])
+  })
 
-  test('the same move twice: the same answer to both, made once', { timeout: longTest(60_000) }, () =>
-    often(async (call) => {
-      const body = { to: advanced, from: tuck }
-      const [first, second] = await Promise.all([move(call, 'front-lever', body), move(call, 'front-lever', body)])
-      expect(second).toEqual(first)
-      expect(await plans(call)).toHaveLength(2)
-      expect(await lastWeek(call)).toEqual([`1 ${advanced}`, `1 ${pike}`])
-    }),
-  )
-
-  test('two skills moved: both are, in one new plan', { timeout: longTest(60_000) }, () =>
-    often(async (call) => {
-      await Promise.all([move(call, 'front-lever', { to: advanced, from: tuck }), move(call, 'handstand-push-up', { to: elevated, from: pike })])
-      expect(await plans(call)).toHaveLength(2)
-      expect(await lastWeek(call)).toEqual([`1 ${advanced}`, `1 ${elevated}`])
-    }),
-  )
+  test('two skills moved: both are, in one new plan', async () => {
+    const { call } = await setUp()
+    await Promise.all([move(call, 'front-lever', { to: advanced, from: tuck }), move(call, 'handstand-push-up', { to: elevated, from: pike })])
+    expect(await plans(call)).toHaveLength(2)
+    expect(await lastWeek(call)).toEqual([`1 ${advanced}`, `1 ${elevated}`])
+  })
 
   // (In a plan that starts today: where it is split, the database refuses the second copy anyway.)
-  test('a step put on the same days twice: once on each', { timeout: longTest(60_000) }, () =>
-    often(async (call) => {
-      const body = { to: advanced, weekdays: [2, 4] }
-      await Promise.all([move(call, 'front-lever', body), move(call, 'front-lever', body)])
-      expect(await lastWeek(call)).toEqual([`1 ${tuck}`, `1 ${pike}`, `2 ${advanced}`, `4 ${advanced}`])
-    }, localDate()),
-  )
+  test('a step put on the same days twice: once on each', async () => {
+    const { call } = await setUp({ startsOn: localDate() })
+    const body = { to: advanced, weekdays: [2, 4] }
+    await Promise.all([move(call, 'front-lever', body), move(call, 'front-lever', body)])
+    expect(await lastWeek(call)).toEqual([`1 ${tuck}`, `1 ${pike}`, `2 ${advanced}`, `4 ${advanced}`])
+  })
 
-  test('every skill followed: all are', { timeout: longTest(60_000) }, () =>
-    often(async (call) => {
-      await Promise.all(skills.map(({ id }) => call('put', `/api/skills/${id}/followed`)))
-      const list = (await call('get', '/api/skills')).body as SkillSummary[]
-      expect(list.filter(({ followed }) => followed)).toHaveLength(skills.length)
-    }),
-  )
+  test('every skill followed: all are', async () => {
+    const { call } = await setUp()
+    await Promise.all(skills.map(({ id }) => call('put', `/api/skills/${id}/followed`)))
+    const list = (await call('get', '/api/skills')).body as SkillSummary[]
+    expect(list.filter(({ followed }) => followed)).toHaveLength(skills.length)
+  })
 })
