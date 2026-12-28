@@ -1,6 +1,7 @@
 // The web server of the browser journey (playwright.config.ts): builds the app without a server for the root of an
-// address and for a folder, and serves both as files, on one port. It has no API and answers any other path with the
-// app's page, as a host of static files is told to (GitHub Pages: 404.html).
+// address and for two folders, and serves them as files, on one port. As GitHub Pages does, it answers an address that is
+// no file with 404.html and that status. The second folder, /older/, has the build an older version would be (tabs.ts):
+// on the same address the browser gives it the same storage.
 import { createServer } from 'node:http'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,6 +11,7 @@ import { build } from 'vite'
 const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-standalone-'))
 const places = [
   { base: '/pumpernickel/', files: join(dir, 'folder') },
+  { base: '/older/', files: join(dir, 'older'), madeAt: '1' },
   { base: '/', files: join(dir, 'root') },
 ]
 const types: Record<string, string> = {
@@ -22,18 +24,21 @@ const types: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 }
 const configFile = join(import.meta.dirname, '../vite.config.ts')
-for (const { base, files } of places) await build({ configFile, base, logLevel: 'warn', build: { outDir: files, emptyOutDir: true } })
+for (const { base, files, madeAt } of places) {
+  if (madeAt) process.env.SOURCE_DATE_EPOCH = madeAt
+  else delete process.env.SOURCE_DATE_EPOCH
+  await build({ configFile, base, logLevel: 'warn', build: { outDir: files, emptyOutDir: true } })
+}
 
 const server = createServer((request, response) => {
   const { pathname } = new URL(request.url!, 'http://localhost')
   const { base, files } = places.find(({ base }) => pathname.startsWith(base))!
-  const name = pathname.slice(base.length)
-  const file = extname(name) ? name : 'index.html'
+  const name = pathname.slice(base.length) || 'index.html'
   try {
-    const body = readFileSync(join(files, file)) // (URL has taken any .. out of the path)
-    response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' }).end(body)
+    const body = readFileSync(join(files, name)) // (URL has taken any .. out of the path)
+    response.writeHead(200, { 'Content-Type': types[extname(name)] ?? 'application/octet-stream' }).end(body)
   } catch {
-    response.writeHead(404).end()
+    response.writeHead(404, { 'Content-Type': 'text/html' }).end(readFileSync(join(files, '404.html')))
   }
 })
 server.listen(Number(process.env.PORT), 'localhost')

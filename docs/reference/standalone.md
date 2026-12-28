@@ -4,8 +4,7 @@
 someone who has none to run Pumpernickel on. The browser does the server's work and keeps the data; nothing is sent
 anywhere but the questions to Open Food Facts. It is one person's, without signing in, as a server with `AUTH=none`.
 
-It is under way: the reference foods, the backup and restore, several tabs and hiding what only a server has are not
-there yet.
+It is under way: the reference foods and the backup and restore are not there yet.
 
 ## How it works
 
@@ -30,7 +29,8 @@ own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), o
 - **The worker's calls** (`calls.ts`): the page and the worker talk in typed calls, `request` and `close`; a new one is
   a line in `Calls` and a handler in `serve.ts`. The worker also says how far its start is (`loading`, `opening`,
   `updating`). `close` lets go of the database once what came before is answered; whatever comes after fails with a
-  `ClosedError` and was not run.
+  `ClosedError` and was not run. Any tab may make a call, and a call may be run twice (below), so a new one must bear
+  that; its input goes to every open tab, so large bytes are better a `Blob`.
 - **The app in the worker** (`standaloneApp` in `app.ts`): the routes of `server/features.ts`, `GET /api/me` and
   `GET /api/health`, on the ORM it is given. It knows nothing of the browser, so the tests run it in Node. Any other
   route (signing in, tokens, people, the imports, the reminders) is a 404. `router.ts` stands in for Express.
@@ -97,8 +97,8 @@ start does what a server's start does (`server/start.ts`).
   wait for it for ever.
 - **Opening is tried again** every 50 ms for 8 s, whatever the error: after a reload the worker before may hold the
   files a moment longer.
-- **When it can't start**, a page says why (`CannotStartPage.tsx`): no storage here (a private window, or a browser too
-  old), the database open in another tab, or anything else, with the error.
+- **When it can't start**, a page says why: no storage here (a private window, or a browser too
+  old), the files held by another window for 8 s, or anything else (`Cover.tsx`); the console has the error.
 
 It needs Chrome 108, Firefox 114 or Safari 16.4.
 
@@ -106,7 +106,7 @@ It needs Chrome 108, Firefox 114 or Safari 16.4.
 
 `--base /pumpernickel/` builds it for a folder of an address; without it, for the root. The client's addresses go through
 `client/common/base.ts` (`fileUrl` for a file, `addressOf` and `pathOf` for a page), and the service worker and the
-manifest follow. The web server has to answer a page's address with `index.html` until the service worker does.
+manifest follow. Two folders of one address share the browser's storage, and so the data.
 
 ## Commands and tests
 
@@ -114,10 +114,12 @@ manifest follow. The web server has to answer a page's address with `index.html`
 npm run dev:standalone      # on :5174, with Vite's hot reload
 npm run build:standalone    # to dist-standalone/ (-- --base /pumpernickel/ for a folder)
 npm run preview:standalone  # serves the build
-npm run e2e:standalone      # its journey in a browser, at the root and in a folder
+npm run e2e:standalone      # its journeys in Chromium, at the root and in a folder
+E2E_BROWSERS=firefox,webkit npm run e2e:standalone  # and in these (WEBKIT_PATH: another copy of WebKit to run)
 ```
 
 `standalone/same.test.ts` sends the same requests to the server (`AUTH=none`) and to the app without one, and expects the
 same answers: status, body and the headers the client reads. It fails when a route of the features gets no request, so
 a new route needs one there. `standalone/router.test.ts` does the same with small routes on Express and on the router.
-The journey (`standalone/e2e/`) is the setup, a set, a food, a reload and a download.
+The journeys (`standalone/e2e/`): the setup, a set, a food, a reload and a download; no connection; two tabs, the one with
+the database closing; two versions. `standalone/testing/fake-browser.ts` is a browser with several tabs for the rest.

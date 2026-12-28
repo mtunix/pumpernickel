@@ -457,7 +457,8 @@ them (units, language & format, adding a theme, the tests).
   (`/api/settings`, of which they show and take only `equipment`, `restTimer` and `secondarySets`) and `get_check_in`
   (`GET /api/check-in/:date`).
 - `standalone/` — the app without a server, in the browser alone (see [Without a server](standalone.md)): `main.tsx` the
-  page's entry, `transport.ts` and `unanswered.ts` its requests to the worker, `calls.ts` what the two say to each other;
+  page's entry, `transport.ts` and `unanswered.ts` its requests to the worker, `tabs.ts` which tab has the worker,
+  `calls.ts` what page and worker say to each other;
   `worker.ts` and `serve.ts` the worker, `app.ts` the features' routes in it, `router.ts` and `body.ts` in place of
   Express, `turns.ts` and `node-globals.ts` in place of Node's, `transaction.ts` a change and its key at once, `open.ts`, `wasm-sqlite.ts` and `database.ts` the
   database; `Cover.tsx` what is shown while its data can't be had; `vite.config.ts` its build, `static-host.ts` what a

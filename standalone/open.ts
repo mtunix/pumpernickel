@@ -9,9 +9,10 @@
 
 /**
  * Why the app can't start here: noStorage, this window keeps no files (a private one, or a browser too old); held, the
- * database is open elsewhere (another tab, another window); other, anything else.
+ * database is open elsewhere (another window that is not the app's: its tabs share it, tabs.ts); newer, a newer version
+ * of the app has changed the database (database.ts); other, anything else.
  */
-export type StartProblem = 'noStorage' | 'held' | 'other'
+export type StartProblem = 'noStorage' | 'held' | 'newer' | 'other'
 
 export class CannotStart extends Error {
   readonly problem: StartProblem

@@ -1,14 +1,18 @@
 // A person's first minutes with the app without a server (docs/reference/standalone.md): the setup, a set and a food
 // logged, their file saved; then everything is still there after a reload.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './browsers.ts'
 import { readFile } from 'node:fs/promises'
 
 test('set the app up, log a set and a food, and find them again', async ({ page, baseURL }) => {
   const faults: string[] = []
   // (SQLite prints each try at opening files that the worker before the reload still held: open.ts tries again.)
   const heldForNow = /NoModificationAllowedError: Failed to execute 'createSyncAccessHandle'/
+  const unknownToWebKit = /^Viewport argument key "interactive-widget" not recognized/
   page.on('pageerror', (error) => faults.push(String(error)))
-  page.on('console', (message) => void (message.type() === 'error' && !heldForNow.test(message.text()) && faults.push(message.text())))
+  page.on('console', (message) => {
+    const text = message.text()
+    if (message.type() === 'error' && !heldForNow.test(text) && !unknownToWebKit.test(text)) faults.push(text)
+  })
   const asked: string[] = []
   page.on('request', (request) => void (new URL(request.url()).pathname.includes('/api/') && asked.push(request.url())))
 
@@ -31,7 +35,6 @@ test('set the app up, log a set and a food, and find them again', async ({ page,
   await page.getByRole('button', { name: 'Use this plan' }).click()
   await expect(page.getByText(/^Full body: 16 exercises/)).toBeVisible()
   await page.getByRole('button', { name: 'Next' }).click()
-  await page.getByRole('button', { name: 'Next' }).click() // (food data)
   await page.getByRole('button', { name: 'Log your first meal' }).click()
   await expect(page).toHaveURL('./')
 

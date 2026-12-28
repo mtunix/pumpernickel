@@ -7,11 +7,23 @@ import type { Orm } from '../server/platform/orm.ts'
 import { commonOptions } from '../server/platform/orm-options.ts'
 import { TrainingSqliteDriver } from '../server/platform/sqlite-driver.ts'
 import { startDatabase } from '../server/start.ts'
+import { CannotStart } from './open.ts'
 
 /** The server's SQLite migrations, in their order: built in, as there is no folder to read them from. */
-const migrations = Object.entries(import.meta.glob<Record<string, never>>('../server/migrations/sqlite/Migration*.ts', { eager: true }))
+const migrationFiles = import.meta.glob<Record<string, never>>('../server/migrations/sqlite/Migration*.ts', { eager: true })
+const migrations = Object.entries(migrationFiles)
   .sort(([a], [b]) => (a < b ? -1 : 1))
   .flatMap(([, module]) => Object.values(module))
+
+/**
+ * Throws CannotStart newer if the database has been brought up to date by a newer version of the app than this one,
+ * which would read and write tables it doesn't know: an old page beside a new one, or from a cache.
+ */
+async function notNewer(orm: Orm) {
+  const known = new Set(Object.keys(migrationFiles).map((file) => file.slice(file.lastIndexOf('/') + 1, -'.ts'.length)))
+  const later = (await orm.migrator.getExecuted()).filter(({ name }) => !known.has(name)).map(({ name }) => name)
+  if (later.length) throw new CannotStart('newer', new Error(`A newer version of the app has changed the database: ${later.join(', ')}`))
+}
 
 /** Opens the database behind dialect; closed again when it can't be brought up to date. */
 export async function openDatabase(dialect: Dialect): Promise<Orm> {
@@ -23,6 +35,7 @@ export async function openDatabase(dialect: Dialect): Promise<Orm> {
     migrations: { migrationsList: migrations, silent: true, snapshot: false },
   } satisfies Partial<Options> as never) as Orm
   try {
+    await notNewer(orm)
     await orm.migrator.up()
     await startDatabase(orm)
   } catch (error) {

@@ -3,13 +3,16 @@
 import type { StartProblem } from './open.ts'
 import type { ApiAnswer, ApiRequest } from './router.ts'
 
-/** The calls the worker answers: input and output, as they go through postMessage. */
+/**
+ * The calls the worker answers: input and output, as they go through postMessage. Any tab of the app may make them
+ * (tabs.ts), and one whose worker went before it answered is run again by the next: each must bear that.
+ */
 export type Calls = {
   /** A request to the API (app.ts). */
   request: { input: ApiRequest; output: ApiAnswer }
   /**
    * Lets go of the database, once what came before is answered, so that another worker can open it. Every request
-   * after it fails (ClosedError): it was not run, and may be sent to the next one.
+   * after it fails (ClosedError): it was not run, and may be sent to the next one (tabs.ts).
    */
   close: { input: null; output: null }
 }
@@ -20,7 +23,7 @@ export type Progress = 'loading' | 'opening' | 'updating'
 type Name = keyof Calls
 export type Handlers = { [N in Name]: (input: Calls[N]['input']) => Promise<Calls[N]['output']> }
 
-type Failure = { name: string; message: string; problem?: StartProblem }
+export type Failure = { name: string; message: string; problem?: StartProblem }
 type Question = { id: number; call: Name; input: unknown }
 type Reply = { id: number; output: unknown } | { id: number; failure: Failure } | { progress: Progress } | { started: true } | { startFailed: Failure }
 
@@ -30,12 +33,12 @@ export type Port = { postMessage: (message: unknown) => void; onmessage: ((event
 /** Why the worker didn't start, or a call failed; problem: said of a start (open.ts). */
 export type StartError = Error & { problem?: StartProblem }
 
-const failureOf = (error: unknown): Failure => ({
+export const failureOf = (error: unknown): Failure => ({
   name: (error as Error)?.name ?? 'Error',
   message: (error as Error)?.message ?? String(error),
   problem: (error as { problem?: StartProblem })?.problem,
 })
-const errorOf = ({ name, message, problem }: Failure): StartError => Object.assign(new Error(message), { name, problem })
+export const errorOf = ({ name, message, problem }: Failure): StartError => Object.assign(new Error(message), { name, problem })
 
 /** The worker's side: start makes the handlers, saying how far it is; calls that come before they are there wait. */
 export function answerCalls(port: Port, start: (progress: (step: Progress) => void) => Promise<Handlers>) {
