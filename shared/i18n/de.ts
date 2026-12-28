@@ -31,7 +31,7 @@ export const de: ServerMessages = {
     fault: 'Auf dem Server ist etwas schiefgegangen. Mehr steht in seinem Log.',
     faultOnDevice: 'In der App ist etwas schiefgegangen. Geändert wurde nichts. Versuche es noch einmal oder lade die Seite neu.',
     noRoomOnDevice:
-      'Das wurde nicht gespeichert: Auf diesem Gerät ist anscheinend kein Platz mehr. Schaff etwas Platz, zum Beispiel indem du heruntergeladene Produkte unter Mehr → Daten entfernst, und gib es dann noch einmal ein. Alles, was vorher gespeichert war, ist noch da.',
+      'Das wurde nicht gespeichert: Auf diesem Gerät ist anscheinend kein Platz mehr. Schaff etwas Platz und gib es dann noch einmal ein. Was vorher gespeichert war, ist noch da.',
   },
   stillSaving: 'Diese Änderung wird noch gespeichert.',
   adminOnly: 'Das kann nur ein Admin ändern, weil es hier für alle gleich ist.',

@@ -81,7 +81,7 @@ describe('a change and its Idempotency-Key are one transaction', () => {
       vi.spyOn(opened.orm.em.getConnection(), 'commit').mockRejectedValueOnce(new Error(message))
       expect(await ask(opened, 'POST', '/api/groups', { name: 'Lost' })).toEqual({
         status: 500,
-        body: { error: expect.stringMatching(/not saved: .*no room.*Make some room/) },
+        body: { error: expect.stringMatching(/not saved: .*no room.*Free up some space/) },
       })
       expect(await inTime(groups(opened), 'the next request')).toEqual([])
       expect((await ask(opened, 'POST', '/api/groups', { name: 'Kept' })).status).toBe(201)
