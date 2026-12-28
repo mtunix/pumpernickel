@@ -12,7 +12,6 @@ import {
   isSoonAfter,
   isTooHard,
   isTracked,
-  isTrained,
   reachedInARow,
   reaches,
   stepSessions,
@@ -33,12 +32,16 @@ export type DaySkill = { id: string; standing: 'ready' | 'once' | 'back' | null;
 /** One of the person's exercises with what was logged of it: its sessions, and every date with a set done, noted or not. */
 export type LoggedExercise = JudgedExercise & { sessions: readonly StallSession[]; doneOn: readonly string[] }
 
+/** A usual plan: from when on it applies, and the library exercises in it, on any weekday. */
+export type StepPlan = { startsOn: string; exercises: readonly string[] }
+
 /**
  * What an exercise's step stands at on a date; null when it is no step of a skill followed (their ids, unknown ones
  * passed over).
  * - sets, reps: as planned that day (empty: an extra);
  * - sessions: the exercise's before the date, oldest first, as the stall takes them;
  * - planned: the library exercises in the plan in force on the date or in the usual one from then on, on any weekday;
+ * - plans: the usual plans by their start, at least up to the date: they part a stay at a step from tries;
  * - own: the person's exercises that are the steps right before and after this one (others are passed over).
  */
 export function daySkill(
@@ -50,6 +53,7 @@ export function daySkill(
     sessions: readonly StallSession[]
     followed: readonly string[]
     planned: readonly string[]
+    plans: readonly StepPlan[]
     own: readonly LoggedExercise[]
   },
 ): DaySkill | null {
@@ -58,10 +62,10 @@ export function daySkill(
   const { skill, step } = found
   const sessions = stepSessions([{ ...exercise, sessions: day.sessions }])
   const [next, previous] = [nextOf(skill, step.exercise), previousOf(skill, step.exercise)]
-  const trainedOn = datesOf(sessions.filter((session) => isTrained(session, step.target)))
-  const away = staysAmong(daysOf(next, day), datesOf(sessions), trainedOn)
+  const nextDays = daysOf(next, day)
+  const stays = staysAmong(nextDays, next, day.plans)
 
-  const upTo = Math.max(step.target.amount, repRange(day.reps)?.max ?? 0, amountAfterFailing(step.target, sessions, away, day.date))
+  const upTo = Math.max(step.target.amount, repRange(day.reps)?.max ?? 0, amountAfterFailing(step.target, sessions, failedStay(nextDays, stays), day.date))
   const none: DaySkill = { id: skill.id, standing: null, to: [], upTo }
   const asked: Target = { ...step.target, amount: upTo }
   const plannedSets = day.sets ? setRange(day.sets).min : 0
@@ -72,25 +76,24 @@ export function daySkill(
   const isPlanned = (steps: string[]) => steps.some((id) => day.planned.includes(id))
   if (next.length && reaches(last, asked, plannedSets)) {
     /** Whether one moved up and back between two dates, so what came before starts anew. */
-    const wasAway = (from: string, to: string) => away.some((stay) => stay[0].date > from && stay.at(-1)!.date < to)
+    const wasAway = (from: string, to: string) => stays.flat().some(({ date }) => date > from && date < to)
     if (isPlanned(laterThan(skill, step.exercise)) || wasAway(last.date, day.date)) return none
     const isReady = before && reachedInARow(before, last, asked, plannedSets) && !wasAway(before.date, last.date)
     return { ...none, standing: isReady ? 'ready' : 'once', to: next }
   }
 
   // Too hard for the target, not for upTo: planning more doesn't make the step harder.
-  const here = counted.map((session) => ({ date: session.date, tooHard: isTooHard(session, step.target) }))
-  const below = daysOf(previous, day)
-  const stay = staysAmong(here, datesOf(below), datesOf(below.filter(({ trained }) => trained))).at(-1)
-  if (!previous.length || !stay || !wasTooHard(stay) || isPlanned(previous) || below.some(({ date }) => date > stay.at(-1)!.date)) return none
+  const isHere = [step.exercise]
+  const since = plannedSince(isHere, day.plans, day.date)
+  const here = counted.filter(({ date }) => since !== null && plannedSince(isHere, day.plans, date) === since)
+  const isBack = endedTooHard(here.map((session) => ({ date: session.date, tooHard: isTooHard(session, step.target) })))
+  if (!previous.length || !isBack || isPlanned(previous)) return none
   const known = previous.filter((id) => day.own.some(({ libraryId, doneOn }) => libraryId === id && doneOn.some((date) => date < day.date)))
   return { ...none, standing: 'back', to: known.length ? known : previous }
 }
 
-/** A day at a step. tooHard: the step was; trained: it was more than a warm-up (isTrained). */
-type StepDay = { date: string; tooHard: boolean; trained?: boolean }
-
-const datesOf = (days: readonly { date: string }[]) => days.map(({ date }) => date)
+/** A day at a step. tooHard: the step was; reached: its target was. */
+type StepDay = { date: string; tooHard: boolean; reached: boolean }
 
 /** The days one of these steps was done on before the day, oldest first; of two on a day the better. */
 function daysOf(steps: string[], { own, date: on }: { own: readonly LoggedExercise[]; date: string }): StepDay[] {
@@ -103,40 +106,52 @@ function daysOf(steps: string[], { own, date: on }: { own: readonly LoggedExerci
       const session = sessions.get(date) // (none: nothing noted, or it can't be judged)
       const that = byDate.get(date)
       const tooHard = !!session && isTooHard(session, target) && that?.tooHard !== false
-      byDate.set(date, { date, tooHard, trained: (!!session && isTrained(session, target)) || !!that?.trained })
+      byDate.set(date, { date, tooHard, reached: (!!session && reaches(session, target)) || !!that?.reached })
     }
   }
   return [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1))
 }
 
 /**
- * The stays at a step among its days: two or more in a row without a day at the step below in between. A single day is
- * only a try, and so is one on a day the step below was trained: neither says that one moved up.
+ * Since when the usual plans up to a date have one of these steps without a break: the start of the first of them; null
+ * when the one in force then has none. The first plan of all applies to the days before it too.
  */
-function staysAmong(days: StepDay[], below: string[], trainedBelow: string[]): StepDay[][] {
-  const stays: StepDay[][] = []
-  for (const day of days.filter(({ date }) => !trainedBelow.includes(date))) {
-    const last = stays.at(-1)?.at(-1)
-    if (last && !below.some((date) => date > last.date && date < day.date)) stays.at(-1)!.push(day)
-    else stays.push([day])
+const plannedSince = (steps: string[], plans: readonly StepPlan[], date: string) =>
+  plans
+    .filter(({ startsOn }, i) => i === 0 || startsOn <= date)
+    .reduce<string | null>((since, plan) => (steps.some((id) => plan.exercises.includes(id)) ? (since ?? plan.startsOn) : null), null)
+
+/** The stays at a step: its days while it was in the usual plan, together until that had it no more. Any other is a try. */
+function staysAmong(days: StepDay[], steps: string[], plans: readonly StepPlan[]): StepDay[][] {
+  const stays = new Map<string, StepDay[]>()
+  for (const day of days) {
+    const since = plannedSince(steps, plans, day.date)
+    if (since !== null) stays.set(since, [...(stays.get(since) ?? []), day])
   }
-  return stays.filter((stay) => stay.length > 1)
+  return [...stays.values()]
 }
 
-/** Whether a stay ended with the step too hard twice in a row: what back says then. */
-function wasTooHard(stay: StepDay[]) {
-  const [before, last] = stay.slice(-2)
-  return before.tooHard && last.tooHard && isSoonAfter(last.date, before.date)
+/** Whether the last two days at a step were too hard, soon after each other. */
+function endedTooHard(days: Pick<StepDay, 'date' | 'tooHard'>[]) {
+  const [last, before] = days.toReversed()
+  return !!before && before.tooHard && last.tooHard && isSoonAfter(last.date, before.date)
 }
 
 /**
- * What a step asks for after a failed move up, one that ended with the next step too hard, or one would move up and back
- * without end: a fifth more than was reached before the last such move (15 → 18 s, then 18 → 22 s), so each new try
- * follows real progress. 0, nothing more: when that is long ago, for a move made before the target was reached, and for
- * one from an easier setting than now.
+ * The last failed move up: a stay that ended too hard. Forgotten once a later one ended better, or a day since it began
+ * reached the target; a later one that ended with a single day too hard says nothing yet.
  */
-function amountAfterFailing(target: Target, sessions: StepSession[], away: StepDay[][], on: string) {
-  const failed = away.filter(wasTooHard).at(-1)
+function failedStay(days: StepDay[], stays: StepDay[][]) {
+  const stay = stays.findLast((stay) => endedTooHard(stay) || !stay.at(-1)!.tooHard)
+  return stay && endedTooHard(stay) && !days.some(({ date, reached }) => reached && date >= stay[0].date) ? stay : null
+}
+
+/**
+ * What a step asks for after a failed move up, or one would move up and back without end: a fifth more than was reached
+ * before it (15 → 18 s, then 18 → 22 s), so each new try follows real progress. 0, nothing more: when that is long ago,
+ * for a move made before the target was reached, and for one from an easier setting than now.
+ */
+function amountAfterFailing(target: Target, sessions: StepSession[], failed: StepDay[] | null, on: string) {
   if (!failed || on >= addDays(failed.at(-1)!.date, failedDays)) return 0
   const before = countedFor(
     target,

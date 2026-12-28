@@ -81,9 +81,6 @@ export const amountReached = (session: StepSession, target: Target) => session.a
  */
 export const isTooHard = (session: StepSession, target: Target) => session.best < Math.floor(target.amount / 3)
 
-/** Whether the best set came to two thirds of a target: training it, no warm-up. */
-export const isTrained = (session: StepSession, target: Target) => session.best * 3 >= target.amount * 2
-
 /** Whether it came to less than exactly a third, 1 s of a 5 s front lever too: that says nothing of the steps before it. */
 export const isOnlyTry = (session: StepSession, target: Target) => session.best * 3 < target.amount
 

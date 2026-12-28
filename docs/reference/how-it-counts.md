@@ -230,26 +230,29 @@
     - **ready** for the next step: the last two sessions reached it in a row, the last fewer than 21 days ago: 15, 15, 15
       then 16, 15, 15. From the advanced tuck there are two to choose from. **once**: only the last one did, or the two
       are not in a row. Neither for the goal.
-    - **back**: the last two sessions were too hard, fewer than 21 days apart and the last fewer than 21 days ago: the
-      advanced tuck (3 × 12 s) at 3, 3 then 3, 2. It leads to the step before, of several to those done before, or to all
-      of them when none was. Never for the first step.
+    - **back**: the last two sessions since the step is in the usual plan (below) were too hard, fewer than 21 days apart
+      and the last fewer than 21 days ago: the advanced tuck (3 × 12 s) at 3, 3 then 3, 2. It leads to the step before, of
+      several to those done before, or to all of them when none was. Never for the first step.
     - Else nothing. Also not back while any of the steps right before it is planned (back from the front lever with the
       one leg planned, though only the straddle was done before: there is an easier step in the plan already), and not
       ready or once while any later step is (a tuck kept to warm up for the straddle).
-    - **A stay** at the next step is two days or more there without a session of this one in between: one moved up. It
-      starts the count anew, the sessions before it make nobody ready. A single day is only a try, and so is one on a day
-      this step was trained, its best set at two thirds of the target or more. So the tuck done in full every Monday and
-      Thursday is ready, also with 2 s of the advanced tuck each Saturday.
-    - In the same way back needs both sessions in one stay, with no day at the step before between them or since, and
-      passes over those on a day that step was trained. Moved up again, one isn't sent back by the sessions of last time.
-    - **After a failed move**, a stay that ended with the next step too hard twice in a row, the target alone is not
-      enough: `upTo` is a fifth more than was reached before that move, rounded up. Reached is what every set asked for
-      came to, the better of the last two sessions. The tuck at 15, 15, 15, the advanced tuck too hard on 12 and 15
-      October: back at the tuck it asks for 18 s, and after failing again from there for 22 s; 3 negatives become 4,
-      8 pike push-ups 10. So each new try follows real progress, and nobody moves up and back without end.
-    - Only the last failed move counts, and half a year (182 days) after it it is forgotten. It asks for nothing more of
-      who moved up before reaching the target, nor at a harder setting than before the move. Moving by hand is always
-      possible.
+    - **A try** is a day at a step that wasn't in the usual plan in force that day, on any weekday. Only the other days
+      say that one moved up, together as long as the plans have the step without a break: **a stay**. So the tuck done in
+      full every Monday and Thursday is ready, whatever is tried of the advanced tuck on Saturday and Sunday, and back
+      counts no try from before the move. In a holiday's plan only, a step is tried too.
+    - After a stay at the next step the count starts anew: the sessions before it make nobody ready.
+    - **A failed move** is a stay whose last two days were both too hard, fewer than 21 days apart. After it the target
+      alone is not enough: `upTo` is a fifth more than was reached before that stay, rounded up. The tuck at 15, 15, 15,
+      the advanced tuck in its place too hard on 12 and 15 October: back at the tuck it asks for 18 s, and after failing
+      again from there for 22 s; 3 negatives become 4, 8 pike push-ups 10. So each new try follows real progress, and
+      nobody moves up and back without end.
+    - Reached is what every set asked for came to, the better of the last two sessions. It goes by the target alone, not
+      by the sets planned: 15, 15 counts here also with 3 sets planned.
+    - Only the last failed move counts. It is forgotten once a later stay ended better, once a session since it began
+      reached the next step's target (a try too), and half a year (182 days) after its last day. It asks for nothing more
+      of who moved up before reaching the target, nor at a harder setting than before the move.
+    - A plan edited in place counts as if it had always been so, as everywhere: who takes the next step out of the plan it
+      was in, instead of moving back, has only tried it. Moving by hand is always possible.
     - `GET /api/days/:date` sends it as `skill: { id, standing, to, upTo }` with each entry whose exercise is linked to
       such a step, an extra too (`skillsOn` in `server/training/skills.ts`); every other entry has no `skill`. Each
       exercise goes by its own sessions, also when two are one step.

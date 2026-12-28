@@ -26,17 +26,20 @@ const seconds = { id: 1, track: 'amount', measure: 'seconds' }
 const reps = { id: 1, track: 'amount', measure: 'reps' }
 /** What was logged of the steps beside it: sessions, or dates with nothing noted. */
 type Others = Record<string, StallSession[] | string[]>
-type Day = { sets?: string; reps?: string; date?: string; planned?: string[]; exercise?: object; others?: Others }
+/** The usual plans over time: from when on each step was in them. */
+type Plans = [startsOn: string, ...steps: string[]][]
+type Day = { sets?: string; reps?: string; date?: string; planned?: string[]; plans?: Plans; exercise?: object; others?: Others }
 
-/** What the day says of a step, planned 3 × 9–15 s on 19 October unless said otherwise. */
+/** What the day says of a step, planned 3 × 9–15 s on 19 October, and always before, unless said otherwise. */
 function step(libraryId: string, list: StallSession[], day: Day = {}, exercise = seconds) {
-  const { sets = '3', reps = '9–15 s', date = '2026-10-19', planned = [libraryId], others = {} } = day
+  const { sets = '3', reps = '9–15 s', date = '2026-10-19', planned = [libraryId], plans = [['2026-01-05', ...planned]], others = {} } = day
   const followed = ['front-lever', 'handstand-push-up', 'wall-handstand']
   const own = Object.entries(others).map(([other, logged], i) => {
     const doneOn = logged.map((one) => (typeof one === 'string' ? one : one.date))
     return { ...exercise, id: 2 + i, libraryId: other, sessions: logged.filter((one) => typeof one !== 'string'), doneOn }
   })
-  return daySkill({ ...exercise, libraryId, ...day.exercise }, { date, sets, reps, sessions: list, followed, planned, own })
+  const over = plans.map(([startsOn, ...exercises]) => ({ startsOn, exercises }))
+  return daySkill({ ...exercise, libraryId, ...day.exercise }, { date, sets, reps, sessions: list, followed, planned, plans: over, own })
 }
 const tuck = (list: StallSession[], day?: Day) => step('tuck-front-lever', list, day)
 const advanced = (list: StallSession[], day?: Day) => step('advanced-tuck-front-lever', list, day)
@@ -168,12 +171,18 @@ describe('back', () => {
     expect(advanced(sessions([3, 3], [3, 3]), { reps: '15–20 s' })).toMatchObject({ standing: 'back', upTo: 20 })
   })
 
-  test('not from days on which one of the steps before was trained', () => {
-    const lever = (oneLeg: number, straddle: number) => {
-      const others = { 'one-leg-front-lever': sessions([oneLeg], [oneLeg]), 'straddle-front-lever': sessions([straddle], [straddle]) }
-      return step('front-lever', sessions([0], [0]), { reps: '3–5 s', others })?.standing
-    }
-    expect([lever(6, 6), lever(7, 6), lever(6, 7)]).toEqual(['back', null, null]) // two thirds of 10 s
+  test('only from sessions since the step is in the usual plan without a break; the first plan applies to the days before it too', () => {
+    const tooHard = sessions([3], [3]) // on 5 and 8 October
+    const standing = (...plans: Plans) => advanced(tooHard, { date: '2026-10-12', plans })?.standing
+    const [below, here] = ['tuck-front-lever', 'advanced-tuck-front-lever']
+    expect(standing(['2026-01-05', below], ['2026-10-05', here])).toBe('back')
+    expect(standing(['2026-01-05', below], ['2026-10-06', here])).toBeNull() // the first was a try just before moving up
+    expect(standing(['2026-10-09', here])).toBe('back')
+    expect(standing(['2026-01-05', below], ['2026-10-05', here], ['2026-10-07', here, 'pull-up'])).toBe('back') // changed, and still in it
+    expect(standing(['2026-01-05', here], ['2026-10-06', below], ['2026-10-08', here])).toBeNull()
+    expect(standing(['2026-01-05', here], ['2026-10-09', below])).toBeNull() // no longer in it: an extra
+    expect(standing(['2026-01-05', here], ['2026-10-13', below])).toBe('back') // it will be from tomorrow on
+    expect(standing(['2026-01-05', below])).toBeNull() // never in it: tries
   })
 
   test('a set with help counts there, and the same 21 days', () => {
@@ -208,49 +217,60 @@ describe('nothing more to offer', () => {
   })
 })
 
-describe('after a move up and back', () => {
+describe('the next step beside this one', () => {
+  const [here, next] = ['tuck-front-lever', 'advanced-tuck-front-lever']
   const elsewhere = (id: string, ...list: Given[]) => ({ others: { [id]: sessions(...list) } })
-  const next = 'advanced-tuck-front-lever'
+  /** Up to the advanced tuck on 12 October, back at the tuck on the 19th. */
+  const upAndBack: Plans = [
+    ['2026-01-05', here],
+    ['2026-10-12', next],
+    ['2026-10-19', here],
+  ]
 
-  test('the count starts anew: the sessions before it make nobody ready', () => {
+  test('tries say nothing, however many: it was not in the plan', () => {
+    const inFull = sessions(full, full, full, full) // Mondays and Thursdays
+    const ready = { standing: 'ready', upTo: 15 }
+    const saturdays = [at('2026-10-03', 2), at('2026-10-10', 2), at('2026-10-17', 2)]
+    const sundays = [at('2026-10-04', 2), at('2026-10-11', 2), at('2026-10-18', 2)]
+    expect(tuck(inFull, elsewhere(next, ...saturdays))).toMatchObject(ready)
+    expect(tuck(inFull, elsewhere(next, ...saturdays, ...sundays))).toMatchObject(ready)
+    expect(tuck(sessions(full, full), elsewhere(next, at('2026-10-05', 2), at('2026-10-08', 2)))).toMatchObject(ready)
+  })
+
+  test('moved up and back, the count starts anew: the sessions before it make nobody ready', () => {
     // The advanced tuck went well enough on 12 and 15 October, and yet one went back by hand.
-    const wentBack = elsewhere(next, at('2026-10-12', 6, 6), at('2026-10-15', 6, 6))
+    const wentBack = { ...elsewhere(next, at('2026-10-12', 6, 6), at('2026-10-15', 6, 6)), plans: upAndBack }
     expect(tuck(sessions(full, full), wentBack)).toMatchObject({ standing: null, to: [], upTo: 15 })
     expect(tuck(sessions(full, full, at('2026-10-19', ...full)), { ...wentBack, date: '2026-10-22' })?.standing).toBe('once')
     const again = sessions(full, full, at('2026-10-19', ...full), at('2026-10-22', ...full))
     expect(tuck(again, { ...wentBack, date: '2026-10-26' })?.standing).toBe('ready')
+    // One day there is enough, also with nothing noted; none is not.
+    expect(tuck(sessions(full, full), { others: { [next]: ['2026-10-12'] }, plans: upAndBack })).toMatchObject({ standing: null, upTo: 15 })
+    expect(tuck(sessions(full, full), { plans: upAndBack })?.standing).toBe('ready')
+    expect(tuck(sessions(full, full), { others: { [next]: ['2026-10-19'] }, plans: upAndBack })?.standing).toBe('ready') // (the day shown)
   })
 
-  test('up again: not back from the sessions before the step below', () => {
-    const others = elsewhere('tuck-front-lever', at('2026-10-05', ...full), at('2026-10-08', ...full), at('2026-10-19', ...full), at('2026-10-22', ...full))
-    const tooHard = [at('2026-10-12', 3, 3), at('2026-10-15', 3, 3)]
-    expect(advanced(sessions(...tooHard), { ...others, date: '2026-10-19' })?.standing).toBe('back')
-    expect(advanced(sessions(...tooHard), { ...others, date: '2026-10-26' })).toMatchObject({ standing: null, to: [] })
-    expect(advanced(sessions(...tooHard, at('2026-10-26', 3, 3)), { ...others, date: '2026-10-29' })?.standing).toBeNull()
-    expect(advanced(sessions(...tooHard, at('2026-10-26', 3), at('2026-10-29', 3)), { ...others, date: '2026-11-02' })?.standing).toBe('back')
+  test('both done on the same days, and the next step taken out of the plan again: these days count', () => {
+    const plans: Plans = [
+      ['2026-01-05', here, next],
+      ['2026-10-09', here],
+    ]
+    const both = elsewhere(next, at('2026-10-05', 6, 6), at('2026-10-08', 6, 6))
+    expect(tuck(sessions(full, full), { ...both, plans, date: '2026-10-12' })).toMatchObject({ standing: 'ready', upTo: 15 })
   })
 
-  test('tries say nothing of a move: single days, and days on which the step below was trained', () => {
-    const saturdays = elsewhere(next, at('2026-10-03', 2), at('2026-10-10', 2), at('2026-10-17', 2))
-    const inFull = sessions(full, full, full, full) // Mondays and Thursdays
-    expect(tuck(inFull, saturdays)).toMatchObject({ standing: 'ready', upTo: 15 })
-    expect(tuck(sessions(full, full), elsewhere(next, at('2026-10-05', 2), at('2026-10-08', 2)))).toMatchObject({ standing: 'ready', upTo: 15 })
-    // One a set short of the tuck's target on these days, too.
-    const short = sessions(full, full, [14, 14, 13], [14, 14, 13])
-    expect(tuck(short, elsewhere(next, at('2026-10-12', 2), at('2026-10-15', 2)))?.upTo).toBe(15)
-    // Nor do they send one back who has just moved up: tried on the days of the tuck, then once in its place.
-    const triedBefore = elsewhere('tuck-front-lever', at('2026-10-05', ...full), at('2026-10-08', ...full))
-    expect(advanced(sessions([2], [2], [2, 2]), { ...triedBefore, date: '2026-10-15' })?.standing).toBeNull()
-  })
-
-  test('a day of the next step without anything noted is one there too', () => {
-    expect(tuck(sessions(full, full), { others: { [next]: ['2026-10-12', '2026-10-15'] } })).toMatchObject({ standing: null, upTo: 15 })
-    expect(tuck(sessions(full, full), { others: { [next]: ['2026-10-19', '2026-10-22'] } })?.standing).toBe('ready') // (after the day shown)
+  test('up again: not back from the sessions of last time', () => {
+    const plans: Plans = [...upAndBack, ['2026-10-26', next]]
+    const lastTime = [at('2026-10-12', 3, 3), at('2026-10-15', 3, 3)]
+    expect(advanced(sessions(...lastTime), { plans, date: '2026-10-18' })?.standing).toBe('back')
+    expect(advanced(sessions(...lastTime), { plans, date: '2026-10-26' })).toMatchObject({ standing: null, to: [] })
+    expect(advanced(sessions(...lastTime, at('2026-10-26', 3, 3)), { plans, date: '2026-10-29' })?.standing).toBeNull()
+    expect(advanced(sessions(...lastTime, at('2026-10-26', 3), at('2026-10-29', 3)), { plans, date: '2026-11-02' })?.standing).toBe('back')
   })
 
   describe('that turned out too hard', () => {
     const failed = [at('2026-10-12', 3, 3), at('2026-10-15', 3, 3)]
-    const day = { ...elsewhere(next, ...failed), date: '2026-10-29' }
+    const day = { ...elsewhere(next, ...failed), plans: upAndBack, date: '2026-10-29' }
     const since = (first: number[], ...then: number[][]) =>
       sessions(first, first, ...then.map((sets, i) => at(['2026-10-19', '2026-10-22', '2026-10-26'][i], ...sets)))
 
@@ -261,6 +281,7 @@ describe('after a move up and back', () => {
       expect(tuck(since(full, eighteen, eighteen), { ...day, date: '2026-10-26' })).toMatchObject({ standing: 'ready', to: [next], upTo: 18 })
       expect(tuck(since([22, 20, 20], full), day)?.upTo).toBe(24) // 20 s in every set
       expect(tuck(since([20, 20, 12, 20], full), day)?.upTo).toBe(24) // in three sets, as many as asked
+      expect(tuck(since([15, 15], full), day)?.upTo).toBe(18) // by the target alone: two sets are enough, though three were planned
       expect(tuck(sessions([20, 20, 20], full, at('2026-10-19', ...full)), day)?.upTo).toBe(24) // the better of the last two
       expect(tuck(since(full, full), { ...day, reps: '12–20 s' })?.upTo).toBe(20) // more is planned
     })
@@ -268,35 +289,89 @@ describe('after a move up and back', () => {
     test('of reps: 3 → 4, 8 → 10', () => {
       const upTo = (id: string, amount: number, harder: string) => {
         const sets = [amount, amount, amount]
-        const zeros = sessions(at('2026-10-12', 0), at('2026-10-15', 0))
-        return step(id, sessions(sets, sets, at('2026-10-19', ...sets)), { reps: '2–3', date: '2026-10-22', others: { [harder]: zeros } }, reps)?.upTo
+        const others = { [harder]: sessions(at('2026-10-12', 0), at('2026-10-15', 0)) }
+        const plans: Plans = [
+          ['2026-01-05', id],
+          ['2026-10-12', harder],
+          ['2026-10-19', id],
+        ]
+        return step(id, sessions(sets, sets, at('2026-10-19', ...sets)), { reps: '2–3', date: '2026-10-22', others, plans }, reps)?.upTo
       }
       expect(upTo('negative-handstand-push-up', 3, 'handstand-push-up')).toBe(4)
       expect(upTo('pike-push-up', 8, 'elevated-pike-push-up')).toBe(10)
     })
 
-    test('each failed move asks for a fifth more than was reached before that one', () => {
+    describe('and up again on 26 October, back on 2 November', () => {
       const eighteen = [18, 18, 18]
-      const list = sessions(full, full, at('2026-10-19', ...eighteen), at('2026-10-22', ...eighteen), at('2026-11-02', ...eighteen))
-      const twice = elsewhere(next, ...failed, at('2026-10-26', 3, 3), at('2026-10-29', 3, 3))
-      expect(tuck(list, { ...twice, date: '2026-11-05' })).toMatchObject({ standing: null, upTo: 22 })
-      // Weaker after a break, and moved up by hand: only the last one counts.
-      const weaker = sessions([20, 20, 20], [20, 20, 20], at('2026-10-19', ...full), at('2026-10-22', ...full), at('2026-11-02', ...full))
-      expect(tuck(weaker, { ...twice, date: '2026-11-05' })?.upTo).toBe(18)
+      const twice: Plans = [...upAndBack, ['2026-10-26', next], ['2026-11-02', here]]
+      const upTo = (list: StallSession[], ...there: Given[]) => tuck(list, { ...elsewhere(next, ...failed, ...there), plans: twice, date: '2026-11-05' })?.upTo
+      const [monday, thursday] = ['2026-10-26', '2026-10-29']
+      const better = sessions(full, full, at('2026-10-19', ...eighteen), at('2026-10-22', ...eighteen), at('2026-11-02', ...eighteen))
+
+      test('each failed move asks for a fifth more than was reached before that one', () => {
+        expect(upTo(better, at(monday, 3, 3), at(thursday, 3, 3))).toBe(22)
+        // Weaker after a break, and moved up by hand: only the last one counts.
+        const weaker = sessions([20, 20, 20], [20, 20, 20], at('2026-10-19', ...full), at('2026-10-22', ...full), at('2026-11-02', ...full))
+        expect(upTo(weaker, at(monday, 3, 3), at(thursday, 3, 3))).toBe(18)
+      })
+
+      test('a time that ended better makes the failed one forgotten; one day too hard says nothing', () => {
+        expect(upTo(better, at(monday, 3, 3), at(thursday, 4, 3))).toBe(15)
+        expect(upTo(better, at(monday, 3, 3))).toBe(18)
+        expect(upTo(better)).toBe(18)
+      })
+    })
+
+    test('forgotten once the next step was reached, in the plan or not', () => {
+      const twelve = [12, 12, 12]
+      expect(tuck(since(full, full), { ...day, ...elsewhere(next, ...failed, at('2026-10-24', ...twelve)) })?.upTo).toBe(15) // a try
+      expect(tuck(since(full, full), { ...day, ...elsewhere(next, ...failed, at('2026-10-24', 12, 12, 11)) })?.upTo).toBe(18)
+      const [first, second] = failed
+      expect(tuck(since(full, full), { ...day, ...elsewhere(next, at('2026-10-12', ...twelve), at('2026-10-13', 3), second) })?.upTo).toBe(15)
+      expect(tuck(since(full, full), { ...day, ...elsewhere(next, at('2026-10-11', ...twelve), first, second) })?.upTo).toBe(18) // before it
+    })
+
+    test('failed in January, done in full since then: back at the tuck after a pause its own target counts', () => {
+      const twelve = [12, 12, 12]
+      const inFull = ['2026-02-16', '2026-02-19', '2026-03-02', '2026-03-05'].map((date) => at(date, ...twelve))
+      const again = ['2026-01-19', '2026-01-22'].map((date) => at(date, 18, 18, 18))
+      const list = sessions(at('2026-01-05', ...full), at('2026-01-08', ...full), ...again, at('2026-05-04', ...full))
+      const upTo = (...there: Given[]) =>
+        tuck(list, {
+          ...elsewhere(next, at('2026-01-12', 3, 3), at('2026-01-15', 3, 3), ...there),
+          plans: [
+            ['2025-12-01', here],
+            ['2026-01-12', next],
+            ['2026-01-19', here],
+            ['2026-02-16', next],
+            ['2026-05-04', here],
+          ],
+          date: '2026-05-07',
+        })?.upTo
+      expect(upTo()).toBe(18)
+      expect(upTo(...inFull)).toBe(15)
     })
 
     test('of two next steps on a day the better counts', () => {
       const twelve = [12, 12, 12]
       const list = sessions(twelve, twelve, at('2026-10-19', ...twelve))
-      const upTo = (oneLeg: number, straddle: number) => {
-        const both = [oneLeg, straddle].map((amount) => sessions(at('2026-10-12', amount), at('2026-10-15', amount)))
-        const others = { 'one-leg-front-lever': both[0], 'straddle-front-lever': both[1] }
-        return advanced(list, { reps: '8–12 s', date: '2026-10-22', others })?.upTo
-      }
-      expect([upTo(2, 2), upTo(2, 5), upTo(5, 2)]).toEqual([15, 12, 12])
+      const plansWith = (...steps: string[]): Plans => [
+        ['2026-01-05', next],
+        ['2026-10-12', ...steps],
+        ['2026-10-19', next],
+      ]
+      const [oneLeg, straddle] = ['one-leg-front-lever', 'straddle-front-lever']
+      const upTo = (plans: Plans, first: Given[], second: Given[]) =>
+        advanced(list, { reps: '8–12 s', date: '2026-10-22', plans, others: { [oneLeg]: sessions(...first), [straddle]: sessions(...second) } })?.upTo
+      const onBoth = (amount: number) => [at('2026-10-12', amount), at('2026-10-15', amount)]
+      const both = plansWith(oneLeg, straddle)
+      expect([upTo(both, onBoth(2), onBoth(2)), upTo(both, onBoth(2), onBoth(5)), upTo(both, onBoth(5), onBoth(2))]).toEqual([15, 12, 12])
+      expect(upTo(plansWith(oneLeg), onBoth(2), [])).toBe(15) // one of them is enough in the plan
+      // The one leg in full on the 12th beside a straddle too hard, then both too hard.
+      expect(upTo(both, [at('2026-10-12', 10, 10, 10)], [at('2026-10-12', 2), at('2026-10-13', 2), at('2026-10-15', 2)])).toBe(12)
     })
 
-    test('forgotten half a year after the last one', () => {
+    test('forgotten half a year after the last day there', () => {
       const later = (date: string) => tuck(sessions(full, full, at('2027-04-12', ...full)), { ...day, date })
       expect(later('2027-04-14')).toMatchObject({ standing: null, upTo: 18 }) // 181 days after 15 October
       expect(later('2027-04-15')).toMatchObject({ standing: 'once', upTo: 15 }) // 182
@@ -305,9 +380,15 @@ describe('after a move up and back', () => {
     test('nothing more when the last days there went better, or were too far apart', () => {
       const [first, second] = failed
       expect(tuck(since(full, full), { ...day, ...elsewhere(next, first, second, at('2026-10-16', 4)) })?.upTo).toBe(15)
-      expect(tuck(since(full, full), { ...day, ...elsewhere(next, second, first) })?.upTo).toBe(18)
-      const apart = elsewhere(next, first, at('2026-11-02', 3)) // 21 days
-      expect(tuck(sessions(full, full, at('2026-11-05', ...full)), { ...apart, date: '2026-11-09' })?.upTo).toBe(15)
+      const apart = (date: string) => {
+        const plans: Plans = [
+          ['2026-01-05', here],
+          ['2026-10-12', next],
+          ['2026-11-05', here],
+        ]
+        return tuck(sessions(full, full, at('2026-11-05', ...full)), { ...elsewhere(next, first, at(date, 3)), plans, date: '2026-11-09' })?.upTo
+      }
+      expect([apart('2026-11-01'), apart('2026-11-02')]).toEqual([18, 15]) // 20 and 21 days
     })
 
     test('nor for who moved up before the target was reached', () => {
@@ -316,25 +397,35 @@ describe('after a move up and back', () => {
 
     test('nor at a harder setting than before the move', () => {
       const exercise = { ...reps, setting: { name: 'Feet to hands', unit: 'cm', harder: 'less' } }
-      const others = { 'elevated-pike-push-up': sessions(at('2026-10-12', 1), at('2026-10-15', 1)) }
+      const [low, high] = ['pike-push-up', 'elevated-pike-push-up']
+      const others = { [high]: sessions(at('2026-10-12', 1), at('2026-10-15', 1)) }
+      const plans: Plans = [
+        ['2026-01-05', low],
+        ['2026-10-12', high],
+        ['2026-10-19', low],
+      ]
       const pike = (setting: number) => {
         const [before, now] = [60, setting].map((setting) => ({ sets: [set(8), set(8), set(8)], setting }))
         const list = sessions(before, before, { ...now, date: '2026-10-19' }, { ...now, date: '2026-10-22' })
-        return step('pike-push-up', list, { reps: '5–8', date: '2026-10-26', exercise, others }, reps)
+        return step(low, list, { reps: '5–8', date: '2026-10-26', exercise, others, plans }, reps)
       }
       expect(pike(60)).toMatchObject({ standing: null, upTo: 10 })
       expect(pike(55)).toMatchObject({ standing: 'ready', upTo: 8 })
     })
 
-    test('a warm-up at the step below on those days changes nothing', () => {
+    test('with this step kept in the plan to warm up: the same, and what was reached is still that before the move', () => {
+      const plans: Plans = [
+        ['2026-01-05', here],
+        ['2026-10-12', here, next],
+        ['2026-10-19', here],
+      ]
       const warm = [7, 7]
-      const list = sessions(full, full, at('2026-10-12', ...warm), at('2026-10-15', ...warm), at('2026-10-19', ...full), at('2026-10-22', ...full))
-      expect(tuck(list, { ...day, date: '2026-10-26' })).toMatchObject({ standing: null, upTo: 18 })
-      const longer = [...list.slice(0, 4), ...sessions(at('2026-10-17', ...warm)), ...list.slice(4)]
+      const warmUps = ['2026-10-12', '2026-10-15', '2026-10-17'].map((date) => at(date, ...warm))
+      const list = sessions(full, full, ...warmUps, at('2026-10-19', ...full), at('2026-10-22', ...full))
       const threeDays = elsewhere(next, ...failed, at('2026-10-17', 3))
-      expect(tuck(longer, { ...threeDays, date: '2026-10-26' })?.upTo).toBe(18)
-      const below = elsewhere('tuck-front-lever', at('2026-10-12', ...warm), at('2026-10-15', ...warm))
-      expect(advanced(sessions(...failed), below)?.standing).toBe('back')
+      expect(tuck(list, { ...threeDays, plans, date: '2026-10-26' })).toMatchObject({ standing: null, upTo: 18 })
+      const straddle = { ...elsewhere(here, ...warmUps), planned: [here, 'straddle-front-lever'], reps: '6–10 s' }
+      expect(step('straddle-front-lever', sessions(at('2026-10-12', 2), at('2026-10-15', 2)), straddle)?.standing).toBe('back')
     })
   })
 })
@@ -345,7 +436,7 @@ test('an exercise that notes no amount, or another one than the library counts, 
 })
 
 test('nothing for an exercise that is no step, or of a skill not followed', () => {
-  const day = { date: '2026-10-19', sets: '3', reps: '9–15 s', sessions: sessions(full, full), planned: [], own: [] }
+  const day = { date: '2026-10-19', sets: '3', reps: '9–15 s', sessions: sessions(full, full), planned: [], plans: [], own: [] }
   const said = (libraryId: string | null, followed: string[]) => daySkill({ ...seconds, libraryId }, { ...day, followed })
   expect(said('tuck-front-lever', ['handstand-push-up'])).toBeNull()
   expect(said('tuck-front-lever', ['not-in-this-version', 'front-lever'])).not.toBeNull()

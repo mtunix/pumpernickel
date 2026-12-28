@@ -304,12 +304,37 @@ describe('on the Training day', () => {
     expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready' })
   })
 
-  test('the next step was too hard twice: the target is no longer enough; not when a holiday kept it apart', async () => {
+  /** The advanced tuck in place of the tuck from 1 December, and the tuck again from the 3rd; too hard on both days. */
+  async function upAndBack(call: Call, own: Record<string, number>) {
+    for (const [startsOn, step] of [
+      ['2026-12-01', advanced],
+      ['2026-12-03', tuck],
+    ]) {
+      const { id } = (await call('post', '/api/plans', { startsOn })).body as { id: number }
+      const entries = (await call('get', `/api/plan?plan=${id}`)).body as { id: number; exerciseId: number }[]
+      const entry = entries.find(({ exerciseId }) => exerciseId === own[tuck] || exerciseId === own[advanced])!
+      await call('put', `/api/plan/${entry.id}`, { weekday: 4, exerciseId: own[step], sets: '3', reps: '9–15 s', notes: '', optional: false })
+    }
+    for (const date of ['2026-12-01', '2026-12-02']) await logSets(call, date, own[advanced], [3, 3])
+  }
+
+  test('days of the next step are tries while it is not in the usual plan, and a failed move once it was', async () => {
     const { call, own } = await onTheTuck()
     for (const date of ['2026-12-01', '2026-12-02']) await logSets(call, date, own[advanced], [3, 3])
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready', upTo: 15 })
+    await upAndBack(call, own)
     expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: null, upTo: 18 })
     const holiday = (await call('post', '/api/holidays', { startsOn: '2026-12-01', endsOn: '2026-12-02' })).body as { id: number }
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ upTo: 18 }) // a week of its own changes nothing of it
     await call('put', `/api/holidays/${holiday.id}/apart/${own[advanced]}`)
+    expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready', upTo: 15 })
+  })
+
+  test('in the plan of a holiday only, its days are tries', async () => {
+    const { call, own } = await onTheTuck()
+    const holiday = (await call('post', '/api/holidays', { startsOn: '2026-12-01', endsOn: '2026-12-02' })).body as { id: number }
+    for (const weekday of [2, 3]) await planOn(call, weekday, own[advanced], { planId: holiday.id })
+    for (const date of ['2026-12-01', '2026-12-02']) await logSets(call, date, own[advanced], [3, 3])
     expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready', upTo: 15 })
   })
 
