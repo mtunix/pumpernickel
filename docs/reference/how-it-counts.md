@@ -109,6 +109,12 @@
   Variations). A set below the bottom → stay at that weight (or those bands); in the range → one more rep. Top reached
   at RPE 9+ → repeat once more. No hint for reps text without a leading number ("hold", "~10 min"). In a stall,
   and in and after the lighter week it asked for, its own hint comes first (see Stall).
+  - **A step of a skill followed** (see Skills): **ready** → "Ready for the next step: Advanced tuck front lever", **back** → "Maybe a step
+    back: …", each with a button that opens the step sheet (see Screens, "Skills"), on today only, as the plan changes from today
+    on. They come after a harder setting and the lighter week, before a stall and everything else, and without a planned range
+    too (an extra). With every set at the top, kg, bands and the setting go up as always; only where a harder variation would be
+    named, the step's target comes first: **once** → "do that once more, then the next step is yours", or with the target above
+    the planned range and not reached → "now go up to 15 s".
 - **Stall** (`shared/training/stall.ts`, `stallOf`): 4 sessions in a row without progress. `GET /api/days/:date` sends
   it with each entry as `stall`, `{ sessions, since, hard, holding }` or null: how many in a row, the date of the last
   progress (or of the session the run started with), whether they were hard, RPE 9+ in at least half of them (a session

@@ -52,6 +52,11 @@ export const sets: Messages['sets'] = {
     backTo: (load) => `Letztes Mal war die leichtere Woche: zurück auf ${load}.`,
     tryVariation: (sessions, name) => `Probiere eine Variante${such(name)}: kein Fortschritt in ${sessions} Trainings.`,
     holding: (load, sessions) => `Bleib ${load === null ? 'dabei' : `bei ${load}`}: seit ${sessions} Trainings gehalten, beim Abnehmen das Ziel.`,
+    nextStep: (names) => `Bereit für den nächsten Schritt: ${names}. Du hast das Ziel zweimal hintereinander erreicht.`,
+    stepBack: (names) => `Vielleicht besser einen Schritt zurück: ${names}. Die letzten zwei Trainings waren weit vom Ziel entfernt.`,
+    or: 'oder',
+    targetOnce: 'Ziel erreicht: Schaff das noch einmal, dann ist der nächste Schritt dran.',
+    upToTarget: (planned, target) => `Letztes Mal hat jeder Satz ${planned} geschafft: steigere dich auf ${target}, das Ziel dieses Schritts.`,
     more: (planned, seconds) => `Bei ${planned}: versuch pro Satz eine ${seconds ? 'Sekunde' : 'Wiederholung'} mehr als letztes Mal.`,
   },
 }

@@ -4,6 +4,8 @@
 // Without progress in the last sessions (a stall, shared/training/stall.ts): a lighter week when they were hard, then
 // back to the kg before it; else to stay when that is the aim (losing weight), a variation, or the next step up when
 // every set reached the top.
+// A step of a skill one follows (shared/training/skills/standing.ts) goes to the next step instead of a harder variation,
+// once its target is reached twice in a row, or one back when it is far too hard.
 // With kg and bands the kg go up, and the bands stay theirs to change. Assisted exercises, whose bands help, go down the ladder instead, at last to no band.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
 import { combinationRange, compareHelp, compareStrength, helpOf, nextCombination, nextLessHelp, type Band } from '../../shared/training/bands.ts'
@@ -11,6 +13,7 @@ import { hintRange, isHarder, nextHarder } from '../../shared/training/rules.ts'
 import { hardEffort } from '../../shared/training/stall.ts'
 import { getT } from '../i18n/index.ts'
 import { bandRangeText, combinationText } from './bands.ts'
+import { exerciseName } from './skills/skill-text.ts'
 import { loadOf, settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
 import { formatWeight, getUnits, heavierKg, lighterKg, loadStep, type UnitSystem } from '../common/units.ts'
@@ -23,6 +26,7 @@ export type Hint =
   | { kind: 'lighter'; text: string; kg?: number | null } // null: without any added; missing: no number to suggest
   | { kind: 'setting'; text: string; value: number } // value: the suggested setting from today on (one step harder)
   | { kind: 'bands'; text: string; bands: number[] } // bands: the suggested bands for the next sets (sorted ids; none: without a band)
+  | { kind: 'nextStep' | 'stepBack'; text: string; skill: string; to: string[] } // to: the steps of the skill to go to (library ids)
   | { kind: 'harder' | 'more' | 'stay' | 'repeat' | 'variation'; text: string }
 
 /** The kg a hint suggests for the next set; null: none added; undefined: it says nothing of kg. */
@@ -40,10 +44,12 @@ const loadText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { di
  * below the range) in place of "stay" and "one more rep", or staying at last time's load when holding is the aim
  * (entry.stall.holding); in the lighter week (entry.lighterWeek) to stay at its kg,
  * then back.
+ * A step of a skill followed (entry.skill): ready for the next one, or better one back, which needs no planned range;
+ * where a harder variation would be named, up to the step's target first, or once more when it was reached once.
  * body: for an exercise whose kg are added to body weight, that of today (kg null: not known).
  */
 export function progressionHint(
-  entry: Pick<DayEntry, 'reps' | 'previous' | 'setting' | 'stall' | 'lighterWeek'>,
+  entry: Pick<DayEntry, 'reps' | 'previous' | 'setting' | 'stall' | 'lighterWeek' | 'skill'>,
   measure: Exercise['measure'],
   track: Exercise['track'],
   setting: Exercise['setting'] = null,
@@ -54,15 +60,19 @@ export function progressionHint(
   body: { kg: number | null } | null = null,
 ): Hint | null {
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
+  const settingThen = entry.previous?.setting ?? null
+  const settingNow = entry.setting?.value ?? null
+  const isHarderSet = !!setting && settingThen !== null && isHarder(settingNow, settingThen, setting.harder)
+  const hasKg = track === 'weighted' || track === 'weighted_bands'
+  const step = stepHint(entry.skill)
   const range = hintRange(entry.reps, track, last)
-  if (!range) return null
+  if (!range) return isHarderSet || (hasKg && entry.lighterWeek) ? null : step
   const t = getT().sets.hint
   const seconds = measure === 'seconds'
   const planned = t.planned(range.min, range.max, seconds)
   const lowest = Math.min(...last.map((detail) => detail.reps))
   const weights = last.map((detail) => detail.weightKg).filter((kg) => kg !== null)
   const kg = weights.length ? Math.max(...weights) : null
-  const hasKg = track === 'weighted' || track === 'weighted_bands'
   // With kg and bands the kg go up, the bands stay as they were: other ones are never suggested.
   const kept = track === 'weighted_bands' && last.some((detail) => detail.bands?.length)
   const kgLoad = (load: number) => (kept ? t.sameBands(loadText(load, units)) : loadText(load, units))
@@ -71,10 +81,8 @@ export function progressionHint(
   const helped = track === 'bands' && assisted ? leastHelped(last, bands) : null
   const rpe = entry.previous?.rpe ?? null
   const at = helped ? loadOf(helped, units, bands, false) : banded ? combinationText(banded, bands) : kg === null ? null : kgLoad(kg) // last time's load
-  const settingThen = entry.previous?.setting ?? null
-  const settingNow = entry.setting?.value ?? null
 
-  if (setting && settingThen !== null && isHarder(settingNow, settingThen, setting.harder)) {
+  if (isHarderSet) {
     const change = `${settingText(settingThen, setting)} → ${settingText(settingNow, setting)}`
     return { kind: 'stay', text: t.harderSetting(change, planned) }
   }
@@ -83,6 +91,7 @@ export function progressionHint(
     if (kg === null) return { kind: 'lighter', kg, text: t.lighterStay(null) }
     return over ? { kind: 'back', kg, text: t.backTo(kgLoad(kg)) } : { kind: 'lighter', kg, text: t.lighterStay(kgLoad(kg)) }
   }
+  if (step) return step
   if (entry.stall) {
     const { sessions, hard, holding } = entry.stall
     const takeOff = hard && hasKg && kg !== null
@@ -109,23 +118,43 @@ export function progressionHint(
       const load = ends && `${combinationText(nextBands, bands)} (${bandRangeText(ends.minKg, ends.maxKg, units)})`
       return { kind: 'bands', bands: nextBands, text: load === null ? t.withoutBand(planned) : helped ? t.lessHelp(planned, load) : t.heavier(planned, load) }
     }
+    /** In place of a harder variation: the way to the step's own target. */
+    const toTarget = entry.skill && targetHint(entry.skill, lowest, planned, seconds)
     const far = lowest >= range.max + 4 ? t.far(lowest, seconds) : ''
     if (setting) {
       const base = settingThen ?? settingNow
       const next = base === null ? null : nextHarder(base, setting)
       if (next !== null) return { kind: 'setting', value: next, text: t.trySetting(planned, settingText(next, setting), far) }
+      if (toTarget) return toTarget
       const text =
         base === null
           ? t.settingWay(planned, setting.name, setting.harder, far)
           : t.settingBeyond(planned, setting.name, setting.harder, settingText(base, setting), far)
       return { kind: 'harder', text }
     }
+    if (toTarget) return toTarget
     return {
       kind: 'harder',
       text: helped ? t.unassisted(planned, far, harder) : banded ? t.strongestBands(planned, far, harder) : t.harderVariation(planned, far, harder),
     }
   }
   return { kind: 'more', text: t.more(planned, seconds) }
+}
+
+/** For a step of a skill: on to the next one, or one back; null while neither is due. */
+function stepHint(skill: DayEntry['skill']): Hint | null {
+  if (!skill || (skill.standing !== 'ready' && skill.standing !== 'back')) return null
+  const { id, to, standing } = skill
+  const t = getT().sets.hint
+  const names = to.map(exerciseName).join(` ${t.or} `)
+  return standing === 'ready' ? { kind: 'nextStep', skill: id, to, text: t.nextStep(names) } : { kind: 'stepBack', skill: id, to, text: t.stepBack(names) }
+}
+
+/** With the top of the plan reached: once more when that was the step's target too, else on up to it; null past both. */
+function targetHint({ standing, upTo }: NonNullable<DayEntry['skill']>, lowest: number, planned: string, seconds: boolean): Hint | null {
+  const t = getT().sets.hint
+  if (standing === 'once') return { kind: 'repeat', text: t.targetOnce }
+  return lowest < upTo ? { kind: 'more', text: t.upToTarget(planned, t.amount(upTo, seconds)) } : null
 }
 
 /** The bands of the strongest of these sets (combinationStrength); null when none has bands, or none known. */

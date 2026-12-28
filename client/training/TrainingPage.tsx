@@ -16,6 +16,7 @@ import { EmptyDay } from './EmptyDay.tsx'
 import { planRange } from './plan/plan-dates.ts'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { useT } from '../i18n/index.ts'
+import { type StepMove, StepSheet } from './skills/StepSheet.tsx'
 import { SwapSheet } from './SwapSheet.tsx'
 import { stillToDo, swappedIn } from './sets.ts'
 import { AddExtraForm } from './day/AddExtraForm.tsx'
@@ -76,6 +77,7 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
   const groups = usePageData<Group[]>('/api/groups').data ?? noGroups
   const usualKit = usePageData<Partial<AppSettings>>('/api/settings').data?.equipment ?? null
   const [swapping, setSwapping] = useState<number>() // the exercise to swap: its sheet is open
+  const [moving, setMoving] = useState<StepMove>() // to another step of a skill: its sheet is open
   const onDay = useMemo(() => shownDay?.entries.map((entry) => entry.exerciseId) ?? [], [shownDay])
 
   /**
@@ -201,6 +203,7 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
           swap: exerciseOf(exerciseId) && (() => setSwapping(exerciseId)),
           remove: () => removeExtra(entry),
           saveSetting: (value, before) => changes.saveSetting(exerciseId, value, before),
+          goToStep: date === today ? (skill, to) => setMoving({ skill, to, from: exerciseOf(exerciseId)?.libraryId ?? undefined }) : undefined,
           startTimer: () => setRest(null),
           saveTimer: (timer) => yours.saveTimer(exerciseId, timer),
           addSetting: (setting) => yours.save(exerciseId, { setting }),
@@ -347,6 +350,18 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
           focusAfter={() => focusLog(focusId ?? 0, false)}
         />
       )}
+
+      <StepSheet
+        move={moving}
+        today={today}
+        onMoved={({ exerciseId, startsOn, holidayUntil }) => {
+          changes.reload()
+          yours.reload()
+          if (startsOn === today && !holidayUntil) setFocusId(exerciseId) // (the new step is on the day in place of the old one)
+        }}
+        onClose={() => setMoving(undefined)}
+        focusAfter={() => focusLog(focusId ?? 0, false)}
+      />
 
       {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={changes.saveEffort} onSaveNote={changes.saveNote} />}
 

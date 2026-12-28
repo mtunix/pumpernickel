@@ -1,8 +1,9 @@
 import { percentOfBody, progressionHint } from './progression.ts'
 import { repRange } from '../../shared/training/rules.ts'
 import { setLanguage } from '../i18n/index.ts'
-import type { SetDetail } from './types.ts'
+import type { Exercise, SetDetail } from './types.ts'
 import type { Band } from '../../shared/training/bands.ts'
+import type { DaySkill } from '../../shared/training/skills/standing.ts'
 
 const sets = (...list: [number | null, number | null][]): SetDetail[] =>
   list.map(([reps, weightKg], i) => ({ setNumber: i + 1, reps, weightKg, easierReps: null, timedReps: null }))
@@ -353,5 +354,118 @@ describe('an exercise with kg and bands', () => {
 
   test('below the range: stay at the kg, with the same bands', () => {
     expect(hint(both([5, 60, [1]], [3, 60, [1]]))?.text).toBe('Below 4–6 reps last time (3 reps): stay at 60 kg with the same bands until every set gets 4.')
+  })
+})
+
+describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
+  const skill = (standing: DaySkill['standing'], upTo = 15): DaySkill => ({
+    id: 'front-lever',
+    standing,
+    to: standing === 'back' ? ['tuck-front-lever'] : standing ? ['advanced-tuck-front-lever'] : [],
+    upTo,
+  })
+  type Entry = Parameters<typeof progressionHint>[0]
+  const held = (reps: string, seconds: number[], step: DaySkill | undefined, more: Partial<Entry> = {}, rpe: number | null = null): Entry => ({
+    ...entry(reps, sets(...seconds.map((s): [number, null] => [s, null])), rpe),
+    skill: step,
+    ...more,
+  })
+  const hint = (day: Entry, setting: Exercise['setting'] = null) => progressionHint(day, 'seconds', 'amount', setting)
+  const stall = { sessions: 4, since: '2026-11-01', hard: false }
+  const height = { name: 'Feet height', unit: 'cm', harder: 'less' as const, step: 5 }
+  const nextStep = {
+    kind: 'nextStep',
+    skill: 'front-lever',
+    to: ['advanced-tuck-front-lever'],
+    text: 'Ready for the next step: Advanced tuck front lever. You reached the target twice in a row.',
+  }
+  const stepBack = {
+    kind: 'stepBack',
+    skill: 'front-lever',
+    to: ['tuck-front-lever'],
+    text: 'Maybe a step back: Tuck front lever. The last two sessions were far from the target.',
+  }
+
+  test('ready: the next step, two to choose from by both names; back: the step before', () => {
+    expect(hint(held('9–15 s', [15, 15, 15], skill('ready')))).toEqual(nextStep)
+    expect(hint(held('9–15 s', [3, 3], skill('back')))).toEqual(stepBack)
+    const two = { ...skill('ready'), to: ['one-leg-front-lever', 'straddle-front-lever'] }
+    expect(hint(held('8–12 s', [12], two))?.text).toContain('One-leg front lever or Straddle front lever')
+  })
+
+  test('without a planned range (an extra) too; nothing else is said there', () => {
+    for (const reps of ['', 'hold']) {
+      expect(hint(held(reps, [15, 15, 15], skill('ready')))).toEqual(nextStep)
+      expect(hint(held(reps, [3, 3], skill('back')))).toEqual(stepBack)
+      expect(hint(held(reps, [15, 15, 15], skill('once')))).toBeNull()
+      expect(hint(held(reps, [15, 15, 15], skill(null)))).toBeNull()
+    }
+  })
+
+  test('before a stall, a set below the range, a hard last time and a harder setting to try', () => {
+    for (const [standing, expected] of [
+      ['ready', nextStep],
+      ['back', stepBack],
+    ] as const) {
+      expect(hint(held('9–15 s', [15, 9], skill(standing), { stall }))).toEqual(expected)
+      expect(hint(held('9–15 s', [15, 3], skill(standing)))).toEqual(expected)
+      expect(hint(held('9–15 s', [15, 15], skill(standing), {}, 9))).toEqual(expected)
+      expect(hint(held('9–15 s', [15, 15], skill(standing), { setting: { value: 60, since: '2026-11-01' } }), height)).toEqual(expected)
+    }
+  })
+
+  test('after a harder setting than last time and the lighter week', () => {
+    const harderSet = { previous: { date: '2026-11-20', details: sets([15, null]), setting: 60 }, setting: { value: 55, since: '2026-11-27' } }
+    expect(hint(held('9–15 s', [15], skill('ready'), harderSet), height)).toMatchObject({ kind: 'stay', text: expect.stringContaining('Harder setting') })
+    expect(hint(held('', [15], skill('ready'), harderSet), height)).toBeNull()
+
+    const lighter = (over: boolean) => held('9–15 s', [15], skill('ready'), { lighterWeek: { kg: 5, over } })
+    expect(progressionHint(lighter(false), 'seconds', 'weighted')).toMatchObject({ kind: 'lighter' })
+    expect(progressionHint(lighter(true), 'seconds', 'weighted')).toMatchObject({ kind: 'back', kg: 5 })
+    expect(progressionHint({ ...lighter(false), reps: '' }, 'seconds', 'weighted')).toBeNull()
+    // Without kg there is no lighter week.
+    expect(hint(lighter(false))).toEqual(nextStep)
+  })
+
+  test('the top of the plan below the target: up to the target first, instead of a harder variation', () => {
+    const upTo = { kind: 'more', text: 'Every set reached 5–8 s last time: now go up to 15 s, the target of this step.' }
+    expect(hint(held('5–8 s', [8, 8, 9], skill(null)))).toEqual(upTo)
+    // Held past the target already (its next step may be planned): as without a skill.
+    expect(hint(held('5–8 s', [15, 15, 15], skill(null)))).toMatchObject({ kind: 'harder' })
+    // The goal, reached or not, leads to no next step.
+    expect(hint(held('3–5 s', [5], skill(null, 5)))).toMatchObject({ kind: 'harder' })
+  })
+
+  test('the target reached once: once more, also with one more set that wasn’t', () => {
+    const once = { kind: 'repeat', text: 'Target reached: do that once more, then the next step is yours.' }
+    expect(hint(held('9–15 s', [15, 15, 15], skill('once')))).toEqual(once)
+    expect(hint(held('5–8 s', [15, 15, 15, 9], skill('once')))).toEqual(once)
+  })
+
+  test('up to the target and once more come after everything as without a skill', () => {
+    for (const step of [skill('once'), skill(null)]) {
+      const plain = (day: Entry, setting: Exercise['setting'] = null) => {
+        const { skill: _, ...without } = day
+        expect(hint(day, setting)).toEqual(hint(without, setting))
+        return hint(day, setting)?.kind
+      }
+      expect(plain(held('5–8 s', [8, 4], step))).toBe('stay')
+      expect(plain(held('5–8 s', [8, 7], step))).toBe('more')
+      expect(plain(held('5–8 s', [8, 7], step, { stall }))).toBe('variation')
+      expect(plain(held('5–8 s', [8, 8], step, {}, 9))).toBe('repeat')
+      expect(plain(held('5–8 s', [8, 8], step, { setting: { value: 60, since: '2026-11-01' } }), height)).toBe('setting')
+      const withKg = { ...held('5–8 s', [], step), previous: { date: '2026-11-20', details: sets([8, 5]) } }
+      expect(progressionHint(withKg, 'seconds', 'weighted')).toMatchObject({ kind: 'heavier', kg: 6 })
+      // A setting that goes no further asks for a harder variation in other words: the target comes first there too.
+      expect(hint(held('5–8 s', [8, 8], step), { ...height, step: null })?.kind).toBe(step.standing === 'once' ? 'repeat' : 'more')
+    }
+  })
+
+  test('in German', () => {
+    setLanguage('de-DE')
+    expect(hint(held('9–15 s', [15], skill('ready')))?.text).toBe(
+      'Bereit für den nächsten Schritt: Advanced Tuck Front Lever. Du hast das Ziel zweimal hintereinander erreicht.',
+    )
+    expect(hint(held('5–8 s', [8], skill(null)))?.text).toBe('Letztes Mal hat jeder Satz 5–8 s geschafft: steigere dich auf 15 s, das Ziel dieses Schritts.')
   })
 })

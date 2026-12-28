@@ -14,7 +14,8 @@ import type { NextSet } from './use-next-set.ts'
 
 /**
  * The next step from last time (progression.ts), cut to two lines until tapped, with a button that does what it says:
- * fills in the next set's kg or bands, or saves the harder setting. No button once the set is as it says.
+ * fills in the next set's kg or bands, saves the harder setting, or opens the sheet to another step of a skill. No button
+ * once the set is as it says.
  */
 export function NextStepHint(props: {
   hint: Hint
@@ -23,6 +24,7 @@ export function NextStepHint(props: {
   bands: readonly Band[]
   next: NextSet
   onSaveSetting: (value: number) => void
+  onStep?: (skill: string, to: string[]) => void // missing on any day but today: the plan changes from today on
 }) {
   const { hint, exercise, bodyKg, bands, next } = props
   const [open, setOpen] = useState(false) // in full, not cut to two lines
@@ -56,6 +58,11 @@ export function NextStepHint(props: {
           {kg != null && exercise?.bodyweight && bodyKg ? ` (${tt.percentOfBody(formatNumber(percentOfBody(kg, bodyKg) ?? 0, { digits: 0 }))})` : ''}
         </button>
       </div>
+      {(hint.kind === 'nextStep' || hint.kind === 'stepBack') && props.onStep && (
+        <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => props.onStep!(hint.skill, hint.to)}>
+          {hint.kind === 'nextStep' ? t.skills.actions.next : t.skills.actions.back}
+        </Button>
+      )}
       {hint.kind === 'setting' && (
         <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => props.onSaveSetting(hint.value)}>
           {tt.use(settingText(hint.value, exercise?.setting))}

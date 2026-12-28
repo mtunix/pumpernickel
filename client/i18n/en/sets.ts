@@ -81,6 +81,13 @@ export const sets = {
     /** A stall while losing weight, nothing lost (load as in below). */
     holding: (load: string | null, sessions: number) =>
       `Stay ${load === null ? 'there' : `at ${load}`}: held for ${sessions} sessions, the aim while you lose weight.`,
+    /** A step of a skill followed (More → Skills). names: the next step, or two to choose from. */
+    nextStep: (names: string) => `Ready for the next step: ${names}. You reached the target twice in a row.`,
+    stepBack: (names: string) => `Maybe a step back: ${names}. The last two sessions were far from the target.`,
+    or: 'or',
+    targetOnce: 'Target reached: do that once more, then the next step is yours.',
+    /** target: "15 s", above what is planned */
+    upToTarget: (planned: string, target: string) => `Every set reached ${planned} last time: now go up to ${target}, the target of this step.`,
     more: (planned: string, seconds: boolean) => `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
   },
 }

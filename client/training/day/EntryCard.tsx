@@ -53,6 +53,7 @@ export type EntryActions = {
   swap?: () => void // for another exercise, on this day
   remove: () => void // an extra
   saveSetting: (value: number | null, before?: number) => Promise<boolean> // from this day on
+  goToStep?: (skill: string, to: string[]) => void // the sheet to another step of a skill; missing on any day but today
   startTimer: () => void // the hang timer, which has a rest of its own
   saveTimer: (timer: Timer) => Promise<void>
   addSetting: (setting: Setting | null) => Promise<boolean>
@@ -290,6 +291,7 @@ export function EntryCard({
               bands={bands}
               next={next}
               onSaveSetting={(value) => void actions.saveSetting(value)}
+              onStep={actions.goToStep}
             />
           )}
 
