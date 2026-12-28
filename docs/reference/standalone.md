@@ -208,7 +208,8 @@ shows what is in the file next to what is here, and asks before it replaces anyt
    too, so the page can't tell them apart.
 2. Still in memory: the migrations it hasn't had are run, a server's sign-in is taken out (password hashes, sessions,
    tokens, passkeys, keys), the person gets a new id, it is checked again, and an app on it has to answer, the whole
-   export included.
+   export included. Its tables and indexes must be those the migrations make, and it may have no trigger or view: one
+   changed by hand could take entries later and not keep them. A server's files of every age pass (`backup.test.ts`).
 3. SQLite's backup API copies it over the present database in **one transaction**. SQLite writes the pages it replaces to
    a journal first, and removing that journal is the switch.
 

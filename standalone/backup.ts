@@ -181,6 +181,39 @@ function mustBeSound(db: Database) {
   if (db.selectValue('PRAGMA integrity_check(1)') !== 'ok' || db.selectValues('PRAGMA foreign_key_check').length) throw new BackupRefused('damaged')
 }
 
+type Item = { type: string; name: string; sql: string | null }
+
+/**
+ * The tables, indexes, triggers and views of db, without the spaces and quotes in which their SQL may differ (after a
+ * table was made again), nor MikroORM's own table, whose form is MikroORM's to change.
+ */
+const schemaOf = (db: Database) =>
+  (db.selectObjects("SELECT type, name, sql FROM sqlite_schema WHERE tbl_name <> 'mikro_orm_migrations'") as Item[]).map(
+    ({ type, name, sql }) => `${type} ${name} ${(sql ?? '').replace(/[`"]/g, '').replace(/\s+/g, ' ')}`,
+  )
+
+let ours: Promise<string[]> | undefined
+/** The schema the migrations make, once worked out. A server's file of any age ends with it (legacy-schema.ts sees to it). */
+const ourSchema = (sqlite3: Sqlite) =>
+  (ours ??= (async () => {
+    const db = new sqlite3.oo1.DB(':memory:')
+    const orm = await openDatabase(wasmDialect(sqlite3, db))
+    try {
+      return schemaOf(db)
+    } finally {
+      await orm.close()
+    }
+  })())
+
+/**
+ * Refuses a database, brought up to date, whose tables or indexes are not as this app makes them, or that has triggers
+ * or views, which it never makes: changed by hand, it could take entries later and not keep them.
+ */
+async function mustBeWhole(sqlite3: Sqlite, db: Database) {
+  const has = schemaOf(db)
+  if (has.some((item) => /^(trigger|view) /.test(item)) || (await ourSchema(sqlite3)).some((item) => !has.includes(item))) throw new BackupRefused('damaged')
+}
+
 /** Refuses a database that isn't this app's, one person's, and of a version this one knows. */
 function mustBeOurs(db: Database) {
   const tables = tablesOf(db)
@@ -229,6 +262,7 @@ export async function openBackup(sqlite3: Sqlite, file: Uint8Array, id: string =
     mustBeSound(db)
     mustBeOurs(db)
     orm = await openDatabase(wasmDialect(sqlite3, db)) // (the migrations it hasn't had, then what every start does)
+    await mustBeWhole(sqlite3, db)
     const contents = contentsOf(db)
     asSomeoneNew(db, id)
     withoutSignIn(db)

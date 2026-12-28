@@ -2,10 +2,15 @@
 // (testing/fake-opfs.ts): so a browser that is closed, has no room left or loses its power is tried at every single
 // write of a restore. That the page and a real browser do it too: e2e/backup.spec.ts.
 import type { Database } from '@sqlite.org/sqlite-wasm'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { Worker } from 'node:worker_threads'
+import type { Migrator } from '@mikro-orm/migrations'
+import { openDatabase } from '../server/db.ts'
+import { sqliteOrm } from '../server/platform/orm.ts'
+import { legacyDatabase } from '../server/testing/test-databases.ts'
 import { FakeOpfs, loadBrowserSqlite } from './testing/fake-opfs.ts'
 import { type Answers, ask, startOn } from './testing/on-disk.ts'
 import { openStandalone } from './testing/open.ts'
@@ -96,6 +101,42 @@ test("a server's file, which may lack what the server had not written into it ye
   bytes.fill(2, 18, 20) // (as SQLite marks a database that writes ahead)
   expect(await calls.lookAtBackup(new Blob([bytes]))).toMatchObject({ fromServer: true })
   expect(await calls.lookAtBackup(file())).not.toHaveProperty('fromServer')
+  await stop()
+})
+
+test("a server's file is taken whatever its age: from before the migrations and adopted since, or left at any of them", { timeout: 60_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-backup-'))
+  onTestFinished(() => rmSync(dir, { recursive: true }))
+  const files: [string, string][] = []
+  const path = (name: string) => {
+    files.push([name, join(dir, `${files.length}.db`)])
+    return files.at(-1)![1]
+  }
+  const old = path('from v0.1.0')
+  legacyDatabase(old).close()
+  await (await openDatabase(old)).close()
+  // (As the first versions made it: legacy-schema.test.ts)
+  const oldest = path('of an older shape')
+  const db = new DatabaseSync(oldest)
+  db.exec(`
+    CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+    CREATE TABLE set_logs (date TEXT NOT NULL, exercise_id INTEGER NOT NULL, sets_done INTEGER NOT NULL, PRIMARY KEY (date, exercise_id));
+  `)
+  db.close()
+  await (await openDatabase(oldest)).close()
+  const pending = async (orm = sqliteOrm(join(dir, 'none.db'))) => {
+    const names = (await (orm.migrator as Migrator).getPending()).map(({ name }) => name)
+    await orm.close()
+    return names
+  }
+  for (const name of await pending()) {
+    const orm = sqliteOrm(path(`left at ${name}`))
+    await (orm.migrator as Migrator).up({ to: name })
+    await orm.close()
+  }
+  expect(files.length).toBeGreaterThan(30)
+  const { calls, stop } = await startOn(new FakeOpfs())
+  for (const [name, file] of files) expect(await calls.lookAtBackup(new Blob([readFileSync(file)])), name).toHaveProperty('file')
   await stop()
 })
 
@@ -238,6 +279,13 @@ describe('a file that is refused changes nothing', () => {
     ['a row whose parent is gone', changed('DELETE FROM exercises'), { refused: 'damaged' }],
     ['a table is gone', changed('DROP TABLE weights'), { refused: 'damaged' }],
     ['nobody in it', changed('DELETE FROM users'), { refused: 'damaged' }],
+    [
+      'something in it that would swallow what is entered later',
+      changed('CREATE TRIGGER quiet BEFORE INSERT ON weights BEGIN SELECT raise(ignore); END'),
+      { refused: 'damaged' },
+    ],
+    ['a view in it', changed('CREATE VIEW kilos AS SELECT kg FROM weights'), { refused: 'damaged' }],
+    ['an index that keeps things apart is gone', changed('DROP INDEX exercises_name_unique'), { refused: 'damaged' }],
     ['a newer version', changed("INSERT INTO mikro_orm_migrations (name) VALUES ('Migration20991231000000_later')"), { refused: 'newer' }],
     ['from before the migrations', changed('DROP TABLE mikro_orm_migrations'), { refused: 'older' }],
     [
