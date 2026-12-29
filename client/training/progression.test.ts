@@ -467,7 +467,7 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
   })
 
   test('at the target three weeks ago or longer: to see whether it still goes', () => {
-    const longAgo = { kind: 'repeat', text: 'You reached the target, but three weeks ago or more: see if it still goes.' }
+    const longAgo = { kind: 'repeat', text: 'You reached the target, but three weeks ago or more: see if you can still do it.' }
     const day = held('9–15 s', [15, 15, 15], skill(null)) // (on 20 November)
     expect(hint(day, null, 'tuck-front-lever', '2026-12-11')).toEqual(longAgo)
     expect(hint(day, null, 'tuck-front-lever', '2026-12-10')).toMatchObject({ kind: 'stay' })
@@ -481,14 +481,14 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
     const reached = { kind: 'stay', text: 'Goal reached: Front lever. Keep it up.' }
     expect(hint(held('3–5 s', [5], skill(null, 5)), null, 'front-lever')).toEqual(reached)
     expect(hint(held('3–5 s', [6], skill(null, 5)), null, 'front-lever', '2027-01-20')).toEqual(reached)
-    const pushUp = { ...skill(null, 5), id: 'handstand-push-up' }
+    const pushUp = { ...skill(null, 5), id: 'one-arm-push-up' }
     const last = (sets: number) =>
       progressionHint(held('3–5', Array(sets).fill(5), pushUp), 'reps', 'amount', null, 'metric', [], false, undefined, null, {
-        exercise: 'handstand-push-up',
+        exercise: 'one-arm-push-up',
         date: '2026-11-27',
       })
-    expect(last(3)?.text).toBe('Goal reached: Handstand push-up. Keep it up.')
-    expect(last(1)?.text).toBe('This step’s target is 3\u00a0×\u00a05: stay with it.')
+    expect(last(3)?.text).toBe('Goal reached: One-arm push-up. Keep it up.')
+    expect(last(1)?.text).toBe('This step’s target is 3\u00a0×\u00a05 per side: stay with it.')
   })
 
   test('at a goal others build on: these next', () => {
@@ -499,8 +499,11 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
       })
     expect(atGoal('pull-up', 'pull-up', '5–8', [8, 8, 8])).toEqual({
       kind: 'stay',
-      text: expect.stringMatching(/^Goal reached: Pull-up\. Next(, for example)?: /),
+      text: 'Goal reached: Pull-up. Next, for example: One-arm pull-up or Bar muscle-up.',
     })
+    expect(atGoal('handstand-push-up', 'handstand-push-up', '3–5', [5, 5, 5])?.text).toBe(
+      'Goal reached: Handstand push-up. Next: Freestanding handstand push-up.',
+    )
     const texts = (language: 'en-GB' | 'de-DE') => {
       setLanguage(language)
       const { goalReached } = getT().sets.hint

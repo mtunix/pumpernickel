@@ -15,17 +15,69 @@ const handstandPushUp = skillOf('handstand-push-up')!
 
 test('the skills, with the reps or seconds their exercises count', () => {
   expect(skills.map(({ id, group, goal, straightArm = false, needs }) => [id, group, goal, straightArm, needs.map(asText)])).toEqual([
+    ['pistol-squat', 'legs', 'pistol-squat', false, ['bodyweight-squat 1 × 20', 'bulgarian-split-squat 3 × 8 per side']],
+    ['shrimp-squat', 'legs', 'shrimp-squat', false, ['bulgarian-split-squat 3 × 8 per side']],
+    ['dragon-squat', 'legs', 'dragon-squat', false, ['pistol-squat 3 × 5 per side', 'shrimp-squat 3 × 5 per side']],
     ['nordic-curl', 'legs', 'nordic-curl', false, ['single-leg-glute-bridge 3 × 8 per side']],
+    ['bridge', 'legs', 'bridge', false, ['glute-bridge 3 × 12']],
+    ['stand-to-stand-bridge', 'legs', 'stand-to-stand-bridge', false, ['bridge 3 × 8']],
+    ['push-up', 'push', 'push-up', false, []],
+    ['one-arm-push-up', 'push', 'one-arm-push-up', false, ['push-up 3 × 8']],
+    ['rto-push-up', 'push', 'rto-push-up', false, ['push-up 3 × 8']],
     ['wall-handstand', 'push', 'chest-to-wall-handstand', false, []],
     ['handstand-push-up', 'push', 'handstand-push-up', false, ['push-up 3 × 8']],
+    ['freestanding-handstand', 'push', 'freestanding-handstand', false, ['chest-to-wall-handstand 3 × 30 s']],
+    ['freestanding-handstand-push-up', 'push', 'freestanding-handstand-push-up', false, ['handstand-push-up 3 × 5', 'freestanding-handstand 3 × 30 s']],
+    ['dip', 'push', 'dip', false, []],
+    ['ring-dip', 'push', 'ring-dip', false, ['dip 3 × 8']],
+    ['planche', 'push', 'planche', true, ['push-up 1 × 20']],
     ['pull-up', 'pull', 'pull-up', false, []],
+    ['one-arm-pull-up', 'pull', 'one-arm-pull-up', false, ['pull-up 1 × 12']],
+    ['muscle-up', 'pull', 'bar-muscle-up', false, ['pull-up 1 × 10', 'dip 1 × 10']],
+    ['ring-muscle-up', 'pull', 'ring-muscle-up', false, ['pull-up 1 × 10', 'ring-dip 3 × 8']],
     ['front-lever', 'pull', 'front-lever', true, ['pull-up 1 × 8', 'inverted-row 3 × 8', 'hollow-hold 3 × 30 s']],
+    ['back-lever', 'pull', 'back-lever', true, ['pull-up 1 × 5']],
+    ['one-arm-row', 'pull', 'one-arm-row', false, []],
+    ['l-sit', 'core', 'l-sit', false, ['support-hold 3 × 15 s']],
+    ['v-sit', 'core', 'v-sit', false, ['l-sit 3 × 15 s']],
+    ['toes-to-bar', 'core', 'toes-to-bar', false, []],
+    ['dragon-flag', 'core', 'dragon-flag', false, ['lying-leg-raise 1 × 15']],
+    ['standing-ab-wheel-rollout', 'core', 'standing-ab-wheel-rollout', false, ['plank 3 × 30 s', 'hollow-hold 3 × 30 s']],
+    ['human-flag', 'core', 'human-flag', true, ['pull-up 1 × 8', 'pike-push-up 1 × 10']],
   ])
   expect(Object.fromEntries(skills.map(({ id, steps }) => [id, steps.map(asText)]))).toEqual({
+    'pistol-squat': ['assisted-pistol-squat 3 × 5 per side', 'box-pistol 3 × 5 per side', 'pistol-squat 3 × 5 per side'],
+    'shrimp-squat': ['beginner-shrimp-squat 3 × 8 per side', 'intermediate-shrimp-squat 3 × 8 per side', 'shrimp-squat 3 × 8 per side'],
+    'dragon-squat': ['assisted-dragon-squat 3 × 5 per side', 'elevated-dragon-squat 3 × 5 per side', 'dragon-squat 3 × 3 per side'],
     'nordic-curl': ['sliding-leg-curl 3 × 8', 'single-leg-sliding-leg-curl 3 × 8 per side', 'negative-nordic-curl 3 × 5', 'nordic-curl 3 × 5'],
+    bridge: ['straight-bridge 3 × 12', 'incline-bridge 3 × 12', 'bridge 3 × 8'],
+    'stand-to-stand-bridge': ['wall-walk-bridge 3 × 5', 'stand-to-stand-bridge 3 × 3'],
+    'push-up': ['wall-push-up 3 × 8', 'incline-push-up 3 × 8', 'knee-push-up 3 × 8', 'push-up 3 × 8'],
+    'one-arm-push-up': ['narrow-push-up 3 × 8', 'archer-push-up 3 × 8 per side', 'incline-one-arm-push-up 3 × 8 per side', 'one-arm-push-up 3 × 5 per side'],
+    'rto-push-up': ['ring-push-up 3 × 8', 'rto-push-up 3 × 8'],
     'wall-handstand': ['wall-walk 3 × 5', 'chest-to-wall-handstand 3 × 30 s'],
     'handstand-push-up': ['pike-push-up 3 × 8', 'elevated-pike-push-up 3 × 8', 'negative-handstand-push-up 3 × 3, 5 s down', 'handstand-push-up 3 × 5'],
+    'freestanding-handstand': ['handstand-kick-up 1 × 5', 'handstand-toe-pull 3 × 5', 'freestanding-handstand 3 × 10 s'],
+    'freestanding-handstand-push-up': ['deep-handstand-push-up 3 × 5', 'freestanding-handstand-push-up 3 × 3'],
+    dip: ['support-hold 3 × 30 s', 'negative-dip 3 × 3, 7 s down', 'dip 3 × 8'],
+    'ring-dip': ['ring-support-hold 3 × 30 s', 'rto-support-hold 3 × 15 s', 'ring-dip 3 × 8'],
+    planche: [
+      'planche-lean 3 × 30 s',
+      'frog-stand 3 × 20 s',
+      'tuck-planche 3 × 15 s',
+      'advanced-tuck-planche 3 × 10 s',
+      'straddle-planche 3 × 6 s',
+      'planche 1 × 5 s',
+    ],
     'pull-up': ['dead-hang 3 × 30 s', 'scapular-pull-up 3 × 8', 'negative-pull-up 3 × 3, 7 s down', 'band-assisted-pull-up 3 × 8', 'pull-up 3 × 8'],
+    'one-arm-pull-up': [
+      'archer-pull-up 3 × 5 per side',
+      'assisted-one-arm-pull-up 3 × 3 per side',
+      'negative-one-arm-pull-up 3 × 3 per side, 7 s down',
+      'one-arm-pull-up 1 × 1 per side',
+    ],
+    'muscle-up': ['chest-to-bar-pull-up 3 × 5', 'negative-muscle-up 3 × 3, 5 s down', 'bar-muscle-up 1 × 1'],
+    'ring-muscle-up': ['false-grip-pull-up 3 × 5', 'ring-muscle-up 1 × 1'],
     'front-lever': [
       'tuck-front-lever 3 × 15 s',
       'advanced-tuck-front-lever 3 × 12 s',
@@ -33,8 +85,37 @@ test('the skills, with the reps or seconds their exercises count', () => {
       'straddle-front-lever 3 × 10 s',
       'front-lever 1 × 5 s',
     ],
+    'back-lever': [
+      'german-hang 3 × 30 s',
+      'skin-the-cat 3 × 3',
+      'tuck-back-lever 3 × 15 s',
+      'advanced-tuck-back-lever 3 × 10 s',
+      'straddle-back-lever 3 × 8 s',
+      'back-lever 1 × 5 s',
+    ],
+    'one-arm-row': ['inverted-row 3 × 8', 'elevated-row 3 × 8', 'archer-row 3 × 8 per side', 'one-arm-row 3 × 5 per side'],
+    'l-sit': ['foot-supported-l-sit 3 × 20 s', 'tuck-l-sit 3 × 20 s', 'one-leg-l-sit 3 × 10 s per side', 'l-sit 3 × 15 s'],
+    'v-sit': ['straddle-l-sit 3 × 10 s', 'v-sit 3 × 5 s'],
+    'toes-to-bar': ['reverse-crunch 3 × 8', 'lying-leg-raise 3 × 8', 'hanging-knee-raise 3 × 8', 'hanging-leg-raise 3 × 8', 'toes-to-bar 3 × 8'],
+    'dragon-flag': ['tuck-dragon-flag 3 × 8', 'one-leg-dragon-flag 3 × 5 per side', 'negative-dragon-flag 3 × 5, 5 s down', 'dragon-flag 3 × 5'],
+    'standing-ab-wheel-rollout': ['ab-wheel-rollout 3 × 8', 'standing-ab-wheel-rollout 3 × 5'],
+    'human-flag': [
+      'vertical-flag 3 × 20 s per side',
+      'tuck-flag 3 × 10 s per side',
+      'one-leg-flag 3 × 8 s per side',
+      'straddle-flag 3 × 6 s per side',
+      'human-flag 1 × 5 s per side',
+    ],
   })
-  expect(handstandPushUp.steps.map(({ needs = [] }) => needs.map(asText))).toEqual([[], [], ['chest-to-wall-handstand 3 × 30 s'], []])
+  // What only one step asks for.
+  const ofSteps = skills.flatMap(({ steps }) => steps.flatMap(({ exercise, needs }) => (needs ? [[exercise, needs.map(asText)]] : [])))
+  expect(Object.fromEntries(ofSteps)).toEqual({
+    'rto-push-up': ['rto-support-hold 3 × 15 s'],
+    'negative-handstand-push-up': ['chest-to-wall-handstand 3 × 30 s'],
+    'tuck-planche': ['pseudo-planche-push-up 3 × 8'],
+    'negative-muscle-up': ['straight-bar-dip 3 × 5'],
+    'ring-muscle-up': ['negative-muscle-up 3 × 3, 5 s down'],
+  })
 })
 
 test('the way through a skill: before, after and how far along', () => {

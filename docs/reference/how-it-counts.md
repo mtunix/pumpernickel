@@ -121,7 +121,7 @@
     - with a setting that has no next step of its own (feet height without one), the way to a harder one in words, as always;
     - the goal, its target reached last time → "Goal reached: Front lever. Keep it up", or in place of the last the skills that
       build on it, two at most: "Goal reached: Wall handstand. Next: Handstand push-up";
-    - the target reached, but 21 days ago or longer → "see if it still goes" (before the setting's way);
+    - the target reached, but 21 days ago or longer → "see if you can still do it" (before the setting's way);
     - else (the next step is planned already, or too few sets) → "This step's target is 3 × 15 s: stay with it".
 
     Reached here means as many sets as the target asks for, all without help.
@@ -191,16 +191,70 @@
   the steps on the way to it. Each step is an exercise of the library with a **target**, sets of so many reps or seconds
   as that exercise counts them (for one side where it does). A harder goal is a skill of its own that needs this one's,
   never more steps after it. `skills.ts` holds them, each in a **group** (legs, push, pull, core):
-  - Legs: **Nordic curl** (`nordic-curl`): sliding leg curl 3 × 8 → on one leg 3 × 8 → negative Nordic curl 3 × 5 →
-    Nordic curl 3 × 5. Needs single-leg glute bridge 3 × 8.
-  - Push: **Wall handstand** (`wall-handstand`): wall walk 3 × 5 → chest-to-wall handstand 3 × 30 s. Needs nothing. It is
-    a skill of its own because the handstand push-up needs it.
-  - **Handstand push-up** (`handstand-push-up`): pike push-up 3 × 8 → elevated pike push-up 3 × 8 → negative 3 × 3, 5 s
-    down each → handstand push-up 3 × 5. Needs push-up 3 × 8, and before the negatives the wall handstand 3 × 30 s.
-  - Pull: **Pull-up** (`pull-up`): dead hang 3 × 30 s → scapular pull-up 3 × 8 → negative 3 × 3, 7 s down each, or with a
-    band 3 × 8 → pull-up 3 × 8. Needs nothing.
-  - **Front lever** (`front-lever`, held with straight arms): tuck 3 × 15 s → advanced tuck 3 × 12 s → one leg 3 × 10 s
-    or straddle 3 × 10 s → front lever 1 × 5 s. Needs pull-up 1 × 8, inverted row 3 × 8 and hollow hold 3 × 30 s.
+  - **Legs**
+    - **Pistol squat** (`pistol-squat`): assisted pistol squat 3 × 5 → box pistol 3 × 5 → pistol squat 3 × 5. Needs
+      bodyweight squat 1 × 20 and Bulgarian split squat 3 × 8.
+    - **Shrimp squat** (`shrimp-squat`): beginner shrimp squat 3 × 8 → intermediate shrimp squat 3 × 8 → shrimp squat
+      3 × 8. Needs Bulgarian split squat 3 × 8.
+    - **Dragon squat** (`dragon-squat`): assisted dragon squat 3 × 5 → elevated dragon squat 3 × 5 → dragon squat 3 × 3.
+      Needs pistol squat 3 × 5 and shrimp squat 3 × 5.
+    - **Nordic curl** (`nordic-curl`): sliding leg curl 3 × 8 → single-leg sliding leg curl 3 × 8 → negative Nordic curl
+      3 × 5 → Nordic curl 3 × 5. Needs single-leg glute bridge 3 × 8.
+    - **Full bridge** (`bridge`): straight bridge 3 × 12 → incline bridge 3 × 12 → full bridge 3 × 8. Needs glute bridge
+      3 × 12.
+    - **Stand-to-stand bridge** (`stand-to-stand-bridge`): wall-walking bridge 3 × 5 → stand-to-stand bridge 3 × 3.
+      Needs full bridge 3 × 8.
+  - **Push**
+    - **Push-up** (`push-up`): wall push-up 3 × 8 → incline push-up 3 × 8 or knee push-up 3 × 8 → push-up 3 × 8. Needs
+      nothing.
+    - **One-arm push-up** (`one-arm-push-up`): narrow push-up 3 × 8 → archer push-up 3 × 8 → incline one-arm push-up
+      3 × 8 → one-arm push-up 3 × 5. Needs push-up 3 × 8.
+    - **Rings-turned-out push-up** (`rto-push-up`): ring push-up 3 × 8 → rings-turned-out push-up 3 × 8. Needs push-up
+      3 × 8; before the rings-turned-out push-up: rings-turned-out support hold 3 × 15 s.
+    - **Wall handstand** (`wall-handstand`): wall walk 3 × 5 → chest-to-wall handstand 3 × 30 s. Needs nothing.
+    - **Handstand push-up** (`handstand-push-up`): pike push-up 3 × 8 → elevated pike push-up 3 × 8 → negative handstand
+      push-up 3 × 3, 5 s down each → handstand push-up 3 × 5. Needs push-up 3 × 8; before the negative handstand
+      push-up: chest-to-wall handstand 3 × 30 s.
+    - **Freestanding handstand** (`freestanding-handstand`): handstand kick-up 1 × 5 → handstand toe pull 3 × 5 →
+      freestanding handstand 3 × 10 s. Needs chest-to-wall handstand 3 × 30 s.
+    - **Freestanding handstand push-up** (`freestanding-handstand-push-up`): deep handstand push-up 3 × 5 → freestanding
+      handstand push-up 3 × 3. Needs handstand push-up 3 × 5 and freestanding handstand 3 × 30 s.
+    - **Dip** (`dip`): support hold 3 × 30 s → negative dip 3 × 3, 7 s down each → dip 3 × 8. Needs nothing.
+    - **Ring dip** (`ring-dip`): ring support hold 3 × 30 s → rings-turned-out support hold 3 × 15 s → ring dip 3 × 8.
+      Needs dip 3 × 8.
+    - **Planche** (`planche`, held with straight arms): planche lean 3 × 30 s → frog stand 3 × 20 s → tuck planche
+      3 × 15 s → advanced tuck planche 3 × 10 s → straddle planche 3 × 6 s → planche 1 × 5 s. Needs push-up 1 × 20;
+      before the tuck planche: pseudo planche push-up 3 × 8.
+  - **Pull**
+    - **Pull-up** (`pull-up`): dead hang 3 × 30 s → scapular pull-up 3 × 8 → negative pull-up 3 × 3, 7 s down each or
+      band-assisted pull-up 3 × 8 → pull-up 3 × 8. Needs nothing.
+    - **One-arm pull-up** (`one-arm-pull-up`): archer pull-up 3 × 5 → assisted one-arm pull-up 3 × 3 → negative one-arm
+      pull-up 3 × 3, 7 s down each → one-arm pull-up 1 × 1. Needs pull-up 1 × 12.
+    - **Bar muscle-up** (`muscle-up`): chest-to-bar pull-up 3 × 5 → negative muscle-up 3 × 3, 5 s down each → bar
+      muscle-up 1 × 1. Needs pull-up 1 × 10 and dip 1 × 10; before the negative muscle-up: straight-bar dip 3 × 5.
+    - **Ring muscle-up** (`ring-muscle-up`): false-grip pull-up 3 × 5 → ring muscle-up 1 × 1. Needs pull-up 1 × 10 and
+      ring dip 3 × 8; before the ring muscle-up: negative muscle-up 3 × 3, 5 s down each.
+    - **Front lever** (`front-lever`, held with straight arms): tuck front lever 3 × 15 s → advanced tuck front lever
+      3 × 12 s → one-leg front lever 3 × 10 s or straddle front lever 3 × 10 s → front lever 1 × 5 s. Needs pull-up
+      1 × 8, inverted row 3 × 8 and hollow hold 3 × 30 s.
+    - **Back lever** (`back-lever`, held with straight arms): German hang 3 × 30 s → skin the cat 3 × 3 → tuck back
+      lever 3 × 15 s → advanced tuck back lever 3 × 10 s → straddle back lever 3 × 8 s → back lever 1 × 5 s. Needs
+      pull-up 1 × 5.
+    - **One-arm inverted row** (`one-arm-row`): inverted row 3 × 8 → elevated inverted row 3 × 8 → archer row 3 × 8 →
+      one-arm inverted row 3 × 5. Needs nothing.
+  - **Core**
+    - **L-sit** (`l-sit`): foot-supported L-sit 3 × 20 s → tuck L-sit 3 × 20 s → one-leg L-sit 3 × 10 s → L-sit
+      3 × 15 s. Needs support hold 3 × 15 s.
+    - **V-sit** (`v-sit`): straddle L-sit 3 × 10 s → V-sit 3 × 5 s. Needs L-sit 3 × 15 s.
+    - **Toes-to-bar** (`toes-to-bar`): reverse crunch 3 × 8 → lying leg raise 3 × 8 → hanging knee raise 3 × 8 → hanging
+      leg raise 3 × 8 → toes-to-bar 3 × 8. Needs nothing.
+    - **Dragon flag** (`dragon-flag`): tuck dragon flag 3 × 8 → one-leg dragon flag 3 × 5 → negative dragon flag 3 × 5,
+      5 s down each → dragon flag 3 × 5. Needs lying leg raise 1 × 15.
+    - **Standing ab wheel rollout** (`standing-ab-wheel-rollout`): ab wheel rollout 3 × 8 → standing ab wheel rollout
+      3 × 5. Needs plank 3 × 30 s and hollow hold 3 × 30 s.
+    - **Human flag** (`human-flag`, held with straight arms): vertical flag 3 × 20 s → tuck human flag 3 × 10 s →
+      one-leg human flag 3 × 8 s → straddle human flag 3 × 6 s → human flag 1 × 5 s. Needs pull-up 1 × 8 and pike
+      push-up 1 × 10.
   - **The tree** (`graph.ts`) is worked out from the needs, never written down a second time: a skill **builds on** each
     skill whose goal it or one of its steps needs (the front lever on the pull-up), and that one **opens** it. An exercise
     that is only a step of another skill makes no such tie. In its group a skill stands under the first one of the same
