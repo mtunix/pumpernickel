@@ -181,7 +181,7 @@ describe('Exercises', () => {
 
     // The sheet stays open for more; the page shows the new one with its group.
     const sidePlank = await screen.findByRole('group', { name: 'Side plank', hidden: true })
-    expect(within(sidePlank).getByRole('checkbox', { name: 'Core', hidden: true })).toBeChecked()
+    expect(within(sidePlank).getByText('Core · seconds')).toBeInTheDocument()
     expect(await names(api, '/api/exercises')).toEqual(['plank', 'Side plank'])
   })
 })

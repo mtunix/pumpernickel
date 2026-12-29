@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useT } from '../../i18n/index.ts'
 import type { Exercise, Group } from '../types.ts'
-import { libraryMuscles, type Muscles, tapGroup } from './muscles.ts'
+import { groupNames, libraryMuscles, type Muscles, tapGroup } from './muscles.ts'
 
 /**
  * The muscle groups an exercise trains, each tapped to a main one, one that helps, and off (muscles.ts); under them why
@@ -15,11 +15,6 @@ export function GroupChips(props: { exercise: Exercise; groups: Group[]; onSave:
   const chips = useRef<HTMLDivElement>(null)
   const { exercise, groups } = props
   const library = libraryMuscles(exercise, groups)
-  const names = (ids: number[]) =>
-    groups
-      .filter(({ id }) => ids.includes(id))
-      .map((group) => group.name)
-      .join(', ')
 
   function tap(group: Group) {
     const muscles = tapGroup(exercise, group.id)
@@ -47,7 +42,7 @@ export function GroupChips(props: { exercise: Exercise; groups: Group[]; onSave:
       )}
       {library && (
         <div className="flex flex-col items-start text-xs text-muted-foreground">
-          <p>{t.library(names(library.primary), names(library.secondary))}</p>
+          <p>{t.library(groupNames(groups, library.primary), groupNames(groups, library.secondary))}</p>
           <Button
             variant="ghost"
             size="sm"

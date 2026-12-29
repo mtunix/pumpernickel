@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { ExercisesPage } from './ExercisesPage.tsx'
+import { openExercise } from '../../testing/open-exercise.ts'
 import { startTestApi } from '../../testing/test-api.ts'
 import { notifySynced } from '../../offline/status.ts'
 
@@ -13,15 +14,32 @@ async function seed() {
   return api
 }
 
-test('shows each exercise with the muscle groups it belongs to', async () => {
-  await seed()
+test('each exercise is a line with its muscles and what a set logs; a tap opens its settings, another closes them', async () => {
+  const api = await seed()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1, 2], secondaryGroupIds: [2], measure: 'reps', track: 'weighted', archived: false })
   render(<ExercisesPage />)
 
-  const dips = await screen.findByRole('group', { name: 'Dips' })
-  expect(within(dips).getByRole('checkbox', { name: 'Chest' })).not.toBeChecked()
-  expect(within(dips).getByRole('checkbox', { name: 'Triceps' })).toBeChecked()
-  const pushUps = screen.getByRole('group', { name: 'Push-ups' })
+  const pushUps = await screen.findByRole('group', { name: 'Push-ups' })
+  expect(await within(pushUps).findByText('Chest, helped by Triceps · reps + kg')).toBeInTheDocument()
+  const line = within(pushUps).getByRole('button', { name: 'Push-ups' })
+  expect(line).toHaveAccessibleDescription('Chest, helped by Triceps · reps + kg')
+  expect(within(screen.getByRole('group', { name: 'Dips' })).getByText('Triceps · just the set')).toBeInTheDocument()
+  for (const field of ['checkbox', 'combobox', 'switch'] as const) expect(screen.queryByRole(field)).not.toBeInTheDocument()
+
+  await userEvent.click(line)
+  expect(line).toHaveAttribute('aria-expanded', 'true')
   expect(within(pushUps).getByRole('checkbox', { name: 'Chest' })).toBeChecked()
+  expect(within(screen.getByRole('group', { name: 'Dips' })).queryByRole('checkbox')).not.toBeInTheDocument()
+  await userEvent.click(line)
+  expect(within(pushUps).queryByRole('checkbox')).not.toBeInTheDocument()
+  expect(line).toHaveFocus()
+})
+
+test('one in no muscle group says only what a set logs', async () => {
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'Garden work', groupIds: [] })
+  render(<ExercisesPage />)
+  expect(await screen.findByRole('button', { name: 'Garden work' })).toHaveAccessibleDescription('just the set')
 })
 
 test('lists the exercises A–Z, upper and lower case alike', async () => {
@@ -29,14 +47,14 @@ test('lists the exercises A–Z, upper and lower case alike', async () => {
   await api.post('/api/exercises').send({ name: 'band pull-aparts', groupIds: [] })
   render(<ExercisesPage />)
   await screen.findByRole('group', { name: 'Dips' })
-  const names = screen.getAllByRole('textbox', { name: 'Exercise name' }).map((field) => (field as HTMLInputElement).value)
-  expect(names).toEqual(['band pull-aparts', 'Dips', 'Push-ups'])
+  const names = screen.getAllByRole('group').map((row) => row.getAttribute('aria-label')) // (the fold-outs above have none)
+  expect(names.filter(Boolean)).toEqual(['band pull-aparts', 'Dips', 'Push-ups'])
 })
 
 test('a muscle group is tapped to a main one, to one that helps and off again, each saved', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   const saved = async () => (await api.get('/api/exercises')).body[1]
   const chest = () => dips.getByRole('checkbox', { name: /^Chest/ })
 
@@ -55,7 +73,7 @@ test('a muscle group is tapped to a main one, to one that helps and off again, e
 test('the only main muscle stays while others help, and the card says why', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const pushUps = within(await screen.findByRole('group', { name: 'Push-ups' }))
+  const pushUps = within(await openExercise('Push-ups'))
   await userEvent.click(pushUps.getByRole('checkbox', { name: 'Chest' }))
   await userEvent.click(pushUps.getByRole('checkbox', { name: 'Triceps' }))
   expect(pushUps.getByRole('checkbox', { name: 'Triceps' })).toBeChecked()
@@ -72,7 +90,7 @@ test('one linked to the library with other muscles is offered the library’s', 
   await api.put('/api/exercises/2').send({ name: 'Dips', groupIds: [2, 4], measure: 'reps', archived: false })
   await api.put('/api/exercises/2/library').send({ libraryId: 'dip' })
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   expect(dips.getByText('Library muscles: Chest, helped by Triceps, Shoulders')).toBeInTheDocument()
   await userEvent.click(dips.getByRole('button', { name: "Use the library's muscles for Dips" }))
   expect(dips.getByRole('checkbox', { name: 'Chest' })).toHaveFocus() // its button is gone
@@ -93,8 +111,10 @@ test('the library’s muscles change nothing else: bouldering logs what it did, 
   await api.put('/api/exercises/1/library').send({ libraryId: 'bouldering' })
   await api.put('/api/exercises/2/library').send({ libraryId: 'bouldering' })
   render(<ExercisesPage />)
-  for (const track of ['sets', 'climbs'])
-    await userEvent.click(await screen.findByRole('button', { name: `Use the library's muscles for Boulders (${track})` }))
+  for (const track of ['sets', 'climbs']) {
+    await openExercise(`Boulders (${track})`)
+    await userEvent.click(screen.getByRole('button', { name: `Use the library's muscles for Boulders (${track})` }))
+  }
   await waitFor(async () =>
     expect((await api.get('/api/exercises')).body).toMatchObject([
       { track: 'sets', ownEffort: true, groupIds: [1, 2], secondaryGroupIds: [2] },
@@ -109,7 +129,7 @@ test('the groups and which of them help are saved together, as shown', async () 
   const dips = { name: 'Dips', groupIds: [1, 2], measure: 'reps', archived: false }
   await api.put('/api/exercises/2').send({ ...dips, secondaryGroupIds: [2] })
   render(<ExercisesPage />)
-  const card = within(await screen.findByRole('group', { name: 'Dips' }))
+  const card = within(await openExercise('Dips'))
   await api.put('/api/exercises/2').send({ ...dips, secondaryGroupIds: [1] }) // changed since, on another phone
   const saved = async () => (await api.get('/api/exercises')).body[1]
 
@@ -120,7 +140,7 @@ test('the groups and which of them help are saved together, as shown', async () 
 test('another change leaves which groups help as the server has it', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const pushUps = within(await screen.findByRole('group', { name: 'Push-ups' }))
+  const pushUps = within(await openExercise('Push-ups'))
   await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1, 2], secondaryGroupIds: [2], measure: 'reps', archived: false }) // on another phone
   await userEvent.click(pushUps.getByRole('switch', { name: /own effort/i }))
   await waitFor(async () => expect((await api.get('/api/exercises')).body[0]).toMatchObject({ ownEffort: true, groupIds: [1, 2], secondaryGroupIds: [2] }))
@@ -129,7 +149,7 @@ test('another change leaves which groups help as the server has it', async () =>
 test('a tick while the exercises are read again (after a sync) stays, and the next one builds on it', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
   const toApi = globalThis.fetch
   let release = () => {}
   const released = new Promise<void>((resolve) => (release = resolve))
@@ -154,7 +174,7 @@ test('a tick while the exercises are read again (after a sync) stays, and the ne
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ groupIds: [1, 2], secondaryGroupIds: [2] }))
 })
 
-test('adds a new exercise', async () => {
+test('adds a new exercise, open to say what it trains', async () => {
   await seed()
   render(<ExercisesPage />)
   await screen.findByRole('group', { name: 'Dips' })
@@ -163,6 +183,7 @@ test('adds a new exercise', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Add exercise' }))
 
   const press = await screen.findByRole('group', { name: 'Military press' })
+  expect(within(press).getByRole('button', { name: 'Military press' })).toHaveAttribute('aria-expanded', 'true')
   expect(within(press).getByRole('checkbox', { name: 'Chest' })).not.toBeChecked()
   expect(screen.getByRole('textbox', { name: 'New exercise' })).toHaveValue('')
 })
@@ -170,7 +191,7 @@ test('adds a new exercise', async () => {
 test('renames an exercise when leaving its name field', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
 
   const name = within(dips).getByRole('textbox', { name: 'Exercise name' })
   await userEvent.clear(name)
@@ -186,7 +207,7 @@ test('one never used is deleted, not archived, and is back in the library', asyn
   const api = await seed()
   await api.post('/api/setup/starter').send({ exercises: ['pistol-squat'] })
   render(<ExercisesPage />)
-  const pistols = await screen.findByRole('group', { name: 'Pistol squat' })
+  const pistols = await openExercise('Pistol squat')
   expect(within(pistols).queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
 
   await userEvent.click(within(pistols).getByRole('button', { name: 'Delete Pistol squat' }))
@@ -204,7 +225,7 @@ test('one never used is deleted, not archived, and is back in the library', asyn
 test('one used on another device meanwhile is kept: the page says why and offers to archive it', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
   await userEvent.click(within(dips).getByRole('button', { name: 'Delete Dips' }))
   await api.put('/api/days/2026-11-02/exercises/2').send({ setsDone: 1 })
   await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
@@ -217,7 +238,7 @@ test('archives an exercise after asking: it leaves the list, its history stays',
   const api = await seed()
   await api.put('/api/days/2026-11-02/exercises/2').send({ setsDone: 1 })
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
 
   await userEvent.click(within(dips).getByRole('button', { name: 'Archive' }))
   const dialog = screen.getByRole('alertdialog', { name: 'Archive "Dips"?' })
@@ -236,7 +257,7 @@ test('keeps the exercise when archiving is cancelled', async () => {
   const api = await seed()
   await api.put('/api/days/2026-11-02/exercises/2').send({ setsDone: 1 })
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
 
   await userEvent.click(within(dips).getByRole('button', { name: 'Archive' }))
   await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
@@ -275,7 +296,7 @@ test('deletes an archived exercise for good after asking', async () => {
 test('what Today asks for per set: just the set, reps or seconds, with or without kg', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
 
   const perSet = within(dips).getByRole('combobox', { name: 'Per set, log' })
   expect(perSet).toHaveDisplayValue('just the set')
@@ -297,7 +318,7 @@ test('what Today asks for per set: just the set, reps or seconds, with or withou
 test('per set, bands in place of kg: reps or seconds + bands', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const perSet = within(await screen.findByRole('group', { name: 'Dips' })).getByRole('combobox', { name: 'Per set, log' })
+  const perSet = within(await openExercise('Dips')).getByRole('combobox', { name: 'Per set, log' })
 
   await userEvent.selectOptions(perSet, 'reps + bands')
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'reps', track: 'bands' }))
@@ -310,7 +331,7 @@ test('per set, bands in place of kg: reps or seconds + bands', async () => {
 test('an exercise with bands says whether they help (assisted pull-ups); others are not asked', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   await userEvent.selectOptions(dips.getByRole('combobox', { name: 'Per set, log' }), 'reps + bands')
   const helps = dips.getByRole('switch', { name: 'Bands help: less is harder (assisted pull-ups)' })
   expect(helps).not.toBeChecked()
@@ -323,7 +344,7 @@ test('an exercise with bands says whether they help (assisted pull-ups); others 
 test('per set, kg and bands together: % of body weight is offered as with kg, the bands never help', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   const perSet = dips.getByRole('combobox', { name: 'Per set, log' })
   await userEvent.selectOptions(perSet, 'reps + kg + bands')
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ track: 'weighted_bands', measure: 'reps' }))
@@ -339,7 +360,7 @@ test('per set, kg and bands together: % of body weight is offered as with kg, th
 test('an exercise that logs reps can end each set with an easier variation; empty is none', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
   expect(within(dips).queryByRole('textbox', { name: 'Easier variation' })).not.toBeInTheDocument() // just the set
 
   await userEvent.selectOptions(within(dips).getByRole('combobox', { name: 'Per set, log' }), 'reps')
@@ -355,7 +376,7 @@ test('an exercise that logs reps can end each set with an easier variation; empt
 test('adds a muscle group, which every exercise can then be ticked for', async () => {
   await seed()
   render(<ExercisesPage />)
-  await screen.findByRole('group', { name: 'Dips' })
+  await openExercise('Dips')
 
   await userEvent.type(screen.getByRole('textbox', { name: 'New muscle group' }), 'Shoulders')
   await userEvent.click(screen.getByRole('button', { name: 'Add muscle group' }))
@@ -374,7 +395,7 @@ test('renames a muscle group', async () => {
   await userEvent.type(chest, 'Chest & front delts')
   await userEvent.tab()
 
-  const dips = screen.getByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
   expect(await within(dips).findByRole('checkbox', { name: 'Chest & front delts' })).toBeInTheDocument()
 })
 
@@ -390,7 +411,7 @@ test('deletes a muscle group', async () => {
   await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
   await vi.waitFor(() => expect(within(groups).queryByDisplayValue('Chest')).not.toBeInTheDocument())
-  const pushUps = screen.getByRole('group', { name: 'Push-ups' })
+  const pushUps = await openExercise('Push-ups')
   expect(within(pushUps).queryByRole('checkbox', { name: 'Chest' })).not.toBeInTheDocument()
 })
 
@@ -410,7 +431,7 @@ test('a name or variation changed elsewhere shows, and a tap into its field and 
   const api = await seed()
   await api.put('/api/exercises/2').send({ name: 'Dips', groupIds: [2], measure: 'reps', track: 'amount', archived: false })
   render(<ExercisesPage />)
-  const card = await screen.findByRole('group', { name: 'Dips' })
+  const card = await openExercise('Dips')
   await api.put('/api/exercises/2').send({ name: 'Ring dips', groupIds: [2], measure: 'reps', track: 'amount', archived: false, easier: 'Bench dips' })
   act(() => notifySynced())
   await screen.findByRole('group', { name: 'Ring dips' })
@@ -432,7 +453,7 @@ test('a name or variation changed elsewhere shows, and a tap into its field and 
 test('puts the old name back when a rename is refused', async () => {
   await seed()
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
 
   const name = within(dips).getByRole('textbox', { name: 'Exercise name' })
   await userEvent.clear(name)
@@ -446,7 +467,7 @@ test('puts the old name back when a rename is refused', async () => {
 test('sets the activity a done set counts as and its minutes', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = await openExercise('Dips')
 
   const activity = await within(dips).findByRole('combobox', { name: 'Counts as activity' })
   expect(activity).toHaveValue('02054') // resistance training by default
@@ -474,12 +495,13 @@ test('the focus goes on to the next one when an exercise or a group goes', async
   render(<ExercisesPage />)
   const inDialog = async (name: string) => userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name }))
 
-  await userEvent.click(within(await screen.findByRole('group', { name: 'Dips' })).getByRole('button', { name: 'Archive' }))
+  await userEvent.click(within(await openExercise('Dips')).getByRole('button', { name: 'Archive' }))
   await inDialog('Archive')
-  expect(screen.getByRole('button', { name: 'Delete Push-ups' })).toHaveFocus()
+  expect(screen.getByRole('button', { name: 'Push-ups' })).toHaveFocus()
+  await openExercise('Push-ups')
   await userEvent.click(screen.getByRole('button', { name: 'Delete Push-ups' }))
   await inDialog('Delete')
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Rows' })).toHaveFocus())
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Rows' })).toHaveFocus())
 
   await userEvent.click(screen.getByRole('button', { name: 'Delete Chest' }))
   await inDialog('Delete')
@@ -489,10 +511,10 @@ test('the focus goes on to the next one when an exercise or a group goes', async
   expect(screen.getByRole('button', { name: 'Add from library' })).toHaveFocus() // (none left in the archive)
 })
 
-test('Copy makes a new exercise with the same groups and settings under the name given', async () => {
+test('Copy makes a new exercise with the same groups and settings under the name given, open to change it', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   await userEvent.click(dips.getByRole('button', { name: 'Copy Dips' }))
   const name = await screen.findByRole('textbox', { name: 'Name of the copy' })
   expect(name).toHaveValue('Dips (copy)')
@@ -510,7 +532,8 @@ test('Copy and Add exercise tapped twice add one, and say nothing is wrong', asy
   const api = await seed()
   render(<ExercisesPage />)
   const before = (await api.get('/api/exercises')).body.length
-  await userEvent.click(await screen.findByRole('button', { name: 'Copy Dips' }))
+  await openExercise('Dips')
+  await userEvent.click(screen.getByRole('button', { name: 'Copy Dips' }))
   await userEvent.dblClick(await screen.findByRole('button', { name: 'Copy' }))
   await screen.findByRole('group', { name: 'Dips (copy)' })
   await userEvent.type(screen.getByRole('textbox', { name: 'New exercise' }), 'Rows')
@@ -530,7 +553,8 @@ test('Copy closed while the copy is made and opened again: another can be made, 
     if (init?.method === 'POST') await new Promise<void>((resolve) => (answer = resolve))
     return toApi(url, init)
   })
-  await userEvent.click(await screen.findByRole('button', { name: 'Copy Dips' }))
+  await openExercise('Dips')
+  await userEvent.click(screen.getByRole('button', { name: 'Copy Dips' }))
   await userEvent.click(screen.getByRole('button', { name: 'Copy' }))
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   await userEvent.click(screen.getByRole('button', { name: 'Copy Dips' }))
@@ -548,7 +572,8 @@ test('the copy of an exercise with a long name is offered a name that fits the 8
   const api = await seed()
   await api.post('/api/exercises').send({ name: 'N'.repeat(80), groupIds: [] })
   render(<ExercisesPage />)
-  await userEvent.click(await screen.findByRole('button', { name: `Copy ${'N'.repeat(80)}` }))
+  await openExercise('N'.repeat(80))
+  await userEvent.click(screen.getByRole('button', { name: `Copy ${'N'.repeat(80)}` }))
   expect(await screen.findByRole('textbox', { name: 'Name of the copy' })).toHaveValue(`${'N'.repeat(73)} (copy)`)
   await userEvent.click(screen.getByRole('button', { name: 'Copy' }))
   expect(await screen.findByRole('group', { name: `${'N'.repeat(73)} (copy)` })).toBeInTheDocument()
@@ -558,8 +583,8 @@ test('"kg added to body weight" (weighted only) and "Own effort" are switched pe
   const api = await seed()
   await api.put('/api/exercises/2').send({ name: 'Dips', groupIds: [2], measure: 'reps', track: 'weighted', archived: false })
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
-  expect(within(screen.getByRole('group', { name: 'Push-ups' })).queryByRole('switch', { name: 'kg added to body weight' })).not.toBeInTheDocument()
+  const dips = within(await openExercise('Dips'))
+  expect(within(await openExercise('Push-ups')).queryByRole('switch', { name: 'kg added to body weight' })).not.toBeInTheDocument()
   await userEvent.click(dips.getByRole('switch', { name: 'kg added to body weight' }))
   await userEvent.click(dips.getByRole('switch', { name: 'Own effort (RPE)' }))
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ bodyweight: true, ownEffort: true }))
@@ -569,8 +594,8 @@ test('a setting names what makes an exercise harder without kg, its unit and whi
   const api = await seed()
   await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1, 2], measure: 'reps', track: 'amount', archived: false })
   render(<ExercisesPage />)
-  const pushUps = within(await screen.findByRole('group', { name: 'Push-ups' }))
-  expect(within(screen.getByRole('group', { name: 'Dips' })).queryByRole('textbox', { name: 'Setting' })).not.toBeInTheDocument() // just the set
+  const pushUps = within(await openExercise('Push-ups'))
+  expect(within(await openExercise('Dips')).queryByRole('textbox', { name: 'Setting' })).not.toBeInTheDocument() // just the set
 
   await userEvent.type(pushUps.getByRole('textbox', { name: 'Setting' }), 'Feet to hands')
   await userEvent.type(pushUps.getByRole('textbox', { name: 'Setting unit' }), 'cm')
@@ -626,7 +651,7 @@ test('exercises that look like library ones are linked one by one; a link under 
   await userEvent.click(link('Link Military press to Overhead press'))
   expect(link('Add from library')).toHaveFocus()
 
-  const military = screen.getByRole('group', { name: 'Military press' })
+  const military = await openExercise('Military press')
   expect(within(military).getByText('Library: Overhead press')).toBeInTheDocument()
   expect(within(military).getByRole('checkbox', { name: 'Triceps' })).toBeChecked() // its groups stay
   const linked = async () => (await api.get('/api/exercises')).body.map((e: { libraryId: string | null }) => e.libraryId)
@@ -649,7 +674,8 @@ test('one linked under the library’s own name, in any language, shows no link 
     await api.put(`/api/exercises/${index + 1}/library`).send({ libraryId })
   }
   render(<ExercisesPage />)
-  expect(within(await screen.findByRole('group', { name: 'Squats' })).getByText('Library: Back squat')).toBeInTheDocument()
+  for (const name of ['Plank', 'Kniebeuge', 'Squats']) await openExercise(name)
+  expect(within(screen.getByRole('group', { name: 'Squats' })).getByText('Library: Back squat')).toBeInTheDocument()
   expect(screen.getAllByText(/^Library: /)).toHaveLength(1)
 })
 
@@ -667,20 +693,21 @@ test('one like a library exercise that an archived one of yours is linked to is 
 test('the rest after a set is typed in seconds; a number that is no rest is marked and not saved', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const field = async () => within(await screen.findByRole('group', { name: 'Dips' })).getByRole('textbox', { name: 'Rest after a set in seconds' })
+  const dips = within(await openExercise('Dips'))
+  const field = () => dips.getByRole('textbox', { name: 'Rest after a set in seconds' })
   const saved = async () => (await api.get('/api/exercises')).body[1].restSeconds
-  await userEvent.type(await field(), '180')
+  await userEvent.type(field(), '180')
   await userEvent.tab()
   await vi.waitFor(async () => expect(await saved()).toBe(180))
 
-  await userEvent.type(await field(), '0') // 1800
-  expect(await field()).toBeValid()
-  await userEvent.type(await field(), '0')
-  expect(await field()).toBeInvalid()
+  await userEvent.type(field(), '0') // 1800
+  expect(field()).toBeValid()
+  await userEvent.type(field(), '0')
+  expect(field()).toBeInvalid()
   await userEvent.tab()
   expect(await saved()).toBe(180)
 
-  await userEvent.clear(await field())
+  await userEvent.clear(field())
   await userEvent.tab()
   await vi.waitFor(async () => expect(await saved()).toBeNull())
 })
@@ -690,7 +717,7 @@ test('a change sends only itself, so one from an older list takes nothing else b
   const dips = { name: 'Dips', groupIds: [2], measure: 'seconds', track: 'amount', archived: false }
   await api.put('/api/exercises/2').send(dips)
   render(<ExercisesPage />)
-  const card = within(await screen.findByRole('group', { name: 'Dips' }))
+  const card = within(await openExercise('Dips'))
   // changed since, on another phone
   const setting = { name: 'Edge', unit: 'mm', harder: 'less' }
   await api.put('/api/exercises/2').send({ ...dips, restSeconds: 210, setting, countsReps: true })
@@ -731,7 +758,7 @@ function holdChanges() {
 test('a refused name does not take the change after it along, and is still said', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   const { letGo } = holdChanges()
   const name = dips.getByRole('textbox', { name: 'Exercise name' })
   await userEvent.clear(name)
@@ -746,7 +773,7 @@ test('a refused name does not take the change after it along, and is still said'
 test('deleted with a change of it still waiting for the one before: that one is not sent, and nothing is said to be missing', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   const { sent, letGo } = holdChanges()
   const name = dips.getByRole('textbox', { name: 'Exercise name' })
   await userEvent.type(name, ' 2')

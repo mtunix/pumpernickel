@@ -64,7 +64,9 @@ grid and kcal bars use the theme's ramp. Warnings stay amber (the offline banner
 warning on the warm backgrounds), errors red.
 
 **Exercises** (More) has four tabs: Exercises (your exercises, the muscle groups, the archive), Bands, Gyms and Equipment (what
-you usually have), so none is below the list of all exercises.
+you usually have), so none is below the list of all exercises. Each exercise is a line: its name, its muscles and what a set logs
+("Chest, helped by Triceps · reps + kg"), and for one linked to the library the i that opens how it is done. A tap opens its
+settings under it, another closes them; several can be open. One just added by name or copied is open already.
 
 **Skills** (More): the skills one can follow (How it counts, "Skills"), those followed first, each with the step one is on and its way as
 segments. A tap opens one (`/more/skills/<id>`): following it, and **the way there** from top to bottom, first what usually comes

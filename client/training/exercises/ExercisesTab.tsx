@@ -37,6 +37,7 @@ export function ExercisesTab() {
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [error, setError] = useState('')
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const [opened, setOpened] = useState<number[]>([]) // the exercises whose settings show
   const addFromLibrary = useRef<HTMLButtonElement>(null)
   const exerciseList = useRef<HTMLDivElement>(null)
   const groupList = useRef<HTMLUListElement>(null)
@@ -97,6 +98,11 @@ export function ExercisesTab() {
     if (saved) reload()
     return saved
   }
+
+  /** Adds an exercise and opens it, to say what else is to say of it. */
+  const add = (request: Promise<Exercise>) => saveAndReload(request.then(({ id }) => setOpened((ids) => [...ids, id])))
+
+  const toggle = (id: number) => setOpened((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
 
   /** Sends a change of an exercise after the ones before it, with the exercise as those left it: a refused name isn't sent again. */
   const sendExercise = (exercise: Exercise, send: (exercise: Exercise) => Promise<Exercise>) =>
@@ -167,34 +173,40 @@ export function ExercisesTab() {
           {suggestions.length > 0 && <Suggestions suggestions={suggestions} onLink={link} next={addFromLibrary} />}
           <UnsaidEquipment exercises={active} onSave={(exercise, equipment) => saveExercise(exercise, { equipment })} />
           {loaded && active.length === 0 && <p className="text-sm text-muted-foreground">{t.empty}</p>}
-          {active.map((exercise) => (
-            <ExerciseCard
-              key={exercise.id}
-              exercise={exercise}
-              have={exercises}
-              groups={groups}
-              activityFields={<ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />}
-              onSave={(change) => saveExercise(exercise, change)}
-              onCopy={(name) => saveAndReload(api.post(`/api/exercises/${exercise.id}/copy`, { name }))}
-              onArchive={() => {
-                exerciseGoes(exercise.id)
-                void saveExercise(exercise, { archived: true })
-              }}
-              onDelete={() => {
-                exerciseGoes(exercise.id)
-                void saveAndReload(remove(exerciseUrl(exercise.id), '?unused=1'))
-              }}
-              onUnlink={() => link(exercise, null)}
-              onAdded={reload}
-            />
-          ))}
+          {active.length > 0 && (
+            <div className="divide-y rounded-lg border">
+              {active.map((exercise) => (
+                <ExerciseCard
+                  key={exercise.id}
+                  exercise={exercise}
+                  have={exercises}
+                  groups={groups}
+                  open={opened.includes(exercise.id)}
+                  onToggle={() => toggle(exercise.id)}
+                  activityFields={<ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />}
+                  onSave={(change) => saveExercise(exercise, change)}
+                  onCopy={(name) => add(api.post<Exercise>(`/api/exercises/${exercise.id}/copy`, { name }))}
+                  onArchive={() => {
+                    exerciseGoes(exercise.id)
+                    void saveExercise(exercise, { archived: true })
+                  }}
+                  onDelete={() => {
+                    exerciseGoes(exercise.id)
+                    void saveAndReload(remove(exerciseUrl(exercise.id), '?unused=1'))
+                  }}
+                  onUnlink={() => link(exercise, null)}
+                  onAdded={reload}
+                />
+              ))}
+            </div>
+          )}
         </CardContent>
         <CardFooter className="border-t bg-muted/50 py-3">
           <AddForm
             label={t.newExercise}
             buttonLabel={t.addExercise}
             maxLength={maxExerciseName}
-            onAdd={(name) => saveAndReload(api.post('/api/exercises', { name, groupIds: [] }))}
+            onAdd={(name) => add(api.post<Exercise>('/api/exercises', { name, groupIds: [] }))}
           />
         </CardFooter>
       </Card>

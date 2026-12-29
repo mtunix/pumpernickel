@@ -65,31 +65,37 @@ export function Suggestions(props: {
   )
 }
 
+/** The i of a linked exercise: how it is done (ExerciseInfo). */
+export function HowToButton(props: { exercise: Exercise; have: Exercise[]; onAdded: () => void }) {
+  const { info } = useT().exercises
+  const [open, setOpen] = useState(false)
+  const { libraryId, name } = props.exercise
+  if (!libraryName(libraryId)) return null
+  return (
+    <>
+      <Button variant="ghost" size="icon" className="relative z-1 text-muted-foreground" aria-label={`${info.open}: ${name}`} onClick={() => setOpen(true)}>
+        <Info />
+      </Button>
+      <ExerciseInfo libraryId={libraryId!} name={name} have={props.have} onAdded={props.onAdded} open={open} onOpenChange={setOpen} />
+    </>
+  )
+}
+
 /**
- * How a linked exercise is done (ExerciseInfo); and the library exercise it is linked to under another name, with the way
- * to undo a link made by mistake. Not that for one called as in the library, in any language: a German sees no
- * "Kniebeuge" under a "Back squat".
+ * The library exercise one is linked to under another name, with the way to undo a link made by mistake. Nothing for one
+ * called as in the library, in any language: a German sees no "Kniebeuge" under a "Back squat".
  */
-export function LibraryLink(props: { exercise: Exercise; onUnlink: () => void; have: Exercise[]; onAdded: () => void }) {
-  const { info, library: t } = useT().exercises
-  const [infoOpen, setInfoOpen] = useState(false)
+export function LibraryLink(props: { exercise: Exercise; onUnlink: () => void }) {
+  const { library: t } = useT().exercises
   const { libraryId } = props.exercise
   const name = libraryName(libraryId)
-  if (!name) return null
+  if (!name || isNamedAsLibrary(libraryId!, props.exercise.name)) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-      <Button variant="ghost" size="sm" className="-ml-2" aria-label={`${info.open}: ${props.exercise.name}`} onClick={() => setInfoOpen(true)}>
-        <Info /> {info.open}
+    <span className="flex items-center gap-1 text-xs text-muted-foreground">
+      {t.in(name)}
+      <Button variant="ghost" size="sm" aria-label={t.unlinkName(props.exercise.name, name)} onClick={props.onUnlink}>
+        {t.unlink}
       </Button>
-      {!isNamedAsLibrary(libraryId!, props.exercise.name) && (
-        <span className="flex items-center gap-1">
-          {t.in(name)}
-          <Button variant="ghost" size="sm" aria-label={t.unlinkName(props.exercise.name, name)} onClick={props.onUnlink}>
-            {t.unlink}
-          </Button>
-        </span>
-      )}
-      <ExerciseInfo libraryId={libraryId!} name={props.exercise.name} have={props.have} onAdded={props.onAdded} open={infoOpen} onOpenChange={setInfoOpen} />
-    </div>
+    </span>
   )
 }

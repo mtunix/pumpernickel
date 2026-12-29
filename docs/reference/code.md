@@ -277,7 +277,7 @@ them (units, language & format, adding a theme, the tests).
     with a stop per step), `StepSheet` (going to another step: the choice and what the plan gets, as `GET /api/skills/:id/step` answers it), `SkillLine` (the sessions so far as a line and a table), `open-skill.ts` (the
     way to a skill's page), `skill-text.ts` (how a skill, a target and its amounts are written).
   - `exercises/`: `ExercisesPage` (its tabs), `ExercisesTab` (your exercises, the muscle groups, the archive),
-    `ExerciseCard` (one exercise: its small fields in `exercise-fields.tsx`, what a set logs in `per-set.ts`, its muscle
+    `ExerciseCard` (one exercise: its line and, opened, its settings; its small fields in `exercise-fields.tsx`, what a set logs in `per-set.ts`, its muscle
     groups in `GroupChips`; `muscles.ts` what a tap on one does and the library's for a linked exercise),
     `LibraryLinks` (the link to the library, and those that could be linked), `ExerciseActivityFields` (each exercise's activity, for From
     training), `ExerciseEquipment` (what an exercise needs), `KitCard` (the equipment you have), `BandsCard` (the bands

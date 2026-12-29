@@ -7,6 +7,19 @@ import type { Exercise, Group } from '../types.ts'
 /** All its groups, and those of them that only help (missing in a list saved on the phone before there were any). */
 export type Muscles = Pick<Exercise, 'groupIds' | 'secondaryGroupIds'>
 
+/** Those that only help. */
+export const helpingGroups = ({ secondaryGroupIds }: Muscles) => secondaryGroupIds ?? []
+
+/** Those it is done for. */
+export const mainGroups = (muscles: Muscles) => muscles.groupIds.filter((id) => !helpingGroups(muscles).includes(id))
+
+/** The names of some of your groups, in the order of your list: "Chest, Triceps". */
+export const groupNames = (groups: Group[], ids: number[]) =>
+  groups
+    .filter(({ id }) => ids.includes(id))
+    .map((group) => group.name)
+    .join(', ')
+
 /**
  * An exercise's groups after a tap on one: off → primary → secondary → off. A single primary one can't become
  * secondary: alone it goes off at once, and while others help it stays (null), as an exercise is done for something.

@@ -8,15 +8,21 @@ import { useDraft } from '../../common/use-draft.ts'
 import { useT } from '../../i18n/index.ts'
 import { isRestSeconds, restLimits } from '../../../shared/training/rest.ts'
 
-/** A name, saved when its field is left. */
-export function NameInput(props: { label: string; name: string; maxLength?: number; onSave: (name: string) => Promise<boolean> }) {
+/** A name, saved when its field is left: with a caption a field like the others, without one it looks like text. */
+export function NameInput(props: { label: string; caption?: string; name: string; maxLength?: number; onSave: (name: string) => Promise<boolean> }) {
   const { field } = useDraft({ name: props.name }, ({ name }) => props.onSave(name))
+  const input = { 'aria-label': props.label, maxLength: props.maxLength, ...field('name') }
+  if (props.caption)
+    return (
+      <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">
+        <span className="shrink-0">{props.caption}</span>
+        <Input className="h-8 min-w-0 flex-1 text-sm text-foreground" {...input} />
+      </label>
+    )
   return (
     <Input
-      aria-label={props.label}
       className="-ml-2.5 flex-1 border-transparent bg-transparent font-medium shadow-none hover:border-input focus-visible:border-ring dark:bg-transparent"
-      maxLength={props.maxLength}
-      {...field('name')}
+      {...input}
     />
   )
 }

@@ -15,8 +15,7 @@ test('add an exercise, plan it on a rest day and find it on Training', async ({ 
   await saving(page, 'PUT', /^\/api\/exercises\/\d+$/, () => facePull.getByText('Shoulders', { exact: true }).click())
   await saving(page, 'PUT', /^\/api\/exercises\/\d+$/, () => facePull.getByText('Rotator cuff', { exact: true }).click())
   await page.reload()
-  await expect(facePull.getByRole('checkbox', { name: 'Shoulders' })).toBeChecked()
-  await expect(facePull.getByRole('checkbox', { name: 'Rotator cuff' })).toBeChecked()
+  await expect(facePull).toContainText('Shoulders, Rotator cuff · just the set')
 
   // Tuesday is a rest day in Full body.
   await page.goto('/more/plan')

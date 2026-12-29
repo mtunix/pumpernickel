@@ -2,6 +2,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { ExercisesPage } from './ExercisesPage.tsx'
+import { openExercise } from '../../testing/open-exercise.ts'
 import { startTestApi } from '../../testing/test-api.ts'
 
 /** Dips (linked, from before exercises said what they need), Rows and Wall sits, both your own. */
@@ -17,7 +18,7 @@ async function seed() {
 test('an exercise says what it needs, as you said or as its library exercise does, and is changed by tapping', async () => {
   const { saved } = await seed()
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   await userEvent.click(dips.getByText('Equipment: Dip bars'))
   const needs = within(dips.getByRole('group', { name: 'What Dips needs' }))
   expect(needs.getByRole('checkbox', { name: 'Dip bars' })).toBeChecked()
@@ -49,7 +50,7 @@ function holdFirstChange() {
 test('two quick taps are both saved, though the first is slower on its way', async () => {
   const { saved } = await seed()
   render(<ExercisesPage />)
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   await userEvent.click(dips.getByText('Equipment: Dip bars'))
   const needs = within(dips.getByRole('group', { name: 'What Dips needs' }))
   const release = holdFirstChange()
@@ -81,17 +82,17 @@ test('those that don’t say are listed together to fill in; one filled in stays
 test('one ticked by mistake and unticked is not said again; a linked one unticked, or “None needed”, needs none', async () => {
   const { saved } = await seed()
   render(<ExercisesPage />)
-  const chip = async (exercise: string, name: string) =>
-    within(within(await screen.findByRole('group', { name: exercise })).getByRole('group', { name: `What ${exercise} needs` })).getByRole('checkbox', { name })
-  await userEvent.click(await chip('Rows', 'Barbell'))
+  for (const exercise of ['Rows', 'Dips']) await openExercise(exercise)
+  const chip = (exercise: string, name: string) => within(screen.getByRole('group', { name: `What ${exercise} needs` })).getByRole('checkbox', { name })
+  await userEvent.click(chip('Rows', 'Barbell'))
   await waitFor(async () => expect(await saved(1)).toEqual(['barbell']))
-  await userEvent.click(await chip('Rows', 'Barbell'))
+  await userEvent.click(chip('Rows', 'Barbell'))
   await waitFor(async () => expect(await saved(1)).toBeNull())
   expect(within(screen.getByRole('group', { name: 'Rows' })).getByText('Equipment: not said')).toBeInTheDocument()
-  await userEvent.click(await chip('Rows', 'None needed'))
+  await userEvent.click(chip('Rows', 'None needed'))
   await waitFor(async () => expect(await saved(1)).toEqual([]))
 
-  await userEvent.click(await chip('Dips', 'Dip bars')) // (not said would be the library's dip bars again)
+  await userEvent.click(chip('Dips', 'Dip bars')) // (not said would be the library's dip bars again)
   await waitFor(async () => expect(await saved(0)).toEqual([]))
 })
 
@@ -100,7 +101,7 @@ test('what came with the link to the library goes with it, shown at once', async
   await api.put('/api/exercises/2/library').send({ libraryId: 'overhead-press' }).expect(200) // the wrong one for Rows
   expect(await saved(1)).toEqual(['barbell'])
   render(<ExercisesPage />)
-  const rows = within(await screen.findByRole('group', { name: 'Rows' }))
+  const rows = within(await openExercise('Rows'))
   expect(rows.getByText('Equipment: Barbell')).toBeInTheDocument()
   await userEvent.click(rows.getByRole('button', { name: /^Unlink/ }))
   expect(rows.getByText('Equipment: not said')).toBeInTheDocument()

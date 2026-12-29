@@ -6,6 +6,7 @@ import { ExercisesPage } from '../training/exercises/ExercisesPage.tsx'
 import { PlanPage } from '../training/plan/PlanPage.tsx'
 import { foodDataText } from '../food-data/food-data-text.ts'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
+import { openExercise } from '../testing/open-exercise.ts'
 import { startTestApi } from '../testing/test-api.ts'
 import { setLanguage } from './index.ts'
 
@@ -136,7 +137,7 @@ test('More → Exercises in German: the per-set choice, archiving, the groups, A
   render(<ExercisesPage />)
 
   expect(await screen.findByRole('heading', { name: 'Übungen' })).toBeInTheDocument()
-  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const dips = within(await openExercise('Dips'))
   const perSet = dips.getByRole('combobox', { name: 'Pro Satz erfassen' })
   expect(within(perSet).getByRole('option', { name: 'Wdh. + kg' })).toBeInTheDocument()
   expect(dips.getByRole('switch', { name: 'Eigene Anstrengung (RPE)' })).toBeInTheDocument()
