@@ -183,6 +183,26 @@ describe('who is further than the steps', () => {
     expect(pushUps('archer-push-up', helped as never, { track: 'bands', assisted: true })).toMatchObject({ step: 'wall-push-up', done: false })
   })
 
+  test('only something about as hard, of no family with the goal: at the goal, open; it reaches no goal and meets no need', () => {
+    const stand = (id: string, exercise: string, sets: number[] | { sets: SetValues[] }, more: Own = {}) => detail(skill(id), only(exercise, sets, more))
+    const twelve = [12, 12, 12]
+    const chins = stand('pull-up', 'chin-up', twelve)
+    expect(chins).toMatchObject({ step: pull, level: 4, done: false })
+    expect(chins.steps.map(({ state }) => state)).toEqual([...allPassed, 'open'])
+    expect(stand('front-lever', 'chin-up', twelve).needs.map(({ met }) => met)).toEqual([false, false, false])
+    expect(stand('pull-up', 'archer-pull-up', [5, 5, 5])).toMatchObject({ step: pull, done: false })
+    expect(stand('pull-up', 'negative-one-arm-pull-up', [1, 1])).toMatchObject({ step: pull, done: false }) // of its own 3 × 3
+    expect(stand('dip', 'straight-bar-dip', [8, 8, 8])).toMatchObject({ step: 'dip', done: false })
+    expect(stand('shrimp-squat', 'dragon-squat', [3, 3, 3])).toMatchObject({ step: 'shrimp-squat', done: false })
+    // A try of it says nothing, nor a band's help; a milestone does, and one that logs only its sets.
+    expect(stand('pull-up', 'chin-up', [2, 2])).toMatchObject({ step: hang })
+    expect(stand('pull-up', 'chin-up', { sets: [set(8, { weightKg: -20 })] }, { track: 'weighted' })).toMatchObject({ step: hang })
+    expect(detail(pullUp, [own('chin-up', { milestones: [{ date: '2024-05-01', reps: 5, weightKg: null }] })])).toMatchObject({ step: pull, done: false })
+    expect(stand('pull-up', 'chin-up', twelve, { track: 'sets' })).toMatchObject({ step: pull, done: false })
+    // An easier step in training is still the one they are on.
+    expect(detail(pullUp, [own(hang), ...only('chin-up', twelve)], [[1]])).toMatchObject({ step: hang, level: 1, done: false })
+  })
+
   test('a single rep of something harder is a try: it reaches nothing and passes nothing', () => {
     expect(detail(pullUp, only('weighted-pull-up', heavy(1), { track: 'weighted' }))).toMatchObject({ step: hang, done: false })
     expect(detail(skill('push-up'), only('decline-push-up', [1]))).toMatchObject({ step: 'wall-push-up', done: false })
@@ -363,8 +383,11 @@ describe('what usually comes first', () => {
       'ring-muscle-up',
       'front-lever',
     ])
+    expect(exercisesOf(pullUp)).toContain('chin-up')
     // Whatever was trained: with only these read the answer is the one with everything.
-    const everything = [...new Set(skills.flatMap(exercisesOf))].map((id) => own(id, { log: { '2026-10-05': [60, 60, 60] } }))
+    const everything = [...new Set([...skills.flatMap(exercisesOf), ...skills.flatMap(({ alike = [] }) => alike)])].map((id) =>
+      own(id, { log: { '2026-10-05': [60, 60, 60] } }),
+    )
     for (const skill of skills) {
       const read = exercisesOf(skill)
       for (const trained of everything)

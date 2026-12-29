@@ -4,6 +4,7 @@ import { families } from '../library/families.ts'
 import { starterExercises } from '../starter/exercises.ts'
 import type { StarterExerciseId } from '../starter/exercises.ts'
 import { buildsOn, laterThan, levelOf, levelsOf, nextOf, opens, previousOf, type SkillBranch, skillOf, stepOf, treeOf } from './graph.ts'
+import { harderThan } from './reached.ts'
 import { skillGroups, skills, type Need, type Skill, type SkillGroup, type Target } from './skills.ts'
 
 const library = new Map<string, (typeof starterExercises)[number]>(starterExercises.map((exercise) => [exercise.id, exercise]))
@@ -115,6 +116,21 @@ test('the skills, with the reps or seconds their exercises count', () => {
     'tuck-planche': ['pseudo-planche-push-up 3 × 8'],
     'negative-muscle-up': ['straight-bar-dip 3 × 5'],
     'ring-muscle-up': ['negative-muscle-up 3 × 3, 5 s down'],
+  })
+})
+
+test('what is about as hard as a goal, or harder, though of no family with it and no step to it', () => {
+  expect(Object.fromEntries(skills.flatMap(({ id, alike }) => (alike ? [[id, alike]] : [])))).toEqual({
+    'pistol-squat': ['dragon-squat'],
+    'shrimp-squat': ['dragon-squat'],
+    bridge: ['stand-to-stand-bridge'],
+    'push-up': ['narrow-push-up', 'band-push-up', 'pseudo-planche-push-up', 'rto-push-up', 'handstand-push-up'],
+    'wall-handstand': ['handstand-toe-pull', 'freestanding-handstand', 'handstand-push-up'],
+    'handstand-push-up': ['freestanding-handstand-push-up'],
+    'freestanding-handstand': ['freestanding-handstand-push-up'],
+    dip: ['straight-bar-dip'],
+    'pull-up': ['chin-up', 'neutral-grip-pull-up', 'chest-to-bar-pull-up', 'false-grip-pull-up', 'archer-pull-up', 'negative-one-arm-pull-up'],
+    'l-sit': ['straddle-l-sit', 'v-sit'],
   })
 })
 
@@ -230,6 +246,17 @@ describe('every skill', () => {
     const isCount = (value: number) => Number.isInteger(value) && value >= 1
     expect(all.filter(({ target }) => !isCount(target.sets) || !isCount(target.amount))).toEqual([])
     expect(all.filter(({ exercise, target }) => target.lowering !== undefined && (isHeld(exercise) || !isCount(target.lowering)))).toEqual([])
+  })
+
+  test('names as alike only what its steps and its goal’s family don’t say already, in amounts that can be compared', () => {
+    const wrong = skills.flatMap(({ id, goal, steps, alike = [] }) => {
+      const family: string[] = families.find((ids: string[]) => ids.includes(goal)) ?? []
+      const said = [...steps.map(({ exercise }) => exercise), ...harderThan(goal), ...family] // (an easier one of the family is no alike)
+      return [...alike.filter((one) => !library.has(one) || said.includes(one) || !(stepOf(one) || isHeld(one) === isHeld(goal))), ...twice(alike)].map(
+        (one) => `${id}: ${one}`,
+      )
+    })
+    expect(wrong).toEqual([])
   })
 
   test('never has a harder exercise of a family before an easier one', () => {

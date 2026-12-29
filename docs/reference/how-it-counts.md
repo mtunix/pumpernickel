@@ -354,6 +354,14 @@
       of 4), with all before it passed. So does who trains only something harder than the goal, but too little to reach it:
       weighted pull-ups 3, 3, 3 stand at the pull-up, still open. More than a try is enough (a third of the goal's
       amount, or of the harder one's own as a step), without help; one that logs no amounts counts.
+    - The same goes for exercises about as hard as the goal, or harder, that no step and no family says so of (`alike` in
+      `skills.ts`), as nobody who does them needs the steps before it: chin-ups 3 × 12 stand at the pull-up, still open.
+      They never reach the goal nor meet a need. Only what nobody argues about is named:
+      - pull-up: chin-up, neutral-grip, chest-to-bar, false-grip, archer and negative one-arm pull-up; dip: straight-bar dip;
+      - push-up: narrow, band, pseudo planche, rings-turned-out and handstand push-up;
+      - wall handstand: handstand toe pull, freestanding handstand, handstand push-up; freestanding handstand and handstand
+        push-up: freestanding handstand push-up;
+      - pistol and shrimp squat: dragon squat; bridge: stand-to-stand bridge; L-sit: straddle L-sit and V-sit.
   - **The step you are on** is the last one in training, also when it is reached already: you are on it until you move,
     and after going back you are on the easier one, though the harder one was done last week. Training none, it is the one
     after the furthest reached or passed (of two the one done last, else the first), the goal once that is reached, or

@@ -110,12 +110,13 @@ const milestonesOf = (exercise: KnownExercise, { plain, loaded }: Amounts) =>
 const isMoreThanTry = (amount: number, asked: number) => amount * 3 >= asked
 
 /**
- * Whether something harder than an exercise was trained, though maybe too little to reach its target by it: more than a
- * try (isOnlyTry), of this target or of its own as a step, without help, and a weighted variation with kg. One that
- * logs no amounts counts, as it does as a step.
+ * Whether something as hard as a skill's goal was trained, though maybe too little to reach it by that, or nothing that
+ * ever could (alike, skills.ts): more than a try (isOnlyTry), of the goal's target or of its own as a step, without help,
+ * and a weighted variation with kg. One that logs no amounts counts, as it does as a step.
  */
-export function trainedHarder({ exercise, target }: Need, own: readonly (KnownExercise & { doneOn: readonly string[] })[]) {
-  return harderThan(exercise).some((id) => {
+export function trainedAsHard(skill: Skill, own: readonly (KnownExercise & { doneOn: readonly string[] })[]) {
+  const { exercise, target } = goalOf(skill)
+  return [...harderThan(exercise), ...(skill.alike ?? [])].some((id) => {
     const amounts = [target.amount, stepOf(id)?.step.target.amount ?? target.amount]
     const asked = measureOf(id) === measureOf(exercise) ? Math.min(...amounts) : amounts[1]
     const counts = (reps: number, isLoaded: boolean) => isMoreThanTry(reps, asked) && (isLoaded || !takesWeight(id))

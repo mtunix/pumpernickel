@@ -30,6 +30,12 @@ export type Skill = {
   /** Held with straight arms, hard on elbows and shoulders: following it shows a caution. */
   straightArm?: true
   needs: Need[]
+  /**
+   * Exercises about as hard as the goal, or harder, that neither its steps nor a family say so of (families.ts leaves out
+   * what depends on the person): who trains one is past the steps before the goal, but has not reached it by that. Only
+   * what nobody argues about: nothing whose difficulty hangs on a height, or on how much a band or the other hand helps.
+   */
+  alike?: StarterExerciseId[]
   /** From easy to hard; an exercise is a step of one skill at most (skills.test.ts). */
   steps: SkillStep[]
 }
@@ -44,6 +50,7 @@ export const skills: Skill[] = [
       { exercise: 'bodyweight-squat', target: { sets: 1, amount: 20 } },
       { exercise: 'bulgarian-split-squat', target: { sets: 3, amount: 8 } },
     ],
+    alike: ['dragon-squat'],
     steps: [
       { exercise: 'assisted-pistol-squat', target: { sets: 3, amount: 5 } },
       { exercise: 'box-pistol', target: { sets: 3, amount: 5 } },
@@ -55,6 +62,7 @@ export const skills: Skill[] = [
     group: 'legs',
     goal: 'shrimp-squat',
     needs: [{ exercise: 'bulgarian-split-squat', target: { sets: 3, amount: 8 } }],
+    alike: ['dragon-squat'],
     steps: [
       { exercise: 'beginner-shrimp-squat', target: { sets: 3, amount: 8 } },
       { exercise: 'intermediate-shrimp-squat', target: { sets: 3, amount: 8 } },
@@ -92,6 +100,7 @@ export const skills: Skill[] = [
     group: 'legs',
     goal: 'bridge',
     needs: [{ exercise: 'glute-bridge', target: { sets: 3, amount: 12 } }],
+    alike: ['stand-to-stand-bridge'],
     steps: [
       { exercise: 'straight-bridge', target: { sets: 3, amount: 12 } },
       { exercise: 'incline-bridge', target: { sets: 3, amount: 12 } },
@@ -114,6 +123,7 @@ export const skills: Skill[] = [
     group: 'push',
     goal: 'push-up',
     needs: [],
+    alike: ['narrow-push-up', 'band-push-up', 'pseudo-planche-push-up', 'rto-push-up', 'handstand-push-up'],
     steps: [
       { exercise: 'wall-push-up', target: { sets: 3, amount: 8 } },
       { exercise: 'incline-push-up', target: { sets: 3, amount: 8 } },
@@ -149,6 +159,7 @@ export const skills: Skill[] = [
     group: 'push',
     goal: 'chest-to-wall-handstand',
     needs: [],
+    alike: ['handstand-toe-pull', 'freestanding-handstand', 'handstand-push-up'],
     steps: [
       { exercise: 'wall-walk', target: { sets: 3, amount: 5 } },
       { exercise: 'chest-to-wall-handstand', target: { sets: 3, amount: 30 } },
@@ -159,6 +170,7 @@ export const skills: Skill[] = [
     group: 'push',
     goal: 'handstand-push-up',
     needs: [{ exercise: 'push-up', target: { sets: 3, amount: 8 } }],
+    alike: ['freestanding-handstand-push-up'],
     steps: [
       { exercise: 'pike-push-up', target: { sets: 3, amount: 8 } },
       { exercise: 'elevated-pike-push-up', target: { sets: 3, amount: 8 } },
@@ -175,6 +187,7 @@ export const skills: Skill[] = [
     group: 'push',
     goal: 'freestanding-handstand',
     needs: [{ exercise: 'chest-to-wall-handstand', target: { sets: 3, amount: 30 } }],
+    alike: ['freestanding-handstand-push-up'],
     steps: [
       { exercise: 'handstand-kick-up', target: { sets: 1, amount: 5 } },
       { exercise: 'handstand-toe-pull', target: { sets: 3, amount: 5 } },
@@ -199,6 +212,7 @@ export const skills: Skill[] = [
     group: 'push',
     goal: 'dip',
     needs: [],
+    alike: ['straight-bar-dip'],
     steps: [
       { exercise: 'support-hold', target: { sets: 3, amount: 30 } },
       { exercise: 'negative-dip', target: { sets: 3, amount: 3, lowering: 7 } },
@@ -237,6 +251,7 @@ export const skills: Skill[] = [
     group: 'pull',
     goal: 'pull-up',
     needs: [],
+    alike: ['chin-up', 'neutral-grip-pull-up', 'chest-to-bar-pull-up', 'false-grip-pull-up', 'archer-pull-up', 'negative-one-arm-pull-up'],
     steps: [
       { exercise: 'dead-hang', target: { sets: 3, amount: 30 } },
       { exercise: 'scapular-pull-up', target: { sets: 3, amount: 8 } },
@@ -339,6 +354,7 @@ export const skills: Skill[] = [
     group: 'core',
     goal: 'l-sit',
     needs: [{ exercise: 'support-hold', target: { sets: 3, amount: 15 } }],
+    alike: ['straddle-l-sit', 'v-sit'],
     steps: [
       { exercise: 'foot-supported-l-sit', target: { sets: 3, amount: 20 } },
       { exercise: 'tuck-l-sit', target: { sets: 3, amount: 20 } },

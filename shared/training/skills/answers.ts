@@ -2,7 +2,7 @@
 // from what they logged and plan, so nothing of it is stored but which skills they follow. Pure: the server reads the
 // rows (of exercisesOf) and calls skillSummary or skillDetail. Here the target alone counts, never the planned range.
 import { laterThan, levelOf, levelsOf, nextOf } from './graph.ts'
-import { exercisesFor, goalOf, type KnownExercise, needsOf, reachedOn, trainedHarder } from './reached.ts'
+import { exercisesFor, goalOf, type KnownExercise, needsOf, reachedOn, trainedAsHard } from './reached.ts'
 import {
   countedFor,
   countsAlike,
@@ -80,9 +80,9 @@ export type SkillInputs = {
   on: string
 }
 
-/** The library exercises an answer about a skill goes by: its steps, and all that can say its goal or a need is reached. */
+/** The library exercises an answer about a skill goes by: its steps, what is as hard as its goal, and all that can say this or a need is reached. */
 export const exercisesOf = (skill: Skill): string[] => [
-  ...new Set([...skill.steps.map(({ exercise }) => exercise), ...[goalOf(skill), ...needsOf(skill)].flatMap(exercisesFor)]),
+  ...new Set([...skill.steps.map(({ exercise }) => exercise), ...(skill.alike ?? []), ...[goalOf(skill), ...needsOf(skill)].flatMap(exercisesFor)]),
 ]
 
 export const skillSummary = (skill: Skill, inputs: SkillInputs) => summaryOf(skill, placedSteps(skill, inputs), inputs.followed)
@@ -164,7 +164,7 @@ function placedSteps(skill: Skill, { own, planned, on }: SkillInputs): PlacedSte
   const begun = new Set<string>(
     steps.filter(({ exercise, isReached, lastDone }) => isReached || lastDone || training.has(exercise)).map(({ exercise }) => exercise),
   )
-  if (trainedHarder(goalOf(skill), own)) begun.add(skill.goal) // (too little of it to reach the goal, but the steps are behind them)
+  if (trainedAsHard(skill, own)) begun.add(skill.goal) // (too little of it to reach the goal, but the steps are behind them)
   return steps.map(({ isReached, ...step }) => {
     const isTraining = training.has(step.exercise)
     const isPassed = laterThan(skill, step.exercise).some((id) => begun.has(id))
