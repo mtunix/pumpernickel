@@ -5,9 +5,9 @@ import { type Pose, type Move, type Side, type Skeleton, sides } from '../types.
 import { type V, X, Z, add, clamp, cos, cross, front, lean, mix, mul, norm, reject, sin, smooth, sub, sum, table } from '../vec.ts'
 
 /** From the hip joints to the spine at height y over them, the trunk leaning by p and curled by `bend`: to keep the chest where it is. */
-function spineTo(p: number, bend: number, y: number): V {
+export function spineTo(p: number, bend: number, y: number, from = 0.04): V {
   let c = mul(lean(p), -0.12)
-  for (let v = -0.12; v < y - 0.001; v += 0.02) c = add(c, mul(lean(p + bend * smooth((v - 0.04) / 0.3)), 0.02))
+  for (let v = -0.12; v < y - 0.001; v += 0.02) c = add(c, mul(lean(p + bend * smooth((v - from) / 0.3)), 0.02))
   return c
 }
 
@@ -83,7 +83,7 @@ const hook = { size: 1.45, r: dumbbellSize.r * 1.45 }
 const over = (s: Side) => (s > 0 ? 'right dumbbell' : 'left dumbbell')
 
 /** Two sturdy blocks to push up from, their top at `top`. */
-const blocks = (top: number, z: number) => sides.flatMap((s) => step([0.02, 0, s * z], top, [0.13, 0.055], s > 0 ? 'right block' : 'left block'))
+export const blocks = (top: number, z: number) => sides.flatMap((s) => step([0.02, 0, s * z], top, [0.13, 0.055], s > 0 ? 'right block' : 'left block'))
 
 export const core: Record<string, Move> = {
   crunch: {

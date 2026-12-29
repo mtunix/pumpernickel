@@ -62,6 +62,12 @@ test.each([
   ['Ring muscle-ups', 'ring-muscle-up'],
   ['Hangwaage', 'front-lever'], // (as it always did)
   ['Hangwaage rücklings', 'back-lever'],
+  ['L-sits', 'l-sit'],
+  ['Winkelstütz', 'l-sit'],
+  ['Grätschwinkelstütz', 'straddle-l-sit'],
+  ['T2B', 'toes-to-bar'],
+  ['Dragon flags', 'dragon-flag'],
+  ['Single-leg flag', undefined], // (a dragon or a human one)
   ['Active hang', undefined], // (another exercise than the scapular pull-up)
   ['Assisted pull-up', undefined], // (by a band, or by a machine)
   ['Liegestuetz', undefined], // (only accents are dropped, not spelled out)

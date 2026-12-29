@@ -208,7 +208,7 @@ function stepping(u: number, stride: number, z: number): Foot {
 }
 
 /** An ab wheel on the floor with its middle at c, turned by `turned` degrees. */
-function abWheel(c: V, turned: number): Gear[] {
+export function abWheel(c: V, turned: number): Gear[] {
   const spoke = (a: number) => add(c, mul([cos(a), sin(a), 0], 0.05))
   return [
     disc('ab wheel', c, Z, 0.095, 0.022, 'plate', { dished: true }),

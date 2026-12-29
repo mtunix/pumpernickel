@@ -430,6 +430,8 @@ export const howTo: HowTo = {
     "Kneel on all fours, hands under your shoulders, knees under your hips. Stretch out one arm and the opposite leg until they are level, hold briefly, then the other two. Don't arch your back or tip your hips to the side. Reps count per side.",
   'ab-wheel-rollout':
     'Kneel on something soft with the wheel under your shoulders, stomach tight and hips tucked. Roll forward as far as your back stays straight, then pull back. A sagging lower back is what goes wrong: start with a short way, for example up to a wall.',
+  'standing-ab-wheel-rollout':
+    'Stand with your feet hip width, bend down and set the wheel on the floor in front of them, arms straight, stomach and glutes tight, hips tucked. Roll out until your body is one long line just above the floor, then pull the wheel back to your feet, hips up. A sagging lower back is what goes wrong: at first roll towards a wall that stops you.',
   'plank-pull-through':
     'Take a push-up position with your feet wide, a dumbbell beside one hand. Reach under your body with the other hand and pull it across, then change hands; each pull is one rep. The hips should hardly move: widen your feet or take less weight.',
   'band-pallof-press':
@@ -454,10 +456,29 @@ export const howTo: HowTo = {
     'Lie on your back, legs together, hands beside you or under your hips. Raise your legs until they point up, then lower them slowly as far as your lower back stays on the floor. If it arches, bend your knees or stop higher.',
   'hanging-leg-raise':
     'Hang from the bar with your shoulders pulled down, legs together. Raise your almost straight legs to hip height or higher, then lower slowly. If you need a swing, go back to knee raises.',
+  'toes-to-bar':
+    'Hang from the bar with your shoulders pulled down, legs together. Raise your almost straight legs and roll your hips up until your toes touch the bar between your hands, then lower slowly. Swinging is the usual mistake: wait until you hang still, and bend your knees a little if the back of your thighs is too tight.',
+  'foot-supported-l-sit':
+    'Sit with your legs stretched out in front, hands on the floor beside your hips or on two sturdy supports, elbows locked. Press your shoulders down until your hips lift off, only your heels stay on the floor, and hold. Keep as little weight on the heels as you can; hunched shoulders are the usual mistake.',
   'tuck-l-sit':
     'Sit with your hands on the floor beside your hips, or on two sturdy supports. Press your shoulders down, lift your hips with your knees drawn to your chest, and hold. Bent elbows are the usual mistake: lock them.',
+  'one-leg-l-sit':
+    'Put your hands on the floor beside your hips, or on two sturdy supports, elbows locked and shoulders pressed down. Lift your hips, stretch one leg out level in front of you, draw the other knee to your chest, and hold with both feet in the air. If the straight leg drops, end the set rather than lean back. Seconds count per leg.',
   'l-sit':
     'Put your hands on the floor beside your hips, or on two sturdy supports, elbows locked and shoulders pressed down. Lift your hips and hold your straight legs level in front of you. If they drop, pull one knee in; warm up your wrists first.',
+  'straddle-l-sit':
+    'Sit with straight legs wide apart, hands flat on the floor in front of you, between your thighs and close to your body. Lock your elbows, lean forward a little and press down until hips and both legs float, and hold with the knees straight. If your feet stay down, practise lifting only the legs; warm up your wrists first.',
+  'v-sit':
+    'Go into an L-sit, hands beside your hips on the floor or on two sturdy supports, elbows locked, shoulders pressed down. Lean back a little, push your hips forward and raise your straight legs together until they point up at 45 degrees or more, and hold. Bent knees are the usual mistake: it takes supple hamstrings as much as strength, so stretch them too.',
+  // Core: dragon flags
+  'tuck-dragon-flag':
+    'Lie on a sturdy bench and hold its edge behind your head. Draw your knees to your chest and roll up until only your shoulders and upper back rest on it, then lower slowly with a straight back, knees tucked, until your hips almost touch. Your weight stays on your shoulders, never on your neck; if your back arches, lower less far.',
+  'one-leg-dragon-flag':
+    'Lie on a sturdy bench, hold its edge behind your head and raise your body until only shoulders and upper back rest on it, one leg straight in line, the other knee at your chest. Lower in one piece until your hips almost touch, then raise it again. Bending at the hips is the usual mistake; never roll onto your neck. Reps count per leg.',
+  'negative-dragon-flag':
+    'Lie on a sturdy bench, hold its edge behind your head, roll up with bent knees and stretch until your body points up in one line, resting on shoulders and upper back. Lower it in one piece for about 5 seconds until it lies on the bench, then roll up again. If your hips bend or your back arches, go back to one leg; keep off your neck.',
+  'dragon-flag':
+    'Lie on a sturdy bench, hold its edge behind your head and raise your straight body until only shoulders and upper back rest on it. Lower it in one line from shoulders to toes until it hovers just above the bench, then raise it again without a swing. If your hips bend or your lower back arches, end the set; never roll onto your neck.',
   'side-plank-hip-dip':
     "Take a side plank on your forearm, elbow under your shoulder. Lower your hips until they almost touch the floor, then lift them a little above the line. Don't turn your upper body forward. Reps count per side.",
   'copenhagen-plank':
@@ -472,6 +493,17 @@ export const howTo: HowTo = {
     'Set the pulley high and stand sideways to it, both hands on the handle, arms almost straight. Pull it down across your body to the other hip, turning with your hips and trunk, then return slowly. Pulling with the arms alone is the usual mistake. Reps count per side.',
   'band-wood-chop':
     "Fix the band high, stand sideways to it and hold it with both hands. Pull it down across your body to the other hip, turning with your trunk, then return slowly. Let the back foot turn along, so that the knee doesn't twist. Reps count per side.",
+  // Core: human flags
+  'vertical-flag':
+    'Stand side-on to a fixed upright pole or wall bars, the far hand above your head, the near one below it at hip height, arms straight. Pull with the upper arm, push hard with the lower one and kick up until you are upside down beside the pole, hips above your shoulders, feet touching nothing, and hold. Come down before the lower arm gives way. Seconds count per side.',
+  'tuck-flag':
+    "From the vertical flag, draw both knees to your chest and lower your hips slowly to the side until your trunk is level, chest facing sideways. Hold with straight arms, the upper one pulling, the lower one pushing. Don't jump into the level position; start with a few seconds, and stop if a shoulder or an elbow hurts. Seconds count per side.",
+  'one-leg-flag':
+    'From the vertical flag, lower your trunk to level, one leg straight in line with it, the other knee drawn to your chest. Hold with straight arms, the upper one pulling, the lower one pushing, chest facing sideways. If your hips sag or turn, tuck both knees again; stop if a shoulder or an elbow hurts. Seconds count per side.',
+  'straddle-flag':
+    'From the vertical flag, spread your straight legs wide, one towards the ceiling, one towards the floor, and lower until your trunk is level. Hold with straight arms, the upper one pulling, the lower one pushing. The wider your legs, the easier it is: start with a few seconds, and stop if a shoulder or an elbow hurts. Seconds count per side.',
+  'human-flag':
+    'From the vertical flag, lower your straight body slowly, legs together, until shoulders, hips and feet are one level line, chest facing sideways. The upper arm pulls, the lower one pushes, both straight; keep breathing. Sagging hips are the usual mistake: start with 1 or 2 seconds, train both sides, and stop if a shoulder or an elbow hurts. Seconds count per side.',
   // Grip and climbing
   'dead-hang':
     'Hang from the bar with straight arms, hands about shoulder width, thumbs around it. Hold and breathe calmly, shoulders a little active instead of right up at your ears. Step down when your grip goes rather than falling off.',

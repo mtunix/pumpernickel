@@ -425,6 +425,8 @@ export const howTo: HowTo = {
     'Geh in den Vierfüßlerstand, die Hände unter den Schultern, die Knie unter der Hüfte. Streck einen Arm und das gegenüberliegende Bein, bis sie waagerecht sind, halte kurz und nimm dann die anderen beiden. Geh nicht ins Hohlkreuz und kipp die Hüfte nicht zur Seite. Wiederholungen zählen pro Seite.',
   'ab-wheel-rollout':
     'Knie dich auf etwas Weiches, das Rad unter den Schultern, der Bauch angespannt, das Becken eingerollt. Roll so weit nach vorn, wie der Rücken gerade bleibt, und zieh dich zurück. Problematisch ist ein durchhängender unterer Rücken: Fang mit einem kurzen Weg an, etwa bis zu einer Wand.',
+  'standing-ab-wheel-rollout':
+    'Steh hüftbreit, beug dich runter und setz das Rad vor den Füßen auf, die Arme gestreckt, Bauch und Po fest, das Becken eingerollt. Roll aus, bis der Körper knapp über dem Boden eine lange Linie bildet, und zieh das Rad zu den Füßen zurück, die Hüfte geht hoch. Kritisch ist ein durchhängender Rücken: Roll am Anfang auf eine Wand zu, die dich stoppt.',
   'plank-pull-through':
     'Geh in die Liegestützposition, die Füße breit, eine Kurzhantel neben einer Hand. Greif mit der anderen Hand unter dem Körper durch, zieh sie hinüber und wechsle dann die Hand; jedes Ziehen ist eine Wiederholung. Die Hüfte bewegt sich kaum: Stell die Füße breiter oder nimm weniger Gewicht.',
   'band-pallof-press':
@@ -449,10 +451,29 @@ export const howTo: HowTo = {
     'Leg dich auf den Rücken, die Beine geschlossen, die Hände neben dir oder unter dem Po. Heb die Beine, bis sie nach oben zeigen, und senk sie langsam so weit, wie der untere Rücken am Boden bleibt. Hebt er ab, beug die Knie oder hör früher auf.',
   'hanging-leg-raise':
     'Häng dich an die Stange, die Schultern nach unten gezogen, die Beine geschlossen. Heb die fast gestreckten Beine bis auf Hüfthöhe oder höher und senk sie langsam ab. Brauchst du Schwung, geh zurück zum Knieheben.',
+  'toes-to-bar':
+    'Häng dich an die Stange, die Schultern nach unten gezogen, die Beine geschlossen. Heb die fast gestreckten Beine und roll das Becken ein, bis die Zehen zwischen den Händen die Stange berühren, dann senk sie langsam ab. Schaukeln ist der häufigste Fehler: Warte, bis du ruhig hängst, und beug die Knie etwas, wenn es hinten im Oberschenkel zieht.',
+  'foot-supported-l-sit':
+    'Setz dich mit nach vorn gestreckten Beinen hin, die Hände neben der Hüfte auf dem Boden oder auf zwei stabilen Stützen, die Ellbogen gestreckt. Drück die Schultern nach unten, bis die Hüfte abhebt, nur die Fersen bleiben am Boden, und halte. Belaste die Fersen so wenig wie möglich; der häufigste Fehler sind hochgezogene Schultern.',
   'tuck-l-sit':
     'Setz dich hin, die Hände neben der Hüfte auf dem Boden oder auf zwei stabilen Stützen. Drück die Schultern nach unten, heb die Hüfte mit angezogenen Knien und halte. Gebeugte Ellbogen sind der häufigste Fehler: Streck sie ganz durch.',
+  'one-leg-l-sit':
+    'Stütz die Hände neben der Hüfte auf den Boden oder auf zwei stabile Stützen, die Ellbogen gestreckt, die Schultern tief. Heb die Hüfte, streck ein Bein waagerecht nach vorn, zieh das andere Knie zur Brust und halte, beide Füße in der Luft. Sinkt das gestreckte Bein, beende den Satz, statt dich zurückzulehnen. Sekunden zählen pro Bein.',
   'l-sit':
     'Stütz die Hände neben der Hüfte auf den Boden oder auf zwei stabile Stützen, die Ellbogen gestreckt, die Schultern tief. Heb die Hüfte und halte die gestreckten Beine waagerecht vor dir. Sinken sie, zieh ein Knie an; wärm vorher die Handgelenke auf.',
+  'straddle-l-sit':
+    'Setz dich mit gestreckten, weit gegrätschten Beinen hin, die Hände flach vor dir zwischen den Oberschenkeln, nah am Körper. Streck die Ellbogen, lehn dich etwas vor und drück dich hoch, bis Hüfte und beide Beine schweben, und halte mit gestreckten Knien. Bleiben die Füße unten, üb nur das Beinheben; wärm vorher die Handgelenke auf.',
+  'v-sit':
+    'Geh in den L-Sit, die Hände neben der Hüfte am Boden oder auf zwei stabilen Stützen, die Ellbogen gestreckt, die Schultern tief. Lehn dich etwas zurück, schieb die Hüfte vor, heb die gestreckten Beine zusammen, bis sie mindestens 45 Grad nach oben zeigen, und halte. Beug die Knie nicht: Es braucht so viel Beweglichkeit wie Kraft, also dehn auch die Beinrückseite.',
+  // Core: dragon flags
+  'tuck-dragon-flag':
+    'Leg dich auf eine stabile Bank und halt dich hinter dem Kopf an der Kante fest. Zieh die Knie zur Brust und roll dich hoch, bis nur Schultern und oberer Rücken aufliegen, dann senk dich mit geradem Rücken und angezogenen Knien langsam ab, bis die Hüfte fast aufsetzt. Das Gewicht liegt nie auf dem Nacken; gehst du ins Hohlkreuz, senk dich weniger tief ab.',
+  'one-leg-dragon-flag':
+    'Leg dich auf eine stabile Bank, halt dich hinter dem Kopf an der Kante fest und heb den Körper, bis nur Schultern und oberer Rücken aufliegen, ein Bein in einer Linie gestreckt, das andere Knie an der Brust. Senk ihn am Stück ab, bis die Hüfte fast aufsetzt, dann wieder hoch. Knick nicht in der Hüfte ein und roll nie auf den Nacken. Wiederholungen zählen pro Bein.',
+  'negative-dragon-flag':
+    'Leg dich auf eine stabile Bank, halt dich hinter dem Kopf an der Kante fest, roll dich mit gebeugten Knien hoch und streck dich, bis der Körper in einer Linie nach oben zeigt, auf Schultern und oberem Rücken. Senk ihn etwa 5 Sekunden lang am Stück ab, bis er liegt, dann roll wieder hoch. Knickst du ein, geh zurück zu einem Bein; roll nie auf den Nacken.',
+  'dragon-flag':
+    'Leg dich auf eine stabile Bank, halt dich hinter dem Kopf an der Kante fest und heb den gestreckten Körper, bis nur Schultern und oberer Rücken aufliegen. Senk ihn von den Schultern bis zu den Zehen in einer Linie ab, bis er knapp über der Bank schwebt, und heb ihn ohne Schwung wieder an. Knickt die Hüfte ein, hör auf; roll nie auf den Nacken.',
   'side-plank-hip-dip':
     'Geh in den Seitstütz auf dem Unterarm, der Ellbogen unter der Schulter. Senk die Hüfte, bis sie fast den Boden berührt, und heb sie etwas über die Linie. Dreh den Oberkörper nicht nach vorn. Wiederholungen zählen pro Seite.',
   'copenhagen-plank':
@@ -467,6 +488,17 @@ export const howTo: HowTo = {
     'Stell den Kabelzug hoch und stell dich seitlich dazu, beide Hände am Griff, die Arme fast gestreckt. Zieh ihn quer vor dem Körper zur anderen Hüfte, dreh dabei Hüfte und Rumpf mit und geh langsam zurück. Der häufigste Fehler ist, nur mit den Armen zu ziehen. Wiederholungen zählen pro Seite.',
   'band-wood-chop':
     'Befestige das Band oben, stell dich seitlich dazu und halte es mit beiden Händen. Zieh es quer vor dem Körper zur anderen Hüfte, dreh dabei den Rumpf mit und geh langsam zurück. Lass den hinteren Fuß mitdrehen, damit sich das Knie nicht verdreht. Wiederholungen zählen pro Seite.',
+  // Core: human flags
+  'vertical-flag':
+    'Steh seitlich an einer festen, senkrechten Stange oder Sprossenwand, die äußere Hand über dem Kopf, die nähere darunter auf Hüfthöhe, Arme gestreckt. Zieh mit dem oberen, drück mit dem unteren und schwing dich hoch, bis du daneben kopfüber bist, die Hüfte über den Schultern, die Füße frei, und halte. Komm runter, bevor der untere nachgibt. Sekunden zählen pro Seite.',
+  'tuck-flag':
+    'Zieh aus der Vertical Flag beide Knie zur Brust und senk die Hüfte langsam zur Seite ab, bis der Rumpf waagerecht ist, die Brust zeigt zur Seite. Halte mit gestreckten Armen, der obere zieht, der untere drückt. Spring nicht in die Waagerechte; fang mit wenigen Sekunden an und hör auf, wenn Schulter oder Ellbogen wehtun. Sekunden zählen pro Seite.',
+  'one-leg-flag':
+    'Senk aus der Vertical Flag den Rumpf in die Waagerechte, ein Bein in einer Linie mit ihm gestreckt, das andere Knie zur Brust gezogen. Halte mit gestreckten Armen, der obere zieht, der untere drückt, die Brust zeigt zur Seite. Sinkt oder dreht sich die Hüfte, zieh wieder beide Knie an; hör auf, wenn Schulter oder Ellbogen wehtun. Sekunden zählen pro Seite.',
+  'straddle-flag':
+    'Spreiz aus der Vertical Flag die gestreckten Beine weit, eins Richtung Decke, eins Richtung Boden, und senk dich ab, bis der Rumpf waagerecht ist. Halte mit gestreckten Armen, der obere zieht, der untere drückt. Je weiter die Beine auseinander sind, desto leichter; fang mit wenigen Sekunden an und hör auf, wenn Schulter oder Ellbogen wehtun. Sekunden zählen pro Seite.',
+  'human-flag':
+    'Senk aus der Vertical Flag den gestreckten Körper langsam ab, die Beine geschlossen, bis Schultern, Hüfte und Füße eine waagerechte Linie bilden, die Brust zur Seite. Der obere Arm zieht, der untere drückt, beide gestreckt; atme weiter. Lass die Hüfte nicht sinken: Fang mit 1 bis 2 Sekunden an und hör auf, wenn Schulter oder Ellbogen wehtun. Sekunden zählen pro Seite.',
   // Grip and climbing
   'dead-hang':
     'Häng dich mit gestreckten Armen an die Stange, die Hände etwa schulterbreit, die Daumen darum. Halte und atme ruhig, die Schultern leicht aktiv statt ganz an den Ohren. Steig ab, wenn der Griff nachlässt, statt abzurutschen.',

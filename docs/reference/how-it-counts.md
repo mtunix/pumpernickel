@@ -469,13 +469,13 @@
     said.
   - **Nothing risky first**: the library's demanding exercises (`demanding`: max hangs and repeaters, Nordic curls,
     handstand push-ups and their negatives, archer, one-arm and pseudo planche push-ups, those with the rings turned
-    out, wall walks and handstands, planches, archer, one-arm, weighted, chest-to-bar and false-grip pull-ups,
+    out, wall walks, handstands, planches, archer, one-arm, weighted, chest-to-bar and false-grip pull-ups,
     muscle-ups, lock-offs, front and back levers with the German hang before them, archer and one-arm rows, ring
     dips and supports, dips on a straight bar, pistol, shrimp, dragon and sissy squats, back bends, Copenhagen
-    planks) are only offered for one that is demanding itself; one of yours always is. Front levers, a skill held
-    with straight arms (see Skills), are only offered for another front lever, not for a lock-off: that skill is one
-    to choose. And of a family's equals the easiest is the first choice: sliding leg curls before Nordic curl
-    negatives.
+    planks, straddle L-sits and V-sits, dragon flags, human flags, rollouts from standing) are only offered for one
+    that is demanding itself; one of yours always is. Front levers, a skill held with straight arms (see Skills),
+    are only offered for another front lever, not for a lock-off: that skill is one to choose. And of a family's
+    equals the easiest is the first choice: sliding leg curls before Nordic curl negatives.
   - Example, a holiday with bands, a pull-up bar and a 20 mm edge (a hangboard): for a military press (barbell) Pike
     push-up, Band overhead press, Elevated pike push-up; for single-leg Romanian deadlifts (dumbbells) Band Romanian
     deadlift, Band leg curl, Nordic curl negatives, which come second when they are yours.

@@ -27,6 +27,9 @@ import { rotation } from './moves/rotation.ts'
 import { grips } from './moves/grips.ts'
 import { brace } from './moves/brace.ts'
 import { core } from './moves/core.ts'
+import { lsits } from './moves/lsits.ts'
+import { dragonflags } from './moves/dragonflags.ts'
+import { flags } from './moves/flags.ts'
 
 export const moves: Record<string, Move> = {
   ...squats,
@@ -55,4 +58,7 @@ export const moves: Record<string, Move> = {
   ...grips,
   ...brace,
   ...core,
+  ...lsits,
+  ...dragonflags,
+  ...flags,
 }

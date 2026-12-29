@@ -231,9 +231,9 @@ describe('variations', () => {
     render(<LibrarySheet open onOpenChange={() => {}} have={[]} onAdded={() => {}} />)
     await userEvent.click(await screen.findByRole('button', { name: 'About Tuck L-sit' }))
     const info = within(await screen.findByRole('dialog', { name: 'Tuck L-sit' }))
-    await userEvent.click(info.getByRole('button', { name: 'Add L-sit' }))
+    await userEvent.click(info.getByRole('button', { name: 'Add One-leg L-sit' }))
     expect(await info.findByRole('alert')).toHaveTextContent('No POST')
-    expect(info.getByRole('button', { name: 'Add L-sit' })).toBeInTheDocument()
+    expect(info.getByRole('button', { name: 'Add One-leg L-sit' })).toBeInTheDocument()
     await userEvent.click(info.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tuck L-sit' })).not.toBeInTheDocument())
 

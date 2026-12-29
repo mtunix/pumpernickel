@@ -281,6 +281,21 @@ const releasedIds = [
   'advanced-tuck-back-lever',
   'straddle-back-lever',
   'back-lever',
+  'standing-ab-wheel-rollout',
+  'toes-to-bar',
+  'foot-supported-l-sit',
+  'one-leg-l-sit',
+  'straddle-l-sit',
+  'v-sit',
+  'tuck-dragon-flag',
+  'one-leg-dragon-flag',
+  'negative-dragon-flag',
+  'dragon-flag',
+  'vertical-flag',
+  'tuck-flag',
+  'one-leg-flag',
+  'straddle-flag',
+  'human-flag',
 ]
 
 test('the ids are the ones released, each once, in kebab-case, and none is also a name', () => {
