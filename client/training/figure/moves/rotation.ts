@@ -158,6 +158,7 @@ export const rotation: Record<string, Move> = {
       flank: 'elbow R',
       'shoulder L': 'floor',
       'elbow L': 'floor',
+      'hand L': 'floor',
       'knee L': 'floor',
       'ball L': 'floor',
       'knee R': 'knee L',
@@ -171,14 +172,17 @@ export const rotation: Record<string, Move> = {
         roll: -90.4,
         head: 0,
         tilt: -34, // the head lies on the lower arm
+        // the lower arm lies straight on past the head, its shoulder pulled ahead from under the body
+        blade: (s) => (s > 0 ? 0 : 17.5),
         arm: (s, k) =>
           s > 0
             ? [k.R([0, -1, -0.05]), k.R([cos(angle), 0, sin(angle)])]
             : [
-                [0.12, 0, -1],
-                [0.6, -0.07, -1],
+                [0.12, -0.008, -1],
+                [0.12, -0.036, -1],
               ],
-        point: (s) => (s < 0 ? [0.6, 0, -1] : undefined),
+        elbow: () => [-1, -0.4, 0], // (the working one's bend shows its own)
+        point: (s) => (s < 0 ? [0.2, -0.1, -1] : undefined),
         grip: (s) => (s > 0 ? 'bar' : 'flat'),
         palm: (s, k) => (s > 0 ? k.R([sin(angle), 0, -cos(angle)]) : [0, -1, 0]),
         axis: (s, k) => (s > 0 ? k.R(Y) : undefined),

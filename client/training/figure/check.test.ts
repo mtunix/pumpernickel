@@ -3,7 +3,7 @@
 import { check } from './check.ts'
 import { band, barbell, box } from './gear.ts'
 import { plant } from './stance.ts'
-import type { Move, Pose } from './types.ts'
+import type { Move, Pose, Side } from './types.ts'
 import { type V, add, cos, sin } from './vec.ts'
 
 /** Standing upright, arms hanging: nothing wrong. */
@@ -155,6 +155,20 @@ test('arms farther behind the body than they go by themselves, but where its wei
 
 test('arms that point up behind the body have gone past straight back', () => {
   expect(armsBack(105, { stretched: true })).toContainEqual(expect.stringMatching(/^arm behind L at 10\d°/))
+})
+
+test('an arm overhead: its elbow points out or ahead, not back', () => {
+  /** Both arms straight up, or so many degrees behind that, the elbows pointing the same way. */
+  const armsUp = (elbow: (s: Side) => V, behind = 0) => {
+    const way: V = [-sin(behind), cos(behind), 0]
+    return problems({ arm: () => [way, way], elbow, palm: () => [1, 0, 0], point: () => way })
+  }
+  const twisted = expect.stringMatching(/^upper arm turn /)
+  expect(armsUp((s) => [0, 0, s])).not.toContainEqual(twisted)
+  expect(armsUp(() => [1, 0, 0])).not.toContainEqual(twisted)
+  expect(armsUp(() => [1, 0, 0], 40)).not.toContainEqual(twisted) // (as in a bridge)
+  expect(armsUp(() => [-1, 0, 0])).toContainEqual(twisted)
+  expect(armsUp((s) => [0, 0, -s])).toContainEqual(twisted) // in, towards the head
 })
 
 test('a body that jerks as it is played', () => {

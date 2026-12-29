@@ -173,7 +173,8 @@ export type Move = {
   steps?: [number, number][]
   /**
    * It rolls over on its own swing between these t (off the back onto an elbow or the seat): its weight may then be up to
-   * 10 cm beside what it lies on. Only for as long as the roll takes.
+   * 10 cm beside what it lies on. Only for as long as the roll takes. Or it bends back from standing, and its hands are
+   * about to catch it on the floor: only for that last bit.
    */
   swing?: [number, number][]
   /** It hangs from arms behind it: its weight stretches them farther back (80 degrees) than they go by themselves (62). */

@@ -239,11 +239,27 @@ export function joints(k: Skeleton) {
     // how far the forearm is turned: 0 with the thumb towards the upper arm's front, + palm down
     const turn = Math.atan2(dot(F('W').Z, F('F').X), dot(F('W').Z, F('F').Z)) / D - 90
     out[`forearm turn ${S}`] = turn < -180 ? turn + 360 : turn
-    const front = k.F[`Q${s}`]
-    out[`upper arm turn ${S}`] = Math.atan2(dot(F('H').X, front.Z), dot(F('H').X, front.X)) / D
+    out[`upper arm turn ${S}`] = armTurn(k, s, chest)
   }
   return out
 }
+/**
+ * How far the upper arm is turned about itself, in degrees. Overhead, and behind that as in a bridge, by where its elbow
+ * points: 0 out, 90 ahead, -90 back. (The front the arm brings up from hanging has turned half round there by itself, and
+ * told an elbow that points ahead from one that points back the wrong way round.) Elsewhere from that front.
+ */
+function armTurn(k: Skeleton, s: Side, chest: { u: V; f: V; r: V }): number {
+  const { X, Y: arm } = k.F[`H${s}`]
+  if (dot(arm, chest.u) > 0.6 && dot(arm, chest.f) < 0.3) {
+    const wide = norm(reject(mul(chest.r, s), arm))
+    return Math.atan2(-dot(X, mul(cross(arm, wide), s)), -dot(X, wide)) / D
+  }
+  const front = k.F[`Q${s}`]
+  return Math.atan2(dot(X, front.Z), dot(X, front.X)) / D
+}
+/** An arm straight up can't turn its elbow as far back as a lower one: its `upper arm turn` goes down to this only. */
+const leastOverhead = -75
+const straightUp = (k: Skeleton, s: Side) => dot(k.F[`H${s}`].Y, k.spine(0.5).u) > 0.9
 /** How far behind the chest the body's weight stretches an arm it hangs from, in degrees (Move.stretched). */
 const stretchedBehind = 80
 /** How far joints go, of a supple grown-up. */
@@ -397,7 +413,8 @@ export function check(move: Move, { steps = 8 }: { steps?: number } = {}): Repor
       range[1] = Math.max(range[1], a)
       const limit = limits.find(([which]) => which.test(name))
       if (!limit) continue
-      const [, least] = limit
+      const raised = name.startsWith('upper arm turn') && straightUp(k, name.endsWith('L') ? -1 : 1)
+      const least = raised ? leastOverhead : limit[1]
       const most = move.stretched && name.startsWith('arm behind') ? stretchedBehind : limit[2]
       if (a < least - 0.5 || a > most + 0.5) problem(name, Math.max(least - a, a - most), `${name} at ${a.toFixed(0)}° (goes from ${least} to ${most}) ${at0}`)
     }

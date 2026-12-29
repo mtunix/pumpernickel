@@ -101,7 +101,8 @@ Equipment must have the same pieces, in the same order, with as many points, at 
 - Shoulder blades: `blade` + apart, - together (rows end near -17, pushes at 0 to +3), `drop` metres down (shrug: -0.03).
   They already follow the arm.
 - A turned forearm: keep `forearm turn` and `upper arm turn` (`check --notes`) within what an arm does; most oddly twisted
-  arms come from an `elbow` that points the wrong way.
+  arms come from an `elbow` that points the wrong way. Overhead, `upper arm turn` is where the elbow points: 0 out, 90
+  ahead, -90 back, and straight up it goes no farther back than -75.
 
 ### Heights of the hip joints (`pel` y) over what the body rests on
 
@@ -133,7 +134,8 @@ Name all of it: feet, hips, back, head, knees, forearms, a hand on the hip (`'th
 A step (a lunge, walking) is a controlled fall: say when in `steps`, and only then may the weight be anywhere between both
 feet instead of over the one on the floor. So is a foot coming down out of a handstand, and the kick up into one once the
 last foot has pushed off: the weight is then between the hands and the foot in the air. A roll off the back onto an elbow or the seat is carried by its own swing: say
-when in `swing`, and for that moment the weight may be up to 10 cm beside what the figure lies on.
+when in `swing`, and for that moment the weight may be up to 10 cm beside what the figure lies on. So is the last bit of
+bending back from standing until the fingers land: the hands catch it. The way down to there is slow and over the feet.
 
 By itself an arm goes 62 degrees behind the chest (`armBehind`). Where the body hangs from arms behind it and its weight
 stretches the shoulders farther (a German hang), say so with `stretched`: then it may be 80.
