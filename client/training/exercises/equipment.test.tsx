@@ -116,10 +116,10 @@ describe('the equipment you have', () => {
     const saved = async () => (await api.get('/api/settings')).body.equipment
     render(<ExercisesPage tab="equipment" />)
     const barbell = (await kit()).getByRole('checkbox', { name: 'Barbell' })
-    expect((await kit()).getAllByRole('checkbox', { checked: true })).toHaveLength(17)
+    expect((await kit()).getAllByRole('checkbox', { checked: true })).toHaveLength(18)
     await userEvent.click(barbell)
     expect(barbell).not.toBeChecked()
-    await waitFor(async () => expect(await saved()).toHaveLength(16))
+    await waitFor(async () => expect(await saved()).toHaveLength(17))
     await userEvent.click(barbell)
     await waitFor(async () => expect(await saved()).toBeNull())
   })
@@ -133,10 +133,10 @@ describe('the equipment you have', () => {
     await userEvent.click(chips.getByRole('checkbox', { name: 'Bands' }))
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
     release()
-    await waitFor(async () => expect((await api.get('/api/settings')).body.equipment).toHaveLength(15))
+    await waitFor(async () => expect((await api.get('/api/settings')).body.equipment).toHaveLength(16))
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
-    expect((await api.get('/api/settings')).body.equipment).toHaveLength(15)
-    expect(chips.getAllByRole('checkbox', { checked: true })).toHaveLength(15)
+    expect((await api.get('/api/settings')).body.equipment).toHaveLength(16)
+    expect(chips.getAllByRole('checkbox', { checked: true })).toHaveLength(16)
   })
 
   test('two quick taps are both kept, after "Untick all"', async () => {

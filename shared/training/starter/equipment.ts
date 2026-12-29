@@ -15,6 +15,7 @@ export const equipment = [
   'pull-up-bar',
   'dip-bars',
   'rings',
+  'pole', // upright and fixed, to hold on to with one hand above the other (human flags); wall bars too
   'bands',
   'hangboard',
   'pinch-block',

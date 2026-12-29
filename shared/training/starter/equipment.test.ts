@@ -3,6 +3,7 @@ import { equipmentIn, equipmentText, fits, isEquipmentList } from './equipment.t
 
 test('a list of known ids; stored once each in the list’s order, comma-separated, none as an empty text', () => {
   expect(isEquipmentList(['bands', 'pull-up-bar'])).toBe(true)
+  expect(isEquipmentList(['pole'])).toBe(true)
   expect(isEquipmentList([])).toBe(true)
   for (const no of ['bands', null, undefined, ['trampoline'], [1]]) expect(isEquipmentList(no)).toBe(false)
   expect(equipmentText(['bands', 'pull-up-bar', 'bands'])).toBe('pull-up-bar,bands')
