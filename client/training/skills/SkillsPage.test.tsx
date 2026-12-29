@@ -282,6 +282,36 @@ test('at the start it says where to start; at the goal, that it is reached', asy
   expect(screen.queryByText('Step 4 of 4')).not.toBeInTheDocument()
 })
 
+test('at a goal reached by something else than its own sets, it says by what, in both languages', async () => {
+  startTestApi()
+  const { trained } = answerSkills('2026-12-28')
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T12:00:00') })
+  const say = async (skill: string, more: Trained) => {
+    Object.assign(trained, { logged: {}, kg: {}, planned: {}, ...more })
+    const page = render(<SkillsPage skill={skill} />)
+    const reached = await screen.findAllByText(getT().skills.goalReached)
+    const line = screen.queryByText(/^(By|Erreicht durch)\b/)?.textContent.replaceAll('\u00a0', ' ')
+    page.unmount()
+    return [reached.length > 0, line]
+  }
+  const dips = { logged: { dip: [[16, [5, 5, 5]]] }, kg: { dip: 20 } } satisfies Trained
+  const pullUps = { logged: { 'weighted-pull-up': [[400, [5, 5, 4]]] }, kg: { 'weighted-pull-up': 20 } } satisfies Trained
+  const muscleUps = { logged: { 'bar-muscle-up': [[2, [1]]] } } satisfies Trained
+  expect(await say('dip', { logged: { dip: [[16, [8, 8, 8]]] } })).toEqual([true, undefined])
+  expect(await say('dip', dips)).toEqual([true, 'By Dip with added weight, 5, 5, 5 on 12 Dec'])
+  expect(await say('pull-up', pullUps)).toEqual([true, 'By Weighted pull-up, 5, 5, 4 on 23 Nov 2025']) // its name says the weight
+  expect(await say('pull-up', muscleUps)).toEqual([true, 'By the skill Bar muscle-up'])
+  const levers = { logged: { 'front-lever': [[2, [6]]] }, kg: { 'front-lever': 2 } } satisfies Trained
+  expect(await say('front-lever', levers)).toEqual([true, 'By Front lever with added weight, 6 s on 26 Dec'])
+  // Also while one is on an easier step.
+  expect(await say('dip', { ...dips, planned: { 'negative-dip': [1] } })).toEqual([true, 'By Dip with added weight, 5, 5, 5 on 12 Dec'])
+  await loadLanguage('de')
+  setLanguage('de-DE')
+  expect(await say('dip', dips)).toEqual([true, 'Erreicht durch: Dips mit Zusatzgewicht, 5, 5, 5 am 12. Dez.'])
+  expect(await say('pull-up', muscleUps)).toEqual([true, 'Erreicht durch den Skill „Muscle-up an der Stange“'])
+  vi.useRealTimers()
+})
+
 test('an exercise that logs only its sets: the page says that it can’t tell, and why', async () => {
   startTestApi()
   answerSkills(on, { planned: { 'pike-push-up': [2] }, untracked: ['pike-push-up'] }, { followed: ['handstand-push-up'] })

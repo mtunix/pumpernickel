@@ -42,6 +42,11 @@ export const skills: Messages['skills'] = {
   stepOf: (level, levels) => `Schritt\u00a0${level}\u00a0von\u00a0${levels}`,
   steps: (levels) => `${levels} Schritte`,
   goalReached: 'Ziel erreicht',
+  reachedBy: {
+    sets: (name, amounts, date) => `Erreicht durch: ${name}, ${amounts} am ${date}`,
+    withAddedWeight: (name) => `${name} mit Zusatzgewicht`,
+    skill: (name) => `Erreicht durch den Skill „${name}“`,
+  },
   follow: {
     text: 'Folge ihm, und Training sagt dir, wann der nächste Schritt dran ist.',
     follow: 'Folgen',

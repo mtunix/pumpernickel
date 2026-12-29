@@ -3,6 +3,7 @@
 // in the language of the person's settings, and what an amount counts.
 import * as z from 'zod'
 import type { NeedAnswer, SkillDetail, SkillSummary, StepAnswer, StepMoved } from '../shared/training/skills/answers.ts'
+import type { ReachedBy } from '../shared/training/skills/reached.ts'
 import { buildsOn, opens, previousOf, skillOf } from '../shared/training/skills/graph.ts'
 import { localStarter } from '../shared/training/starter/localized.ts'
 import type { Api } from './api.ts'
@@ -28,6 +29,13 @@ function summaryOf({ id, followed, step, level, levels, done }: SkillSummary) {
   return { id, name: named(skill?.goal ?? id).name, ...tree, straightArm: !!skill?.straightArm, followed, step: named(step), level, levels, done }
 }
 
+/** By what a goal was reached, with the name of that exercise or skill. */
+function reachedByOf(by: ReachedBy) {
+  if ('skill' in by) return { date: by.date, skillId: by.skill, name: named(skillOf(by.skill)?.goal ?? by.skill).name }
+  const { exercise, ...sets } = by
+  return { ...named(exercise), ...sets }
+}
+
 /** Reads a route after the settings, whose language the names are then in. */
 async function inTheirLanguage<T>(api: Api, path: string) {
   await settingsOf(api)
@@ -49,7 +57,7 @@ export const skillTools = [
   tool({
     name: 'get_skill',
     description:
-      'One skill as list_skills shows it, followed or not, with needs and steps. needs: what usually comes first (libraryId, name, target, met, and before: the step it is asked for, null: the whole skill); they block nothing. ' +
+      'One skill as list_skills shows it, followed or not, with reachedBy, needs and steps. reachedBy: null while the goal is open or its own sets without kg reached it, else what did: sets of it with kg added or of a harder exercise (libraryId, name, date, amounts per set, weighted: with kg added), or a harder skill that needs it (skillId, name, date). needs: what usually comes first (libraryId, name, target, met, and before: the step it is asked for, null: the whole skill); they block nothing. ' +
       'steps, from easy to hard: libraryId, name, target (sets of amount reps or seconds (measure), for one side with perSide; lowering: seconds down per rep), level (two of one level are to choose from), after (the steps it comes after, one of them is enough), ' +
       'state (reached: the target in two sessions in a row; training: in the plan; passed: a later step is; open), exerciseId (yours that is it; null: none yet), tracked (false: it logs something else than the target counts, so it can’t be judged), planned (its weekdays, 1 Monday to 7) and best (the session nearest the target, its amounts per set). ' +
       'The targets are usual values of coaches, not measured ones.',
@@ -60,6 +68,7 @@ export const skillTools = [
       const known = skillOf(skill.id)
       return {
         ...summaryOf(skill),
+        reachedBy: skill.reachedBy && reachedByOf(skill.reachedBy),
         needs: skill.needs.map((need) => ({ ...named(need.exercise), target: targetOf(need), met: need.met, before: need.before && named(need.before) })),
         steps: skill.steps.map(({ exercise, target, level, state, exerciseId, tracked, planned, best }) => ({
           ...named(exercise),

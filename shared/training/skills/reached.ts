@@ -45,8 +45,17 @@ export function exercisesFor(need: Need): string[] {
   return [...new Set([need.exercise, ...harderThan(need.exercise), ...asking])]
 }
 
+/**
+ * What says that a target was reached, on which day: sets of an exercise (amounts: those that count, as many as the target
+ * asks for; weighted: with kg added in some), the exercise itself or a harder one; or a skill that asks for it first (its id).
+ */
+export type ReachedBy = { date: string; exercise: string; amounts: number[]; weighted: boolean } | { date: string; skill: string }
+
+/** date: the last day a target was reached on; by: what says so, null once the exercise's own sets without kg did, on any day. */
+type Reached = { date: string; by: ReachedBy | null }
+
 /** What was worked out already of a person's exercises: 29 skills ask for the same few again and again. */
-type Memory = { sessions: Map<string, StepSession[]>; reached: Map<string, string | null> }
+type Memory = { sessions: Map<string, StepSession[]>; reached: Map<string, Reached | null> }
 const memories = new WeakMap<readonly KnownExercise[], Memory>()
 
 /**
@@ -57,7 +66,15 @@ const memories = new WeakMap<readonly KnownExercise[], Memory>()
  *   harder, and a weighted variation only with kg;
  * - a skill that is reached and asks for as much of it first.
  */
-export function reachedOn(need: Need, own: readonly KnownExercise[]): string | null {
+export const reachedOn = (need: Need, own: readonly KnownExercise[]): string | null => reached(need, own)?.date ?? null
+
+/**
+ * By what a target was reached that its exercise's own sets without kg never did: the latest, of one day the exercise
+ * itself, then a harder one, then a skill. Null when they did, or nothing does.
+ */
+export const reachedBy = (need: Need, own: readonly KnownExercise[]): ReachedBy | null => reached(need, own)?.by ?? null
+
+function reached(need: Need, own: readonly KnownExercise[]): Reached | null {
   const memory: Memory = memories.get(own) ?? { sessions: new Map(), reached: new Map() }
   memories.set(own, memory)
   const { exercise, target } = need
@@ -65,18 +82,35 @@ export function reachedOn(need: Need, own: readonly KnownExercise[]): string | n
   const known = memory.reached.get(key)
   if (known !== undefined) return known
 
-  const days = [exercise, ...harderThan(exercise)].flatMap((id) => {
-    const amounts = amountsAsked(need, id)
-    if (!amounts) return []
+  const bySets = [exercise, ...harderThan(exercise)].flatMap((id) => {
+    const asked = amountsAsked(need, id)
+    if (!asked) return []
     const mine = own.filter(({ libraryId }) => libraryId === id)
     const sessions = memory.sessions.get(id) ?? stepSessions(mine)
     memory.sessions.set(id, sessions)
-    return [...sessions.filter((session) => isEnough(session, need, amounts)), ...mine.flatMap((one) => milestonesOf(one, amounts))].map(({ date }) => date)
+    const milestones = mine.flatMap((one) => milestonesOf(one, asked))
+    return [
+      ...sessions.flatMap((session) => {
+        const sets = enoughSets(session, need, asked)
+        return sets ? { date: session.date, exercise: id, ...sets } : []
+      }),
+      ...milestones.map(({ date, reps, weightKg }) => ({ date, exercise: id, amounts: [reps!], weighted: (weightKg ?? 0) > 0 })),
+    ]
   })
-  const asking = askingFor(need).flatMap((skill) => reachedOn(goalOf(skill), own) ?? [])
-  const last = [...days, ...asking].sort().at(-1) ?? null
-  memory.reached.set(key, last)
-  return last
+  const all: Reached[] = [
+    ...bySets.map((by) => ({ date: by.date, by: by.exercise === exercise && !by.weighted ? null : by })),
+    ...askingFor(need).flatMap((skill) => {
+      const that = reached(goalOf(skill), own)
+      if (!that) return []
+      // Reached only through a third one itself, that is the one the person did.
+      const by = that.by && 'skill' in that.by ? that.by : { date: that.date, skill: skill.id }
+      return { date: that.date, by }
+    }),
+  ]
+  const last = all.reduce<Reached | null>((last, one) => (last && last.date >= one.date ? last : one), null)
+  const answer = last && { date: last.date, by: all.some(({ by }) => !by) ? null : last.by }
+  memory.reached.set(key, answer)
+  return answer
 }
 
 /** The reps or seconds a set has to have: plain, and with kg added (both Infinity: such a set doesn't count). */
@@ -92,10 +126,14 @@ function amountsAsked({ exercise, target }: Need, id: string): Amounts | null {
 
 const half = (amount: number) => Math.ceil(amount / 2)
 
-/** Whether enough sets of a session, without help, came to that: as many as the target asks for (setsAsked). */
-function isEnough(session: StepSession, { target }: Need, { plain, loaded }: Amounts) {
-  const enough = session.amounts.filter((amount, i) => amount >= (session.loaded[i] ? loaded : plain))
-  return enough.length >= setsAsked(target, session)
+/** The sets of a session, without help, that came to that: those without kg where they do alone. Null when too few did (setsAsked). */
+function enoughSets(session: StepSession, { target }: Need, { plain, loaded }: Amounts) {
+  const sets = session.amounts.map((amount, i) => ({ amount, loaded: session.loaded[i] })).filter((set) => set.amount >= (set.loaded ? loaded : plain))
+  const without = sets.filter((set) => !set.loaded)
+  const asked = setsAsked(target, session)
+  if (sets.length < asked) return null
+  const enough = (without.length >= asked ? without : sets).slice(0, target.sets)
+  return { amounts: enough.map(({ amount }) => amount), weighted: without.length < asked }
 }
 
 /** The milestones of an exercise, done without help, that came to that. */

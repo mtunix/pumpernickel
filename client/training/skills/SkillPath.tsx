@@ -12,7 +12,7 @@ import { formatWeekdayShort } from '../../common/dates.ts'
 import { useT } from '../../i18n/index.ts'
 import type { Exercise } from '../types.ts'
 import { openSkill } from './open-skill.ts'
-import { amountText, countsSeconds, exerciseName, skillName, targetText, weekdaysText } from './skill-text.ts'
+import { amountText, countsSeconds, exerciseName, reachedByText, skillName, targetText, weekdaysText } from './skill-text.ts'
 
 /** What the marker of a level shows: the goal once reached, a level behind one, the one in hand, one ahead. */
 type Mark = 'won' | 'behind' | 'here' | 'ahead'
@@ -37,6 +37,8 @@ export function SkillPath(props: {
     return steps.some((step) => step.state !== 'open') ? 'behind' : 'ahead'
   }
   const marks = levels.map(markOf)
+  // (Missing in an answer saved on the phone before there was one.)
+  const reachedBy = skill.reachedBy && reachedByText(skill.reachedBy)
   const begun = skill.steps.some((step) => step.state !== 'open')
   // Another skill to come first is said until a step is behind one: whoever got that far without it can do without.
   const isPast = skill.steps.some(({ state }) => state === 'reached' || state === 'passed')
@@ -55,6 +57,8 @@ export function SkillPath(props: {
         )}
       </CardHeader>
       <CardContent>
+        {/* Said in the goal's card, or here while one is on an easier step. */}
+        {reachedBy && skill.step !== goal && <p className="mb-4 text-xs text-muted-foreground">{reachedBy}</p>}
         <ol className="flex flex-col">
           {first.length > 0 && (
             <Level mark={first.every((need) => need.met) ? 'behind' : 'ahead'} solid={begun}>
@@ -90,6 +94,7 @@ export function SkillPath(props: {
                     step={current}
                     eyebrow={current.exercise === goal && skill.done ? t.goalReached : begun ? t.youAreHere : t.startHere}
                     won={current.exercise === goal && skill.done}
+                    reachedBy={current.exercise === goal ? reachedBy : null}
                     goal={current.exercise === goal}
                     needs={needsOf(current.exercise)}
                     name={exercises.find((exercise) => exercise.id === current.exerciseId)?.name}
@@ -232,6 +237,7 @@ function CurrentStep(props: {
   step: StepAnswer
   eyebrow: string
   won: boolean // the goal, reached
+  reachedBy?: string | null // by what, unless its own sets say so
   goal: boolean
   needs: NeedAnswer[]
   name?: string // what the person calls theirs
@@ -256,6 +262,7 @@ function CurrentStep(props: {
             </span>
           )}
         </p>
+        {props.reachedBy && <p className="mt-1 text-xs text-muted-foreground">{props.reachedBy}</p>}
         <button
           type="button"
           className="-mb-1.5 min-h-11 py-1.5 text-left text-base leading-snug font-semibold outline-none focus-visible:underline"

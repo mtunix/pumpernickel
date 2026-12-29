@@ -272,8 +272,8 @@
     Nothing else about a skill is stored: how far one is, is worked out from the sets, the milestones and the plan each
     time (`server/training/skills.ts`), so a set corrected later is right here too.
   - **The answers**: `GET /api/skills`, every skill there is, `[{ id, followed, step, level, levels, done }]` (`step`: the
-    library id of the step you are on; `done`: the goal is reached), and `GET /api/skills/:id`, the same with `needs`,
-    `steps` and `line`; followed or not alike, an unknown skill 404. They go by what was logged up to and with today, and
+    library id of the step you are on; `done`: the goal is reached), and `GET /api/skills/:id`, the same with `reachedBy`
+    (below), `needs`, `steps` and `line`; followed or not alike, an unknown skill 404. They go by what was logged up to and with today, and
     by the usual plan in force tomorrow (never a holiday's), so a step that starts tomorrow counts as planned already.
     What a holiday keeps apart is left out, sets and days: it is no part of the usual progression (see Holidays).
   - **Reaching a target** (`sessions.ts`), from the sessions the stall goes by (a date's sets with something noted): a
@@ -379,6 +379,12 @@
     3. a skill that is itself reached and asks for at least as much of the exercise first, for itself or for one of its
        steps, and so on up the tree. A muscle-up (pull-up 1 × 10, dip 1 × 10) says that pull-up 3 × 8 and dip 3 × 8 are
        reached, a free handstand that the wall handstand is; a back lever (pull-up 1 × 5) says nothing of pull-up 3 × 8.
+
+    **By what** a goal was reached (`reachedBy`) is null while it is open, and once its own sets without kg reached it, on
+    any day. Else it is the latest that did, of one day the first of: the goal's own sets with kg added or a harder
+    exercise, `{ date, exercise, amounts, weighted }` (the sets that count, as many as the target asks for; `weighted`: they
+    need the kg added), then a skill, `{ date, skill }`. A skill that was itself reached only through another names that
+    one: who did ring muscle-ups reads that at the dip, not the ring dip between them.
   - **Not judged** (`tracked: false`): your exercise logs only its sets or boulders, or counts reps where the library
     counts seconds. It stands at nothing and is reached by no session, but is in training and passes steps like others.
     Several of your exercises linked to one step count together by date, archived ones too; the one to go on with is a

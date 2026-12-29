@@ -240,6 +240,52 @@ describe('who is further than the steps', () => {
     expect(doneOf(only('ring-muscle-up', [1]), 'ring-dip', 'dip', 'pull-up')).toEqual(['ring-dip', 'dip', 'pull-up'])
   })
 
+  describe('by what the goal was reached, where its own sets without kg don’t say so', () => {
+    const by = (id: string, exercises: OwnExercise[]) => detail(skill(id), exercises).reachedBy
+    const date = '2026-10-05'
+    const logged = (id: string, log: Log) => own(id, { track: 'weighted', log })
+
+    test('nothing to say: not reached, by its own sets, by its own milestone', () => {
+      expect(by('dip', [])).toBeNull()
+      expect(by('dip', only('dip', heavy(3, 3, 3), { track: 'weighted' }))).toBeNull()
+      expect(by('dip', only('dip', [8, 8, 8]))).toBeNull()
+      expect(by('dip', [own('dip', { milestones: [{ date, reps: 8, weightKg: null }] })])).toBeNull()
+    })
+
+    test('its own sets with kg, those that count, as many as the target asks for', () => {
+      const dips = (...sets: SetValues[]) => by('dip', only('dip', { sets }, { track: 'weighted' }))
+      const kg = { weightKg: 20 }
+      expect(by('dip', only('dip', heavy(5, 5, 5, 4), { track: 'weighted' }))).toEqual({ date, exercise: 'dip', amounts: [5, 5, 5], weighted: true })
+      expect(dips(set(6), set(8), set(5, kg), set(4, kg))).toMatchObject({ amounts: [8, 5, 4], weighted: true }) // (6 without kg don't)
+      expect(dips(set(8), set(8), set(8), set(5, kg))).toBeNull() // enough without
+      const milestones = [{ date, reps: 4, weightKg: 20 }]
+      expect(by('dip', [own('dip', { milestones })])).toEqual({ date, exercise: 'dip', amounts: [4], weighted: true })
+    })
+
+    test('a harder exercise, with kg or not', () => {
+      const weighted = only('weighted-pull-up', heavy(5, 5, 5), { track: 'weighted' })
+      expect(by('pull-up', weighted)).toEqual({ date, exercise: 'weighted-pull-up', amounts: [5, 5, 5], weighted: true })
+      expect(by('dip', only('ring-dip', [6, 5]))).toEqual({ date, exercise: 'ring-dip', amounts: [6, 5], weighted: false })
+    })
+
+    test('a skill that asks for it, the one that was trained: ring muscle-ups for the dip, not the ring dip between them', () => {
+      expect(by('pull-up', only('bar-muscle-up', [1]))).toEqual({ date, skill: 'muscle-up' })
+      expect(by('muscle-up', only('bar-muscle-up', [1]))).toBeNull()
+      for (const id of ['dip', 'ring-dip', 'pull-up']) expect(by(id, only('ring-muscle-up', [1]))).toEqual({ date, skill: 'ring-muscle-up' })
+      // A skill reached by something harder itself is still what says it.
+      expect(by('push-up', only('deep-handstand-push-up', [5, 5, 5]))).toEqual({ date, skill: 'handstand-push-up' })
+    })
+
+    test('of several its own sets without kg, however long ago; else the latest, on one day the exercise before the skill', () => {
+      const [plain, kg] = [own('dip', { log: { '2024-05-01': [8, 8, 8] } }), logged('dip', { '2026-10-08': heavy(5, 5, 5) })]
+      const [rings, muscleUp] = [(on: string) => own('ring-dip', { log: { [on]: [8, 8, 8] } }), own('bar-muscle-up', { log: { '2026-10-09': [1] } })]
+      expect(by('dip', [plain, kg, muscleUp])).toBeNull()
+      expect(by('dip', [kg, rings('2026-10-01')])).toMatchObject({ date: '2026-10-08', exercise: 'dip' })
+      expect(by('dip', [kg, rings('2026-10-01'), muscleUp])).toEqual({ date: '2026-10-09', skill: 'muscle-up' })
+      expect(by('dip', [kg, rings('2026-10-09'), muscleUp])).toMatchObject({ date: '2026-10-09', exercise: 'ring-dip' }) // (its skill is reached too)
+    })
+  })
+
   test('something harder that counts otherwise, reps for seconds, goes by half of its own target', () => {
     const met = (id: string, sets: number[]) => detail(skill('l-sit'), only(id, sets)).needs.map(({ met }) => met)
     expect([met('dip', [4, 4, 4]), met('dip', [3, 3, 3]), met('support-hold', [15, 15, 15])]).toEqual([[true], [false], [true]])

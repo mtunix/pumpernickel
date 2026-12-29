@@ -76,7 +76,9 @@ others may stand under it. A tap opens one (`/more/skills/<id>`): what it is, fo
 bottom, first what usually comes before it, then a stop per step with a marker (a tick: reached or behind you; a filled number:
 where you are; an outlined number: open; a flag, then a cup: the goal), each state in words too. The step one is on is a card with
 its target, the best session's sets against it and its days in the plan; two steps to choose from stand side by side ("One of
-these is enough"). An exercise that logs no amount per set says that the page can't tell when its target is reached. Following a
+these is enough"). A goal that something else than its own sets without kg reached says by what, under "Goal reached" (or on top of
+the way, while one is on an easier step): "By Dip with added weight, 5, 5, 5 on 12 Dec", "By Ring dip, 6, 5 on 12 Dec", "By the
+skill Bar muscle-up". An exercise that logs no amount per set says that the page can't tell when its target is reached. Following a
 skill held with straight arms shows the caution about elbows and shoulders first. Following needs a connection; the page itself
 shows what was loaded last.
 What usually comes first opens how it is done, or, where it is the goal of another skill, that skill. Its button is called as it reads ("Chest-to-wall

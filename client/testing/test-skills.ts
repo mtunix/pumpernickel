@@ -11,6 +11,8 @@ import { starterExercises } from '../../shared/training/starter/exercises.ts'
 export type Trained = {
   /** Sessions: how many days before `on`, and the reps or seconds of each set. */
   logged?: Record<string, [daysAgo: number, amounts: number[]][]>
+  /** The kg added in every set of one. */
+  kg?: Record<string, number>
   /** Its weekdays (1–7) in the usual plan. */
   planned?: Record<string, number[]>
   /** Those that log only their sets. */
@@ -20,7 +22,12 @@ export type Trained = {
 }
 
 /** A skill as the server answers it on a date. */
-export function skillOnDay(skill: Skill, on: string, followed: boolean, { logged = {}, planned = {}, untracked = [], ids = {} }: Trained = {}): SkillDetail {
+export function skillOnDay(
+  skill: Skill,
+  on: string,
+  followed: boolean,
+  { logged = {}, kg = {}, planned = {}, untracked = [], ids = {} }: Trained = {},
+): SkillDetail {
   const mine = [...new Set([...Object.keys(logged), ...Object.keys(planned)])]
   const idOf = (libraryId: string) => ids[libraryId] ?? 100 + mine.indexOf(libraryId)
   const own = mine.map((libraryId): OwnExercise => {
@@ -30,14 +37,14 @@ export function skillOnDay(skill: Skill, on: string, followed: boolean, { logged
         setting: null,
         rpe: null,
         bodyKg: null,
-        sets: amounts.map((reps, i) => ({ setNumber: i + 1, reps, weightKg: null, easierReps: null, timedReps: null })),
+        sets: amounts.map((reps, i) => ({ setNumber: i + 1, reps, weightKg: kg[libraryId] ?? null, easierReps: null, timedReps: null })),
       }))
       .sort((a, b) => (a.date < b.date ? -1 : 1))
     return {
       id: idOf(libraryId),
       libraryId,
       measure: starterExercises.find(({ id }) => id === libraryId)?.measure ?? 'reps',
-      track: untracked.includes(libraryId) ? 'sets' : 'amount',
+      track: untracked.includes(libraryId) ? 'sets' : kg[libraryId] ? 'weighted' : 'amount',
       setting: null,
       archived: false,
       sessions,

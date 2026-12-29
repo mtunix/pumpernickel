@@ -57,6 +57,13 @@ export const skills = {
   stepOf: (level: number, levels: number) => `Step\u00a0${level}\u00a0of\u00a0${levels}`,
   steps: (levels: number) => `${levels} steps`,
   goalReached: 'Goal reached',
+  /** Under it, when it was by something else than sets of the goal itself without kg. */
+  reachedBy: {
+    /** "By Dip with added weight, 5, 5, 5 on 12 Dec", "By Ring dip, 6, 5 on 12 Dec" */
+    sets: (name: string, amounts: string, date: string) => `By ${name}, ${amounts} on ${date}`,
+    withAddedWeight: (name: string) => `${name} with added weight`,
+    skill: (name: string) => `By the skill ${name}`,
+  },
   follow: {
     text: 'Follow it, and Training tells you when the next step is due.',
     follow: 'Follow',

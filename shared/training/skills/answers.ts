@@ -2,7 +2,7 @@
 // from what they logged and plan, so nothing of it is stored but which skills they follow. Pure: the server reads the
 // rows (of exercisesOf) and calls skillSummary or skillDetail. Here the target alone counts, never the planned range.
 import { laterThan, levelOf, levelsOf, nextOf } from './graph.ts'
-import { exercisesFor, goalOf, type KnownExercise, needsOf, reachedOn, trainedAsHard } from './reached.ts'
+import { exercisesFor, goalOf, type KnownExercise, needsOf, reachedBy, type ReachedBy, reachedOn, trainedAsHard } from './reached.ts'
 import {
   countedFor,
   countsAlike,
@@ -44,7 +44,8 @@ export type StepAnswer = {
 /** A day on the way to the goal. amount: its best set without help; value: the level plus the share of its target. */
 export type LinePoint = { date: string; exercise: string; level: number; amount: number; value: number }
 
-export type SkillDetail = SkillSummary & { needs: NeedAnswer[]; steps: StepAnswer[]; line: LinePoint[] }
+/** reachedBy: by what the goal was reached, where its own sets without kg don't say so; null: they do, or it is open. */
+export type SkillDetail = SkillSummary & { reachedBy: ReachedBy | null; needs: NeedAnswer[]; steps: StepAnswer[]; line: LinePoint[] }
 
 /**
  * What moving to a step did: the person's exercise, the plan it is in now (the first that has it) and from when; and the
@@ -91,6 +92,7 @@ export function skillDetail(skill: Skill, inputs: SkillInputs): SkillDetail {
   const steps = placedSteps(skill, inputs)
   return {
     ...summaryOf(skill, steps, inputs.followed),
+    reachedBy: reachedBy(goalOf(skill), inputs.own),
     needs: needsOf(skill).map((need) => ({ ...need, met: reachedOn(need, inputs.own) !== null })),
     steps: steps.map(({ exercise, target, level, state, inUse, planned, sessions }) => ({
       exercise,

@@ -478,6 +478,7 @@ test('the skills: steps and needs with their names, in the language of the setti
     ...summary,
     needs: [{ exercise: 'pull-up', target: { sets: 1, amount: 8 }, met: true, before: null }],
     steps: [step],
+    reachedBy: null as unknown,
     line: [{ date: '2026-12-01', exercise: 'tuck-front-lever', level: 1, amount: 9, value: 1.6 }],
   }
   const moved = { exerciseId: 9, planId: 3, startsOn: '2026-12-24', holidayUntil: null }
@@ -510,6 +511,7 @@ test('the skills: steps and needs with their names, in the language of the setti
   ])
   expect(await ask('get_skill', { skillId: 'front-lever' })).toEqual({
     ...front,
+    reachedBy: null,
     needs: [{ libraryId: 'pull-up', name: 'Pull-up', target: { sets: 1, amount: 8, measure: 'reps' }, met: true, before: null }],
     steps: [
       {
@@ -526,6 +528,14 @@ test('the skills: steps and needs with their names, in the language of the setti
       },
     ],
   })
+  // What else the goal was reached by, with its name too.
+  const reachedBy = async (by: unknown) => {
+    detail.reachedBy = by
+    return (await ask('get_skill', { skillId: 'front-lever' })).reachedBy
+  }
+  const sets = { date: '2026-12-12', amounts: [5, 5, 5], weighted: true }
+  expect(await reachedBy({ ...sets, exercise: 'weighted-pull-up' })).toEqual({ ...sets, libraryId: 'weighted-pull-up', name: 'Weighted pull-up' })
+  expect(await reachedBy({ date: '2026-12-12', skill: 'muscle-up' })).toEqual({ date: '2026-12-12', skillId: 'muscle-up', name: 'Bar muscle-up' })
   sent.length = 0
   const move = { to: 'straddle-front-lever', from: 'advanced-tuck-front-lever' }
   expect(await ask('move_step', { skillId: 'front-lever', ...move })).toEqual({
