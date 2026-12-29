@@ -50,6 +50,20 @@ export const howTo: HowTo = {
     'Stand on one leg with the other stretched out in front, arms forward for balance. Lower slowly as far as your heel stays down, then stand up without swinging. To begin, sit down to a box or hold on to a door frame rather than dropping into the bottom. Reps count per leg.',
   'box-pistol':
     'Stand on one leg in front of a box or chair, the other leg stretched out ahead. Sit down slowly, touch the box lightly and stand up on the same leg. Falling onto the box for the last bit is the usual mistake: take a higher one instead. Reps count per leg.',
+  'assisted-pistol-squat':
+    'Stand on one leg, the other stretched out in front, and hold on to a post or a door frame ahead of you at chest height. Lower slowly until you sit deep over your heel, then stand up on the same leg. Your hands help only as much as they must: pulling yourself up by the arms is the usual mistake. Reps count per leg.',
+  'beginner-shrimp-squat':
+    'Stand on one leg, the other knee bent so that its foot is behind you, arms stretched out in front. Lean forward a little and lower until the back knee and toes touch the floor lightly at the same time, then stand up on the front leg. Pushing off with the back toes is the usual mistake. Reps count per leg.',
+  'intermediate-shrimp-squat':
+    'Stand on one leg, the other knee bent and its foot in the air behind you, arms stretched out in front. Lean forward a little and lower until only the back knee touches the floor lightly, toes still in the air, then stand up. Dropping the last bit onto the knee is the usual mistake: put a folded mat there. Reps count per leg.',
+  'shrimp-squat':
+    'Stand on one leg and hold the other foot behind you with the hand of the same side, the free arm stretched out in front. Lean forward and lower until the back knee touches the floor softly, then stand up, the front heel always down. Start once you can do it without holding the foot, and stop if your knee hurts. Reps count per leg.',
+  'assisted-dragon-squat':
+    'Stand on one leg, holding on to a post or a door frame in front of you, the other foot behind. Squat down as the free leg passes behind the standing calf and stretches out on its other side, off the floor, then come back the same way. Turn from the hips, not the knee, let your hands help less over time, and stop if it hurts. Reps count per leg.',
+  'elevated-dragon-squat':
+    'Stand on one leg on a sturdy box, the other foot behind you. Squat down as the free leg passes behind the standing calf and stretches out on its other side; it may hang below the top of the box, which makes this easier than on the floor. Begin with one or two reps, knee in line with the toes, and stop if it hurts. Reps count per leg.',
+  'dragon-squat':
+    'Stand on one leg, the other foot behind you, arms wide. Squat down as the free leg passes behind the standing calf and stretches out on its other side, sideways and a little ahead, never touching the floor; then come back the same way. The turn comes from the hips: keep the knee in line with the toes, and stop if it hurts. Reps count per leg.',
   'sissy-squat':
     'Hold on to something steady and rise onto the balls of your feet. Let your knees travel forward and lean back, body in one line from knees to shoulders, then pull yourself up with your thighs. It loads the knees a lot: start with a small range and stop if they hurt.',
   'wall-sit':
@@ -88,6 +102,17 @@ export const howTo: HowTo = {
     'Set the pad just below your hip bones so that you can fold forward freely. Lower your upper body with a straight back, then come up until you are in one line. Stop there: throwing yourself up into an arch is the usual mistake.',
   superman:
     'Lie face down with your arms stretched out ahead. Lift arms, chest and legs a little off the floor, hold for a moment, and lower. Look at the floor instead of throwing your head back; small and slow is enough.',
+  // Legs: bridges
+  'straight-bridge':
+    'Sit with your legs stretched out, hands flat on the floor beside your hips, arms straight. Push your hips up until your body is one line from shoulders to heels, chest open, pause for a second, and lower slowly. Hips that sag are the usual mistake: squeeze your glutes, or bend your knees a little at first.',
+  'incline-bridge':
+    'Sit in front of a sturdy bench or sofa, feet flat, and lean back until your head and palms rest on it, fingers towards you. Push your hips up and press until your head is clear and your back is one even arch, then lower slowly. Bend the whole back, not only its lower part: take something higher if it pinches.',
+  bridge:
+    'Lie on your back, feet flat and close to your hips, hands flat beside your head, fingers towards your feet. Push up with arms and legs until your arms are straight and your body is one even arch, then lower slowly, chin to your chest. Your neck never carries weight; skip it if your back or neck hurts.',
+  'wall-walk-bridge':
+    "Stand an arm's length in front of a wall, your back to it, feet shoulder width. Push your hips forward, bend back and walk your hands down the wall in small steps until they reach the floor in a bridge, then walk back up. Keep breathing and don't rush: start once full bridges with straight arms are easy, and never in socks.",
+  'stand-to-stand-bridge':
+    'Stand with your feet shoulder width, arms overhead, and push your hips forward. Bend back slowly until your hands meet the floor softly, arms straight, in a bridge; then shift your weight over your feet and come up, hips first, head last. Never fall the last part: walk down a wall until that is easy, and begin on a mat.',
   'nordic-curl':
     'Kneel on something soft with your heels held down by a partner or a heavy object. Lower your straight body as slowly as you can, hands ready to catch you, then pull yourself up again with the back of your thighs. Start with the lowering only, 2 or 3 sets of 3 to 5: too much too soon can strain a muscle.',
   'negative-nordic-curl':

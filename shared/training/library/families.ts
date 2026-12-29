@@ -14,6 +14,7 @@ export const families: StarterExerciseId[][] = [
   // Legs
   ['bodyweight-squat', 'split-squat', 'bulgarian-split-squat'],
   ['box-pistol', 'pistol-squat'],
+  ['beginner-shrimp-squat', 'intermediate-shrimp-squat', 'shrimp-squat'],
   ['forward-lunge', 'dumbbell-lunge'],
   ['glute-bridge', 'single-leg-glute-bridge'],
   ['sliding-leg-curl', 'single-leg-sliding-leg-curl', 'negative-nordic-curl', 'nordic-curl'],

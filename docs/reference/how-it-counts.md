@@ -424,7 +424,7 @@
     linked to none have no info.
   - **Variations** (`shared/training/library/families.ts`): families of library exercises, each from easy to hard (knee
     push-up, push-up, decline, archer, one-arm push-up; scapular pull-up, negative pull-up, pull-up, weighted pull-up;
-    pike push-up, elevated, handstand push-up negative, handstand push-up; 13 in all), an exercise in one at most and
+    pike push-up, elevated, handstand push-up negative, handstand push-up; 14 in all), an exercise in one at most and
     only where the order is not in dispute: how hard an incline push-up is depends on the height, so it is in none. Nor is one that trains something else (narrow push-ups, for the triceps) or
     has a risk of its own (Copenhagen planks, max hangs). The info shows the next one as **Easier** and **Harder**, with **Add** (one tap, as from the
     library). A tap on its name opens its info in place of this one, with Back; one that isn't yours has **Add to your
@@ -469,7 +469,8 @@
     said.
   - **Nothing risky first**: the library's demanding exercises (`demanding`: max hangs and repeaters, Nordic curls,
     handstand push-ups and their negatives, archer and one-arm push-ups, wall walks and handstands, archer and weighted
-    pull-ups, lock-offs, front levers, ring dips, pistol and sissy squats, Copenhagen planks) are only offered for one
+    pull-ups, lock-offs, front levers, ring dips, pistol, shrimp,
+    dragon and sissy squats, back bends, Copenhagen planks) are only offered for one
     that is demanding itself; one of yours always is. Front levers, a skill held with straight arms (see Skills), are
     only offered for another front lever, not for a lock-off: that skill is one to choose. And of a family's equals the
     easiest is the first choice: sliding leg curls before Nordic curl negatives.

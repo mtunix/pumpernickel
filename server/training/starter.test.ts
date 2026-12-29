@@ -232,6 +232,18 @@ const releasedIds = [
   'concentration-curl',
   'cable-internal-rotation',
   'mountain-climber',
+  'assisted-pistol-squat',
+  'beginner-shrimp-squat',
+  'intermediate-shrimp-squat',
+  'shrimp-squat',
+  'assisted-dragon-squat',
+  'elevated-dragon-squat',
+  'dragon-squat',
+  'straight-bridge',
+  'incline-bridge',
+  'bridge',
+  'wall-walk-bridge',
+  'stand-to-stand-bridge',
 ]
 
 test('the ids are the ones released, each once, in kebab-case, and none is also a name', () => {

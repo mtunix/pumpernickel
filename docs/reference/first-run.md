@@ -20,7 +20,7 @@ hand:
 
 - 12 muscle groups: Chest, Shoulders, Triceps, Back & lats, Biceps, Quads, Glutes, Hamstrings, Calves, Core,
   Fingers & forearms, Rotator cuff.
-- A library of 193 exercises, written for the app (from no dataset): at least 8 with each muscle group as a main one,
+- A library of 205 exercises, written for the app (from no dataset): at least 8 with each muscle group as a main one,
   and for each movement pattern one that needs nothing, one for a pull-up bar and bands, one for dumbbells (and a bench)
   and one for a gym, where there can be one (`starter.test.ts` lists what is missing). Each has a permanent id
   (`back-squat`; never renamed, never used again: an exercise added from it keeps the id, `exercises.library_id`), other
@@ -31,7 +31,7 @@ hand:
   pull-up → negative pull-ups), % of body weight (dips, max hangs), whether its number is for one side (`perSide`: 10 pistols are 10 with each leg; the library says
   "per side") and the activity a set counts as: weights `02054` (3–4 min a set) and bands (2.5 min), bodyweight `02022`
   (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set = a 90 min session, own effort). 46 of
-  them are the common ones (`common`), which the setup offers to add at once, and 21 are marked `demanding` (see Swaps
+  them are the common ones (`common`), which the setup offers to add at once, and 30 are marked `demanding` (see Swaps
   in How it counts).
 - Six starter plans, and **Build my own** (only the groups). Mostly 2–3 sets in a range of reps:
   - **Full body** (Mon, Wed, Fri, gym) and **Upper / lower** (Mon, Tue, Thu, Fri, gym);

@@ -33,6 +33,13 @@ test.each([
   ['Kreuzheben einbeinig', 'single-leg-romanian-deadlift'],
   ['Dips am Barren', 'dip'],
   ['Rudern am Kabelzug', 'seated-cable-row'],
+  ['Shrimp squats', 'shrimp-squat'],
+  ['Skater squat', 'intermediate-shrimp-squat'],
+  ['Dragon pistols', 'dragon-squat'],
+  ['Hip bridge', 'glute-bridge'],
+  ['Brücke', 'glute-bridge'], // (as it always did: the full bridge is the "Volle Brücke")
+  ['Wheel pose', 'bridge'],
+  ['Bridge', undefined], // (a glute bridge or the full one)
   ['Active hang', undefined], // (another exercise than the scapular pull-up)
   ['Assisted pull-up', undefined], // (by a band, or by a machine)
   ['Liegestuetz', undefined], // (only accents are dropped, not spelled out)
@@ -75,7 +82,7 @@ test('suggestions: the exercises that look like a library one, each once, archiv
 test('the search finds by any name, in parts, with or without hyphens and plural s', () => {
   const finds = (query: string) => starterExercises.filter((exercise) => libraryFinds(exercise, query)).map((exercise) => exercise.id)
   expect(finds('military')).toEqual(['overhead-press'])
-  expect(finds('one-leg squat')).toEqual(['pistol-squat'])
+  expect(finds('one-leg squat')).toEqual(['pistol-squat', 'assisted-pistol-squat'])
   expect(finds('pullup')).toContain('weighted-pull-up')
   expect(finds('dips')).toContain('dip')
   expect(finds('flies')).toEqual(finds('fly'))

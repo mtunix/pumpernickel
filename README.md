@@ -37,7 +37,7 @@ their own data.
     <td><img src="docs/screenshots/figure-bodyweight.png" alt="Dip: the figure between dip bars, the chest lit, and how it is done"></td>
   </tr>
   <tr>
-    <td align="center" colspan="3"><b>Exercise library</b>: 193 exercises, each with an animated figure you can turn; tap a muscle for its name</td>
+    <td align="center" colspan="3"><b>Exercise library</b>: 205 exercises, each with an animated figure you can turn; tap a muscle for its name</td>
   </tr>
 </table>
 
@@ -48,7 +48,7 @@ their own data.
   hint when it stalls. Resistance bands, holidays with a plan of their own, and boulders counted by your gym's colours.
 - **Skills**: follow the front lever, the handstand push-up or the wall handstand step by step. Training says when the
   next step is due, or better one back, and a tap puts it in your plan.
-- **Exercise library**: 193 exercises with how they are done, the muscles they train and an animated anatomical figure,
+- **Exercise library**: 205 exercises with how they are done, the muscles they train and an animated anatomical figure,
   drawn on your device. When equipment is missing, swap an exercise for one that trains the same.
 - **Nutrition**: a food diary with your own foods, recipes, combos, quick add and barcode scanning, on a local food
   database (Open Food Facts for your country, plus BLS or USDA generic foods). Daily kcal and macro targets from your

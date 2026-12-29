@@ -45,6 +45,20 @@ export const howTo: HowTo = {
     'Steh auf einem Bein, das andere nach vorn gestreckt, die Arme zum Ausgleich nach vorn. Geh langsam so tief, wie die Ferse am Boden bleibt, und steh ohne Schwung wieder auf. Setz dich am Anfang auf eine Box ab oder halt dich am Türrahmen fest, statt dich unten hineinfallen zu lassen. Wiederholungen zählen pro Bein.',
   'box-pistol':
     'Steh auf einem Bein vor einer Box oder einem Stuhl, das andere Bein nach vorn gestreckt. Setz dich langsam ab, berühr die Box nur leicht und steh auf demselben Bein wieder auf. Wer sich das letzte Stück fallen lässt, nimmt besser eine höhere Box. Wiederholungen zählen pro Bein.',
+  'assisted-pistol-squat':
+    'Steh auf einem Bein, das andere nach vorn gestreckt, und halt dich vor dir auf Brusthöhe an einem Pfosten oder Türrahmen fest. Geh langsam runter, bis du tief über der Ferse sitzt, und steh auf demselben Bein auf. Die Hände helfen nur so viel wie nötig: Der häufigste Fehler ist, sich mit den Armen hochzuziehen. Wiederholungen zählen pro Bein.',
+  'beginner-shrimp-squat':
+    'Steh auf einem Bein, das andere Knie gebeugt, sodass der Fuß hinter dir ist, die Arme nach vorn gestreckt. Lehn dich etwas vor und geh runter, bis hinten Knie und Zehen gleichzeitig leicht den Boden berühren, dann drück dich mit dem vorderen Bein hoch. Der häufigste Fehler ist, sich hinten mit den Zehen abzustoßen. Wiederholungen zählen pro Bein.',
+  'intermediate-shrimp-squat':
+    'Steh auf einem Bein, das andere Knie gebeugt und der Fuß hinter dir in der Luft, die Arme nach vorn gestreckt. Lehn dich etwas vor und geh runter, bis nur das hintere Knie leicht den Boden berührt, die Zehen bleiben oben, dann steh auf. Viele lassen sich das letzte Stück aufs Knie fallen: Leg eine gefaltete Matte hin. Wiederholungen zählen pro Bein.',
+  'shrimp-squat':
+    'Steh auf einem Bein und halte den anderen Fuß hinter dir mit der Hand derselben Seite, der freie Arm zeigt nach vorn. Lehn dich vor und geh runter, bis das hintere Knie sanft den Boden berührt, dann steh auf; die vordere Ferse bleibt unten. Fang erst an, wenn es ohne gehaltenen Fuß klappt, und hör auf, wenn das Knie wehtut. Wiederholungen zählen pro Bein.',
+  'assisted-dragon-squat':
+    'Steh auf einem Bein, halt dich vor dir an Pfosten oder Türrahmen fest, der andere Fuß ist hinten. Geh in die Hocke; das freie Bein zieht hinter dem Standbein vorbei und streckt sich auf dessen anderer Seite in der Luft aus, dann zurück. Dreh aus der Hüfte, nicht aus dem Knie, halt dich immer weniger fest und hör auf, wenn es wehtut. Wiederholungen zählen pro Bein.',
+  'elevated-dragon-squat':
+    'Steh auf einem Bein auf einer stabilen Box, der andere Fuß ist hinten. Geh in die Hocke; das freie Bein zieht hinter dem Standbein vorbei und streckt sich auf dessen anderer Seite aus. Es darf unter die Kante hängen, das macht es leichter; fang mit ein, zwei Wiederholungen an, das Knie in Richtung der Zehen, und hör auf, wenn es wehtut. Wiederholungen zählen pro Bein.',
+  'dragon-squat':
+    'Steh auf einem Bein, der andere Fuß hinter dir, die Arme weit. Geh in die Hocke; das freie Bein zieht hinter dem Standbein vorbei und streckt sich auf dessen anderer Seite schräg nach vorn, ohne den Boden zu berühren, dann denselben Weg zurück. Dreh aus der Hüfte: Das Knie zeigt in Richtung der Zehen; hör auf, wenn es wehtut. Wiederholungen zählen pro Bein.',
   'sissy-squat':
     'Halt dich an etwas Stabilem fest und geh auf die Fußballen. Schieb die Knie nach vorn und lehn dich zurück, von den Knien bis zu den Schultern in einer Linie, dann zieh dich mit den Oberschenkeln wieder hoch. Das belastet die Knie stark: Fang mit wenig Weg an und hör auf, wenn sie wehtun.',
   'wall-sit':
@@ -83,6 +97,17 @@ export const howTo: HowTo = {
     'Stell das Polster knapp unter die Hüftknochen, damit du dich frei vorbeugen kannst. Senk den Oberkörper mit geradem Rücken und richte dich auf, bis du in einer Linie bist. Dort ist Schluss: Sich ins Hohlkreuz hochzuwerfen ist der häufigste Fehler.',
   superman:
     'Leg dich auf den Bauch, die Arme nach vorn gestreckt. Heb Arme, Brust und Beine ein wenig vom Boden, halte kurz und leg sie wieder ab. Schau zum Boden, statt den Kopf in den Nacken zu werfen; klein und langsam reicht.',
+  // Legs: bridges
+  'straight-bridge':
+    'Setz dich mit gestreckten Beinen hin, die Hände flach neben der Hüfte am Boden, die Arme gestreckt. Drück die Hüfte hoch, bis der Körper von den Schultern bis zu den Fersen eine Linie bildet, Brust raus, halte kurz und senk sie langsam ab. Meist hängt die Hüfte durch: Spann den Po an oder beug am Anfang die Knie etwas.',
+  'incline-bridge':
+    'Setz dich vor eine stabile Bank oder ein Sofa, die Füße flach, und lehn dich zurück, bis Kopf und Handflächen aufliegen, die Finger zu dir. Drück die Hüfte hoch und streck die Arme, bis der Kopf frei ist und der Rücken einen gleichmäßigen Bogen macht, dann langsam runter. Bieg den ganzen Rücken, nicht nur unten; zwickt es, nimm etwas Höheres.',
+  bridge:
+    'Leg dich auf den Rücken, die Füße flach nah am Po, die Hände flach neben dem Kopf, die Finger Richtung Füße. Drück dich mit Armen und Beinen hoch, bis die Arme gestreckt sind und der Körper einen gleichmäßigen Bogen macht, dann langsam runter, Kinn zur Brust. Der Nacken trägt nie Gewicht; lass es, wenn Rücken oder Nacken wehtut.',
+  'wall-walk-bridge':
+    'Steh eine Armlänge vor einer Wand, den Rücken zu ihr, die Füße schulterbreit. Schieb die Hüfte vor, bieg dich zurück und lauf mit den Händen in kleinen Schritten die Wand runter, bis sie in der Brücke am Boden sind, dann wieder hoch. Atme weiter und lass dir Zeit; fang erst an, wenn volle Brücken mit gestreckten Armen leichtfallen, und nie in Socken.',
+  'stand-to-stand-bridge':
+    'Steh schulterbreit, die Arme über dem Kopf, und schieb die Hüfte vor. Bieg dich langsam zurück, bis die Hände mit gestreckten Armen sanft in der Brücke landen, dann verlagere das Gewicht über die Füße und komm hoch, erst die Hüfte, zuletzt der Kopf. Lass dich nie fallen: Übe an der Wand, bis das leichtfällt, und nimm eine Matte.',
   'nordic-curl':
     'Knie dich auf etwas Weiches; jemand oder etwas Schweres hält die Fersen fest. Lass den gestreckten Körper so langsam wie möglich nach vorn sinken, die Hände bereit zum Abfangen, und zieh dich mit der Rückseite der Oberschenkel wieder hoch. Fang nur mit dem Ablassen an, 2 oder 3 Sätze zu 3 bis 5: Zu viel auf einmal kann den Muskel zerren.',
   'negative-nordic-curl':
