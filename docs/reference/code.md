@@ -20,7 +20,8 @@ them (units, language & format, adding a theme, the tests).
   - `training/skills/`: the skills one can follow (see How it counts). `skills.ts`, their steps, targets and needs, plain
     data, each skill in its group; `graph.ts`, which step comes before and after which, and its level, and the tree of
     the skills (`buildsOn`, `opens`, `treeOf`); `sessions.ts`, how a target judges a
-    person's sessions (which sets count, when two are in a row); on top of it `standing.ts`, what the Training day says of
+    person's sessions (which sets count, when two are in a row); on top of it `reached.ts`, whether a goal
+    or a need was reached, also by something harder; `standing.ts`, what the Training day says of
     a step (`daySkill`) and the reps of a new one (`plannedReps`), and `answers.ts`, a skill as the API answers it
     (`skillSummary`, `skillDetail`, and `exercisesOf`, the exercises to read for it), with the types of the answers;
   - `training/week.ts`: what a set counts for a muscle group (`shareOf`) and a week's sets per group, done and still

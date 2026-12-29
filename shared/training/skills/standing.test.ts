@@ -509,6 +509,7 @@ describe('a target of one rep, or of a few', () => {
   const session = (...amounts: number[]): StepSession => ({
     date: '2026-10-05',
     amounts,
+    loaded: [],
     best: Math.max(0, ...amounts),
     sets: amounts.length,
     cutShort: false,

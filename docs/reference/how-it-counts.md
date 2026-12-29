@@ -332,9 +332,7 @@
     - An exercise a holiday keeps apart goes by the sessions kept apart, any other by the rest, as Last time does.
   - **The states of the steps** (`answers.ts`), the first that applies. Here the target's amount alone counts, and the
     plan says nothing of the number of sets (two at 15 s reach the tuck's, however many are planned):
-    - *reached*: two sessions in a row at some time; the goal: as a need is met (below), by one session, a milestone of as
-      many reps or seconds without help, or something harder. So who logs only weighted pull-ups has reached the pull-up,
-      with every step before it passed, and no page calls it done as a need and open as a goal;
+    - *reached*: two sessions in a row at some time; the goal: as a need is, by the one rule below, once;
     - *training*: in the usual plan in force tomorrow; only when none of the skill's steps is, done in the last 21 days;
     - *passed*: a step after it is reached, in training or was ever done (the straddle passes both tucks, not the one leg);
     - *open*.
@@ -342,15 +340,26 @@
       training and passes nothing. So 1 s of a front lever for fun leaves a beginner at the tuck. With nothing noted, a
       day with a set done counts.
     - Steps never done hold nobody up: pull-ups 8, 8, 8 without a dead hang ever reach the goal, 5, 4, 4 stand at it (step 4
-      of 4), with all before it passed.
+      of 4), with all before it passed. So does who trains only something harder than the goal, but too little to reach it:
+      weighted pull-ups 3, 3, 3 stand at the pull-up, still open. More than a try is enough (a third of the goal's
+      amount, or of the harder one's own as a step), without help; one that logs no amounts counts.
   - **The step you are on** is the last one in training, also when it is reached already: you are on it until you move,
     and after going back you are on the easier one, though the harder one was done last week. Training none, it is the one
     after the furthest reached or passed (of two the one done last, else the first), the goal once that is reached, or
     the first step. After a year's break from the straddle that is the straddle.
-  - **A need is met** by one session that reached it, by a milestone of its amount, or by a harder exercise done with one
-    rep or second and without help: one later in its family (see Variations), or a later step of a skill it is a step of.
-    One weighted pull-up meets pull-up 1 × 8, noted as a weighted pull-up or as a pull-up with kg; a weighted pull-up
-    without kg is no harder one.
+  - **A goal is reached and a need is met** by one rule (`reached.ts`), so no page calls an exercise done as a need and open
+    as a goal. A target, sets of an amount of an exercise, is reached by any of these, however long ago:
+    1. the exercise itself: one session that reaches it, or a milestone of as many reps or seconds without help;
+    2. something harder with half of the amount, rounded up, in as many sets of one session (by the rule of enough sets
+       above), without help, or a milestone of that half. Harder is one later in its family (see Variations), a later
+       step of its skill, and the exercise itself with kg added. A weighted variation is harder only with kg. So 3 × 8
+       pull-ups are reached by 4, 4, 4 with kg, noted as weighted pull-ups or as pull-ups, and 3 × 8 dips by weighted
+       dips; a single rep with 2.5 kg reaches nothing. A set with either half as much and kg or the whole amount without
+       counts: dips 8, then 4, 4 with 20 kg. Where the harder one counts seconds and this one reps, or the other way round,
+       half of what it asks for as a step stands in: dips 4, 4, 4 for a support hold of 3 × 15 s;
+    3. a skill that is itself reached and asks for at least as much of the exercise first, for itself or for one of its
+       steps, and so on up the tree. A muscle-up (pull-up 1 × 10, dip 1 × 10) says that pull-up 3 × 8 and dip 3 × 8 are
+       reached, a free handstand that the wall handstand is; a back lever (pull-up 1 × 5) says nothing of pull-up 3 × 8.
   - **Not judged** (`tracked: false`): your exercise logs only its sets or boulders, or counts reps where the library
     counts seconds. It stands at nothing and is reached by no session, but is in training and passes steps like others.
     Several of your exercises linked to one step count together by date, archived ones too; the one to go on with is a

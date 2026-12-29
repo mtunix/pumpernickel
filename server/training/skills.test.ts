@@ -183,6 +183,16 @@ describe('how far one is', () => {
     expect(await stepIn(call, advanced)).toMatchObject({ state: 'open', best: null })
   })
 
+  test('only a muscle-up: the pull-up and the dip are reached, asked for alone as among all', async () => {
+    const { call } = await setUp()
+    const own = await addFromLibrary(call, 'bar-muscle-up')
+    await logSets(call, '2026-11-20', own['bar-muscle-up'], [1])
+    const doneIn = async () => (await list(call)).filter(({ done }) => done).map(({ id }) => id)
+    expect(await doneIn()).toEqual(['dip', 'pull-up', 'muscle-up'])
+    for (const id of await doneIn()) expect((await call('get', `/api/skills/${id}`)).body).toMatchObject({ id, done: true })
+    expect((await call('get', '/api/skills/push-up')).body).toMatchObject({ done: false, step: 'wall-push-up' })
+  })
+
   test('the plan in force tomorrow: one that starts then counts already', async () => {
     const { call } = await setUp()
     const own = await addFromLibrary(call, tuck, advanced)

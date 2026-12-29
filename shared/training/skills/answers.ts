@@ -1,27 +1,21 @@
 // A skill as the API answers it (docs/reference/how-it-counts.md, "Skills"): how far a person is, worked out each time
 // from what they logged and plan, so nothing of it is stored but which skills they follow. Pure: the server reads the
 // rows (of exercisesOf) and calls skillSummary or skillDetail. Here the target alone counts, never the planned range.
-import { families } from '../library/families.ts'
-import type { SetValues } from '../rules.ts'
-import { type StarterExercise, starterExercises } from '../starter/exercises.ts'
-import type { StallSession } from '../stall.ts'
-import { laterThan, levelOf, levelsOf, nextOf, stepOf } from './graph.ts'
+import { laterThan, levelOf, levelsOf, nextOf } from './graph.ts'
+import { exercisesFor, goalOf, type KnownExercise, needsOf, reachedOn, trainedHarder } from './reached.ts'
 import {
   countedFor,
   countsAlike,
-  isHelped,
   isSoonAfter,
   isOnlyTry,
   isTracked,
   reachedInARow,
-  reaches,
   setsAsked,
   stepSessions,
-  type JudgedExercise,
   type StepExercise,
   type StepSession,
 } from './sessions.ts'
-import type { Need, Skill, SkillStep, Target } from './skills.ts'
+import type { Skill, SkillStep, Target } from './skills.ts'
 
 export type StepState = 'reached' | 'training' | 'passed' | 'open'
 
@@ -73,10 +67,8 @@ export type PreviewDay = { plan: string | null; weekday: number; sets: string; r
  * One of the person's exercises linked to the library, archived ones too, with what was logged of it up to the day
  * asked: its sessions (as the stall takes them), its milestones, and every date with a set done, noted or not.
  */
-export type OwnExercise = JudgedExercise & {
+export type OwnExercise = KnownExercise & {
   archived: boolean
-  sessions: readonly StallSession[]
-  milestones: readonly (Pick<SetValues, 'reps' | 'weightKg'> & { date: string })[]
   doneOn: readonly string[]
 }
 
@@ -88,13 +80,9 @@ export type SkillInputs = {
   on: string
 }
 
-/** The library exercises an answer about a skill goes by: its steps, the needs, and what is harder than these or its goal. */
+/** The library exercises an answer about a skill goes by: its steps, and all that can say its goal or a need is reached. */
 export const exercisesOf = (skill: Skill): string[] => [
-  ...new Set([
-    ...skill.steps.map(({ exercise }) => exercise),
-    ...harderThan(skill.goal),
-    ...needsOf(skill).flatMap(({ exercise }) => [exercise, ...harderThan(exercise)]),
-  ]),
+  ...new Set([...skill.steps.map(({ exercise }) => exercise), ...[goalOf(skill), ...needsOf(skill)].flatMap(exercisesFor)]),
 ]
 
 export const skillSummary = (skill: Skill, inputs: SkillInputs) => summaryOf(skill, placedSteps(skill, inputs), inputs.followed)
@@ -103,7 +91,7 @@ export function skillDetail(skill: Skill, inputs: SkillInputs): SkillDetail {
   const steps = placedSteps(skill, inputs)
   return {
     ...summaryOf(skill, steps, inputs.followed),
-    needs: needsOf(skill).map((need) => ({ ...need, met: isMet(need, inputs.own) })),
+    needs: needsOf(skill).map((need) => ({ ...need, met: reachedOn(need, inputs.own) !== null })),
     steps: steps.map(({ exercise, target, level, state, inUse, planned, sessions }) => ({
       exercise,
       target,
@@ -164,7 +152,7 @@ function placedSteps(skill: Skill, { own, planned, on }: SkillInputs): PlacedSte
         .flatMap((exercise) => doneFor(exercise, step.target))
         .sort()
         .at(-1),
-      isReached: step.exercise === skill.goal ? isMet(step, own) : isReachedTwice(step.target, sessions),
+      isReached: step.exercise === skill.goal ? reachedOn(step, own) !== null : isReachedTwice(step.target, sessions),
     }
   })
   // Planned is what one trains; what was logged says so only for someone who plans none of the steps: a week after
@@ -176,6 +164,7 @@ function placedSteps(skill: Skill, { own, planned, on }: SkillInputs): PlacedSte
   const begun = new Set<string>(
     steps.filter(({ exercise, isReached, lastDone }) => isReached || lastDone || training.has(exercise)).map(({ exercise }) => exercise),
   )
+  if (trainedHarder(goalOf(skill), own)) begun.add(skill.goal) // (too little of it to reach the goal, but the steps are behind them)
   return steps.map(({ isReached, ...step }) => {
     const isTraining = training.has(step.exercise)
     const isPassed = laterThan(skill, step.exercise).some((id) => begun.has(id))
@@ -211,55 +200,6 @@ function doneFor(exercise: OwnExercise, target: Target) {
 function isReachedTwice(target: Target, sessions: StepSession[]) {
   const counted = countedFor(target, sessions)
   return counted.some((session, i) => i > 0 && reachedInARow(counted[i - 1], session, target))
-}
-
-/** Reached in one session, or as a milestone entered by hand. */
-const isReachedOnce = (target: Target, own: readonly OwnExercise[]) =>
-  stepSessions(own).some((session) => reaches(session, target)) ||
-  own.some(
-    (exercise) =>
-      countsAlike(exercise) &&
-      exercise.milestones.some((milestone) => (milestone.reps ?? 0) >= target.amount && !isHelped({ ...milestone, bands: null }, exercise)),
-  )
-
-/** The needs of a skill, then those of its steps. */
-const needsOf = (skill: Skill): (Need & { before: string | null })[] => [
-  ...skill.needs.map((need) => ({ ...need, before: null })),
-  ...skill.steps.flatMap(({ exercise, needs = [] }) => needs.map((need) => ({ ...need, before: exercise }))),
-]
-
-/** The harder exercises than one: later in its family, and the later steps of a skill it is a step of. */
-function harderThan(exercise: string): string[] {
-  const family: string[] = families.find((ids: string[]) => ids.includes(exercise)) ?? []
-  const skill = stepOf(exercise)?.skill
-  return [...new Set([...family.slice(family.indexOf(exercise) + 1), ...(skill ? laterThan(skill, exercise) : [])])]
-}
-
-const library = new Map<string, StarterExercise>(starterExercises.map((exercise) => [exercise.id, exercise]))
-/** Whether kg are what an exercise is about (weighted pull-ups). */
-const takesWeight = (id: string) => !!library.get(id)?.needs.includes('added-weight')
-
-/**
- * Whether a need is met, and by the same rule a skill's goal is reached: in one session, or something harder done with a
- * rep (or second) or more and without help. The weighted variation is harder only with kg, and so is the exercise itself
- * with kg where there is one.
- */
-function isMet({ exercise, target }: Need, own: readonly OwnExercise[]) {
-  const harder = harderThan(exercise)
-  const withKg = harder.some(takesWeight) ? [exercise, ...harder.filter(takesWeight)] : []
-  return (
-    isReachedOnce(
-      target,
-      own.filter(({ libraryId }) => libraryId === exercise),
-    ) ||
-    own.some((other) => {
-      const id = other.libraryId ?? ''
-      const needsKg = withKg.includes(id)
-      if (!needsKg && !harder.includes(id)) return false
-      const sets = [...other.sessions.flatMap(({ sets }) => sets), ...other.milestones.map((milestone) => ({ ...milestone, bands: null }))]
-      return sets.some((set) => (set.reps ?? 0) >= 1 && !isHelped(set, other) && (!needsKg || (set.weightKg ?? 0) > 0))
-    })
-  )
 }
 
 /** The share of a target a session came to: the mean of its best sets without help, as many as asked, missing ones 0. */

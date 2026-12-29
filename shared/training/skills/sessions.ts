@@ -15,6 +15,8 @@ export type StepSession = {
   date: string
   /** The reps or seconds of the sets done without help, as logged. */
   amounts: number[]
+  /** Which of these had kg added. */
+  loaded: boolean[]
   /** Those of the best set, helped or not. */
   best: number
   /** How many sets noted them, helped or not. */
@@ -29,8 +31,11 @@ export type StepExercise = Pick<JudgedExercise, 'id' | 'libraryId' | 'track' | '
 
 const measures = new Map<string, string>(starterExercises.map(({ id, measure = 'reps' }) => [id, measure]))
 
+/** What a library exercise counts. */
+export const measureOf = (libraryId: string) => measures.get(libraryId)
+
 /** Whether what an exercise counts is what its library exercise does, so an amount means the same. */
-export const countsAlike = ({ libraryId, measure }: StepExercise) => measures.get(libraryId ?? '') === measure
+export const countsAlike = ({ libraryId, measure }: StepExercise) => measureOf(libraryId ?? '') === measure
 
 /** Whether an exercise's sessions can be held against a target: it notes an amount per set, and the library's. */
 export const isTracked = (exercise: StepExercise) => isRanked(exercise.track) && countsAlike(exercise)
@@ -57,10 +62,12 @@ export function stepSessions(own: readonly (JudgedExercise & { sessions: readonl
     for (const { date, sets, setting, cutShort = false } of sessions) {
       const counted = sets.filter((set) => set.reps !== null)
       if (!counted.length) continue
+      const unhelped = counted.filter((set) => !isHelped(set, exercise))
       const that = byDate.get(date)
       byDate.set(date, {
         date,
-        amounts: [...(that?.amounts ?? []), ...counted.filter((set) => !isHelped(set, exercise)).map((set) => set.reps!)],
+        amounts: [...(that?.amounts ?? []), ...unhelped.map((set) => set.reps!)],
+        loaded: [...(that?.loaded ?? []), ...unhelped.map(({ weightKg }) => (weightKg ?? 0) > 0)],
         best: Math.max(that?.best ?? 0, ...counted.map((set) => set.reps!)),
         sets: (that?.sets ?? 0) + counted.length,
         cutShort: cutShort && (that?.cutShort ?? true), // swapped halfway for the other: not cut short together
