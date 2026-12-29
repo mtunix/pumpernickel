@@ -9,8 +9,12 @@ import { bridges } from './moves/bridges.ts'
 import { legs } from './moves/legs.ts'
 import { pushes } from './moves/pushes.ts'
 import { pushups } from './moves/pushups.ts'
+import { supports } from './moves/supports.ts'
+import { ringPushups } from './moves/ringpushups.ts'
 import { presses } from './moves/presses.ts'
 import { handstands } from './moves/handstands.ts'
+import { balances } from './moves/balances.ts'
+import { planches } from './moves/planches.ts'
 import { raises } from './moves/raises.ts'
 import { arms } from './moves/arms.ts'
 import { rows } from './moves/rows.ts'
@@ -30,8 +34,12 @@ export const moves: Record<string, Move> = {
   ...legs,
   ...pushes,
   ...pushups,
+  ...supports,
+  ...ringPushups,
   ...presses,
   ...handstands,
+  ...balances,
+  ...planches,
   ...raises,
   ...arms,
   ...rows,

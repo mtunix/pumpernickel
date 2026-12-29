@@ -43,7 +43,7 @@ const planted = (x: number, z: number, y = wristUp, turned = 0): Pick<Pose, 'gri
 
 const [barHeight, barsApart] = [1.08, 0.27]
 /** Two level bars to stand between, their middle at x = 0. */
-function dipBars(height: number, apart: number): Gear[] {
+export function dipBars(height: number, apart: number): Gear[] {
   const parts: Gear[] = [box('bars', [-0.36, 0.02, 0], [0.025, 0.02, apart])]
   for (const s of both) {
     parts.push(rod('bars', [-0.42, height, s * apart], [0.52, height, s * apart], 0.019), box('bars', [0.05, 0.02, s * apart], [0.5, 0.02, 0.025]))

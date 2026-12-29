@@ -169,23 +169,41 @@ export const howTo: HowTo = {
   'machine-fly':
     'Stell den Sitz so ein, dass die Hände auf Brusthöhe sind, und lass den Rücken am Polster. Führ die Griffe vor der Brust zusammen, halte kurz und öffne langsam. Geh nur so weit auf, wie es den Schultern guttut.',
   'incline-push-up':
-    'Stütz die Hände auf einen Tisch, eine Bank oder an eine Wand, der Körper bildet eine Linie. Senk die Brust zur Kante und drück dich hoch. Je höher die Hände, desto leichter; worauf du dich stützt, darf nicht wegrutschen.',
+    'Stütz die Hände auf einen Tisch oder eine Bank, der Körper bildet eine Linie. Senk die Brust zur Kante und drück dich hoch. Je höher die Hände, desto leichter; worauf du dich stützt, darf nicht wegrutschen.',
   'knee-push-up':
     'Knie dich hin, die Hände etwas breiter als die Schultern, vom Kopf bis zu den Knien eine Linie. Senk die Brust bis knapp über den Boden und drück dich hoch. Der häufigste Fehler ist, den Po oben zu lassen.',
+  'wall-push-up':
+    'Stell dich eine Armlänge vor eine Wand, die Hände auf Brusthöhe daran, etwas breiter als die Schultern, der Körper bildet eine Linie. Beug die Ellbogen, bis das Gesicht knapp vor der Wand ist, und drück dich zurück, bis die Arme gestreckt sind. Meist hängt die Hüfte nach vorn durch; je weiter weg die Füße, desto schwerer.',
   'decline-push-up':
     'Stell die Füße auf einen Stuhl oder eine Stufe, die Hände auf den Boden, der Körper bildet eine Linie. Senk dich ab, bis das Gesicht knapp über dem Boden ist, und drück dich hoch. Mit hohen Füßen hängt der untere Rücken leicht durch: Spann den Bauch an.',
   'narrow-push-up':
     'Geh in die Liegestützposition, die Hände unter der Brust und enger als die Schultern. Senk dich mit den Ellbogen am Körper entlang ab und drück dich hoch. Mögen deine Handgelenke es nicht, wenn sich die Hände berühren, setz sie etwas weiter auseinander.',
   'archer-push-up':
     'Geh in die Liegestützposition, die Hände weit auseinander, die Finger nach außen. Senk dich zu einer Hand ab, während der andere Arm gestreckt wird, und drück dich zurück in die Mitte. Der gestreckte Arm hilft nur wenig, die Hüfte bleibt gerade. Wiederholungen zählen pro Seite.',
+  'incline-one-arm-push-up':
+    'Stütz eine Hand unter der Brust auf einen stabilen Tisch oder eine Bank, die andere auf dem Rücken, die Füße breit, der Körper bildet eine Linie. Senk die Brust mit dem Ellbogen nah am Körper zur Kante und drück dich hoch. Dreht sich die Hüfte weg, nimm etwas Höheres und geh über die Wochen tiefer; es darf nicht wegrutschen. Wiederholungen zählen pro Arm.',
   'one-arm-push-up':
     'Geh in die Liegestützposition, die Füße breit, eine Hand unter der Brust, die andere auf dem Rücken. Senk dich mit dem Ellbogen nah am Körper ab und drück dich hoch. Dreht sich der Körper weg, ist es noch zu schwer: Fang mit der Hand auf einem Tisch an. Wiederholungen zählen pro Arm.',
   'band-push-up':
     'Leg das Band über den oberen Rücken und halte die Enden unter den Handflächen fest. Senk dich ab wie beim Liegestütz und drück dich gegen den Zug hoch. Prüf vor der ersten Wiederholung, ob beide Enden fest unter den Händen liegen.',
+  'ring-push-up':
+    'Häng die Ringe knapp über den Boden und geh auf ihnen in die Liegestützposition, die Arme gestreckt, der Körper in einer Linie. Senk dich ab, bis die Hände neben der Brust sind, die Ringe nah am Körper, und drück dich hoch. Oft driften die Ringe nach außen: Kannst du sie nicht halten, häng sie höher, dann ist es leichter.',
+  'rto-push-up':
+    'Geh auf tief hängenden Ringen in die Liegestützposition und dreh sie aus, bis die Handflächen nach vorn zeigen, die Arme gestreckt. Senk dich ab, bis die Hände neben der Brust sind, drück dich hoch und dreh die Ringe oben wieder ganz aus. Streck die Ellbogen dort ganz durch; fang mit wenigen Wiederholungen an und hör auf, wenn sie wehtun.',
+  'pseudo-planche-push-up':
+    'Geh in die Liegestützposition, die Hände neben der Taille, die Finger etwas nach außen, und lehn dich vor, bis die Schultern deutlich vor den Händen sind. Senk die Brust bis knapp über den Boden, ohne die Vorlage zu verlieren, und drück dich hoch. Viele weichen dabei nach hinten aus; wärm die Handgelenke auf und hör auf, wenn sie wehtun.',
   'ring-dip':
     'Stütz dich mit gestreckten Armen auf die Ringe, nah am Körper, und warte, bis nichts mehr wackelt. Senk dich ab, bis die Oberarme etwa waagerecht sind, drück dich hoch und dreh die Ringe leicht nach außen. Fang damit an, wenn Dips am Barren leichtfallen, und häng die Ringe so tief, dass du die Füße abstellen kannst.',
   'negative-dip':
     'Steig oder spring in den Stütz mit gestreckten Armen, die Schultern tief. Senk dich so langsam wie möglich ab, etwa 3 bis 5 Sekunden, und steig wieder hoch. Hör auf, wenn die Oberarme etwa waagerecht sind: Tiefer zu gehen belastet die Schultern.',
+  'straight-bar-dip':
+    'Spring in den Stütz auf einer Stange, am besten einer niedrigen, die Arme gestreckt, die Stange an der Hüfte, die Hände etwas breiter als die Schultern. Lehn dich vor und senk dich ab, die Ellbogen nach hinten, bis die Stange die untere Brust berührt, dann drück dich hoch. Bleib nah an der Stange; kippst du darüber, lass die Beine etwas vor ihr hängen.',
+  'support-hold':
+    'Steig oder spring in den Stütz und halte dich mit gestreckten Armen auf den Holmen, die Hände neben der Hüfte, die Beine hängen. Drück die Schultern von den Ohren weg, die Ellbogen ganz gestreckt, und atme weiter. Der häufigste Fehler ist, zwischen die Schultern zu sinken: Steig ab, wenn du nicht mehr oben bleibst.',
+  'ring-support-hold':
+    'Häng die Ringe etwas über Hüfthöhe, steig in den Stütz und halte dich mit gestreckten Armen, die Ringe nah neben der Hüfte, die Handflächen zueinander. Drück die Schultern nach unten, die Ellbogen ganz gestreckt, und halte die Ringe ruhig. Driften sie nach außen oder zittern, setz die Zehen auf; fang mit wenigen Sekunden an.',
+  'rto-support-hold':
+    'Geh an den Ringen in den Support Hold, die Arme gestreckt, die Schultern tief. Dreh die Ringe aus, bis die Handflächen nach vorn zeigen, halte sie nah an der Hüfte, aber ohne Kontakt zum Körper. Beug nicht die Ellbogen, um weiter zu drehen; fang an, wenn du den normalen 30 Sekunden hältst, und hör auf, wenn die Ellbogen wehtun.',
   'bench-dip':
     'Stütz die Hände hinter dir auf die Kante einer Bank oder eines Stuhls, die Füße vor dir am Boden. Beug die Ellbogen gerade nach hinten bis etwa 90 Grad und drück dich hoch. Tiefer belastet es vorn die Schultern; bleib mit dem Rücken nah an der Bank.',
   'arnold-press':
@@ -200,10 +218,20 @@ export const howTo: HowTo = {
     'Schwing dich an einer Wand in den Handstand, die Hände etwas breiter als die Schultern, ein festes Kissen unter dem Kopf. Senk dich etwa 5 Sekunden lang ab, bis er leicht aufsetzt, und hol die Füße runter, statt dich hochzudrücken. Lass dich nie auf den Kopf fallen: Fang erst an, wenn du den Handstand 30 Sekunden hältst, und hör auf, wenn du nicht mehr bremsen kannst.',
   'handstand-push-up':
     'Schwing dich an einer Wand in den Handstand, die Hände etwas breiter als die Schultern, der Bauch angespannt. Senk dich langsam ab, bis der Kopf leicht den Boden berührt, und drück dich hoch. Lass dich nie auf den Kopf fallen: Fang erst an, wenn Pike-Push-ups mit erhöhten Füßen leichtfallen und du den Handstand 30 Sekunden hältst, und leg ein festes Kissen hin.',
+  'deep-handstand-push-up':
+    'Setz die Hände schulterbreit auf zwei stabile Blöcke oder Boxen und lauf mit den Füßen die Wand hoch, bis die Brust zu ihr zeigt. Senk dich mit geradem Körper langsam ab, Ellbogen zur Wand, Kopf zwischen den Blöcken, bis die Schultern auf Handhöhe sind, und drück dich hoch. Fang an, wenn du 5 am Boden schaffst, auf niedrigen Blöcken, so tief es der Kopf zulässt.',
+  'freestanding-handstand-push-up':
+    'Halte einen freien Handstand, die Hände schulterbreit. Senk dich langsam ab, die Schultern wandern nach vorn, bis der Kopf sanft vor den Händen aufsetzt und mit ihnen ein Dreieck bildet, und drück dich zurück in den ruhigen Handstand. Fang an, wenn du ihn 30 Sekunden hältst und 5 an der Wand schaffst; dreh dich seitlich raus, statt auf den Kopf zu fallen.',
   'wall-walk':
     'Geh in die Liegestützposition, die Fußsohlen an einer Wand. Lauf mit den Füßen die Wand hoch und mit den Händen in kleinen Schritten auf sie zu, bis die Brust nah an der Wand ist, und genauso langsam wieder runter. Halte den Bauch fest, damit der Rücken nicht durchhängt, und kehr um, solange die Kraft noch für den Rückweg reicht.',
   'chest-to-wall-handstand':
     'Lauf wie beim Wall Walk die Wand hoch, bis die Hände etwa eine Handlänge vor ihr stehen und nur noch die Zehen sie berühren. Drück dich aus den Schultern vom Boden weg, der Körper in einer Linie, und atme weiter. Geh nicht ins Hohlkreuz; halte anfangs nur ein paar Sekunden und lauf zurück, bevor die Arme müde werden.',
+  'handstand-kick-up':
+    'Setz die Hände 15 bis 30 cm vor einer Wand schulterbreit auf, die Arme gestreckt, ein Fuß vor dem anderen. Schwing das hintere Bein hoch und drück dich mit dem vorderen so sanft ab, dass die Fersen die Wand nur antippen, halte kurz und komm mit einem Bein nach dem anderen runter. Lern zuerst den Ausstieg: eine Hand lösen, seitlich landen wie beim Radschlagen.',
+  'handstand-toe-pull':
+    'Lauf die Wand hoch in den Handstand mit dem Bauch zur Wand, die Hände etwa 20 cm davor, nur die Zehen berühren sie. Verlagere das Gewicht zu den Fingern, bis sich beide Füße lösen, halte 2 bis 3 Sekunden das Gleichgewicht, die Finger drücken in den Boden, und leg die Zehen wieder an. Stoß dich nicht ab; du solltest dich seitlich rausdrehen können.',
+  'freestanding-handstand':
+    'Schwing dich mit viel Platz sanft in den Handstand, die Hände schulterbreit, die Finger gespreizt, die Arme gestreckt. Drück den Boden weg, der Körper bildet eine Linie, und halte das Gleichgewicht mit den Händen: Kippst du Richtung Rücken, drücken die Finger, kippst du zurück, die Handballen. Lern vorher, dich seitlich rauszudrehen wie beim Radschlagen.',
   'dumbbell-front-raise':
     'Steh mit leichten Kurzhanteln vor den Oberschenkeln. Heb die Arme gerade nach vorn bis auf Schulterhöhe und senk sie langsam. Sich zurückzulehnen und Schwung zu holen ist der häufigste Fehler.',
   'cable-lateral-raise':
@@ -234,6 +262,19 @@ export const howTo: HowTo = {
     'Befestige das Band über Kopfhöhe und halte es mit den Ellbogen am Körper. Drück nach unten, bis die Arme gestreckt sind, und lass es langsam hochkommen. Die Ellbogen bleiben, wo sie sind; prüf vorher die Befestigung.',
   'bodyweight-triceps-extension':
     'Stütz die Hände auf eine Tischkante oder eine stabile Arbeitsplatte, geh zurück, der Körper bildet eine Linie. Beug nur die Ellbogen, bring die Stirn zu den Händen und streck die Arme wieder. Je tiefer die Kante, desto schwerer: Fang hoch an und prüf, dass nichts kippen kann.',
+  // Push: planches
+  'planche-lean':
+    'Geh mit gestreckten Armen in die Liegestützposition, die Finger nach vorn oder leicht nach außen. Lehn dich vor, bis die Schultern deutlich vor den Händen sind, drück den Boden weg, sodass der obere Rücken rund wird, und halte. Beugen sich die Ellbogen oder hängt die Hüfte, lehn dich weniger vor; hör auf, wenn Handgelenk oder Ellbogen wehtun.',
+  'frog-stand':
+    'Geh in die Hocke, setz die Hände schulterbreit flach auf und leg die Knie außen an die gebeugten Oberarme, knapp über den Ellbogen. Lehn dich vor, bis die Füße abheben, und halte das Gleichgewicht mit den Fingern. Schau ein Stück vor den Händen auf den Boden und leg dort ein Kissen hin: Wenn du kippst, dann aufs Gesicht.',
+  'tuck-planche':
+    'Geh in die Hocke, die Hände schulterbreit am Boden oder auf zwei stabilen Stützen, die Arme gestreckt. Lehn dich vor, bis die Füße abheben, die Knie an der Brust, aber nicht auf den Armen, die Hüfte so hoch wie die Schultern, und halte. Lass die Ellbogen gestreckt; fang mit wenigen Sekunden an und hör auf, wenn Handgelenk oder Ellbogen wehtun.',
+  'advanced-tuck-planche':
+    'Mach in der Tuck Planche den Rücken flach und schieb die Knie von der Brust weg, bis die Oberschenkel senkrecht nach unten zeigen, die Unterschenkel nach hinten. Halte mit gestreckten Armen, die Hüfte auf Schulterhöhe, und lehn dich weiter vor. Sinkt sie oder wird der Rücken rund, geh zurück zum Tuck; hör auf, wenn Handgelenk oder Ellbogen wehtun.',
+  'straddle-planche':
+    'Lehn dich aus der Advanced Tuck Planche weiter vor und streck beide Beine waagerecht nach hinten, so weit gegrätscht, wie du kannst. Halte mit gestreckten Armen, der Körper von den Schultern bis zu den Zehen waagerecht. Grätsch anfangs weit, lass die Hüfte nicht sinken, fang mit 1 bis 2 Sekunden an und hör auf, wenn Handgelenk oder Ellbogen wehtun.',
+  planche:
+    'Lehn dich auf gestreckten Armen vor, bis der ganze Körper schwebt, von den Schultern bis zu den Zehen eine waagerechte Linie, die Beine geschlossen. Drück den Boden weg, Bauch und Po fest, und atme weiter. Schließ die Straddle Planche über Monate Stück für Stück, fang mit 1 bis 2 Sekunden an und hör auf, wenn ein Gelenk wehtut.',
   // Pull
   'barbell-row':
     'Greif die Stange knapp neben den Beinen und beug dich mit geradem Rücken und leicht gebeugten Knien vor. Zieh sie zum Bauch und senk sie kontrolliert ab. Der häufigste Fehler ist, sich mit jeder Wiederholung etwas mehr aufzurichten: Halte den Winkel.',

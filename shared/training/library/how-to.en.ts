@@ -174,23 +174,41 @@ export const howTo: HowTo = {
   'machine-fly':
     'Set the seat so your hands are at chest height and keep your back against the pad. Bring the handles together in front of your chest, hold briefly, and open slowly. Stop opening where your shoulders are still comfortable.',
   'incline-push-up':
-    'Put your hands on a table, a bench or a wall, body in one line. Lower your chest to the edge, then push up. The higher your hands, the easier it is; whatever you lean on must not slide away.',
+    'Put your hands on a table or a bench, body in one line. Lower your chest to the edge, then push up. The higher your hands, the easier it is; whatever you lean on must not slide away.',
   'knee-push-up':
     'Kneel with your hands a little wider than your shoulders, body in one line from head to knees. Lower your chest to just above the floor, then push up. Leaving the hips behind in the air is the usual mistake.',
+  'wall-push-up':
+    "Stand at arm's length from a wall and put your hands on it at chest height, a little wider than your shoulders, body in one line. Bend your elbows until your face is just in front of the wall, then push back to straight arms. Hips that sag forward are the usual mistake; the farther away your feet, the harder it gets.",
   'decline-push-up':
     'Put your feet on a chair or a step and your hands on the floor, body in one line. Lower until your face is just above the floor, then push up. With the feet higher the lower back sags easily: keep your stomach tight.',
   'narrow-push-up':
     "Take a push-up position with your hands under your chest, closer than your shoulders. Lower with your elbows along your body, then push up. If your wrists don't like the hands touching, set them a little wider.",
   'archer-push-up':
     'Take a push-up position with your hands far apart, fingers turned out. Lower towards one hand while the other arm goes straight, then push back to the middle. The straight arm should only help a little; keep your hips level. Reps count per side.',
+  'incline-one-arm-push-up':
+    'Put one hand on a sturdy table or bench under your chest, the other behind your back, feet wide apart, body in one line. Lower your chest to the edge with your elbow close to your body, then push up. If your hips turn away, take something higher and go lower over the weeks; it must not slide. Reps count per arm.',
   'one-arm-push-up':
     'Take a push-up position with your feet wide, one hand under your chest and the other behind your back. Lower with your elbow close to your body, then push up. Your body turns away if it is too hard: begin with the hand on a table. Reps count per arm.',
   'band-push-up':
     'Lay the band across your upper back and hold its ends under your palms. Lower as in a push-up, then push up against the pull. Check that both ends are firmly under your hands before the first rep.',
+  'ring-push-up':
+    "Hang the rings just above the floor and take a push-up position on them, arms straight, body in one line. Lower until your hands are beside your chest, the rings close to your body, then push up. Rings that drift outwards are the usual mistake: hang them higher if you can't keep them in, that makes it easier.",
+  'rto-push-up':
+    'Take a push-up position on low rings and turn them out until your palms face ahead, arms straight. Lower until your hands are beside your chest, then push up and turn the rings out fully again at the top. Bent elbows up there are the usual mistake: lock them, start with a few reps, and stop if your elbows hurt.',
+  'pseudo-planche-push-up':
+    'Take a push-up position with your hands beside your waist, fingers turned out a little, and lean forward until your shoulders are well ahead of your hands. Lower your chest to just above the floor without losing that lean, then push up. Drifting back on the way up is the usual mistake; warm up your wrists, and stop if they hurt.',
   'ring-dip':
     'Support yourself on the rings with straight arms, rings close to your body, and get steady first. Lower until your upper arms are about level, then press up and turn the rings out a little. Start once bar dips are easy, with the rings low enough to put your feet down.',
   'negative-dip':
     'Step or jump up to straight arms on the bars, shoulders down. Lower yourself as slowly as you can, about 3 to 5 seconds, then step up again. Stop when your upper arms are about level: going deeper strains the shoulders.',
+  'straight-bar-dip':
+    'Jump up onto a bar, preferably a low one, and support yourself on straight arms, the bar at your hips, hands a little wider than your shoulders. Lean forward and lower, elbows pointing back, until the bar touches your lower chest, then push up. Keep the bar close to you all the way; if you tip over it, let your legs hang slightly in front.',
+  'support-hold':
+    "Step or jump up onto the bars and hold yourself on straight arms, hands beside your hips, legs hanging down. Push your shoulders away from your ears, lock your elbows and keep breathing. Sinking down between your shoulders is the usual mistake: step off when you can't stay tall.",
+  'ring-support-hold':
+    'Hang the rings a little above hip height, step up and hold yourself on straight arms, the rings close beside your hips, palms facing each other. Push your shoulders down, lock your elbows and keep the rings still. If they drift outwards or shake, put your toes on the floor: start with a few seconds.',
+  'rto-support-hold':
+    'Go into a support hold on the rings, arms straight, shoulders down. Turn the rings out until your palms face forward, keep them close to your hips but off your body, and hold. Bending the elbows to turn further is the usual mistake: turn less, start once you hold the plain one for 30 seconds, and stop if your elbows hurt.',
   'bench-dip':
     'Put your hands on the edge of a bench or chair behind you, feet on the floor ahead. Bend your elbows straight back and lower until they are at about 90 degrees, then press up. Going deeper strains the front of the shoulders; keep your back close to the bench.',
   'arnold-press':
@@ -205,10 +223,20 @@ export const howTo: HowTo = {
     "Kick up into a handstand against a wall, hands a little wider than your shoulders, a firm cushion under your head. Lower yourself for about 5 seconds until it touches lightly, then bring your feet down instead of pressing up. Never drop onto your head: start once you can hold a handstand at the wall for 30 seconds, and stop when you can't slow the way down.",
   'handstand-push-up':
     'Kick up into a handstand against a wall, hands a little wider than your shoulders, stomach tight. Lower slowly until your head touches lightly, then press up. Never drop onto your head: start once elevated pike push-ups are easy and you can hold the handstand for 30 seconds, and put a firm cushion there.',
+  'deep-handstand-push-up':
+    "Put your hands on two sturdy boxes or blocks, shoulder width, and walk your feet up a wall until your chest faces it, body straight. Lower slowly, elbows pointing to the wall, head between the blocks, until your shoulders are at hand height, then press up. Start once you can do 5 on the floor, with low blocks that can't tip, as deep as your head allows.",
+  'freestanding-handstand-push-up':
+    'Hold a free handstand, hands shoulder width. Lower slowly, shoulders moving forward, until your head touches lightly in front of your hands, the three making a triangle, then press back up to a steady handstand. Start once you hold one for 30 seconds and can do 5 at the wall; turn out sideways rather than drop onto your head.',
   'wall-walk':
     "Start in a push-up position with the soles of your feet at a wall. Walk your feet up it and your hands towards it in small steps until your chest is near the wall, then walk back down just as slowly. Keep your stomach tight so that your back doesn't sag, and head back while you still have the strength for the way down.",
   'chest-to-wall-handstand':
     "Walk up a wall as in a wall walk, until your hands are about a hand's length from it and only your toes touch it. Push the floor away, shoulders up to your ears, body in one line, and keep breathing. Don't let your back arch; hold for only a few seconds at first, and walk down before your arms get tired.",
+  'handstand-kick-up':
+    'Put your hands on the floor 15 to 30 cm from a wall, shoulder width, arms straight, one foot ahead of the other. Swing the back leg up and push off with the front one, so softly that your heels only tap the wall, pause, and come down one leg at a time. First learn the way out: take one hand off and land sideways, as in a cartwheel.',
+  'handstand-toe-pull':
+    "Walk up a wall into a chest-to-wall handstand, hands about 20 cm from it, shoulders up to your ears, only your toes touching. Shift your weight towards your fingers until both feet come off, balance for 2 to 3 seconds, fingers pressing into the floor, then let the toes touch again. Don't push off with them; know how to turn out sideways.",
+  'freestanding-handstand':
+    'With space all around, kick up softly into a handstand, hands shoulder width, fingers spread, arms straight. Push the floor away, body in one line, and balance with your hands: fingers press when you tip towards your back, the heels of your hands when you tip the other way. Be able to turn out sideways first, as in a cartwheel.',
   'dumbbell-front-raise':
     'Stand with light dumbbells in front of your thighs. Raise your arms straight ahead up to shoulder height, then lower slowly. Leaning back to swing them up is the usual mistake.',
   'cable-lateral-raise':
@@ -239,6 +267,19 @@ export const howTo: HowTo = {
     'Fix the band above head height and hold it with your elbows at your sides. Push down until your arms are straight, then let it come up slowly. Keep the elbows where they are, and check the anchor first.',
   'bodyweight-triceps-extension':
     "Put your hands on the edge of a table or a sturdy counter, step back, body in one line. Bend only your elbows and bring your forehead towards your hands, then straighten your arms. The lower the edge, the harder: start high, and make sure it can't tip.",
+  // Push: planches
+  'planche-lean':
+    'Take a push-up position with straight arms, fingers pointing ahead or slightly out. Lean forward until your shoulders are well ahead of your hands, push the floor away so that your upper back rounds, and hold. Bent elbows and sagging hips are the usual mistakes: lean less; warm up your wrists, and stop if a wrist or an elbow hurts.',
+  'frog-stand':
+    'Squat down, put your hands flat on the floor shoulder width, and rest your knees against the outside of your bent upper arms, just above the elbows. Lean forward until your feet lift off, and balance with your fingers. Look at the floor a little ahead of your hands, and put a cushion there: if you tip over, it is onto your face.',
+  'tuck-planche':
+    'Squat with your hands on the floor or on two sturdy supports, shoulder width, arms straight. Lean forward until your feet lift off, knees drawn to your chest but not resting on your arms, hips as high as your shoulders, and hold. Bent elbows are the usual mistake: start with a few seconds, and stop if a wrist or an elbow hurts.',
+  'advanced-tuck-planche':
+    'From the tuck planche, flatten your back and move your knees away from your chest until your thighs point straight down, shins folded back. Hold with straight arms, hips level with your shoulders, and lean further forward to stay in balance. If your hips drop or your back rounds, go back to the tuck; stop if a wrist or an elbow hurts.',
+  'straddle-planche':
+    'From the advanced tuck planche, lean further forward and stretch both legs out behind you, level and as wide apart as you can. Hold with straight arms, body level from shoulders to toes. Hips that sag or bend are the usual mistake: the wider your legs, the easier it is; start with 1 or 2 seconds, and stop if a wrist or an elbow hurts.',
+  planche:
+    "Lean forward on straight arms until your whole body floats, one level line from shoulders to toes, legs together. Push the floor away, stomach and glutes tight, and keep breathing. Don't bend your arms or your hips: close a straddle planche bit by bit over months, start with 1 or 2 seconds, and stop if a wrist, an elbow or a shoulder hurts.",
   // Pull
   'barbell-row':
     'Hold the bar just outside your legs and lean forward with a straight back and slightly bent knees. Pull it to your stomach, then lower it with control. Standing up a little more with every rep is the usual mistake: hold the angle.',

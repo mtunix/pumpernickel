@@ -485,7 +485,7 @@ test('the skills: steps and needs with their names, in the language of the setti
     const { fetch, sent } = fakeFetch(({ method, url }) => {
       const path = url.slice(base.length)
       if (path === '/api/settings') return { body: { language } }
-      if (path === '/api/skills') return { body: [summary, { ...summary, id: 'planche', step: 'planche-lean' }] }
+      if (path === '/api/skills') return { body: [summary, { ...summary, id: 'maltese', step: 'maltese-lean' }] }
       return { body: method === 'POST' ? moved : detail }
     })
     const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
@@ -502,7 +502,7 @@ test('the skills: steps and needs with their names, in the language of the setti
   // (One only a newer server knows: by its ids.)
   expect(await ask('list_skills')).toEqual([
     front,
-    { ...front, id: 'planche', name: 'planche', straightArm: false, step: { libraryId: 'planche-lean', name: 'planche-lean' } },
+    { ...front, id: 'maltese', name: 'maltese', straightArm: false, step: { libraryId: 'maltese-lean', name: 'maltese-lean' } },
   ])
   expect(await ask('get_skill', { skillId: 'front-lever' })).toEqual({
     ...front,

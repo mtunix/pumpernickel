@@ -40,6 +40,18 @@ test.each([
   ['Brücke', 'glute-bridge'], // (as it always did: the full bridge is the "Volle Brücke")
   ['Wheel pose', 'bridge'],
   ['Bridge', undefined], // (a glute bridge or the full one)
+  ['Wandliegestütze', 'wall-push-up'],
+  ['RTO push-ups', 'rto-push-up'],
+  ['Deficit handstand push-ups', 'deep-handstand-push-up'],
+  ['Barrenstütz', 'dip'], // (as it always did)
+  ['Stützhalte', 'support-hold'],
+  ['Free handstand', 'freestanding-handstand'],
+  ['Freier Handstand', 'freestanding-handstand'],
+  ['Handstand', undefined], // (at the wall, facing it or not, or free)
+  ['Planche', 'planche'],
+  ['Stützwaage', 'planche'],
+  ['Tucked planche', 'tuck-planche'],
+  ['Planche push-up', undefined], // (neither the pseudo one nor a hold)
   ['Active hang', undefined], // (another exercise than the scapular pull-up)
   ['Assisted pull-up', undefined], // (by a band, or by a machine)
   ['Liegestuetz', undefined], // (only accents are dropped, not spelled out)
