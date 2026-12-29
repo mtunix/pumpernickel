@@ -4,7 +4,8 @@
 import { addDays } from '../../dates.ts'
 import { repRange, setRange } from '../rules.ts'
 import type { StallSession } from '../stall.ts'
-import { laterThan, nextOf, previousOf, stepOf } from './graph.ts'
+import { laterThan, nextOf, opens, previousOf, stepOf } from './graph.ts'
+import { exercisesFor, goalOf, type KnownExercise, reachedOn } from './reached.ts'
 import {
   amountReached,
   countedFor,
@@ -18,16 +19,18 @@ import {
   type JudgedExercise,
   type StepSession,
 } from './sessions.ts'
-import type { Target } from './skills.ts'
+import type { Skill, Target } from './skills.ts'
 
 /** How long after a failed move up a step asks for more than its target: half a year. */
 const failedDays = 182
 
 /**
  * An entry of the Training day as a step. to: the steps to go to (library ids), empty without a standing; upTo: the
- * reps or seconds to reach, more than the target's when the plan or a failed move asks for more.
+ * reps or seconds to reach, more than the target's when the plan or a failed move asks for more. goalReached: the
+ * skill's goal was, not long ago, by whatever says so (reached.ts): then no step leads anywhere. next: for the goal, the
+ * skills that build on this one and are not reached yet (ids); for any other step none.
  */
-export type DaySkill = { id: string; standing: 'ready' | 'once' | 'back' | null; to: string[]; upTo: number }
+export type DaySkill = { id: string; standing: 'ready' | 'once' | 'back' | null; to: string[]; upTo: number; goalReached: boolean; next: string[] }
 
 /** One of the person's exercises with what was logged of it: its sessions, and every date with a set done, noted or not. */
 export type LoggedExercise = JudgedExercise & { sessions: readonly StallSession[]; doneOn: readonly string[] }
@@ -36,13 +39,23 @@ export type LoggedExercise = JudgedExercise & { sessions: readonly StallSession[
 export type StepPlan = { startsOn: string; exercises: readonly string[] }
 
 /**
+ * The library exercises that daySkill goes by for a skill: its steps, what can say that its goal is reached, and with the
+ * goal on the day the same for the skills that build on it.
+ */
+export function dayExercisesOf(skill: Skill, onDay: readonly (string | null | undefined)[]): string[] {
+  const judged = [skill, ...(onDay.includes(skill.goal) ? opens(skill) : [])]
+  return [...new Set([...skill.steps.map(({ exercise }) => exercise), ...judged.flatMap((one) => exercisesFor(goalOf(one)))])]
+}
+
+/**
  * What an exercise's step stands at on a date; null when it is no step of a skill followed (their ids, unknown ones
  * passed over).
  * - sets, reps: as planned that day (empty: an extra);
  * - sessions: the exercise's before the date, oldest first, as the stall takes them;
  * - planned: the library exercises in the plan in force on the date or in the usual one from then on, on any weekday;
  * - plans: the usual plans by their start, at least up to the date: they part a stay at a step from tries;
- * - own: the person's exercises that are the steps right before and after this one (others are passed over).
+ * - own: the person's exercises that are the steps right before and after this one (others are passed over);
+ * - known: those that say whether a goal is reached (dayExercisesOf), with what was logged before the date.
  */
 export function daySkill(
   exercise: JudgedExercise,
@@ -55,6 +68,7 @@ export function daySkill(
     planned: readonly string[]
     plans: readonly StepPlan[]
     own: readonly LoggedExercise[]
+    known: readonly KnownExercise[]
   },
 ): DaySkill | null {
   const found = stepOf(exercise.libraryId ?? '')
@@ -70,12 +84,15 @@ export function daySkill(
   )
 
   const upTo = Math.max(step.target.amount, repRange(day.reps)?.max ?? 0, amountAfterFailing(step.target, sessions, failedStay(nextDays, stays), day.date))
-  const none: DaySkill = { id: skill.id, standing: null, to: [], upTo }
+  const reached = reachedOn(goalOf(skill), day.known)
+  const goalReached = reached !== null && isSoonAfter(day.date, reached)
+  const buildingOn = step.exercise === skill.goal ? opens(skill).filter((other) => reachedOn(goalOf(other), day.known) === null) : []
+  const none: DaySkill = { id: skill.id, standing: null, to: [], upTo, goalReached, next: buildingOn.map(({ id }) => id) }
   const asked: Target = { ...step.target, amount: upTo }
   const plannedSets = day.sets ? setRange(day.sets).min : 0
   const counted = countedFor(asked, sessions, plannedSets)
   const [last, before] = counted.toReversed()
-  if (!isTracked(exercise) || !last || !isSoonAfter(day.date, last.date)) return none
+  if (goalReached || !isTracked(exercise) || !last || !isSoonAfter(day.date, last.date)) return none
 
   const isPlanned = (steps: string[]) => steps.some((id) => day.planned.includes(id))
   if (next.length && reaches(last, asked, plannedSets)) {

@@ -16,7 +16,7 @@ import {
 import { skillOf } from '../../shared/training/skills/graph.ts'
 import type { JudgedExercise } from '../../shared/training/skills/sessions.ts'
 import { type Skill, skills } from '../../shared/training/skills/skills.ts'
-import { type DaySkill, daySkill } from '../../shared/training/skills/standing.ts'
+import { dayExercisesOf, type DaySkill, daySkill } from '../../shared/training/skills/standing.ts'
 import type { StallSession } from '../../shared/training/stall.ts'
 import { loadWeightLog, type WeightLog } from '../body/index.ts'
 import { groupBy, plainRows } from '../platform/orm-types.ts'
@@ -108,16 +108,18 @@ type StepEntry = { sets: string; reps: string; sessions: StallSession[]; apart: 
  * entry, null when it is no such step. Planned is what the plan in force on the date holds, a holiday's too, and the usual
  * plan then with every later one: what somebody moved to already is not offered again. Every usual plan is read, as they
  * say when a step was planned. What was logged of the steps is of the entry's kind, kept apart by a holiday or not, as its
- * sessions are. Read at once, and only the setting without any step.
+ * sessions are; a goal reached at home counts for one kept apart too. Read at once, and only the setting without any step.
  */
 export async function skillsOn(em: EntityManager, date: string, calendar: Calendar, weights: WeightLog, exercises: InferEntity<typeof Exercise>[]) {
   const followed = await followedSkills(em)
   const asked = skills.filter(({ id, steps }) => followed.includes(id) && steps.some((step) => exercises.some(({ libraryId }) => libraryId === step.exercise)))
   if (!asked.length) return () => null
 
-  const libraryIds = asked.flatMap(({ steps }) => steps.map((step) => step.exercise))
+  const onDay = exercises.map(({ libraryId }) => libraryId)
+  const libraryIds = [...new Set(asked.flatMap((skill) => dayExercisesOf(skill, onDay)))]
   const ownOf = await ownExercises(em, libraryIds, date, calendar.holidays, weights)
   const own = { usual: ownOf(false), apart: ownOf(true) }
+  const all = [...own.usual, ...own.apart]
   const libraryIdOf = new Map(own.usual.map(({ id, libraryId }) => [id, libraryId!]))
   const inForce = planIdIn(calendar, date)!
   const planId = { $in: [inForce, ...calendar.plans.map(({ id }) => id)] }
@@ -126,7 +128,7 @@ export async function skillsOn(em: EntityManager, date: string, calendar: Calend
   const planned = [inForce, ...usualPlansIn(calendar.plans, date).map(({ id }) => id)].flatMap(stepsIn)
   const plans = calendar.plans.map(({ id, startsOn }) => ({ startsOn, exercises: stepsIn(id) }))
   return (exercise: InferEntity<typeof Exercise>, { sets, reps, sessions, apart }: StepEntry): DaySkill | null =>
-    daySkill(judged(exercise), { date, sets, reps, sessions, followed, planned, plans, own: apart ? own.apart : own.usual })
+    daySkill(judged(exercise), { date, sets, reps, sessions, followed, planned, plans, own: apart ? own.apart : own.usual, known: apart ? all : own.usual })
 }
 
 /** Every skill there is, in order: followed or not, and the step the person is on. */

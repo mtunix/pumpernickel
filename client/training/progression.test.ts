@@ -370,6 +370,8 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
     standing,
     to: standing === 'back' ? ['tuck-front-lever'] : standing ? ['advanced-tuck-front-lever'] : [],
     upTo,
+    goalReached: false,
+    next: [],
   })
   type Entry = Parameters<typeof progressionHint>[0]
   const held = (reps: string, seconds: number[], step: DaySkill | undefined, more: Partial<Entry> = {}, rpe: number | null = null): Entry => ({
@@ -491,19 +493,20 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
     expect(last(1)?.text).toBe('This step’s target is 3\u00a0×\u00a05 per side: stay with it.')
   })
 
-  test('at a goal others build on: these next', () => {
-    const atGoal = (id: string, libraryId: string, reps: string, amounts: number[]) =>
-      progressionHint(held(reps, amounts, { ...skill(null, amounts[0]), id }), 'reps', 'amount', null, 'metric', [], false, undefined, null, {
-        exercise: libraryId,
-        date: '2026-11-27',
-      })
-    expect(atGoal('pull-up', 'pull-up', '5–8', [8, 8, 8])).toEqual({
+  test('at a goal: those that build on it and are not reached yet are next, as the server says', () => {
+    const atGoal = (next: string[] | undefined, amounts = [8, 8, 8]) => {
+      const { next: _, ...step } = skill(null, 8)
+      const day = held('5–8', amounts, { ...step, id: 'pull-up', ...(next && { next }) } as DaySkill)
+      return progressionHint(day, 'reps', 'amount', null, 'metric', [], false, undefined, null, { exercise: 'pull-up', date: '2026-11-27' })
+    }
+    expect(atGoal(['one-arm-pull-up', 'muscle-up', 'front-lever'])).toEqual({
       kind: 'stay',
       text: 'Goal reached: Pull-up. Next, for example: One-arm pull-up or Bar muscle-up.',
     })
-    expect(atGoal('handstand-push-up', 'handstand-push-up', '3–5', [5, 5, 5])?.text).toBe(
-      'Goal reached: Handstand push-up. Next: Freestanding handstand push-up.',
-    )
+    expect(atGoal(['front-lever'])?.text).toBe('Goal reached: Pull-up. Next: Front lever.')
+    expect(atGoal([])?.text).toBe('Goal reached: Pull-up. Keep it up.')
+    expect(atGoal(undefined)?.text).toBe('Goal reached: Pull-up. Keep it up.') // a day saved on the phone before the server said so
+    expect(atGoal([], [8])?.text).toBe('This step’s target is 3\u00a0×\u00a08: stay with it.')
     const texts = (language: 'en-GB' | 'de-DE') => {
       setLanguage(language)
       const { goalReached } = getT().sets.hint
@@ -516,7 +519,30 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
       'Ziel erreicht: A. Als Nächstes zum Beispiel: B or C.',
     ])
     setLanguage('en-GB')
-    expect(atGoal('pull-up', 'pull-up', '5–8', [8])?.text).toBe('This step’s target is 3\u00a0×\u00a08: stay with it.')
+  })
+
+  /** Three weeks of push-ups or so, planned as said. */
+  const inReps = (exercise: string, id: string, planned: [sets: string, reps: string], amounts: number[], more: Partial<DaySkill> = {}) => {
+    const top = Number(planned[1].split('–').at(-1))
+    const day = { ...held(planned[1], amounts, { ...skill(null, Math.max(8, top)), id, ...more }), sets: planned[0] }
+    return progressionHint(day, 'reps', 'amount', null, 'metric', [], false, 'Negative pull-up', null, { exercise, date: '2026-11-27' })?.text
+  }
+
+  test('reached by the sets planned, as the page has it: two of 10–20 push-ups are the goal of 3 × 8', () => {
+    const pushUps = (sets: string, amounts: number[]) => inReps('push-up', 'push-up', [sets, '10–20'], amounts)
+    const [reached, stay] = ['Goal reached: Push-up. Keep it up.', 'This step’s target is 3\u00a0×\u00a08: stay with it.']
+    expect([pushUps('2', [20, 20]), pushUps('2–3', [20, 20]), pushUps('3', [20, 20]), pushUps('3', [20, 20, 20])]).toEqual([reached, reached, stay, reached])
+    expect(pushUps('1', [20])).toBe(stay) // never fewer than two
+  })
+
+  test('a goal reached lately is not led back: an easier step has the hint of any exercise, the goal says it is reached', () => {
+    const warmUp = (goalReached: boolean) => inReps('scapular-pull-up', 'pull-up', ['3', '3–5'], [5, 5, 5], { goalReached })
+    expect(warmUp(false)).toBe('Every set reached 3–5 reps last time: now go up to 8, the target of this step.')
+    expect(warmUp(true)).toBe('Every set reached 3–5 reps last time: add weight or a harder variation, such as Negative pull-up.')
+    // Pull-ups 3 × 3–5 beside weighted ones that reached the goal.
+    const pullUps = (goalReached: boolean) => inReps('pull-up', 'pull-up', ['3', '3–5'], [5, 5, 5], { goalReached })
+    expect(pullUps(false)).toBe('Every set reached 3–5 reps last time: now go up to 8, the target of this step.')
+    expect(pullUps(true)).toBe('Goal reached: Pull-up. Keep it up.')
   })
 
   test('the target reached once: once more, also with one more set that wasn’t', () => {
@@ -532,7 +558,7 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
     ]
     const day = (standing: DaySkill['standing'], reps: number, band: number | null, rpe: number | null = null, upTo = 8): Entry => {
       const details = [1, 2, 3].map((setNumber) => ({ setNumber, reps, weightKg: null, easierReps: null, timedReps: null, bands: band ? [band] : null }))
-      return { ...entry('5–8', details, rpe), skill: { id: 'pull-up', standing, to: standing ? ['pull-up'] : [], upTo } }
+      return { ...entry('5–8', details, rpe), skill: { ...skill(standing, upTo), id: 'pull-up', to: standing ? ['pull-up'] : [] } }
     }
     const said = (...args: Parameters<typeof day>) =>
       progressionHint(day(...args), 'reps', 'bands', null, 'metric', ladder, true, undefined, null, { exercise: 'band-assisted-pull-up', date: '2026-11-27' })

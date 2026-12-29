@@ -83,8 +83,8 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> &
   // missing as stall is)
   lighterWeek?: { kg: number | null; over: boolean } | null
   // how it stands as a step of a skill followed (missing when it is none, on an extra added offline, and in a day saved
-  // on the phone before there were skills)
-  skill?: DaySkill
+  // on the phone before there were skills; whether its goal is reached and what is next: missing in one saved before that)
+  skill?: Omit<DaySkill, 'goalReached' | 'next'> & Partial<Pick<DaySkill, 'goalReached' | 'next'>>
 }
 
 /** How hard a day felt, session RPE 1–10: exerciseId 0 is all exercises without an effort of their own. */

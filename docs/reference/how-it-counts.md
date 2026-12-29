@@ -115,16 +115,19 @@
     too (an extra). With every set at the top, kg, bands and the setting go up as always. In a step that is done with bands
     (band-assisted pull-ups) weaker bands come before **ready** too, and in place of "do it without a band" stands the next step. Where a harder variation would be named,
     a step says the first of these that applies instead:
+    - the goal, reached last time by the rule of the page (enough sets of as much as the target asks for, by the sets
+      planned: push-ups 20, 20 of 2 × 10–20) or by anything in the last 21 days (`goalReached`) → "Goal reached: Front lever.
+      Keep it up.", or in place of the last the skills that build on it and are not reached yet (`next`), two at most: "Goal
+      reached: Wall handstand. Next: Handstand push-up.";
     - **once** → "do that once more, then the next step is yours";
     - below what is asked (`upTo`) → "now go up to 15 s, the target of this step"; when more than the target is asked, "now go
       up to 18 s before the next step";
     - with a setting that has no next step of its own (feet height without one), the way to a harder one in words, as always;
-    - the goal, its target reached last time → "Goal reached: Front lever. Keep it up", or in place of the last the skills that
-      build on it, two at most: "Goal reached: Wall handstand. Next: Handstand push-up";
     - the target reached, but 21 days ago or longer → "see if you can still do it" (before the setting's way);
     - else (the next step is planned already, or too few sets) → "This step's target is 3 × 15 s: stay with it".
 
-    Reached here means as many sets as the target asks for, all without help.
+    An easier step of a skill whose goal was reached in the last 21 days says none of this: it has the hint of any
+    exercise, as scapular pull-ups that warm up for weighted ones do.
 - **Stall** (`shared/training/stall.ts`, `stallOf`): 4 sessions in a row without progress. `GET /api/days/:date` sends
   it with each entry as `stall`, `{ sessions, since, hard, holding }` or null: how many in a row, the date of the last
   progress (or of the session the run started with), whether they were hard, RPE 9+ in at least half of them (a session
@@ -301,6 +304,10 @@
     - **back**: the last two sessions since the step is in the usual plan (below) were too hard, fewer than 21 days apart
       and the last fewer than 21 days ago: the advanced tuck (3 × 12 s) at 3, 3 then 3, 2. It leads to the step before, of
       several to those done before, or to all of them when none was. Never for the first step.
+    - None of these once the **goal is reached**, by the rule for goals and needs below, on a day fewer than 21 days ago
+      (a milestone's date counts too): who does scapular pull-ups to warm up for weighted pull-ups 5, 5, 5 is not sent on
+      to negatives, nor back after two bad days at the goal. Longer ago the steps lead again, as after a long break.
+      Of an exercise a holiday keeps apart, the goal may have been reached at home as well.
     - Else nothing. Also not back while any of the steps right before it is planned (back from the front lever with the
       one leg planned, though only the straddle was done before: there is an easier step in the plan already), and not
       ready or once while any later step is (a tuck kept to warm up for the straddle).
@@ -324,7 +331,9 @@
       of who moved up before reaching the target, nor at a harder setting than before the move.
     - A plan edited in place counts as if it had always been so, as everywhere: who takes the next step out of the plan it
       was in, instead of moving back, has only tried it. Moving by hand is always possible.
-    - `GET /api/days/:date` sends it as `skill: { id, standing, to, upTo }` with each entry whose exercise is linked to
+    - `GET /api/days/:date` sends it as `skill: { id, standing, to, upTo, goalReached, next }` (`goalReached`: the
+      goal is, as above; `next`: with the goal itself the ids of the skills that build on this one and were never reached
+      before the date, else empty) with each entry whose exercise is linked to
       such a step, an extra too (`skillsOn` in `server/training/skills.ts`); every other entry has no `skill`. Each
       exercise goes by its own sessions, also when two are one step.
     - Planned is what the plan in force on the date holds (a holiday's while on one), and also the usual plan then and

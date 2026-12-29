@@ -10,7 +10,7 @@ import { TrainingPage } from '../TrainingPage.tsx'
 
 const today = localToday()
 const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay() || 7
-const ready: DaySkill = { id: 'front-lever', standing: 'ready', to: ['advanced-tuck-front-lever'], upTo: 15 }
+const ready: DaySkill = { id: 'front-lever', standing: 'ready', to: ['advanced-tuck-front-lever'], upTo: 15, goalReached: false, next: [] }
 
 /** Training with the tuck planned today and tomorrow, last done two days ago, as the server answers it: with `skill`. */
 async function openTraining(skill: DaySkill | undefined, date = today) {

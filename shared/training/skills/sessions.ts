@@ -81,10 +81,10 @@ export function stepSessions(own: readonly (JudgedExercise & { sessions: readonl
  * How many sets of a session have to reach a target: as many as planned (the lower end, 0: not planned, or the plan
  * plays no part) or as were done, whichever is more, but at least 2 and never more than the target asks for.
  */
-export const setsAsked = (target: Target, session: StepSession, planned = 0) => Math.min(target.sets, Math.max(2, planned, session.sets))
+export const setsAsked = (target: Target, session: Pick<StepSession, 'sets'>, planned = 0) => Math.min(target.sets, Math.max(2, planned, session.sets))
 
 /** Whether a session reached a target: enough of its sets without help did. */
-export const reaches = (session: StepSession, target: Target, planned = 0) =>
+export const reaches = (session: Pick<StepSession, 'amounts' | 'sets'>, target: Target, planned = 0) =>
   session.amounts.filter((amount) => amount >= target.amount).length >= setsAsked(target, session, planned)
 
 /** What a session came to: the amount of the last of its best sets without help, as many as asked; 0 with too few of them. */

@@ -274,7 +274,7 @@ describe('on the Training day', () => {
 
   test('a step of a followed skill says how it stands, from the sessions before the day; nothing else changes', async () => {
     const { call, own } = await onTheTuck()
-    expect(await skillOn(call, next, own[tuck])).toEqual({ id: 'front-lever', standing: 'ready', to: [advanced], upTo: 15 })
+    expect(await skillOn(call, next, own[tuck])).toEqual({ id: 'front-lever', standing: 'ready', to: [advanced], upTo: 15, goalReached: false, next: [] })
     expect(await skillOn(call, '2026-12-03', own[tuck])).toMatchObject({ standing: 'once' })
     const followed = await dayOn(call, next)
     expect(followed.entries.find(({ exerciseId }) => exerciseId === own['push-up'])).not.toHaveProperty('skill')
@@ -291,6 +291,24 @@ describe('on the Training day', () => {
     expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: null, to: [], upTo: 20 })
     await call('put', `/api/days/2026-12-11/extras/${own[tuck]}`)
     expect(await skillOn(call, '2026-12-11', own[tuck])).toMatchObject({ standing: 'ready', upTo: 15 })
+  })
+
+  test('the goal reached by something else, not on the day: its easier steps lead nowhere, and the goal names what is left', async () => {
+    const { call } = await setUp()
+    await call('put', '/api/plans/1', { startsOn: '2026-11-02' })
+    const own = await addFromLibrary(call, 'scapular-pull-up', 'pull-up', 'weighted-pull-up', 'bar-muscle-up', 'back-lever')
+    await planOn(call, 4, own['scapular-pull-up'], { reps: '5–8' })
+    await planOn(call, 4, own['pull-up'], { reps: '5–8' })
+    await call('put', '/api/skills/pull-up/followed')
+    for (const date of ['2026-11-30', '2026-12-03']) await logSets(call, date, own['scapular-pull-up'], [8, 8, 8])
+    expect(await skillOn(call, next, own['scapular-pull-up'])).toMatchObject({ standing: null, goalReached: false }) // (the pull-up is planned)
+    await logSets(call, '2026-12-01', own['bar-muscle-up'], [1])
+    expect(await skillOn(call, next, own['scapular-pull-up'])).toMatchObject({ standing: null, goalReached: true, next: [] })
+    const left = (await skillOn(call, next, own['pull-up']))!.next
+    expect(left).toEqual(['one-arm-pull-up', 'ring-muscle-up', 'front-lever', 'back-lever', 'human-flag'])
+    await logSets(call, '2026-12-02', own['back-lever'], [5])
+    expect((await skillOn(call, next, own['pull-up']))!.next).toEqual(left.filter((id) => id !== 'back-lever'))
+    expect(await skillOn(call, '2026-12-24', own['scapular-pull-up'])).toMatchObject({ goalReached: false }) // 23 days later
   })
 
   test('nothing offers a step that is planned: on another day, from tomorrow on, or in the usual plan while on holiday', async () => {
@@ -357,12 +375,26 @@ describe('on the Training day', () => {
     expect(await skillOn(call, '2026-12-03', own[tuck])).toMatchObject({ standing: 'once' })
   })
 
+  test('a step a holiday keeps apart is not led back to a goal reached at home', async () => {
+    const { call } = await setUp()
+    await call('put', '/api/plans/1', { startsOn: '2026-11-02' })
+    const own = await addFromLibrary(call, 'scapular-pull-up', 'pull-up')
+    await planOn(call, 4, own['scapular-pull-up'], { reps: '5–8' })
+    await call('put', '/api/skills/pull-up/followed')
+    const holiday = (await call('post', '/api/holidays', { startsOn: '2026-12-02', endsOn: '2026-12-13' })).body as { id: number }
+    await call('put', `/api/holidays/${holiday.id}/apart/${own['scapular-pull-up']}`)
+    for (const date of ['2026-12-03', '2026-12-05']) await logSets(call, date, own['scapular-pull-up'], [8, 8, 8])
+    expect(await skillOn(call, next, own['scapular-pull-up'])).toMatchObject({ standing: 'ready', goalReached: false })
+    await logSets(call, '2026-11-30', own['pull-up'], [8, 8, 8])
+    expect(await skillOn(call, next, own['scapular-pull-up'])).toMatchObject({ standing: null, goalReached: true })
+  })
+
   test('two exercises that are one step: each by its own sessions', async () => {
     const { call, own } = await onTheTuck()
     const rings = ((await call('post', `/api/exercises/${own[tuck]}/copy`, { name: 'Tuck on rings' })).body as { id: number }).id
     await planOn(call, 4, rings)
     expect(await skillOn(call, next, own[tuck])).toMatchObject({ standing: 'ready' })
-    expect(await skillOn(call, next, rings)).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 15 })
+    expect(await skillOn(call, next, rings)).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 15, goalReached: false, next: [] })
   })
 
   test('back to the steps before: only those done before, whichever of the person’s exercises they were', async () => {

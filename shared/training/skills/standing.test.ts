@@ -2,7 +2,7 @@
 // nothing (docs/reference/how-it-counts.md, "Skills"; its worked examples are here).
 import type { SetValues } from '../rules.ts'
 import type { StallSession } from '../stall.ts'
-import { amountReached, isOnlyTry, isTooHard, reaches, type StepSession } from './sessions.ts'
+import { amountReached, isOnlyTry, isTooHard, measureOf, reaches, type StepSession } from './sessions.ts'
 import { daySkill, plannedReps } from './standing.ts'
 
 const set = (reps: number | null, more: Partial<SetValues> = {}): SetValues => ({
@@ -30,6 +30,8 @@ type Others = Record<string, StallSession[] | string[]>
 /** The usual plans over time: from when on each step was in them. */
 type Plans = [startsOn: string, ...steps: string[]][]
 type Day = { sets?: string; reps?: string; date?: string; planned?: string[]; plans?: Plans; exercise?: object; others?: Others }
+/** What is said of a step while its goal wasn't reached. */
+const onTheWay = { goalReached: false, next: [] }
 
 /** What the day says of a step, planned 3 × 9–15 s on 19 October, and always before, unless said otherwise. */
 function step(libraryId: string, list: StallSession[], day: Day = {}, exercise = seconds) {
@@ -37,20 +39,30 @@ function step(libraryId: string, list: StallSession[], day: Day = {}, exercise =
   const followed = ['front-lever', 'handstand-push-up', 'wall-handstand', 'pull-up']
   const own = Object.entries(others).map(([other, logged], i) => {
     const doneOn = logged.map((one) => (typeof one === 'string' ? one : one.date))
-    return { ...exercise, id: 2 + i, libraryId: other, sessions: logged.filter((one) => typeof one !== 'string'), doneOn }
+    return {
+      ...exercise,
+      id: 2 + i,
+      libraryId: other,
+      measure: measureOf(other)!,
+      milestones: [],
+      sessions: logged.filter((one) => typeof one !== 'string'),
+      doneOn,
+    }
   })
   const over = plans.map(([startsOn, ...exercises]) => ({ startsOn, exercises }))
-  return daySkill({ ...exercise, libraryId, ...day.exercise }, { date, sets, reps, sessions: list, followed, planned, plans: over, own })
+  const itself = { ...exercise, libraryId, ...day.exercise }
+  const known = [{ ...itself, sessions: list, milestones: [] }, ...own]
+  return daySkill(itself, { date, sets, reps, sessions: list, followed, planned, plans: over, own, known })
 }
 const tuck = (list: StallSession[], day?: Day) => step('tuck-front-lever', list, day)
 const advanced = (list: StallSession[], day?: Day) => step('advanced-tuck-front-lever', list, day)
 const full = [15, 15, 15]
 
 test('ready: the target in two sessions in a row, with the next step to go to', () => {
-  expect(tuck(sessions(full, [16, 15, 15]))).toEqual({ id: 'front-lever', standing: 'ready', to: ['advanced-tuck-front-lever'], upTo: 15 })
-  expect(tuck(sessions([12, 12, 12], full))).toEqual({ id: 'front-lever', standing: 'once', to: ['advanced-tuck-front-lever'], upTo: 15 })
-  expect(tuck(sessions(full, [15, 15, 12]))).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 15 })
-  expect(tuck([])).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 15 })
+  expect(tuck(sessions(full, [16, 15, 15]))).toEqual({ id: 'front-lever', standing: 'ready', to: ['advanced-tuck-front-lever'], upTo: 15, ...onTheWay })
+  expect(tuck(sessions([12, 12, 12], full))).toEqual({ id: 'front-lever', standing: 'once', to: ['advanced-tuck-front-lever'], upTo: 15, ...onTheWay })
+  expect(tuck(sessions(full, [15, 15, 12]))).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 15, ...onTheWay })
+  expect(tuck([])).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 15, ...onTheWay })
 })
 
 test('of two steps to choose from, both; from either of them the full one', () => {
@@ -116,7 +128,7 @@ test('a step that is done with bands: they are the exercise, not help; a kg take
     const sets = [8, 8, 8].map((n) => set(n, more))
     return step(libraryId, sessions({ sets }, { sets }), { reps: '5–8', exercise: { track: 'bands', assisted: true, ...exercise } }, reps)
   }
-  expect(twice('band-assisted-pull-up', { bands: [1] })).toEqual({ id: 'pull-up', standing: 'ready', to: ['pull-up'], upTo: 8 })
+  expect(twice('band-assisted-pull-up', { bands: [1] })).toEqual({ id: 'pull-up', standing: 'ready', to: ['pull-up'], upTo: 8, ...onTheWay })
   expect(twice('band-assisted-pull-up', {})?.standing).toBe('ready') // at last without one
   expect(twice('scapular-pull-up', { bands: [1] })?.standing).toBeNull() // bands that help any other exercise are help
   expect(twice('band-assisted-pull-up', { weightKg: -20 }, { track: 'weighted' })?.standing).toBeNull()
@@ -336,7 +348,7 @@ describe('the next step beside this one', () => {
       sessions(first, first, ...then.map((sets, i) => at(['2026-10-19', '2026-10-22', '2026-10-26'][i], ...sets)))
 
     test('the step asks for a fifth more than was reached before it', () => {
-      expect(tuck(since(full, full, full, full), day)).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 18 })
+      expect(tuck(since(full, full, full, full), day)).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 18, ...onTheWay })
       const eighteen = [18, 18, 18]
       expect(tuck(since(full, eighteen), { ...day, date: '2026-10-22' })).toMatchObject({ standing: 'once', upTo: 18 })
       expect(tuck(since(full, eighteen, eighteen), { ...day, date: '2026-10-26' })).toMatchObject({ standing: 'ready', to: [next], upTo: 18 })
@@ -493,11 +505,11 @@ describe('the next step beside this one', () => {
 
 test('an exercise that notes no amount, or another one than the library counts, can’t be judged', () => {
   for (const exercise of [{ track: 'sets' }, { track: 'climbs' }, { measure: 'reps' }])
-    expect(tuck(sessions(full, full), { exercise })).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 15 })
+    expect(tuck(sessions(full, full), { exercise })).toEqual({ id: 'front-lever', standing: null, to: [], upTo: 15, ...onTheWay })
 })
 
 test('nothing for an exercise that is no step, or of a skill not followed', () => {
-  const day = { date: '2026-10-19', sets: '3', reps: '9–15 s', sessions: sessions(full, full), planned: [], plans: [], own: [] }
+  const day = { date: '2026-10-19', sets: '3', reps: '9–15 s', sessions: sessions(full, full), planned: [], plans: [], own: [], known: [] }
   const said = (libraryId: string | null, followed: string[]) => daySkill({ ...seconds, libraryId }, { ...day, followed })
   expect(said('tuck-front-lever', ['handstand-push-up'])).toBeNull()
   expect(said('tuck-front-lever', ['not-in-this-version', 'front-lever'])).not.toBeNull()
@@ -543,4 +555,50 @@ test('the reps of a new step: from 60 % of its target up to it', () => {
   const inSeconds = [15, 12, 10, 5, 30].map((amount) => plannedReps({ sets: 3, amount }, 'seconds'))
   expect(inSeconds).toEqual(['9–15 s', '8–12 s', '6–10 s', '3–5 s', '18–30 s'])
   expect([plannedReps({ sets: 1, amount: 1 }, 'reps'), plannedReps({ sets: 1, amount: 2 }, 'reps')]).toEqual(['1', '2'])
+})
+
+describe('once the goal is reached', () => {
+  const eight = [8, 8, 8]
+  const kg = (date: string, ...amounts: number[]): Given => ({ date, sets: amounts.map((n) => set(n, { weightKg: 20 })) })
+  const scapular = (list: StallSession[], others: Others, day: Day = {}) => step('scapular-pull-up', list, { reps: '5–8', others, ...day }, reps)
+  const warmUps = sessions(at('2026-10-12', ...eight), at('2026-10-15', ...eight))
+  const quiet = { id: 'pull-up', standing: null, to: [], upTo: 8, goalReached: true, next: [] }
+
+  test('in the last 21 days, no easier step leads anywhere, by whatever it was reached', () => {
+    expect(scapular(warmUps, {})).toMatchObject({ standing: 'ready', goalReached: false })
+    expect(scapular(warmUps, { 'pull-up': sessions(at('2026-10-14', ...eight)) })).toEqual(quiet)
+    expect(scapular(warmUps, { 'weighted-pull-up': sessions(kg('2026-10-14', 5, 5, 5)) })).toEqual(quiet)
+    expect(scapular(warmUps, { 'bar-muscle-up': sessions(at('2026-10-14', 1)) })).toEqual(quiet)
+    expect(scapular(sessions(eight), { 'pull-up': sessions(at('2026-10-14', ...eight)) })).toEqual(quiet) // nor once more
+    expect(scapular(sessions(at('2026-10-12', 1), at('2026-10-15', 1)), { 'pull-up': sessions(at('2026-10-14', ...eight)) })).toEqual(quiet) // nor back
+    expect(scapular(warmUps, { 'weighted-pull-up': sessions(kg('2026-10-14', 1)) })).toMatchObject({ standing: 'ready', goalReached: false }) // a try
+  })
+
+  test('longer ago, after a break, the steps lead again', () => {
+    const on = (date: string) => scapular(warmUps, { 'pull-up': sessions(at(date, ...eight)) })
+    expect(on('2026-09-29')).toEqual(quiet) // 20 days before the 19th
+    expect(on('2026-09-28')).toMatchObject({ standing: 'ready', to: ['negative-pull-up', 'band-assisted-pull-up'], goalReached: false })
+    expect(on('2026-05-04')).toMatchObject({ standing: 'ready' })
+  })
+
+  test('the goal itself: no step back from two bad days, and the skills that build on it and are not reached yet are next', () => {
+    const goal = (list: StallSession[], others: Others = {}) => step('chest-to-wall-handstand', list, { reps: '18–30 s', others })
+    const held = [30, 30, 30]
+    expect(goal(sessions(held))).toEqual({
+      id: 'wall-handstand',
+      standing: null,
+      to: [],
+      upTo: 30,
+      goalReached: true,
+      next: ['handstand-push-up', 'freestanding-handstand'],
+    })
+    const badDays = [at('2026-10-12', 5), at('2026-10-15', 5)]
+    expect(goal(sessions(at('2026-10-08', ...held), ...badDays))).toMatchObject({ standing: null, goalReached: true })
+    expect(goal(sessions(at('2026-09-14', ...held), ...badDays))).toMatchObject({ standing: 'back', to: ['wall-walk'], goalReached: false })
+    // Reached at any time, as the page has it.
+    expect(goal(sessions(held), { 'handstand-push-up': sessions(at('2025-10-05', 5, 5, 5)) })?.next).toEqual(['freestanding-handstand'])
+    const both = { 'handstand-push-up': sessions(at('2025-10-05', 5, 5, 5)), 'freestanding-handstand': sessions(at('2025-10-05', 10, 10, 10)) }
+    expect(goal(sessions(held), both)?.next).toEqual([])
+    expect(step('wall-walk', sessions([5, 5, 5]), { reps: '3–5' }, reps)).toMatchObject({ next: [] }) // only of the goal
+  })
 })

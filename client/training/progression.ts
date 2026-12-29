@@ -6,13 +6,14 @@
 // every set reached the top.
 // A step of a skill one follows (shared/training/skills/standing.ts) goes to the next step instead of a harder variation,
 // once its target is reached twice in a row, or one back when it is far too hard. With neither due it stays at its target.
+// Once the goal is reached, its easier steps are exercises as any other.
 // With kg and bands the kg go up, and the bands stay theirs to change. Assisted exercises, whose bands help, go down the ladder instead, at last to no band;
 // a step that is done with bands goes down it before the next step, which takes the place of no band.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
 import { combinationRange, compareHelp, compareStrength, helpOf, nextCombination, nextLessHelp, type Band } from '../../shared/training/bands.ts'
-import { hintRange, isHarder, nextHarder } from '../../shared/training/rules.ts'
-import { isDoneWithBands, isHelped, isSoonAfter } from '../../shared/training/skills/sessions.ts'
-import { opens, stepOf } from '../../shared/training/skills/graph.ts'
+import { hintRange, isHarder, nextHarder, setRange } from '../../shared/training/rules.ts'
+import { isDoneWithBands, isHelped, isSoonAfter, reaches } from '../../shared/training/skills/sessions.ts'
+import { skillOf, stepOf } from '../../shared/training/skills/graph.ts'
 import { hardEffort } from '../../shared/training/stall.ts'
 import { getT } from '../i18n/index.ts'
 import { bandRangeText, combinationText } from './bands.ts'
@@ -50,10 +51,11 @@ const loadText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { di
  * A step of a skill followed (entry.skill): ready for the next one, or better one back, which needs no planned range;
  * where a harder variation would be named, what it still takes to the next one, or to stay at the step's target
  * (targetHint). of: the library exercise it is, and the date the hint is for; without it a step is told no more than that.
+ * An easier step of a skill whose goal was reached lately (skill.goalReached) has the hint of any exercise.
  * body: for an exercise whose kg are added to body weight, that of today (kg null: not known).
  */
 export function progressionHint(
-  entry: Pick<DayEntry, 'reps' | 'previous' | 'setting' | 'stall' | 'lighterWeek' | 'skill'>,
+  entry: Pick<DayEntry, 'reps' | 'previous' | 'setting' | 'stall' | 'lighterWeek' | 'skill'> & Partial<Pick<DayEntry, 'sets'>>,
   measure: Exercise['measure'],
   track: Exercise['track'],
   setting: Exercise['setting'] = null,
@@ -69,8 +71,9 @@ export function progressionHint(
   const settingNow = entry.setting?.value ?? null
   const isHarderSet = !!setting && settingThen !== null && isHarder(settingNow, settingThen, setting.harder)
   const hasKg = track === 'weighted' || track === 'weighted_bands'
-  const isBandStep = !!entry.skill && isDoneWithBands(of?.exercise)
-  const step = stepHint(entry.skill)
+  const skill = entry.skill?.goalReached && of?.exercise !== skillOf(entry.skill.id)?.goal ? undefined : entry.skill
+  const isBandStep = !!skill && isDoneWithBands(of?.exercise)
+  const step = stepHint(skill)
   const range = hintRange(entry.reps, track, last)
   if (!range) return isHarderSet || (hasKg && entry.lighterWeek) ? null : step
   const t = getT().sets.hint
@@ -128,17 +131,10 @@ export function progressionHint(
       return { kind: 'bands', bands: nextBands, text: load === null ? t.withoutBand(planned) : helped ? t.lessHelp(planned, load) : t.heavier(planned, load) }
     }
     /** In place of a harder variation. */
-    const toTarget =
-      entry.skill &&
-      of?.exercise &&
-      targetHint(
-        entry.skill,
-        of.exercise,
-        last,
-        last.some((set) => isHelped(set, { track, assisted, libraryId: of.exercise ?? null })),
-        !isSoonAfter(of.date, entry.previous!.date),
-        planned,
-      )
+    const unhelped = last.filter((set) => !isHelped(set, { track, assisted, libraryId: of?.exercise ?? null }))
+    const session = { amounts: unhelped.map(({ reps }) => reps), sets: last.length, lowest }
+    const plannedSets = entry.sets ? setRange(entry.sets).min : 0
+    const toTarget = skill && of?.exercise && targetHint(skill, of.exercise, session, plannedSets, !isSoonAfter(of.date, entry.previous!.date), planned)
     const far = lowest >= range.max + 4 ? t.far(lowest, seconds) : ''
     if (setting) {
       const base = settingThen ?? settingNow
@@ -170,32 +166,32 @@ function stepHint(skill: DayEntry['skill']): Hint | null {
 }
 
 /**
- * For a step of a skill, with the top of the plan reached and no step due: once more when its target was reached, up to
- * what is asked before the next step (upTo, which may be more than the target), else to stay at the target: the next
- * step is planned already, say, or it is the goal. After a break, what one could do is to be shown again.
+ * For a step of a skill, with the top of the plan reached and no step due: that the goal is reached, when it is that, by
+ * last time's session or by something else not long ago; once more when its target was reached; up to what is asked
+ * before the next step (upTo, which may be more than the target); else to stay at the target: the next step is planned
+ * already, say. After a break, what one could do is to be shown again. session: last time's, with its lowest set.
  */
 function targetHint(
-  { standing, upTo }: NonNullable<DayEntry['skill']>,
+  { standing, upTo, goalReached, next = [] }: NonNullable<DayEntry['skill']>,
   exercise: string,
-  sets: readonly { reps: number }[],
-  hadHelp: boolean,
+  session: { amounts: number[]; sets: number; lowest: number },
+  plannedSets: number,
   isLongAgo: boolean,
   planned: string,
 ): Hint | null {
   const found = stepOf(exercise)
   if (!found) return null
-  const { skill, step } = found
+  const { target } = found.step
   const t = getT().sets.hint
+  const isReached = reaches(session, target, plannedSets)
+  if (exercise === found.skill.goal && (isReached || goalReached)) {
+    const names = next.filter(skillOf).map(skillName)
+    return { kind: 'stay', text: t.goalReached(skillName(found.skill.id), names.slice(0, 2).join(` ${t.or} `), names.length > 2) }
+  }
   if (standing === 'once') return { kind: 'repeat', text: t.targetOnce }
-  const { target } = step
-  if (Math.min(...sets.map(({ reps }) => reps)) < upTo) {
+  if (session.lowest < upTo) {
     const amount = amountText(upTo, exercise)
     return { kind: 'more', text: upTo > target.amount ? t.upToNext(planned, amount) : t.upToTarget(planned, amount) }
-  }
-  const isReached = sets.length >= target.sets && !hadHelp
-  if (isReached && exercise === skill.goal) {
-    const next = opens(skill).map(({ id }) => skillName(id))
-    return { kind: 'stay', text: t.goalReached(skillName(skill.id), next.slice(0, 2).join(` ${t.or} `), next.length > 2) }
   }
   if (isReached && isLongAgo) return { kind: 'repeat', text: t.targetLongAgo }
   return { kind: 'stay', text: t.atTarget(targetText(target, exercise)) }
