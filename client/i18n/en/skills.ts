@@ -15,6 +15,8 @@ export const skills = {
   names: { 'wall-handstand': 'Wall handstand' } as Record<string, string>,
   /** What it is, by its id. */
   about: {
+    'nordic-curl': 'Kneel with your feet held down, lower your straight body to the floor and pull it back up with your hamstrings.',
+    'pull-up': 'Hang with straight arms and pull yourself up until your chin is over the bar.',
     'front-lever': 'Hold your whole body level under the bar, arms straight.',
     'handstand-push-up': 'In a handstand against the wall, lower your head to the floor and press back up.',
     'wall-handstand': 'Stand on your hands, chest to the wall.',

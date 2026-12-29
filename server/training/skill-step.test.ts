@@ -492,7 +492,7 @@ describe('what a move would do, asked before (GET)', () => {
       `to=${tuck}&to=${advanced}`,
     ])
       expect(await refused('front-lever', query, 400)).toMatch(/step/)
-    expect(await refused('planche', `to=${tuck}`, 404)).toBe('There is no such skill.')
+    expect(await refused('no-such-skill', `to=${tuck}`, 404)).toBe('There is no such skill.')
   })
 })
 
@@ -519,7 +519,7 @@ describe('refused, and nothing changed', () => {
       { to: advanced, from: null, weekdays: null },
     ])
       await step(app, body, 400)
-    await step(app, { to: advanced, from: tuck }, 404, 'planche')
+    await step(app, { to: advanced, from: tuck }, 404, 'no-such-skill')
     expect(await everything(call)).toBe(before)
   })
 

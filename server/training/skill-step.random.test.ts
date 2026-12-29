@@ -4,10 +4,14 @@
 import { addDays } from '../../shared/dates.ts'
 import type { StepMoved, StepPreview } from '../../shared/training/skills/answers.ts'
 import { plannedReps } from '../../shared/training/skills/standing.ts'
-import { type Skill, type SkillStep, skills } from '../../shared/training/skills/skills.ts'
+import { skillOf } from '../../shared/training/skills/graph.ts'
+import type { Skill, SkillStep } from '../../shared/training/skills/skills.ts'
 import { appWithoutLogin, longTest, testDatabase } from '../testing/test-databases.ts'
 import { addFromLibrary, type Call, callsTo, logSets } from '../testing/training.ts'
 import { libraryEntry } from './starter.ts'
+
+/** The skills moved in: one with two steps to choose from, one without. */
+const worlds = ['front-lever', 'handstand-push-up'].map((id) => skillOf(id)!)
 
 const today = '2026-12-07' // a Monday
 beforeEach(() => {
@@ -89,7 +93,7 @@ async function makeWorld(random: (n: number) => number) {
     note: pick(['', 'Mine', 'Front lever: Tuck front lever']),
   })
   const ids: number[] = []
-  for (const { steps } of skills.slice(0, 2))
+  for (const { steps } of worlds)
     for (const { exercise } of steps) {
       const how = random(5)
       if (how > 1) ids.push((await addFromLibrary(call, exercise))[exercise])
@@ -189,7 +193,7 @@ test(
       const random = dice(seed)
       const call = await makeWorld(random)
       for (let n = 1; n <= 3; n++) {
-        const replaces = await moveAsAsked(call, skills[random(2)], random).catch((cause) => {
+        const replaces = await moveAsAsked(call, worlds[random(2)], random).catch((cause) => {
           throw new Error(`World ${seed}, move ${n}: ${(cause as Error).message}`, { cause })
         })
         seen[replaces ? 'replaced' : 'added']++

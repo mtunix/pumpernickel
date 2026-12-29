@@ -18,7 +18,8 @@ them (units, language & format, adding a theme, the tests).
   - `training/stall.ts`: whether an exercise's last sessions brought no progress (`stallOf`), and the kg to use in the
     lighter week after it and to go back to then (`lighterWeek`);
   - `training/skills/`: the skills one can follow (see How it counts). `skills.ts`, their steps, targets and needs, plain
-    data; `graph.ts`, which step comes before and after which, and its level; `sessions.ts`, how a target judges a
+    data, each skill in its group; `graph.ts`, which step comes before and after which, and its level, and the tree of
+    the skills (`buildsOn`, `opens`, `treeOf`); `sessions.ts`, how a target judges a
     person's sessions (which sets count, when two are in a row); on top of it `standing.ts`, what the Training day says of
     a step (`daySkill`) and the reps of a new one (`plannedReps`), and `answers.ts`, a skill as the API answers it
     (`skillSummary`, `skillDetail`, and `exercisesOf`, the exercises to read for it), with the types of the answers;
@@ -473,7 +474,7 @@ them (units, language & format, adding a theme, the tests).
   (`/api/settings`, of which they show and take only `equipment`, `restTimer` and `secondarySets`) and `get_check_in`
   (`GET /api/check-in/:date`).
   The skills (`skill-tools.ts`): `list_skills` (`GET /api/skills`), `get_skill` (`GET /api/skills/:id`, without the
-  line the app draws), `follow_skill` (`follow` false: `DELETE`) and `move_step` (`POST /api/skills/:id/step`, with
+  line the app draws), both with the skill's `group`, `buildsOn` and `opens` from `shared/`, `follow_skill` (`follow` false: `DELETE`) and `move_step` (`POST /api/skills/:id/step`, with
   `from` or `weekdays`, not both). The server names steps and needs by their library ids; the answers here add the names
   in the language of the settings, which is read first, and what a target counts (`measure`, `perSide`).
 - `standalone/` — the app without a server, in the browser alone (see [Without a server](standalone.md)): `main.tsx` the

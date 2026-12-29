@@ -37,7 +37,7 @@ test('every skill has a name and says what it is, in both languages', async () =
     setLanguage(language)
     for (const { id } of skills) expect(getT().skills.about[id], `${id}, ${language}`).toBeTruthy()
   }
-  expect(skills.map(({ id }) => skillName(id))).toEqual(['Front Lever', 'Handstand-Liegestütz', 'Handstand an der Wand'])
+  expect(['front-lever', 'handstand-push-up', 'wall-handstand'].map(skillName)).toEqual(['Front Lever', 'Handstand-Liegestütz', 'Handstand an der Wand'])
 })
 
 test('a target is written as its exercise counts it, never torn apart at the end of a line', () => {
@@ -61,10 +61,12 @@ test('from More to the list and on to a skill, and back the same way', async () 
     within(others)
       .getAllByRole('button')
       .map((button) => button.textContent),
-  ).toEqual([
-    'Front leverHold your whole body level under the bar, arms straight.4 steps',
-    'Handstand push-upIn a handstand against the wall, lower your head to the floor and press back up.4 steps',
-  ])
+  ).toEqual(
+    expect.arrayContaining([
+      'Front leverHold your whole body level under the bar, arms straight.4 steps',
+      'Handstand push-upIn a handstand against the wall, lower your head to the floor and press back up.4 steps',
+    ]),
+  )
 
   await userEvent.click(within(others).getByRole('button', { name: /^Front lever/ }))
   expect(await screen.findByRole('heading', { name: 'Front lever' })).toBeInTheDocument()

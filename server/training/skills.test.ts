@@ -5,6 +5,7 @@ import { createApp } from '../app.ts'
 import { startUser } from '../start.ts'
 import { addDays } from '../../shared/dates.ts'
 import type { SkillDetail, SkillSummary } from '../../shared/training/skills/answers.ts'
+import { skills } from '../../shared/training/skills/skills.ts'
 import type { DaySkill } from '../../shared/training/skills/standing.ts'
 import { createUser } from '../platform/users.ts'
 import { userEm } from '../platform/owner.ts'
@@ -23,6 +24,7 @@ const tuck = 'tuck-front-lever'
 const advanced = 'advanced-tuck-front-lever'
 
 const list = async (call: Call) => (await call('get', '/api/skills')).body as SkillSummary[]
+const summary = async (call: Call, id = 'front-lever') => (await list(call)).find((skill) => skill.id === id)!
 const detail = async (call: Call, id = 'front-lever') => (await call('get', `/api/skills/${id}`)).body as SkillDetail
 const stepIn = async (call: Call, exercise: string, id?: string) => (await detail(call, id)).steps.find((step) => step.exercise === exercise)!
 const states = async (call: Call) => (await detail(call)).steps.map(({ state }) => state)
@@ -37,15 +39,11 @@ async function setUp() {
 describe('following', () => {
   test('every skill in order, followed or not; followed twice once, unfollowed twice not at all', async () => {
     const { call } = await setUp()
-    expect((await list(call)).map(({ id, followed }) => [id, followed])).toEqual([
-      ['front-lever', false],
-      ['handstand-push-up', false],
-      ['wall-handstand', false],
-    ])
+    expect((await list(call)).map(({ id, followed }) => [id, followed])).toEqual(skills.map(({ id }) => [id, false]))
     await call('delete', '/api/skills/front-lever/followed') // not followed: nothing to do
     expect(await follows(call)).toEqual([])
     for (const id of ['wall-handstand', 'front-lever', 'front-lever']) await call('put', `/api/skills/${id}/followed`)
-    expect(await follows(call)).toEqual(['front-lever', 'wall-handstand'])
+    expect(await follows(call)).toEqual(['wall-handstand', 'front-lever'])
     expect((await detail(call)).followed).toBe(true)
     for (let i = 0; i < 2; i++) await call('delete', '/api/skills/front-lever/followed')
     expect(await follows(call)).toEqual(['wall-handstand'])
@@ -54,9 +52,9 @@ describe('following', () => {
   test('a skill there is none of: 404, nothing stored', async () => {
     const { app, orm } = await setUp()
     for (const [method, path] of [
-      ['get', '/api/skills/planche'],
-      ['put', '/api/skills/planche/followed'],
-      ['delete', '/api/skills/planche/followed'],
+      ['get', '/api/skills/not-in-this-version'],
+      ['put', '/api/skills/not-in-this-version/followed'],
+      ['delete', '/api/skills/not-in-this-version/followed'],
     ] as const)
       expect((await send(app, method, path, undefined, { status: 404 })).body).toEqual({ error: 'There is no such skill.' })
     expect(await getSetting(await firstUserEm(orm), 'skills')).toBeUndefined()
@@ -65,12 +63,12 @@ describe('following', () => {
   test('the ones a newer version stored are not shown, and stay', async () => {
     const { call, orm } = await setUp()
     const stored = async () => getSetting(await firstUserEm(orm), 'skills')
-    await setSetting(await firstUserEm(orm), 'skills', ['planche', 'front-lever'])
+    await setSetting(await firstUserEm(orm), 'skills', ['not-in-this-version', 'front-lever'])
     expect(await follows(call)).toEqual(['front-lever'])
     await call('put', '/api/skills/wall-handstand/followed')
-    expect(await stored()).toEqual(['planche', 'front-lever', 'wall-handstand'])
+    expect(await stored()).toEqual(['not-in-this-version', 'front-lever', 'wall-handstand'])
     await call('delete', '/api/skills/front-lever/followed')
-    expect(await stored()).toEqual(['planche', 'wall-handstand'])
+    expect(await stored()).toEqual(['not-in-this-version', 'wall-handstand'])
   })
 
   test('a setting that is no list follows nothing', async () => {
@@ -85,7 +83,7 @@ describe('following', () => {
 describe('how far one is', () => {
   test('nothing logged: the first step, nothing of the person’s', async () => {
     const { call } = await setUp()
-    expect((await list(call))[0]).toEqual({ id: 'front-lever', followed: false, step: tuck, level: 1, levels: 4, done: false })
+    expect(await summary(call)).toEqual({ id: 'front-lever', followed: false, step: tuck, level: 1, levels: 4, done: false })
     const { steps, needs, line } = await detail(call)
     expect(steps[0]).toEqual({
       exercise: tuck,
@@ -125,7 +123,7 @@ describe('how far one is', () => {
       [today, 1.99],
     ])
     await call('post', '/api/milestones', { date: '2026-01-01', exerciseId: own['front-lever'], reps: 5 })
-    expect((await list(call))[0]).toMatchObject({ step: tuck, done: true })
+    expect(await summary(call)).toMatchObject({ step: tuck, done: true })
   })
 
   test('a day done without a number counts as done, one taken back does not; an exercise of no link neither', async () => {
@@ -193,7 +191,7 @@ describe('how far one is', () => {
     const next = (await call('post', '/api/plans', { startsOn: '2026-12-08' })).body as { id: number }
     const { id } = ((await call('get', `/api/plan?plan=${next.id}`)).body as { id: number }[])[0]
     await call('put', `/api/plan/${id}`, { weekday: 1, exerciseId: own[advanced], sets: '3', reps: '8–12 s', notes: '', optional: false })
-    expect((await list(call))[0]).toMatchObject({ step: advanced, level: 2 })
+    expect(await summary(call)).toMatchObject({ step: advanced, level: 2 })
     expect((await detail(call)).steps.map(({ planned }) => planned)).toEqual([[], [1], [], [], []])
   })
 
@@ -212,6 +210,7 @@ describe('how far one is', () => {
     for (let i = 1; i <= 12; i++) for (const id of Object.values(own)) await logSets(call, addDays('2026-12-01', -3 * i), id, [9, 9])
     expect([await countOf(paths[0]), await countOf(paths[1])]).toEqual(few)
     expect(few[0]).toBeLessThan(20)
+    expect(few[0]).toBe(few[1]) // and for every skill as for one, however many there are
   })
 })
 
@@ -386,5 +385,14 @@ describe('on the Training day', () => {
     expect(none.filter((query) => query.includes('user_settings'))).toHaveLength(2) // the request’s language, and the skills followed
     // The exercises that are its steps, their settings, sets, milestones, days and skips, and where they are planned.
     expect(few - none.length).toBe(7)
+    // As many with every skill followed, and steps of several on the day.
+    const steps = skills.map((skill) => skill.steps[0].exercise)
+    const added = await addFromLibrary(call, ...steps)
+    for (const id of Object.values(added)) await planOn(call, 4, id)
+    for (const { id } of skills) await call('delete', `/api/skills/${id}/followed`)
+    const unfollowed = (await queriesOf()).length
+    for (const { id } of skills) await call('put', `/api/skills/${id}/followed`)
+    expect((await queriesOf()).length - unfollowed).toBe(7)
+    expect((await dayOn(call, next)).entries.filter(({ skill }) => skill).length).toBeGreaterThanOrEqual(skills.length)
   })
 })

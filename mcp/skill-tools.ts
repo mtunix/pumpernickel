@@ -3,7 +3,7 @@
 // in the language of the person's settings, and what an amount counts.
 import * as z from 'zod'
 import type { NeedAnswer, SkillDetail, SkillSummary, StepAnswer, StepMoved } from '../shared/training/skills/answers.ts'
-import { previousOf, skillOf } from '../shared/training/skills/graph.ts'
+import { buildsOn, opens, previousOf, skillOf } from '../shared/training/skills/graph.ts'
 import { localStarter } from '../shared/training/starter/localized.ts'
 import type { Api } from './api.ts'
 import { settingsOf } from './setup-tools.ts'
@@ -24,7 +24,8 @@ const targetOf = ({ exercise, target }: Pick<StepAnswer | NeedAnswer, 'exercise'
 
 function summaryOf({ id, followed, step, level, levels, done }: SkillSummary) {
   const skill = skillOf(id)
-  return { id, name: named(skill?.goal ?? id).name, straightArm: !!skill?.straightArm, followed, step: named(step), level, levels, done }
+  const tree = skill && { group: skill.group, buildsOn: buildsOn(skill).map(({ id }) => id), opens: opens(skill).map(({ id }) => id) }
+  return { id, name: named(skill?.goal ?? id).name, ...tree, straightArm: !!skill?.straightArm, followed, step: named(step), level, levels, done }
 }
 
 /** Reads a route after the settings, whose language the names are then in. */
@@ -39,7 +40,7 @@ export const skillTools = [
   tool({
     name: 'list_skills',
     description:
-      'The skills one can follow, each a goal (the front lever, the handstand push-up) with the steps on the way to it: id, name, straightArm (held with straight arms, hard on elbows and shoulders), followed, step (the one the person is on: libraryId, name) at level of levels, and done (the goal is reached). ' +
+      'The skills one can follow, each a goal (the front lever, the handstand push-up) with the steps on the way to it: id, name, group (legs, push, pull, core), buildsOn (ids of the skills whose goal usually comes first) and opens (ids of those it comes first for: what to go on to once it is done), straightArm (held with straight arms, hard on elbows and shoulders), followed, step (the one the person is on: libraryId, name) at level of levels, and done (the goal is reached). ' +
       'Where they are is worked out from the log and the plan each time. A followed skill’s step says in get_training_day when it is time for the next.',
     inputSchema: z.strictObject({}),
     annotations: reads,

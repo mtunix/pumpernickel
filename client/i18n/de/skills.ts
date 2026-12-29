@@ -4,6 +4,8 @@ export const skills: Messages['skills'] = {
   notLoaded: 'Diese Seite',
   names: { 'wall-handstand': 'Handstand an der Wand' },
   about: {
+    'nordic-curl': 'Kniend, die Füße festgehalten, den gestreckten Körper zum Boden senken und mit den Beinbeugern wieder hochziehen.',
+    'pull-up': 'Aus dem Hang mit gestreckten Armen hochziehen, bis das Kinn über der Stange ist.',
     'front-lever': 'Mit gestreckten Armen unter der Stange hängen, der ganze Körper waagerecht.',
     'handstand-push-up': 'Im Handstand an der Wand den Kopf bis zum Boden senken und wieder hochdrücken.',
     'wall-handstand': 'Auf den Händen stehen, die Brust zur Wand.',

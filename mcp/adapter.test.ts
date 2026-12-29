@@ -485,7 +485,7 @@ test('the skills: steps and needs with their names, in the language of the setti
     const { fetch, sent } = fakeFetch(({ method, url }) => {
       const path = url.slice(base.length)
       if (path === '/api/settings') return { body: { language } }
-      if (path === '/api/skills') return { body: [summary, { ...summary, id: 'maltese', step: 'maltese-lean' }] }
+      if (path === '/api/skills') return { body: [summary, { ...summary, id: 'a-newer-skill', step: 'a-newer-step' }] }
       return { body: method === 'POST' ? moved : detail }
     })
     const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
@@ -496,13 +496,17 @@ test('the skills: steps and needs with their names, in the language of the setti
   const front = {
     ...summary,
     name: 'Front lever',
+    group: 'pull',
+    buildsOn: ['pull-up'],
+    opens: [],
     straightArm: true,
     step: { libraryId: 'advanced-tuck-front-lever', name: 'Advanced tuck front lever' },
   }
   // (One only a newer server knows: by its ids.)
+  const { group: _group, buildsOn: _buildsOn, opens: _opens, ...plain } = front
   expect(await ask('list_skills')).toEqual([
     front,
-    { ...front, id: 'maltese', name: 'maltese', straightArm: false, step: { libraryId: 'maltese-lean', name: 'maltese-lean' } },
+    { ...plain, id: 'a-newer-skill', name: 'a-newer-skill', straightArm: false, step: { libraryId: 'a-newer-step', name: 'a-newer-step' } },
   ])
   expect(await ask('get_skill', { skillId: 'front-lever' })).toEqual({
     ...front,
