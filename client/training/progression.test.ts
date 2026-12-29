@@ -543,6 +543,9 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
     const pullUps = (goalReached: boolean) => inReps('pull-up', 'pull-up', ['3', '3–5'], [5, 5, 5], { goalReached })
     expect(pullUps(false)).toBe('Every set reached 3–5 reps last time: now go up to 8, the target of this step.')
     expect(pullUps(true)).toBe('Goal reached: Pull-up. Keep it up.')
+    // Too hard since: back, as the server says.
+    const back = { goalReached: true, standing: 'back', to: ['negative-pull-up'] } as const
+    expect(inReps('pull-up', 'pull-up', ['3', '3–5'], [1, 1], { ...back, to: [...back.to] })).toMatch(/^Maybe a step back: Negative pull-up\./)
   })
 
   test('the target reached once: once more, also with one more set that wasn’t', () => {

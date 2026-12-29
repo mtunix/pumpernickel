@@ -581,9 +581,26 @@ describe('once the goal is reached', () => {
     expect(on('2026-05-04')).toMatchObject({ standing: 'ready' })
   })
 
-  test('the goal itself: no step back from two bad days, and the skills that build on it and are not reached yet are next', () => {
-    const goal = (list: StallSession[], others: Others = {}) => step('chest-to-wall-handstand', list, { reps: '18–30 s', others })
-    const held = [30, 30, 30]
+  const goal = (list: StallSession[], others: Others = {}, day: Day = {}) => step('chest-to-wall-handstand', list, { reps: '18–30 s', others, ...day })
+  const held = [30, 30, 30]
+
+  test('the goal itself leads back from two sessions too hard since then: one lucky try, then an injury', () => {
+    const [bad, worse] = [at('2026-10-12', 5), at('2026-10-15', 4)]
+    const back = { standing: 'back', to: ['wall-walk'], goalReached: true }
+    expect(goal(sessions(at('2026-10-08', ...held), bad, worse))).toMatchObject(back)
+    expect(goal(sessions(at('2026-09-14', ...held), bad, worse))).toMatchObject({ ...back, goalReached: false }) // long ago, as ever
+    // Both after the day it was reached on, by whatever that was.
+    const free = (date: string) => ({ 'freestanding-handstand': sessions(at(date, 10, 10, 10)) })
+    expect(goal(sessions(bad, worse), free('2026-10-11'))).toMatchObject(back)
+    for (const date of ['2026-10-12', '2026-10-14', '2026-10-16']) expect(goal(sessions(bad, worse), free(date))).toMatchObject({ standing: null, to: [] })
+    expect(goal(sessions(at('2026-10-08', ...held), worse))).toMatchObject({ standing: null })
+    // The easier step beside it stays silent.
+    const walks = sessions(at('2026-10-12', 1), at('2026-10-15', 1))
+    const others = { 'chest-to-wall-handstand': sessions(at('2026-10-08', ...held), bad, worse) }
+    expect(step('wall-walk', walks, { reps: '3–5', others }, reps)).toMatchObject({ standing: null, goalReached: true })
+  })
+
+  test('the goal itself: the skills that build on it and are not reached yet are next', () => {
     expect(goal(sessions(held))).toEqual({
       id: 'wall-handstand',
       standing: null,
@@ -592,9 +609,6 @@ describe('once the goal is reached', () => {
       goalReached: true,
       next: ['handstand-push-up', 'freestanding-handstand'],
     })
-    const badDays = [at('2026-10-12', 5), at('2026-10-15', 5)]
-    expect(goal(sessions(at('2026-10-08', ...held), ...badDays))).toMatchObject({ standing: null, goalReached: true })
-    expect(goal(sessions(at('2026-09-14', ...held), ...badDays))).toMatchObject({ standing: 'back', to: ['wall-walk'], goalReached: false })
     // Reached at any time, as the page has it.
     expect(goal(sessions(held), { 'handstand-push-up': sessions(at('2025-10-05', 5, 5, 5)) })?.next).toEqual(['freestanding-handstand'])
     const both = { 'handstand-push-up': sessions(at('2025-10-05', 5, 5, 5)), 'freestanding-handstand': sessions(at('2025-10-05', 10, 10, 10)) }

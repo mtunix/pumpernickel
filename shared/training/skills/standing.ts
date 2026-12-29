@@ -27,8 +27,9 @@ const failedDays = 182
 /**
  * An entry of the Training day as a step. to: the steps to go to (library ids), empty without a standing; upTo: the
  * reps or seconds to reach, more than the target's when the plan or a failed move asks for more. goalReached: the
- * skill's goal was, not long ago, by whatever says so (reached.ts): then no step leads anywhere. next: for the goal, the
- * skills that build on this one and are not reached yet (ids); for any other step none.
+ * skill's goal was, not long ago, by whatever says so (reached.ts): then no step leads anywhere, only the goal back when it
+ * was too hard since. next: for the goal, the skills that build on this one and are not reached yet (ids); for any other
+ * step none.
  */
 export type DaySkill = { id: string; standing: 'ready' | 'once' | 'back' | null; to: string[]; upTo: number; goalReached: boolean; next: string[] }
 
@@ -92,7 +93,7 @@ export function daySkill(
   const plannedSets = day.sets ? setRange(day.sets).min : 0
   const counted = countedFor(asked, sessions, plannedSets)
   const [last, before] = counted.toReversed()
-  if (goalReached || !isTracked(exercise) || !last || !isSoonAfter(day.date, last.date)) return none
+  if ((goalReached && step.exercise !== skill.goal) || !isTracked(exercise) || !last || !isSoonAfter(day.date, last.date)) return none
 
   const isPlanned = (steps: string[]) => steps.some((id) => day.planned.includes(id))
   if (next.length && reaches(last, asked, plannedSets)) {
@@ -107,7 +108,9 @@ export function daySkill(
   const isHere = [step.exercise]
   const since = plannedSince(isHere, day.plans, day.date)
   const here = counted.filter(({ date }) => since !== null && plannedSince(isHere, day.plans, date) === since)
-  const isBack = endedTooHard(here.map((session) => ({ date: session.date, tooHard: isTooHard(session, step.target) })))
+  // Just reached, by one lucky try maybe: what counts is only what came after it.
+  const lately = goalReached ? here.filter(({ date }) => date > reached) : here
+  const isBack = endedTooHard(lately.map((session) => ({ date: session.date, tooHard: isTooHard(session, step.target) })))
   if (!previous.length || !isBack || isPlanned(previous)) return none
   const known = previous.filter((id) => day.own.some(({ libraryId, doneOn }) => libraryId === id && doneOn.some((date) => date < day.date)))
   return { ...none, standing: 'back', to: known.length ? known : previous }

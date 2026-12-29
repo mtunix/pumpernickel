@@ -306,7 +306,9 @@
       several to those done before, or to all of them when none was. Never for the first step.
     - None of these once the **goal is reached**, by the rule for goals and needs below, on a day fewer than 21 days ago
       (a milestone's date counts too): who does scapular pull-ups to warm up for weighted pull-ups 5, 5, 5 is not sent on
-      to negatives, nor back after two bad days at the goal. Longer ago the steps lead again, as after a long break.
+      to negatives. Longer ago the steps lead again, as after a long break. Only the goal itself still leads **back**, by
+      its last two sessions when both came after the day it was reached: the front lever held 5 s once by luck, then an
+      injury, and 0 s on two days. The easier steps beside it stay silent until the 21 days are over.
       Of an exercise a holiday keeps apart, the goal may have been reached at home as well.
     - Else nothing. Also not back while any of the steps right before it is planned (back from the front lever with the
       one leg planned, though only the straddle was done before: there is an easier step in the plan already), and not
