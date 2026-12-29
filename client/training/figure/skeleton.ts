@@ -80,13 +80,24 @@ export function solve(pose: Pose): Skeleton {
   return k
 }
 
+/** How far behind the chest an arm goes by itself, in degrees; hanging from it, the body stretches it further. */
+export const armBehind = 62
+
 /**
  * Where the front of an upper arm along `arm` is, turned no more than it must be from hanging: carried by way of a
- * direction in the middle of its reach, so nowhere an arm goes does it flip.
+ * direction in the middle of its reach, so nowhere an arm goes does it flip. On that way it turns the more the farther
+ * behind the arm is, though the arm itself doesn't: so an arm stretched farther back than it goes by itself is carried
+ * straight on, from where it passed that point as it swung back from hanging.
  */
 function armFront(chest: { u: V; f: V; r: V }, s: Side, arm: V): V {
   const middle = norm(sum(mul(chest.u, -0.35), mul(chest.r, s * 0.8), mul(chest.f, 0.5)))
-  return norm(reject(carry(carry(chest.f, mul(chest.u, -1), middle), middle, arm), arm))
+  const to = (way: V) => carry(carry(chest.f, mul(chest.u, -1), middle), middle, way)
+  const behind = -dot(arm, chest.f)
+  if (behind <= sin(armBehind)) return norm(reject(to(arm), arm))
+  const swing = reject(arm, chest.u)
+  const passed = (sin(armBehind) * len(swing)) / behind // (the sine of how far it had swung there)
+  const edge = add(mul(norm(swing), passed), mul(chest.u, -Math.sqrt(1 - passed * passed)))
+  return norm(reject(carry(to(edge), edge, arm), arm))
 }
 
 function arm(k: Skeleton, s: Side, chest: { u: V; f: V; r: V }, base: V) {
