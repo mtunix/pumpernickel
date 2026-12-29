@@ -155,7 +155,7 @@ jobs:
           APP_VERSION: ${{ steps.release.outputs.version }}
 
       - name: Install Chromium
-        run: npx playwright install --with-deps --only-shell chromium
+        run: scripts/install-browser.sh chromium
 
       - name: Go through the built site
         run: node standalone/check-site.ts dist-standalone
