@@ -308,6 +308,12 @@ export const howTo: HowTo = {
     'Setz dich mit gestreckten Beinen hin, das Band um die Füße, oder befestige es auf Bauchhöhe. Zieh die Enden zum Bauch, halte kurz und lass die Arme langsam lang werden. Das Band liegt an der Fußmitte, am besten mit Schuhen, damit es nicht abrutscht.',
   'inverted-row':
     'Leg eine Stange etwa auf Hüfthöhe ins Rack und häng dich darunter, der Körper bildet eine Linie, die Fersen am Boden. Zieh die Brust zur Stange und lass dich ab, bis die Arme lang sind. Eine durchhängende Hüfte ist der häufigste Fehler; mit höherer Stange wird es leichter.',
+  'elevated-row':
+    'Leg eine Stange etwas über Hüfthöhe ins Rack, häng dich mit gestreckten Armen darunter und leg die Fersen auf einen Stuhl oder eine Box, sodass der Körper eine waagerechte Linie bildet. Zieh die Brust zur Stange und lass dich ab, bis die Arme lang sind. Hängt die Hüfte durch, spann den Po an oder nimm die Füße tiefer.',
+  'archer-row':
+    'Häng dich unter eine Stange auf etwa Hüfthöhe, die Hände weit auseinander, der Körper in einer Linie, die Fersen am Boden. Zieh die Brust zu einer Hand, den Ellbogen nah am Körper; der andere Arm bleibt gestreckt und gleitet an der Stange nach außen, dann zurück in die Mitte. Beugst du ihn, wird es ein breites Rudern. Wiederholungen zählen pro Seite.',
+  'one-arm-row':
+    'Häng dich mit einer Hand über der Brust unter eine Stange auf Hüfthöhe, die Füße breit, der Körper in einer Linie, die freie Hand auf dem Bauch. Zieh erst das Schulterblatt zurück, dann den Ellbogen an den Rippen vorbei, bis die Brust nah an der Hand ist, und langsam runter. Dreh dich nur wenig auf; mit höherer Stange ist es leichter. Wiederholungen zählen pro Arm.',
   'table-row':
     'Leg dich unter einen schweren, stabilen Tisch und greif die Kante, der Körper bildet eine Linie, die Fersen am Boden. Zieh die Brust zur Kante und lass dich langsam ab. Prüf vorher, dass der Tisch nicht kippen kann; mit gebeugten Knien ist es leichter.',
   'ring-row':
@@ -320,8 +326,18 @@ export const howTo: HowTo = {
     'Häng dich an zwei parallele Griffe, die Handflächen zueinander. Zieh die Ellbogen zu den Seiten, bis das Kinn über den Händen ist, und lass dich ab, bis die Arme lang sind. Zieh die Schultern auch unten nicht zu den Ohren.',
   'weighted-pull-up':
     'Häng das Gewicht an einen Gürtel oder nimm eine Weste und fang mit langen Armen an. Zieh dich hoch, bis das Kinn über der Stange ist, und lass dich kontrolliert ab. Fang erst damit an, wenn 8 bis 10 saubere Klimmzüge ohne Gewicht gehen, und steigere in kleinen Schritten; halbe Wiederholungen mit mehr Gewicht sind kein Fortschritt.',
+  'chest-to-bar-pull-up':
+    'Häng dich an die Stange, Handflächen von dir weg, die Hände etwas breiter als die Schultern. Zieh kräftig, die Ellbogen nach unten und hinten, und lehn dich leicht zurück, bis die Brust die Stange berührt, dann lass dich kontrolliert ab. Strampel nicht und reck nicht den Hals: Hör auf, wenn die Brust nicht mehr hinkommt.',
+  'false-grip-pull-up':
+    'Greif die Ringe im False Grip: Die Handgelenke sind darüber gebeugt, sodass der Ring quer über dem Handballen liegt. Häng mit langen Armen, die Handflächen zueinander, zieh, bis die Ringe an der Brust sind, und lass dich ab, ohne den Griff zu verlieren. Rutscht er weg, ist Schluss; fang mit kurzem Hängen an und hör bei Schmerzen auf.',
   'archer-pull-up':
     'Häng dich mit weit auseinanderliegenden Händen an die Stange. Zieh dich zu einer Hand hoch, während der andere Arm gestreckt wird, und lass dich kontrolliert ab. Der andere Arm darf am Anfang so viel helfen wie nötig; verdreh dich nicht, um über die Stange zu kommen. Wiederholungen zählen pro Seite.',
+  'assisted-one-arm-pull-up':
+    'Häng ein Handtuch über die Stange; greif die Stange mit einer Hand, Handfläche zu dir, und das Handtuch weiter unten mit der anderen. Zieh dich hoch, bis das Kinn über der Stange ist, das Handtuch hilft so wenig wie möglich, dann lass dich ab. Je tiefer du es hältst, desto weniger hilft es; hör auf, wenn ein Ellbogen wehtut. Wiederholungen zählen pro Arm.',
+  'negative-one-arm-pull-up':
+    'Steig hoch, bis das Kinn über der Stange ist, halte sie mit einer Hand, Handfläche zu dir, und nimm die andere weg. Lass dich etwa 7 Sekunden lang ab, bis der Arm lang ist, dann steig wieder hoch. Wo du fallen würdest, hilft die andere Hand; wenige Wiederholungen mit langen Pausen reichen, und hör auf, wenn der Ellbogen wehtut. Wiederholungen zählen pro Arm.',
+  'one-arm-pull-up':
+    'Häng an einer Hand an der Stange, Handfläche zu dir, der freie Arm neben dem Körper. Zieh erst die Schulter nach unten, dann dich hoch, bis das Kinn über der Stange ist, und lass dich kontrolliert ab. Spann den Bauch an, statt zu schwingen; fang an, wenn langsame Negative sauber sind, und hör auf, wenn der Ellbogen wehtut. Wiederholungen zählen pro Arm.',
   'scapular-pull-up':
     'Häng mit gestreckten Armen an der Stange. Zieh nur die Schulterblätter nach unten, sodass der Körper ein paar Zentimeter steigt, halte kurz und lass dich wieder sinken. Der häufigste Fehler ist, die Ellbogen zu beugen: Die Arme bleiben lang.',
   'tuck-front-lever':
@@ -334,6 +350,19 @@ export const howTo: HowTo = {
     'Streck aus dem Advanced Tuck Front Lever beide Beine waagerecht aus, so weit gegrätscht, wie du kannst. Halte mit gestreckten Armen, die Schultern nach unten gezogen, und lass die Hüfte nicht darunter absinken. Je weiter die Grätsche, desto leichter: Fang weit und mit wenigen Sekunden an, schließ sie über die Wochen etwas und hör auf, wenn die Ellbogen wehtun.',
   'front-lever':
     'Häng dich mit gestreckten Armen an die Stange, zieh die Schultern nach unten und heb den Körper, bis er von den Schultern bis zu den Zehen eine waagerechte Linie bildet. Halte mit geschlossenen Beinen, Bauch und Po fest. Hüfte oben, Arme gestreckt: Fang mit 1 bis 2 Sekunden an, wenn du ihn gegrätscht oder einbeinig 10 hältst, und hör auf, wenn die Ellbogen wehtun.',
+  // Pull: back levers
+  'german-hang':
+    'Häng dich an eine niedrige Stange, zieh die Knie an und roll rückwärts zwischen den Armen durch, bis die Füße hinter dir zum Boden zeigen. Lass die Hüfte langsam sinken, die Arme gestreckt, so weit die Schultern mitmachen, und halte. Dehnen darf es, wehtun nicht: Lass anfangs die Zehen am Boden, und stell zum Aussteigen die Füße ab.',
+  'skin-the-cat':
+    'Häng dich mit gestreckten Armen etwa schulterbreit an die Stange. Zieh die Knie zur Brust und roll langsam rückwärts zwischen den Armen durch, über den Kopfüberhang in den German Hang, dann denselben Weg zurück. Geh ohne Schwung nur so tief, dass du noch zurückkommst; fang an, wenn du den German Hang 30 Sekunden schmerzfrei hältst.',
+  'tuck-back-lever':
+    'Häng dich an, zieh die Knie zur Brust und roll rückwärts zwischen den Armen durch, über den Kopfüberhang hinaus, bis der Rücken waagerecht ist und du zum Boden schaust. Halte so, die Arme gestreckt hinter dir, die Hüfte auf Schulterhöhe. Nur mit schmerzfreiem German Hang: Fang mit etwa 5 Sekunden an und hör auf, wenn Ellbogen oder Schulter wehtut.',
+  'advanced-tuck-back-lever':
+    'Mach im Tuck Back Lever den Rücken flach und schieb die Knie von der Brust weg, bis die Oberschenkel senkrecht nach unten zeigen. Halte mit dem Gesicht zum Boden, die Arme gestreckt hinter dir, die Hüfte auf Schulterhöhe. Sinkt sie oder wird der Rücken rund, geh zurück zum Tuck; hör auf, wenn Ellbogen oder Schulter wehtut.',
+  'straddle-back-lever':
+    'Streck aus dem Advanced Tuck Back Lever beide Beine waagerecht nach hinten, so weit gegrätscht, wie du kannst. Halte mit dem Gesicht zum Boden, die Arme gestreckt hinter dir, der Po fest. Lass die Beine nicht absinken: Fang weit und mit wenigen Sekunden an, schließ sie über die Wochen etwas und hör auf, wenn Ellbogen oder Schulter wehtut.',
+  'back-lever':
+    'Geh mit gestrecktem Körper in den Kopfüberhang und senk ihn langsam rückwärts ab, bis er von den Schultern bis zu den Zehen eine waagerechte Linie bildet, Gesicht zum Boden, die Arme gestreckt hinter dir. Halte, Bauch und Po fest, die Beine geschlossen. Fang mit 1 bis 2 Sekunden an, wenn du ihn gegrätscht 8 hältst; hör auf, wenn es wehtut.',
   'lock-off-hold':
     'Zieh dich hoch oder steig hinauf, bis die Ellbogen etwa 90 Grad haben oder das Kinn über der Stange ist. Halte diese Position ruhig, die Schultern tief, und atme weiter. Hör auf, wenn du absinkst, und steig ab, statt in die gestreckten Arme zu fallen.',
   'straight-arm-pulldown':
@@ -344,6 +373,13 @@ export const howTo: HowTo = {
     'Leg dich auf eine Bank und halte eine Kurzhantel mit beiden Händen über der Brust, die Ellbogen leicht gebeugt. Senk sie im Bogen hinter den Kopf, bis es zieht, und hol sie zurück. Greif sicher und fang leicht an; geh nicht ins Hohlkreuz, um weiter zu kommen.',
   'sliding-floor-pulldown':
     'Leg dich auf glattem Boden auf den Bauch, ein Handtuch unter dem Körper, die Arme nach vorn gestreckt. Drück Hände oder Unterarme in den Boden, zieh den Körper nach vorn zu ihnen und schieb dich langsam zurück. Wandern die Schultern zu den Ohren, zieh sie erst nach unten.',
+  // Pull: muscle-ups
+  'negative-muscle-up':
+    'Steig in den Stütz auf der Stange, die Arme gestreckt, die Stange an der Hüfte. Senk dich ab wie beim Dip, bring dann, die Brust nah an der Stange, die Ellbogen darunter und lass dich ab, bis die Arme lang sind, etwa 5 Sekunden insgesamt. Brems beim Übergang, wo man sonst fällt, anfangs mit den Füßen am Boden; hör auf, wenn Schulter oder Ellbogen wehtun.',
+  'bar-muscle-up':
+    'Häng dich an die Stange, Handflächen von dir weg, die Hände etwas breiter als die Schultern. Zieh schnell, bis die Stange an der unteren Brust ist, lehn dich darüber, während beide Ellbogen über sie drehen, und drück dich in den Stütz. Kommt ein Ellbogen zuerst, leidet die Schulter: Erst sollten 10 Klimmzüge, 10 Dips und langsame Negative sauber gehen.',
+  'ring-muscle-up':
+    'Häng im False Grip an den Ringen, die Handgelenke darüber gebeugt. Zieh die Ringe zur Brust, halte sie nah und lehn die Schultern darüber nach vorn, während die Ellbogen hinten hochkommen, dann drück dich in den Stütz. Lass die Ringe nicht wegdriften; fang an, wenn Klimmzüge im False Grip, Ringdips und langsame Negative sauber sind.',
   'barbell-curl':
     'Steh mit der Stange vor den Oberschenkeln, Handflächen nach vorn, die Hände etwa schulterbreit. Beug die Ellbogen, bring sie zu den Schultern und senk sie, bis die Arme gestreckt sind. Sich zurückzulehnen, um sie in Gang zu bringen, ist der häufigste Fehler.',
   'cable-curl':

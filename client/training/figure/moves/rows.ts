@@ -10,7 +10,7 @@ const benders = ['Biceps, long head', 'Biceps, short head', 'Brachialis']
 const feetFlat = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' } as const
 
 /** The shoulder blades: a little apart with the arms long, together at the end. */
-const together = (t: number) => mix(5, -17, smooth(t))
+export const together = (t: number) => mix(5, -17, smooth(t))
 
 /** Bent over at the hips with a flat back and soft knees: the trunk stays where it is all through the row. */
 function bentOver(p: number, pel: V): Pick<Pose, 'pel' | 'p' | 'head' | 'foot' | 'knee'> {

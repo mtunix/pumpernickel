@@ -19,21 +19,21 @@ const hanging = (wide: number) => barUp - 0.556 - Math.sqrt(0.378 - (wide - 0.16
 const chinOver = barUp - 0.518
 
 /** 0…1 at one speed, but for a soft start and end. */
-const evenly = (x: number) => {
+export const evenly = (x: number) => {
   const t = clamp(x)
   const soft = 0.12
   const way = (u: number) => (u < soft ? (u * u) / (2 * soft) : u - soft / 2)
   return (t < 0.5 ? way(t) : 1 - soft - way(1 - t)) / (1 - soft)
 }
 /** A foot by its ball: the sole tipped toes down by so many degrees, the toes bent up by `curl`. */
-function footAt(ball: V, tipped: number, curl = 0): Foot {
+export function footAt(ball: V, tipped: number, curl = 0): Foot {
   const shoe = shoeOf([cos(tipped), -sin(tipped), 0], [-sin(tipped), -cos(tipped), 0], curl)
   return { ankle: sub(ball, shoe.ball), ...shoe }
 }
 /** A foot lying on its back, the toes pointing away behind: `on` is the point of the floor under the ankle. */
 const toesBack = (on: V): Foot => ({ ankle: add(on, [0, 0.052, 0]), ...shoeOf([-cos(32), -sin(32), 0], [-sin(32), cos(32), 0]) })
 /** A leg that hangs long from the hips, its foot `ahead` of them, the toes hanging down. */
-function longLeg(pel: V, s: Side, ahead: number, apart = 0.07): Foot {
+export function longLeg(pel: V, s: Side, ahead: number, apart = 0.07): Foot {
   return { ankle: sum(pel, [ahead, -Math.sqrt(0.85 ** 2 - ahead * ahead), s * apart]), ...shoeOf([cos(48), -sin(48), 0], [-sin(48), -cos(48), 0]) }
 }
 

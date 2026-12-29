@@ -264,6 +264,23 @@ const releasedIds = [
   'advanced-tuck-planche',
   'straddle-planche',
   'planche',
+  'elevated-row',
+  'archer-row',
+  'one-arm-row',
+  'chest-to-bar-pull-up',
+  'false-grip-pull-up',
+  'assisted-one-arm-pull-up',
+  'negative-one-arm-pull-up',
+  'one-arm-pull-up',
+  'negative-muscle-up',
+  'bar-muscle-up',
+  'ring-muscle-up',
+  'german-hang',
+  'skin-the-cat',
+  'tuck-back-lever',
+  'advanced-tuck-back-lever',
+  'straddle-back-lever',
+  'back-lever',
 ]
 
 test('the ids are the ones released, each once, in kebab-case, and none is also a name', () => {

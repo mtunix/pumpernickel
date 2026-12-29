@@ -18,8 +18,11 @@ import { planches } from './moves/planches.ts'
 import { raises } from './moves/raises.ts'
 import { arms } from './moves/arms.ts'
 import { rows } from './moves/rows.ts'
+import { barRows } from './moves/barrows.ts'
 import { pulls } from './moves/pulls.ts'
+import { overBar } from './moves/overbar.ts'
 import { levers } from './moves/levers.ts'
+import { backLevers } from './moves/backlevers.ts'
 import { rotation } from './moves/rotation.ts'
 import { grips } from './moves/grips.ts'
 import { brace } from './moves/brace.ts'
@@ -43,8 +46,11 @@ export const moves: Record<string, Move> = {
   ...raises,
   ...arms,
   ...rows,
+  ...barRows,
   ...pulls,
+  ...overBar,
   ...levers,
+  ...backLevers,
   ...rotation,
   ...grips,
   ...brace,

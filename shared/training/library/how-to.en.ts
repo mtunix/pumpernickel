@@ -313,6 +313,12 @@ export const howTo: HowTo = {
     "Sit with your legs out and the band around your feet, or fix it at stomach height. Pull its ends to your stomach, hold for a moment, and let your arms go long slowly. Set the band at the middle of your feet, best with shoes on, so it can't slip off.",
   'inverted-row':
     'Set a bar in a rack at about hip height and hang under it, body in one line, heels on the floor. Pull your chest to the bar, then lower to long arms. Sagging hips are the usual mistake; a higher bar makes it easier.',
+  'elevated-row':
+    'Set a bar in a rack a little above hip height, hang under it on straight arms and put your heels on a chair or box, so that your body is one level line. Pull your chest to the bar, then lower to long arms. Sagging hips are the usual mistake: tighten your glutes, or put your feet lower.',
+  'archer-row':
+    'Hang under a bar at about hip height, hands far apart, body in one line, heels on the floor. Pull your chest to one hand, that elbow close to your body, while the other arm stays straight and slides out along the bar, then lower to the middle. Bending the straight arm turns it into a wide row. Reps count per side.',
+  'one-arm-row':
+    'Hang under a bar at about hip height with one hand above your chest, feet flat and wide apart, body in one line, the free hand on your stomach. Pull your shoulder blade back, then your elbow past your ribs until your chest is near your hand, and lower slowly. Stay as square as you can, though a small turn is fine; a higher bar is easier. Reps count per arm.',
   'table-row':
     "Lie under a heavy, sturdy table and hold its edge, body in one line, heels on the floor. Pull your chest to the edge, then lower slowly. Test first that the table can't tip over; bent knees make it easier.",
   'ring-row':
@@ -325,8 +331,18 @@ export const howTo: HowTo = {
     'Hang from two parallel handles, palms facing each other. Pull your elbows down to your sides until your chin is over your hands, then lower to long arms. Keep your shoulders away from your ears at the bottom.',
   'weighted-pull-up':
     'Hang the weight on a belt or wear a vest, and start from long arms. Pull until your chin is over the bar, then lower with control. Begin once 8 to 10 clean ones go without weight, and add in small steps; half reps with more weight are no progress.',
+  'chest-to-bar-pull-up':
+    'Hang from the bar with palms facing away, hands a little wider than your shoulders. Pull hard, elbows down and back, and lean back slightly until the bar touches your chest, then lower to long arms with control. Kicking or craning your neck to get there is the usual mistake: end the set when your chest no longer reaches it.',
+  'false-grip-pull-up':
+    'Hold the rings in a false grip: wrists bent over them, so that each ring lies across the heel of your hand. Hang with long arms, palms facing each other, pull until the rings are at your chest, then lower without losing the grip. End the set when a wrist slips off; begin with short hangs, and stop if a wrist or an elbow hurts.',
   'archer-pull-up':
     "Hang with your hands far apart. Pull up towards one hand while the other arm goes straight, then lower and stay in control. Learn it with the other arm helping as much as it needs, and don't twist to get over the bar. Reps count per side.",
+  'assisted-one-arm-pull-up':
+    'Hang a towel over the bar; hold the bar with one hand, palm towards you, and the towel lower down with the other. Pull until your chin is over the bar, the towel hand helping as little as it can, then lower to a long arm. The lower you hold the towel, the less it helps; do few reps, and stop if an elbow hurts. Reps count per arm.',
+  'negative-one-arm-pull-up':
+    'Step up until your chin is over the bar, hold it with one hand, palm towards you, and take the other hand off. Lower yourself for about 7 seconds down to a long arm, then step up again. Where you would drop, let the other hand help; few reps with long rests are enough, and stop if your elbow hurts. Reps count per arm.',
+  'one-arm-pull-up':
+    'Hang from the bar by one hand, palm towards you, the free arm beside your body. Pull your shoulder down first, then pull until your chin is over the bar, and lower with control. Your body turns a little: keep your stomach tight rather than swing, start once slow negatives are clean, and stop if your elbow hurts. Reps count per arm.',
   'scapular-pull-up':
     'Hang from the bar with straight arms. Pull only your shoulder blades down, so that your body rises a little, hold briefly, and let yourself sink again. Bending the elbows is the usual mistake: the arms stay long.',
   'tuck-front-lever':
@@ -339,6 +355,19 @@ export const howTo: HowTo = {
     'From the advanced tuck front lever, stretch both legs out level, as wide apart as you can. Hold with straight arms, shoulders pulled down; the usual mistake is letting your hips sink below them. The wider your legs, the easier it is: start wide with a few seconds, close them a little over the weeks, and stop if your elbows hurt.',
   'front-lever':
     "Hang with straight arms, pull your shoulders down and raise your body until it is one level line from shoulders to toes, legs together. Tighten your stomach and glutes, hold and keep breathing. Don't let your hips sink or your elbows bend: start with 1 or 2 seconds once you hold a straddle or one-leg lever for 10, and stop if your elbows hurt.",
+  // Pull: back levers
+  'german-hang':
+    'Hang from a low bar, draw your knees in and roll backwards between your arms until your feet point to the floor behind you. Let your hips sink slowly, arms straight, as far as your shoulders allow, and hold. A stretch is fine, pain is not: keep your toes on the floor at first, and put your feet down to get out.',
+  'skin-the-cat':
+    'Hang with straight arms, hands about shoulder width. Draw your knees to your chest and roll slowly backwards between your arms, past the upside-down hang, into a German hang; then pull yourself back the same way to the start. Go no lower than you can come back from, without swinging: start once you hold a German hang for 30 seconds without pain.',
+  'tuck-back-lever':
+    'Hang, draw your knees to your chest and roll backwards between your arms, past the upside-down hang, until your back is level and you face the floor. Hold there, arms straight behind you, knees tucked, hips as high as your shoulders. Do it only with a pain-free German hang: start with about 5 seconds, and stop if an elbow or a shoulder hurts.',
+  'advanced-tuck-back-lever':
+    'From the tuck back lever, flatten your back and move your knees away from your chest until your thighs point straight down. Hold, face to the floor, arms straight behind you, hips as high as your shoulders. If your hips sink or your back rounds, go back to the tuck; stop if an elbow or a shoulder hurts.',
+  'straddle-back-lever':
+    'From the advanced tuck back lever, stretch both legs out behind you, level and as wide apart as you can. Hold, face to the floor, arms straight behind you, glutes tight. Legs that hang down from the hips are the usual mistake: start wide with a few seconds, close them a little over the weeks, and stop if an elbow or a shoulder hurts.',
+  'back-lever':
+    "Hang upside down with a straight body, then lower it slowly backwards until it is one level line from shoulders to toes, face to the floor, arms straight behind you. Tighten stomach and glutes, legs together, hold and breathe. Don't drop into it: start with 1 or 2 seconds once you hold the straddle for 8, and stop if an elbow or a shoulder hurts.",
   'lock-off-hold':
     'Pull up, or step up, until your elbows are at about 90 degrees or your chin is over the bar. Hold that position still, shoulders down, and keep breathing. End the hold when you begin to sink, and step down rather than dropping into long arms.',
   'straight-arm-pulldown':
@@ -349,6 +378,13 @@ export const howTo: HowTo = {
     "Lie on a bench and hold one dumbbell above your chest with both hands, elbows slightly bent. Lower it in an arc behind your head until you feel a stretch, then bring it back. Hold it securely and start light; don't arch your lower back to get further.",
   'sliding-floor-pulldown':
     'Lie face down on a smooth floor, arms stretched out ahead, a towel under your body. Press your hands or forearms into the floor and pull your body forward to them, then push back slowly. If your shoulders creep up to your ears, pull them down first.',
+  // Pull: muscle-ups
+  'negative-muscle-up':
+    'Step up to a support on the bar: arms straight, the bar at your hips. Lower to the bottom of a dip, then, bar close to your chest, bring your elbows below it and lower on to long arms, about 5 seconds in all. You drop where the elbows turn under: brake there, at first on a low bar with your feet on the floor, and stop if a shoulder or an elbow hurts.',
+  'bar-muscle-up':
+    'Hang from the bar with palms facing away, hands a little wider than your shoulders. Pull fast until the bar is at your lower chest, lean over it as both elbows turn above it, then press up to straight arms. One elbow going first strains the shoulder: begin once you can do 10 clean pull-ups, 10 dips and slow negatives.',
+  'ring-muscle-up':
+    'Hang from the rings in a false grip, wrists bent over them. Pull the rings to your chest, keep them close and lean your shoulders forward over them as your elbows go up behind you, then press up to straight arms. Rings that drift away are the usual mistake; begin once false-grip pull-ups, ring dips and slow negatives are clean.',
   'barbell-curl':
     'Stand with the bar in front of your thighs, palms forward, hands about shoulder width. Bend your elbows and bring it to your shoulders, then lower until your arms are straight. Leaning back to get it moving is the usual mistake.',
   'cable-curl':

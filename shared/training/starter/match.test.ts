@@ -52,6 +52,16 @@ test.each([
   ['Stützwaage', 'planche'],
   ['Tucked planche', 'tuck-planche'],
   ['Planche push-up', undefined], // (neither the pseudo one nor a hold)
+  ['One-arm rows', undefined], // (mostly with a dumbbell)
+  ['One-arm dumbbell rows', 'one-arm-dumbbell-row'],
+  ['Feet-elevated rows', 'elevated-row'],
+  ['Chest-to-bar pull-ups', 'chest-to-bar-pull-up'],
+  ['One-arm chin-ups', 'one-arm-pull-up'],
+  ['Einarmige Klimmzüge', 'one-arm-pull-up'],
+  ['Muscle-ups', undefined], // (on the bar or on rings)
+  ['Ring muscle-ups', 'ring-muscle-up'],
+  ['Hangwaage', 'front-lever'], // (as it always did)
+  ['Hangwaage rücklings', 'back-lever'],
   ['Active hang', undefined], // (another exercise than the scapular pull-up)
   ['Assisted pull-up', undefined], // (by a band, or by a machine)
   ['Liegestuetz', undefined], // (only accents are dropped, not spelled out)
