@@ -2,6 +2,7 @@
 // nothing (docs/reference/how-it-counts.md, "Skills"; its worked examples are here).
 import type { SetValues } from '../rules.ts'
 import type { StallSession } from '../stall.ts'
+import { amountReached, isOnlyTry, isTooHard, reaches, type StepSession } from './sessions.ts'
 import { daySkill, plannedReps } from './standing.ts'
 
 const set = (reps: number | null, more: Partial<SetValues> = {}): SetValues => ({
@@ -33,7 +34,7 @@ type Day = { sets?: string; reps?: string; date?: string; planned?: string[]; pl
 /** What the day says of a step, planned 3 × 9–15 s on 19 October, and always before, unless said otherwise. */
 function step(libraryId: string, list: StallSession[], day: Day = {}, exercise = seconds) {
   const { sets = '3', reps = '9–15 s', date = '2026-10-19', planned = [libraryId], plans = [['2026-01-05', ...planned]], others = {} } = day
-  const followed = ['front-lever', 'handstand-push-up', 'wall-handstand']
+  const followed = ['front-lever', 'handstand-push-up', 'wall-handstand', 'pull-up']
   const own = Object.entries(others).map(([other, logged], i) => {
     const doneOn = logged.map((one) => (typeof one === 'string' ? one : one.date))
     return { ...exercise, id: 2 + i, libraryId: other, sessions: logged.filter((one) => typeof one !== 'string'), doneOn }
@@ -108,6 +109,17 @@ test('help never reaches it: bands that help, a negative kg; bands that resist a
   expect(twice({ weightKg: 2.5 }, { track: 'weighted' })).toBe('ready')
   const lastHelped = { sets: [set(15), set(15), set(15, { weightKg: -10 })] }
   expect(tuck(sessions(lastHelped, lastHelped), { sets: '2', exercise: { track: 'weighted' } })?.standing).toBeNull() // three sets done, two reach
+})
+
+test('a step that is done with bands: they are the exercise, not help; a kg taken off still is', () => {
+  const twice = (libraryId: string, more: Partial<SetValues>, exercise: object = {}) => {
+    const sets = [8, 8, 8].map((n) => set(n, more))
+    return step(libraryId, sessions({ sets }, { sets }), { reps: '5–8', exercise: { track: 'bands', assisted: true, ...exercise } }, reps)
+  }
+  expect(twice('band-assisted-pull-up', { bands: [1] })).toEqual({ id: 'pull-up', standing: 'ready', to: ['pull-up'], upTo: 8 })
+  expect(twice('band-assisted-pull-up', {})?.standing).toBe('ready') // at last without one
+  expect(twice('scapular-pull-up', { bands: [1] })?.standing).toBeNull() // bands that help any other exercise are help
+  expect(twice('band-assisted-pull-up', { weightKg: -20 }, { track: 'weighted' })?.standing).toBeNull()
 })
 
 test('a session cut short is passed over, unless it reached the target', () => {
@@ -493,9 +505,41 @@ test('nothing for an exercise that is no step, or of a skill not followed', () =
   expect(said(null, ['front-lever'])).toBeNull()
 })
 
+describe('a target of one rep, or of a few', () => {
+  const session = (...amounts: number[]): StepSession => ({
+    date: '2026-10-05',
+    amounts,
+    best: Math.max(0, ...amounts),
+    sets: amounts.length,
+    cutShort: false,
+    levels: [],
+  })
+  const one = { sets: 1, amount: 1 }
+  const three = { sets: 3, amount: 3 }
+
+  test('one rep in any set reaches 1 × 1, however many sets are planned or done', () => {
+    expect([session(1), session(0, 1, 0), session(2)].map((done) => reaches(done, one, 3))).toEqual([true, true, true])
+    expect(reaches(session(0, 0), one)).toBe(false)
+    expect([session(1), session(0)].map((done) => amountReached(done, one))).toEqual([1, 0])
+  })
+
+  test('3 × 3 takes two sets of three at least, and every one of three', () => {
+    expect([session(3, 3), session(3, 3, 3), session(3), session(3, 3, 2)].map((done) => reaches(done, three))).toEqual([true, true, false, false])
+  })
+
+  test('without a single rep it was too hard, and only a try; one rep is neither', () => {
+    for (const target of [one, { sets: 1, amount: 2 }, three])
+      expect([session(0, 0), session(1, 0)].map((done) => [isTooHard(done, target), isOnlyTry(done, target)])).toEqual([
+        [true, true],
+        [false, false],
+      ])
+  })
+})
+
 test('the reps of a new step: from 60 % of its target up to it', () => {
   const inReps = [8, 5, 3].map((amount) => plannedReps({ sets: 3, amount }, 'reps'))
   expect(inReps).toEqual(['5–8', '3–5', '2–3'])
   const inSeconds = [15, 12, 10, 5, 30].map((amount) => plannedReps({ sets: 3, amount }, 'seconds'))
   expect(inSeconds).toEqual(['9–15 s', '8–12 s', '6–10 s', '3–5 s', '18–30 s'])
+  expect([plannedReps({ sets: 1, amount: 1 }, 'reps'), plannedReps({ sets: 1, amount: 2 }, 'reps')]).toEqual(['1', '2'])
 })

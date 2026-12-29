@@ -112,7 +112,8 @@
   - **A step of a skill followed** (see Skills): **ready** → "Ready for the next step: Advanced tuck front lever", **back** → "Maybe a step
     back: …", each with a button that opens the step sheet (see Screens, "Skills"), on today only, as the plan changes from today
     on. They come after a harder setting and the lighter week, before a stall and everything else, and without a planned range
-    too (an extra). With every set at the top, kg, bands and the setting go up as always. Where a harder variation would be named,
+    too (an extra). With every set at the top, kg, bands and the setting go up as always. In a step that is done with bands
+    (band-assisted pull-ups) weaker bands come before **ready** too, and in place of "do it without a band" stands the next step. Where a harder variation would be named,
     a step says the first of these that applies instead:
     - **once** → "do that once more, then the next step is yours";
     - below what is asked (`upTo`) → "now go up to 15 s, the target of this step"; when more than the target is asked, "now go
@@ -221,9 +222,11 @@
     session reaches it when enough of its sets without help are at least the amount.
     - Enough sets: as many as planned (the lower end of "2–3") or as noted that day, whichever is more, but at least 2
       and never more than the target's. Tuck, 3 × 15 s: 15, 15 reaches it with 2 sets planned and not with 3; 15, 15, 12
-      doesn't with 2 planned either; 15, 15, 15, 9 does. For 1 × 5 s one set is enough.
+      doesn't with 2 planned either; 15, 15, 15, 9 does. For 1 × 5 s one set is enough, for 1 × 1 one rep.
     - With help is a set with a negative kg, or with bands where they help (Assisted, see Bands), also from when the
       exercise still logged bands. It counts as noted, but never reaches the target.
+    - Where the library's exercise is itself done with helping bands (the band-assisted pull-up), they are the exercise and
+      no help: 8, 8, 8 with a band reaches that step, whichever band it was. The same bands under a pull-up stay help.
     - A session **cut short** (see Stall) is passed over unless it reached the target. A set without its reps or seconds
       counts as not done.
     - **In a row** are two neighbouring sessions that both reach it, fewer than 21 days apart (the stall's break), the
@@ -231,7 +234,8 @@
       then 60 cm they are not.
     - **Too hard** is a session whose best set, with help or without, is below a third of the target, rounded down
       to whole reps or seconds: below 5 s for the tuck, 4 s for the advanced tuck, 2 reps for the pike push-ups, 1 for
-      the negatives, the handstand push-ups and the front lever. One clean handstand push-up a set is a start.
+      the negatives, the handstand push-ups and the front lever. One clean handstand push-up a set is a start; without
+      a single rep or second every target was too hard, one of 1 × 1 too.
   - **On the Training day** (`daySkill` in `standing.ts`) a step of a followed skill stands at one of these, from the
     sessions before the date and what is planned on any weekday. The amount asked is `upTo`: the target's, or the top
     of the planned range when that is higher (planned 5–8 s, the tuck asks 15 s; planned 12–20 s, 20 s), or more after a
@@ -273,14 +277,17 @@
     - An exercise a holiday keeps apart goes by the sessions kept apart, any other by the rest, as Last time does.
   - **The states of the steps** (`answers.ts`), the first that applies. Here the target's amount alone counts, and the
     plan says nothing of the number of sets (two at 15 s reach the tuck's, however many are planned):
-    - *reached*: two sessions in a row at some time; the goal: one session, or a milestone of as many reps or seconds
-      without help;
+    - *reached*: two sessions in a row at some time; the goal: as a need is met (below), by one session, a milestone of as
+      many reps or seconds without help, or something harder. So who logs only weighted pull-ups has reached the pull-up,
+      with every step before it passed, and no page calls it done as a need and open as a goal;
     - *training*: in the usual plan in force tomorrow; only when none of the skill's steps is, done in the last 21 days;
     - *passed*: a step after it is reached, in training or was ever done (the straddle passes both tucks, not the one leg);
     - *open*.
     - A day whose best set is below a third of the target (exactly, 1.67 s for the front lever) is only a try: it is no
       training and passes nothing. So 1 s of a front lever for fun leaves a beginner at the tuck. With nothing noted, a
       day with a set done counts.
+    - Steps never done hold nobody up: pull-ups 8, 8, 8 without a dead hang ever reach the goal, 5, 4, 4 stand at it (step 4
+      of 4), with all before it passed.
   - **The step you are on** is the last one in training, also when it is reached already: you are on it until you move,
     and after going back you are on the easier one, though the harder one was done last week. Training none, it is the one
     after the furthest reached or passed (of two the one done last, else the first), the goal once that is reached, or
@@ -331,7 +338,7 @@
     - 400: a `to` or `from` that is no step of the skill, both the same, both or neither of `from` and `weekdays`; 409:
       neither `from` nor `to` is in the usual plan from then on, so there are days to choose.
   - **Reps of a new step** (`plannedReps`): from 60 % of the target, rounded up, to the target: 5–8, 3–5, 2–3, 9–15 s,
-    8–12 s, 6–10 s, 18–30 s.
+    8–12 s, 6–10 s, 18–30 s; for a target of one or two just that, "1".
   - **Best and the line**: a session's share of the target is the mean over the sets it asks for, the best ones without
     help, each at most 1 and a missing one 0. Best is the session with the highest share, the latest of equals. The line
     has a point per day, the step's level plus the share, at most 0.99: 6, 6, 6 s of the advanced tuck's 12 s is 2.5, a

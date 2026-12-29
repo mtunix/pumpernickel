@@ -55,6 +55,8 @@ test('set details in short', () => {
   expect(detailsLabel([set(1, 12, 25), set(2, 12, 25), set(3, 10, 25)], 'reps')).toBe('12, 12, 10 × 25 kg')
   expect(detailsLabel([set(1, 8, 20), set(2, 6, 22.5)], 'reps')).toBe('8 × 20, 6 × 22.5 kg')
   expect(detailsLabel([set(1, 12, null), set(3, 10, null)], 'reps')).toBe('12, 10 reps')
+  expect(detailsLabel([set(1, 1, null)], 'reps')).toBe('1 rep')
+  expect(detailsLabel([set(1, 1, null), set(2, 1, null)], 'reps')).toBe('1, 1 reps')
   expect(detailsLabel([set(1, 30, null), set(2, 25, null)], 'seconds')).toBe('30, 25 s')
   expect(detailsLabel([set(1, 20, 10), set(2, null, 10)], 'seconds')).toBe('20 s, – × 10 kg')
   expect(detailsLabel([set(1, 8, null), set(2, 6, 5)], 'reps')).toBe('8, 6 × 5 kg')

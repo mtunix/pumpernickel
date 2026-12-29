@@ -37,9 +37,9 @@ export const sets = {
   },
   /** The next-step hint (training/progression.ts); planned: "4–8 reps", "10 s"; load: "42.5 kg". */
   hint: {
-    planned: (min: number, max: number, seconds: boolean) => `${min === max ? min : `${min}–${max}`} ${seconds ? 's' : 'reps'}`,
+    planned: (min: number, max: number, seconds: boolean) => `${min === max ? min : `${min}–${max}`} ${seconds ? 's' : max === 1 ? 'rep' : 'reps'}`,
     /** "8 reps", "45 s": the lowest set last time. */
-    amount: (n: number, seconds: boolean) => `${n} ${seconds ? 's' : 'reps'}`,
+    amount: (n: number, seconds: boolean) => `${n} ${seconds ? 's' : n === 1 ? 'rep' : 'reps'}`,
     harderSetting: (change: string, planned: string) => `Harder setting than last time (${change}): fewer reps are fine, aim for ${planned}.`,
     below: (planned: string, lowest: string, load: string | null, min: number) =>
       `Below ${planned} last time (${lowest}): stay${load === null ? '' : ` at ${load}`} until every set gets ${min}.`,

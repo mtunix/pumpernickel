@@ -98,7 +98,7 @@ function timedText(detail: Pick<SetDetail, 'reps' | 'easierReps' | 'timedReps'>)
   const t = getT().sets
   const time = detail.reps === null && detail.easierReps === null ? null : `${repsText(detail)} ${t.secondsUnit}`
   if (detail.timedReps == null) return time ?? '–' // missing in days cached before reps in the time
-  return time ? t.inTime(String(detail.timedReps), time) : `${detail.timedReps} ${t.repsUnit}`
+  return time ? t.inTime(String(detail.timedReps), time) : t.reps(detail.timedReps)
 }
 
 /** What a set was done with: "60 kg + Red", its kg or its bands (with the bands) alone; neither: null, or "no band" when they would have helped. */
@@ -140,6 +140,7 @@ export function detailsLabel(details: SetDetail[], measure: Exercise['measure'],
   if (weights.size === 1) {
     const [kg] = weights
     if (kg === null && timed) return noted.map(amount).join(t.separator)
+    if (kg === null && !seconds && noted.length === 1 && noted[0].reps === 1 && noted[0].easierReps === null) return t.reps(1)
     if (kg === null) return `${noted.map(repsText).join(t.separator)} ${seconds ? t.secondsUnit : t.repsUnit}`
     return `${noted.map(amount).join(t.separator)} × ${loadNumber(kg, units)} ${weightUnit(units)}`
   }

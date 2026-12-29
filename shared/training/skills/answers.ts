@@ -88,9 +88,13 @@ export type SkillInputs = {
   on: string
 }
 
-/** The library exercises an answer about a skill goes by: its steps, the needs, and what is harder than these. */
+/** The library exercises an answer about a skill goes by: its steps, the needs, and what is harder than these or its goal. */
 export const exercisesOf = (skill: Skill): string[] => [
-  ...new Set([...skill.steps.map(({ exercise }) => exercise), ...needsOf(skill).flatMap(({ exercise }) => [exercise, ...harderThan(exercise)])]),
+  ...new Set([
+    ...skill.steps.map(({ exercise }) => exercise),
+    ...harderThan(skill.goal),
+    ...needsOf(skill).flatMap(({ exercise }) => [exercise, ...harderThan(exercise)]),
+  ]),
 ]
 
 export const skillSummary = (skill: Skill, inputs: SkillInputs) => summaryOf(skill, placedSteps(skill, inputs), inputs.followed)
@@ -160,7 +164,7 @@ function placedSteps(skill: Skill, { own, planned, on }: SkillInputs): PlacedSte
         .flatMap((exercise) => doneFor(exercise, step.target))
         .sort()
         .at(-1),
-      isReached: step.exercise === skill.goal ? isReachedOnce(step.target, mine) : isReachedTwice(step.target, sessions),
+      isReached: step.exercise === skill.goal ? isMet(step, own) : isReachedTwice(step.target, sessions),
     }
   })
   // Planned is what one trains; what was logged says so only for someone who plans none of the steps: a week after
@@ -209,7 +213,7 @@ function isReachedTwice(target: Target, sessions: StepSession[]) {
   return counted.some((session, i) => i > 0 && reachedInARow(counted[i - 1], session, target))
 }
 
-/** The goal, or a need: reached in one session, or as a milestone entered by hand. */
+/** Reached in one session, or as a milestone entered by hand. */
 const isReachedOnce = (target: Target, own: readonly OwnExercise[]) =>
   stepSessions(own).some((session) => reaches(session, target)) ||
   own.some(
@@ -236,8 +240,9 @@ const library = new Map<string, StarterExercise>(starterExercises.map((exercise)
 const takesWeight = (id: string) => !!library.get(id)?.needs.includes('added-weight')
 
 /**
- * Whether a need is met: reached once, or something harder done with a rep (or second) or more and without help. The
- * weighted variation is harder only with kg, and so is the exercise itself with kg where there is one.
+ * Whether a need is met, and by the same rule a skill's goal is reached: in one session, or something harder done with a
+ * rep (or second) or more and without help. The weighted variation is harder only with kg, and so is the exercise itself
+ * with kg where there is one.
  */
 function isMet({ exercise, target }: Need, own: readonly OwnExercise[]) {
   const harder = harderThan(exercise)

@@ -3,12 +3,13 @@
 import type { SetValues } from '../rules.ts'
 import { exercisesOf, skillDetail, skillSummary, type OwnExercise } from './answers.ts'
 import { skillOf } from './graph.ts'
+import type { Skill } from './skills.ts'
 
 const set = (reps: number, more: Partial<SetValues> = {}): SetValues => ({ reps, weightKg: null, easierReps: null, timedReps: null, bands: null, ...more })
 type Log = Record<string, number[] | { sets: SetValues[]; setting?: number; cutShort?: boolean }>
 type Own = Partial<Omit<OwnExercise, 'sessions'>> & { log?: Log }
 
-const inSeconds = ['hollow-hold', 'chest-to-wall-handstand']
+const inSeconds = ['hollow-hold', 'chest-to-wall-handstand', 'dead-hang']
 let ids = 0
 /** One of the person's exercises, logged as its library exercise is, with its sets by date. */
 function own(libraryId: string, { log = {}, ...more }: Own = {}): OwnExercise {
@@ -20,7 +21,7 @@ function own(libraryId: string, { log = {}, ...more }: Own = {}): OwnExercise {
   return { id: ++ids, libraryId, track: 'amount', measure, archived: false, sessions, milestones: [], doneOn: Object.keys(log), ...more }
 }
 
-const [frontLever, handstandPushUp, wallHandstand] = ['front-lever', 'handstand-push-up', 'wall-handstand'].map((id) => skillOf(id)!)
+const [frontLever, handstandPushUp, wallHandstand, pullUp] = ['front-lever', 'handstand-push-up', 'wall-handstand', 'pull-up'].map((id) => skillOf(id)!)
 const today = '2026-10-19'
 /** The detail of a skill today. plan: the weekdays each of the exercises is planned on, in their order. */
 const detail = (skill = frontLever, exercises: OwnExercise[] = [], plan: number[][] = [], on = today) =>
@@ -139,6 +140,51 @@ describe('the goal', () => {
   })
 })
 
+describe('who is further than the steps', () => {
+  const [hang, band, pull] = ['dead-hang', 'band-assisted-pull-up', 'pull-up']
+  const allPassed = ['passed', 'passed', 'passed', 'passed']
+
+  test('pull-ups without ever a dead hang: at the goal, the steps before it passed, reached or not', () => {
+    const pulls = (...amounts: number[]) => detail(pullUp, [own(pull, { log: { '2025-10-06': amounts } })])
+    expect(pulls(8, 8, 8)).toMatchObject({ step: pull, level: 4, done: true })
+    expect(pulls(8, 8, 8).steps.map(({ state }) => state)).toEqual([...allPassed, 'reached'])
+    expect(pulls(5, 4, 4)).toMatchObject({ step: pull, level: 4, done: false })
+    expect(pulls(2, 1)).toMatchObject({ step: hang, done: false }) // under a third of 8: only tried
+  })
+
+  test('only a harder variation of the goal logged: the goal is reached, as a need of it is met', () => {
+    const weighted = (...sets: SetValues[]) => detail(pullUp, [own('weighted-pull-up', { track: 'weighted', log: { '2025-10-06': { sets } } })])
+    const done = weighted(set(5, { weightKg: 20 }), set(5, { weightKg: 20 }))
+    expect(done).toMatchObject({ step: pull, level: 4, done: true, line: [] })
+    expect(done.steps.map(({ state }) => state)).toEqual([...allPassed, 'reached'])
+    expect(done.steps.at(-1)).toMatchObject({ best: null, exerciseId: null })
+    expect(weighted(set(3))).toMatchObject({ step: hang, done: false }) // without kg it is no harder one
+    // An easier step that is planned is still the one they are on.
+    const planned = [own(hang), own('weighted-pull-up', { track: 'weighted', log: { '2025-10-06': { sets: [set(5, { weightKg: 20 })] } } })]
+    expect(detail(pullUp, planned, [[1]])).toMatchObject({ step: hang, level: 1, done: true })
+  })
+
+  test('a step done with bands is reached with them, and passes those before it; bands under the goal stay help', () => {
+    const sets = [8, 8, 8].map((n) => set(n, { bands: [1] }))
+    const log = { '2026-10-12': { sets }, '2026-10-15': { sets } }
+    const banded = { track: 'bands', assisted: true, log }
+    const answer = detail(pullUp, [own(band, banded)])
+    expect(answer.steps.map(({ state }) => state)).toEqual(['passed', 'passed', 'open', 'reached', 'open'])
+    expect(answer).toMatchObject({ step: band, level: 3, done: false })
+    expect(answer.steps[3].best).toEqual({ date: '2026-10-15', amounts: [8, 8, 8] })
+    expect(answer.line.at(-1)).toMatchObject({ exercise: band, amount: 8 })
+    expect(detail(pullUp, [own(pull, banded)])).toMatchObject({ step: pull, done: false })
+  })
+})
+
+test('a goal of one rep: reached with it, one is on it from then on', () => {
+  const target = { sets: 1, amount: 1 }
+  const once: Skill = { ...pullUp, steps: [...pullUp.steps.slice(0, -1), { ...pullUp.steps.at(-1)!, target }] }
+  const pulls = (...amounts: number[]) => detail(once, [own('pull-up', { log: { '2026-10-15': amounts } })])
+  expect(pulls(0, 1)).toMatchObject({ step: 'pull-up', done: true, line: [{ level: 4, amount: 1, value: 4.99 }] })
+  expect(pulls(0, 0)).toMatchObject({ step: 'dead-hang', done: false }) // tried without a rep: it passes nothing
+})
+
 describe('the exercises of one’s own', () => {
   test('one of a step: the one in use, its weekdays; an archived one keeps its history only', () => {
     const old = own(tuck, { archived: true, log: twice })
@@ -251,6 +297,7 @@ describe('what usually comes first', () => {
         'elevated-pike-push-up',
         'negative-handstand-push-up',
         'handstand-push-up',
+        'deep-handstand-push-up', // harder than its goal
         'push-up',
         'decline-push-up',
         'archer-push-up',
@@ -259,6 +306,7 @@ describe('what usually comes first', () => {
       ].sort(),
     )
     expect(exercisesOf(frontLever)).toContain('weighted-pull-up')
+    expect(exercisesOf(pullUp)).toContain('weighted-pull-up') // harder than its goal
   })
 })
 

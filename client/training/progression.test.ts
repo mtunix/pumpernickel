@@ -23,6 +23,13 @@ test('reads the planned range from the start of the reps text', () => {
   expect(repRange('0–5')).toBeNull()
 })
 
+test('one rep is a rep, not reps', () => {
+  const said = (reps: string, last: number) => progressionHint(entry(reps, sets([last, null])), 'reps', 'amount')?.text
+  expect(said('1', 1)).toBe('Every set reached 1 rep last time: add weight or a harder variation.')
+  expect(said('1–2', 1)).toBe('In 1–2 reps: aim for one more rep per set than last time.')
+  expect(said('2–3', 1)).toBe('Below 2–3 reps last time (1 rep): stay until every set gets 2.')
+})
+
 test('every set at the top of the range: more weight, 2.5 kg (1 kg on light loads)', () => {
   expect(progressionHint(entry('5–8', sets([12, 38], [12, 38], [9, 38])), 'reps', 'weighted')).toEqual({
     kind: 'heavier',
@@ -488,6 +495,30 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
     const once = { kind: 'repeat', text: 'Target reached: do that once more, then the next step is yours.' }
     expect(hint(held('9–15 s', [15, 15, 15], skill('once')))).toEqual(once)
     expect(hint(held('5–8 s', [15, 15, 15, 9], skill('once')))).toEqual(once)
+  })
+
+  test('a step done with bands: weaker ones first, and with the weakest at the target the next step, not “no band”', () => {
+    const ladder: Band[] = [
+      { id: 1, name: 'Red', colour: 'red', minKg: 7, maxKg: 16, archived: false, owned: 1 },
+      { id: 2, name: 'Blue', colour: 'blue', minKg: 11, maxKg: 23, archived: false, owned: 1 },
+    ]
+    const day = (standing: DaySkill['standing'], reps: number, band: number | null, rpe: number | null = null, upTo = 8): Entry => {
+      const details = [1, 2, 3].map((setNumber) => ({ setNumber, reps, weightKg: null, easierReps: null, timedReps: null, bands: band ? [band] : null }))
+      return { ...entry('5–8', details, rpe), skill: { id: 'pull-up', standing, to: standing ? ['pull-up'] : [], upTo } }
+    }
+    const said = (...args: Parameters<typeof day>) =>
+      progressionHint(day(...args), 'reps', 'bands', null, 'metric', ladder, true, undefined, null, { exercise: 'band-assisted-pull-up', date: '2026-11-27' })
+    expect(said('once', 8, 2)).toMatchObject({ kind: 'bands', bands: [1] })
+    expect(said('ready', 8, 2)).toMatchObject({ kind: 'bands', bands: [1] })
+    expect(said('ready', 8, 2, 9)).toMatchObject({ kind: 'repeat' }) // as without a skill
+    expect(said('once', 8, 1)).toMatchObject({ kind: 'repeat', text: 'Target reached: do that once more, then the next step is yours.' })
+    expect(said('ready', 8, 1)).toMatchObject({ kind: 'nextStep', to: ['pull-up'] })
+    expect(said('ready', 8, null)).toMatchObject({ kind: 'nextStep' })
+    expect(said(null, 8, 1, null, 10)).toMatchObject({ kind: 'more' }) // back from the pull-up: 10 are asked now
+    expect(said(null, 8, 1)?.text).toBe('This step’s target is 3\u00a0×\u00a08: stay with it.') // the pull-up is planned already
+    // Bands that help an exercise that isn't done with them by itself: without them is the way on, as ever.
+    const helped = progressionHint(day(null, 8, 1), 'reps', 'bands', null, 'metric', ladder, true, undefined, null, { exercise: 'pull-up', date: '2026-11-27' })
+    expect(helped).toMatchObject({ kind: 'bands', bands: [] })
   })
 
   test('up to the target and once more come after everything as without a skill', () => {

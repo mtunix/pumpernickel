@@ -172,5 +172,8 @@ function amountAfterFailing(target: Target, sessions: StepSession[], failed: Ste
   return reached < target.amount || isEasier(before.at(-1)!, sessions.at(-1)!) ? 0 : Math.ceil((reached * 6) / 5)
 }
 
-/** The reps to plan a new step with: from 60 % of its target up to it, "5–8", "9–15 s". */
-export const plannedReps = ({ amount }: Target, measure: 'reps' | 'seconds') => `${Math.ceil((amount * 6) / 10)}–${amount}${measure === 'seconds' ? ' s' : ''}`
+/** The reps to plan a new step with: from 60 % of its target up to it, "5–8", "9–15 s"; for one or two that is just these: "1". */
+export function plannedReps({ amount }: Target, measure: 'reps' | 'seconds') {
+  const least = Math.ceil((amount * 6) / 10)
+  return `${least < amount ? `${least}–${amount}` : amount}${measure === 'seconds' ? ' s' : ''}`
+}

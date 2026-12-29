@@ -35,12 +35,20 @@ export const countsAlike = ({ libraryId, measure }: StepExercise) => measures.ge
 /** Whether an exercise's sessions can be held against a target: it notes an amount per set, and the library's. */
 export const isTracked = (exercise: StepExercise) => isRanked(exercise.track) && countsAlike(exercise)
 
+const doneWithBands = new Set<string>(starterExercises.filter(({ assisted }) => assisted).map(({ id }) => id))
+
+/** Whether helping bands are what a library exercise is (band-assisted pull-ups): then they are no help to it. */
+export const isDoneWithBands = (libraryId: string | null | undefined) => doneWithBands.has(libraryId ?? '')
+
 /**
- * Whether a set was done with help: a negative kg, or bands where they help. Not only by what the exercise logs now
- * (bandOrderOf): one that logged helping bands before is still marked so, and those sets were helped all the same.
+ * Whether a set was done with help: a negative kg, or bands where they help, unless they are the exercise itself. Not only
+ * by what the exercise logs now (bandOrderOf): one that logged helping bands before is still marked so, and those sets were
+ * helped all the same.
  */
-export const isHelped = ({ weightKg, bands }: Pick<SetValues, 'weightKg' | 'bands'>, { track, assisted }: Pick<StallExercise, 'track' | 'assisted'>) =>
-  (weightKg ?? 0) < 0 || (!!assisted && track !== 'weighted_bands' && !!bands?.length)
+export const isHelped = (
+  { weightKg, bands }: Pick<SetValues, 'weightKg' | 'bands'>,
+  { track, assisted, libraryId }: Pick<JudgedExercise, 'track' | 'assisted' | 'libraryId'>,
+) => (weightKg ?? 0) < 0 || (!!assisted && !isDoneWithBands(libraryId) && track !== 'weighted_bands' && !!bands?.length)
 
 /** The sessions of exercises linked to one library exercise, together by date, oldest first; none of an untracked one. */
 export function stepSessions(own: readonly (JudgedExercise & { sessions: readonly StallSession[] })[]): StepSession[] {
@@ -77,9 +85,9 @@ export const amountReached = (session: StepSession, target: Target) => session.a
 
 /**
  * Whether not even the best set, with help or without, came to a third of a target, in whole reps or seconds: too
- * hard for now. One clean rep of 3 × 5 is not.
+ * hard for now. One clean rep of 3 × 5 is not, nor of any target; none at all is.
  */
-export const isTooHard = (session: StepSession, target: Target) => session.best < Math.floor(target.amount / 3)
+export const isTooHard = (session: StepSession, target: Target) => session.best < Math.max(1, Math.floor(target.amount / 3))
 
 /** Whether it came to less than exactly a third, 1 s of a 5 s front lever too: that says nothing of the steps before it. */
 export const isOnlyTry = (session: StepSession, target: Target) => session.best * 3 < target.amount

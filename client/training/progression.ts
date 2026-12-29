@@ -6,11 +6,12 @@
 // every set reached the top.
 // A step of a skill one follows (shared/training/skills/standing.ts) goes to the next step instead of a harder variation,
 // once its target is reached twice in a row, or one back when it is far too hard. With neither due it stays at its target.
-// With kg and bands the kg go up, and the bands stay theirs to change. Assisted exercises, whose bands help, go down the ladder instead, at last to no band.
+// With kg and bands the kg go up, and the bands stay theirs to change. Assisted exercises, whose bands help, go down the ladder instead, at last to no band;
+// a step that is done with bands goes down it before the next step, which takes the place of no band.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
 import { combinationRange, compareHelp, compareStrength, helpOf, nextCombination, nextLessHelp, type Band } from '../../shared/training/bands.ts'
 import { hintRange, isHarder, nextHarder } from '../../shared/training/rules.ts'
-import { isHelped, isSoonAfter } from '../../shared/training/skills/sessions.ts'
+import { isDoneWithBands, isHelped, isSoonAfter } from '../../shared/training/skills/sessions.ts'
 import { stepOf } from '../../shared/training/skills/graph.ts'
 import { hardEffort } from '../../shared/training/stall.ts'
 import { getT } from '../i18n/index.ts'
@@ -68,6 +69,7 @@ export function progressionHint(
   const settingNow = entry.setting?.value ?? null
   const isHarderSet = !!setting && settingThen !== null && isHarder(settingNow, settingThen, setting.harder)
   const hasKg = track === 'weighted' || track === 'weighted_bands'
+  const isBandStep = !!entry.skill && isDoneWithBands(of?.exercise)
   const step = stepHint(entry.skill)
   const range = hintRange(entry.reps, track, last)
   if (!range) return isHarderSet || (hasKg && entry.lighterWeek) ? null : step
@@ -95,7 +97,10 @@ export function progressionHint(
     if (kg === null) return { kind: 'lighter', kg, text: t.lighterStay(null) }
     return over ? { kind: 'back', kg, text: t.backTo(kgLoad(kg)) } : { kind: 'lighter', kg, text: t.lighterStay(kgLoad(kg)) }
   }
-  if (step) return step
+  // A step done with bands: none is no weaker band, but the next step.
+  const lessHelp = helped && lowest >= range.max ? nextLessHelp(helped, bands) : null
+  const weakerBands = isBandStep && !lessHelp?.length ? null : lessHelp
+  if (step && !(isBandStep && step.kind === 'nextStep' && weakerBands)) return step
   if (entry.stall) {
     const { sessions, hard, holding } = entry.stall
     const takeOff = hard && hasKg && kg !== null
@@ -116,7 +121,7 @@ export function progressionHint(
       const next = heavierKg(kg, units) // one step up from what is shown: 40 → 42.5 kg, 185 → 190 lb
       return { kind: 'heavier', kg: next, text: t.heavier(planned, kgLoad(next)) }
     }
-    const nextBands = helped ? nextLessHelp(helped, bands) : banded && nextCombination(banded, bands)
+    const nextBands = helped ? weakerBands : banded && nextCombination(banded, bands)
     if (nextBands) {
       const ends = combinationRange(nextBands, bands)
       const load = ends && `${combinationText(nextBands, bands)} (${bandRangeText(ends.minKg, ends.maxKg, units)})`
@@ -130,7 +135,7 @@ export function progressionHint(
         entry.skill,
         of.exercise,
         last,
-        last.some((set) => isHelped(set, { track, assisted })),
+        last.some((set) => isHelped(set, { track, assisted, libraryId: of.exercise ?? null })),
         !isSoonAfter(of.date, entry.previous!.date),
         planned,
       )
