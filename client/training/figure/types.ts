@@ -176,6 +176,8 @@ export type Move = {
    * 10 cm beside what it lies on. Only for as long as the roll takes.
    */
   swing?: [number, number][]
+  /** It hangs from arms behind it: its weight stretches them farther back (80 degrees) than they go by themselves (62). */
+  stretched?: boolean
   /** No floor in sight. */
   air?: boolean
   pose: (t: number) => Pose

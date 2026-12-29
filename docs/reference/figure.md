@@ -135,6 +135,9 @@ feet instead of over the one on the floor. So is a foot coming down out of a han
 last foot has pushed off: the weight is then between the hands and the foot in the air. A roll off the back onto an elbow or the seat is carried by its own swing: say
 when in `swing`, and for that moment the weight may be up to 10 cm beside what the figure lies on.
 
+By itself an arm goes 62 degrees behind the chest (`armBehind`). Where the body hangs from arms behind it and its weight
+stretches the shoulders farther (a German hang), say so with `stretched`: then it may be 80.
+
 ## Working on one
 
 ```sh

@@ -7,7 +7,7 @@ import { muscles } from './muscles.ts'
 import { type Mesh, build, surface } from './mesh.ts'
 import { along, paceOf } from './pace.ts'
 import { positionAt } from './player.ts'
-import { girth, solve } from './skeleton.ts'
+import { armBehind, girth, solve } from './skeleton.ts'
 import { type Gear, type Move, type Region, type Side, type Skeleton, sides } from './types.ts'
 import { D, type V, add, at, clamp, cross, dot, len, mul, norm, reject, sub } from './vec.ts'
 
@@ -230,7 +230,9 @@ export function joints(k: Skeleton) {
     out[`ankle point ${S}`] = 90 - deg(norm(sub(k.shoe[s].ball, k.shoe[s].heel)), F('K').Y) - 0 * foot[0]
     out[`ankle tip ${S}`] = Math.asin(clamp(dot(F('A').Z, F('K').Y), -1, 1)) / D
     const arm = F('H').Y
-    out[`arm behind ${S}`] = Math.asin(clamp(-dot(arm, chest.f), -1, 1)) / D
+    // (an arm that points up behind the back has gone there past straight back)
+    const behind = Math.asin(clamp(-dot(arm, chest.f), -1, 1)) / D
+    out[`arm behind ${S}`] = behind > 45 && dot(arm, chest.u) > 0 ? 180 - behind : behind
     out[`arm across ${S}`] = Math.asin(clamp(-dot(arm, mul(chest.r, s)), -1, 1)) / D
     out[`elbow ${S}`] = deg(arm, F('F').Y)
     out[`wrist ${S}`] = deg(F('F').Y, F('W').Y)
@@ -242,6 +244,8 @@ export function joints(k: Skeleton) {
   }
   return out
 }
+/** How far behind the chest the body's weight stretches an arm it hangs from, in degrees (Move.stretched). */
+const stretchedBehind = 80
 /** How far joints go, of a supple grown-up. */
 const limits: [RegExp, number, number][] = [
   [/^spine bend/, -45, 75],
@@ -254,7 +258,7 @@ const limits: [RegExp, number, number][] = [
   [/^knee/, 0, 152],
   [/^ankle point/, -38, 62],
   [/^ankle tip/, -38, 38],
-  [/^arm behind/, -90, 62],
+  [/^arm behind/, -90, armBehind],
   [/^arm across/, -90, 52],
   [/^elbow/, 0, 150],
   [/^wrist/, 0, 88],
@@ -392,8 +396,10 @@ export function check(move: Move, { steps = 8 }: { steps?: number } = {}): Repor
       range[0] = Math.min(range[0], a)
       range[1] = Math.max(range[1], a)
       const limit = limits.find(([which]) => which.test(name))
-      if (limit && (a < limit[1] - 0.5 || a > limit[2] + 0.5))
-        problem(name, Math.max(limit[1] - a, a - limit[2]), `${name} at ${a.toFixed(0)}° (goes from ${limit[1]} to ${limit[2]}) ${at0}`)
+      if (!limit) continue
+      const [, least] = limit
+      const most = move.stretched && name.startsWith('arm behind') ? stretchedBehind : limit[2]
+      if (a < least - 0.5 || a > most + 0.5) problem(name, Math.max(least - a, a - most), `${name} at ${a.toFixed(0)}° (goes from ${least} to ${most}) ${at0}`)
     }
 
     // the equipment: not through itself or the floor, cables as long as ever, bands tight

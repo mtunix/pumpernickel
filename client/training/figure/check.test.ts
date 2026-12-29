@@ -4,6 +4,7 @@ import { check } from './check.ts'
 import { band, barbell, box } from './gear.ts'
 import { plant } from './stance.ts'
 import type { Move, Pose } from './types.ts'
+import { type V, add, cos, sin } from './vec.ts'
 
 /** Standing upright, arms hanging: nothing wrong. */
 const standing: Pose = {
@@ -136,6 +137,24 @@ test('a body that rolls over on its own swing may be off its balance then, by a 
   expect(problems(leaning(0.3), { swing: [[0, 1]] })).not.toContainEqual(falls)
   expect(problems(leaning(0.3), { swing: [[0.2, 0.8]] })).toContainEqual(falls) // (looked at only at 0 and 1)
   expect(problems(leaning(0.4), { swing: [[0, 1]] })).toContainEqual(falls)
+})
+
+/** Both arms straight and so many degrees back from hanging, the elbows out to the sides. */
+const armsBack = (degrees: number, move: Partial<Move> = {}) => {
+  const way: V = [-sin(degrees), -cos(degrees), 0]
+  return problems({ arm: (s) => [add(way, [0, 0, s * 0.1]), way], elbow: (s) => [0, 0, s], palm: () => [0, 1, 0], point: () => way }, move)
+}
+
+test('arms farther behind the body than they go by themselves, but where its weight stretches the shoulders', () => {
+  const tooFar = expect.stringMatching(/^arm behind /)
+  expect(armsBack(55)).not.toContainEqual(tooFar)
+  expect(armsBack(75)).toContainEqual(tooFar)
+  expect(armsBack(75, { stretched: true })).not.toContainEqual(tooFar)
+  expect(armsBack(88, { stretched: true })).toContainEqual(tooFar)
+})
+
+test('arms that point up behind the body have gone past straight back', () => {
+  expect(armsBack(105, { stretched: true })).toContainEqual(expect.stringMatching(/^arm behind L at 10\d°/))
 })
 
 test('a body that jerks as it is played', () => {
