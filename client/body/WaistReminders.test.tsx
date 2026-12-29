@@ -17,7 +17,6 @@ test('waist: measured below the weigh-in, the last one shown on later days, char
   expect(await waist.findByText('90 cm')).toBeInTheDocument()
   expect(waist.getByText(/2 Nov/)).toBeInTheDocument()
 
-  await userEvent.click(waist.getByRole('button', { name: 'Measure waist' }))
   await userEvent.type(waist.getByRole('textbox', { name: 'Waist (cm)' }), '88,5')
   await userEvent.click(waist.getByRole('button', { name: 'Save' }))
   expect(await waist.findByText('88.5 cm')).toBeInTheDocument()
@@ -46,7 +45,6 @@ test('neck: measured with the waist, kept for later waists, body fat by the Navy
   const waist = within(await screen.findByRole('group', { name: 'Waist' }))
   expect(await waist.findByText('Add your neck to estimate body fat (Navy method).')).toBeInTheDocument()
 
-  await userEvent.click(waist.getByRole('button', { name: 'Measure waist' }))
   await userEvent.type(waist.getByRole('textbox', { name: 'Waist (cm)' }), '90')
   await userEvent.type(waist.getByRole('textbox', { name: 'Neck (cm)' }), '39')
   await userEvent.click(waist.getByRole('button', { name: 'Save' }))
@@ -57,8 +55,7 @@ test('neck: measured with the waist, kept for later waists, body fat by the Navy
   // A week later the neck is left empty: the last one is shown as the placeholder and used.
   const later = render(<TodayOverview today="2026-11-17" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
   const nextWeek = within(await screen.findByRole('group', { name: 'Waist' }))
-  await userEvent.click(await nextWeek.findByRole('button', { name: 'Measure waist' }))
-  expect(nextWeek.getByRole('textbox', { name: 'Neck (cm)' })).toHaveAttribute('placeholder', 'Neck 39')
+  expect(await nextWeek.findByRole('textbox', { name: 'Neck (cm)' })).toHaveAttribute('placeholder', 'Neck 39')
   expect(nextWeek.getByText(/leave it empty to keep 39 cm from/)).toBeInTheDocument()
   await userEvent.type(nextWeek.getByRole('textbox', { name: 'Waist (cm)' }), '89')
   await userEvent.click(nextWeek.getByRole('button', { name: 'Save' }))

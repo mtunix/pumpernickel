@@ -117,8 +117,7 @@ export const today = {
     waistField: (unit: string) => `Waist (${unit})`,
     neckField: (unit: string) => `Neck (${unit})`,
     delete: 'Delete measurement',
-    howTo:
-      'About once a week, in the morning. Waist: at the navel, relaxed, after breathing out. Neck: just below the larynx, tape sloping slightly down to the front',
+    howTo: 'In the morning. Waist: at the navel, relaxed, after breathing out. Neck: just below the larynx, tape sloping slightly down to the front',
     /** Goes right after howTo, before its full stop. */
     keepNeck: (length: string, day: string) => `; leave it empty to keep ${length} from ${day}`,
   },

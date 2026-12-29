@@ -1,6 +1,7 @@
 // Settings as key/value pairs (values are JSON), of two kinds:
 // - A person's (user_settings): whether their first-run setup is done and what they use the app for (setup/setup.ts),
-//   their unit system, language & format, colour theme and rest timer (GET/PUT /api/settings, More → Settings) and how
+//   their unit system, language & format, colour theme, rest timer and how often they measure the waist (GET/PUT
+//   /api/settings, More → Settings) and how
 //   the sets of secondary muscle groups count and what equipment they usually have (the same route, More → Plan and
 //   Exercises); and the skills they follow (training/skills.ts). Every key not listed in instanceKeys is a person's.
 // - The instance's (instance_settings), the same for everyone: the food country (food-data/country.ts, one food import
@@ -17,6 +18,7 @@ import { isSecondarySets, type SecondarySets } from '../../shared/training/week.
 import { type Equipment, isEquipmentList } from '../../shared/training/starter/equipment.ts'
 import { isUnitSystem, type UnitSystem } from '../../shared/units.ts'
 import { defaultRestTimer, isRestTimer, type RestTimer } from '../../shared/training/rest.ts'
+import { defaultWaistEvery, isWaistEvery, type WaistEvery } from '../../shared/waist.ts'
 import type { EntityManager } from '@mikro-orm/core'
 import { InstanceSetting, UserSetting } from './entities.ts'
 
@@ -80,6 +82,12 @@ export async function themeOf(em: EntityManager): Promise<string> {
 export async function restTimerOf(em: EntityManager): Promise<RestTimer> {
   const restTimer = await getSetting<unknown>(em, 'rest_timer')
   return isRestTimer(restTimer) ? restTimer : defaultRestTimer
+}
+
+/** Every how many days Today asks for the waist (shared/waist.ts), null: never; every week until changed. */
+export async function waistEveryOf(em: EntityManager): Promise<WaistEvery> {
+  const every = await getSetting<unknown>(em, 'waist_every')
+  return isWaistEvery(every) ? every : defaultWaistEvery
 }
 
 /** What a set counts for the muscle groups that only help (shared/training/week.ts); 'full' until changed. */

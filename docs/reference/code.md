@@ -216,7 +216,7 @@ them (units, language & format, adding a theme, the tests).
 - `client/app/` — the frame: `Root.tsx` (the app or a page outside it; see Accounts and sign-in, "The app"), `App`
   (the bottom bar), `router.ts` (the open page in the URL, see Screens), `today.ts` (which day is today, see Screens),
   `pages.ts` (the lazy pages), `MorePage`, `SyncStatus` (the bar under the header), `LostChanges` (without a server), `keyboard.ts` (the phone's
-  on-screen keyboard), `app-settings.ts` (loads the units, the language, the theme and the rest timer's setting once
+  on-screen keyboard), `app-settings.ts` (loads the units, the language, the theme, the rest timer's and the waist's setting once
   per start).
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
   `saved-copies.ts` keeps the phone's saved answers up with the changes sent (see Offline),
@@ -304,7 +304,7 @@ them (units, language & format, adding a theme, the tests).
 - `client/body/` — `ProfilePage` (`form-fields.tsx`: the parts of its form, also for the setup's About you;
   `profile-form.ts`: what the form shows and saves of the settings; `profile-draft.ts`: what is typed there and not
   saved, kept while the app is open), `WeightCard`, `WeightHistory`, `WaistEntry`,
-  `WaistHistory`, `body-types.ts` (the API's waist shapes, also read by `offline/writes.ts`).
+  `WaistHistory`, `waist-setting.ts` (how often the waist is asked for), `body-types.ts` (the API's waist shapes, also read by `offline/writes.ts`).
 - `client/energy/` — `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per week),
   `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard` (`MondayCheckIn`
   on Today); API shapes and texts in `history-types.ts`, the body & energy API's shapes in

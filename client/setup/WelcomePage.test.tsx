@@ -5,6 +5,7 @@ import { userEvent } from '@testing-library/user-event'
 import { resetAccount, signIn, startAccount } from '../accounts/account.ts'
 import { startAccountsTestApi, startTestApi } from '../testing/test-api.ts'
 import { holdRequests, settleRequests } from '../testing/test-requests.ts'
+import { setWaistEvery } from '../body/waist-setting.ts'
 import { setUnits } from '../common/units.ts'
 import { type You, YouStep } from './steps/YouStep.tsx'
 import { stepsFor, WelcomePage } from './WelcomePage.tsx'
@@ -48,6 +49,10 @@ test('both: profile and first weigh-in with the target, a starter plan, the food
   expect(save).toBeDisabled() // the goal is a choice too
   await userEvent.click(within(you).getByRole('radio', { name: 'Lose' }))
   expect(within(you).getByRole('radio', { name: 'Steady, 0.5 %' })).toBeChecked()
+  const waist = within(you).getByRole('checkbox', { name: /^Measure my waist too/ })
+  expect(waist).toBeChecked()
+  await userEvent.click(waist)
+  expect(waist).not.toBeChecked()
   await userEvent.click(save)
 
   const target = await step('Your target')
@@ -55,6 +60,7 @@ test('both: profile and first weigh-in with the target, a starter plan, the food
   expect(target).toHaveTextContent('More → Profile & targets')
   expect((await api.get('/api/profile')).body).toMatchObject({ validFrom: '2026-12-16', sex: 'female', heightCm: 168, pal: 1.6, goal: 'cut', ratePct: 0.5 })
   expect((await api.get('/api/weights?from=2026-12-16&to=2026-12-16')).body.weighIns).toEqual([{ date: '2026-12-16', kg: 64.5 }])
+  expect((await api.get('/api/settings')).body.waistEvery).toBeNull()
   await click(target, /Next/)
 
   const training = await step('Your training')
@@ -232,6 +238,8 @@ describe('About you with a profile there already', () => {
 
   test('what is not asked, and what is left as shown, keeps its value', async () => {
     const api = startTestApi()
+    await api.put('/api/settings').send({ waistEvery: null })
+    setWaistEvery(null) // (as the app's start does)
     await api.put('/api/profile').send({ ...profile, goal: 'cut', goalMode: 'kcal', fixedKcal: 300, proteinPerKg: 2.4, goalWeightKg: 70 })
     setUnits('imperial')
     render(<YouStepAlone />)
@@ -242,6 +250,7 @@ describe('About you with a profile there already', () => {
     await step('Your target')
     const kept = { heightCm: 175, goal: 'cut', goalMode: 'kcal', fixedKcal: 300, proteinPerKg: 2.4, goalWeightKg: 70 }
     expect((await api.get('/api/profile')).body).toMatchObject({ validFrom: '2026-12-16', pal: 1.6, ...kept })
+    expect((await api.get('/api/settings')).body.waistEvery).toBeNull()
   })
 
   test('read after the first answers, it fills in only the others', async () => {

@@ -10,6 +10,7 @@ import { type LanguageSetting, localeNames, useLanguageSetting, useT } from '../
 import { unitsExample } from '../setup/WelcomePage.tsx'
 import { keptOfPerson, sameActivePerson } from '../common/person.ts'
 import { standalone } from '../common/standalone.ts'
+import { useWaistEvery } from '../body/waist-setting.ts'
 import { MealNamesCard } from '../diary/MealNamesCard.tsx'
 import { RemindersCard } from '../reminders/RemindersCard.tsx'
 import { useDarkMode, useThemeId } from '../common/theme.ts'
@@ -17,9 +18,10 @@ import { themeById, themes } from '../themes/index.ts'
 import { formatNumber, type UnitSystem, useUnits } from '../common/units.ts'
 import { useRestTimer } from '../training/rest-state.ts'
 import { restTimers } from '../../shared/training/rest.ts'
+import { waistPeriods } from '../../shared/waist.ts'
 
 /**
- * More → Settings, a card each: language & format, units, theme and rest timer, saved with the tap that chooses; the
+ * More → Settings, a card each: language & format, units, theme, rest timer and waist, saved with the tap that chooses; the
  * meal names and the reminders, which are typed, with a Save of their own. (Reminders are a server's: it sends them.)
  */
 export function SettingsPage() {
@@ -29,6 +31,7 @@ export function SettingsPage() {
       <UnitsSection />
       <ThemeSection />
       <RestTimerSection />
+      <WaistSection />
       <MealNamesCard />
       {!standalone && <RemindersCard />}
     </div>
@@ -208,6 +211,25 @@ function RestTimerSection() {
         ))}
       </Choices>
       {chosen !== 'off' && <p className="text-xs text-muted-foreground">{t.note}</p>}
+      <ErrorLine error={error} />
+    </Section>
+  )
+}
+
+/** How often Today asks for the waist, or that it doesn't. */
+function WaistSection() {
+  const t = useT().settings.waist
+  const every = useWaistEvery()
+  const { error, choose } = useSetting('waistEvery', every)
+
+  return (
+    <Section title={t.title} description={t.description}>
+      <Choices label={t.title}>
+        {waistPeriods.map((days) => (
+          <Choice key={days} label={t.everyWeeks(days / 7)} checked={every === days} onChoose={() => choose(days)} />
+        ))}
+        <Choice {...t.off} checked={every === null} onChoose={() => choose(null)} />
+      </Choices>
       <ErrorLine error={error} />
     </Section>
   )

@@ -35,6 +35,8 @@ export const setup: Messages['setup'] = {
     heightIn: 'Größe (in)',
     heightCm: 'Größe (cm)',
     weightToday: (unit) => `Gewicht heute (${unit})`,
+    waist: 'Auch meine Taille messen',
+    waistHint: 'Einmal pro Woche, auf „Heute“ unter dem Gewicht. Wie oft, änderst du unter Mehr → Einstellungen.',
     activity: 'Aktivität an einem Tag ohne Training',
     activityQuestion: 'An einem Tag ohne Training bist du …',
     levels: {

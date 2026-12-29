@@ -64,8 +64,8 @@ function WaterLine({ weight }: { weight: WeightInfo }) {
 }
 
 /**
- * Current (7-day) weight with the week's change, and the weigh-in of the shown date. With `done` (weighed in and the
- * waist measured lately) it folds to one line, `summary`; a tap opens it again (until the date changes).
+ * Current (7-day) weight with the week's change, and the weigh-in of the shown date. With `done` (weighed in, no
+ * waist due) it folds to one line, `summary`; a tap opens it again (until the date changes).
  */
 export function WeightCard(props: {
   date: string

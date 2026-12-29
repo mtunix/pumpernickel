@@ -7,12 +7,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { Field } from '../../body/form-fields.tsx'
+import { useWaistEvery } from '../../body/waist-setting.ts'
+import { type AppSettings, applySettings } from '../../app/app-settings.ts'
 import { api } from '../../common/api.ts'
 import { usePageData } from '../../common/page-data.ts'
 import { writes } from '../../offline/writes.ts'
 import type { Energy, Profile } from '../../energy/nutrition-types.ts'
 import { useT } from '../../i18n/index.ts'
 import { feetAndInches, feetAndInchesToCm, formatKcal, formatNumber, inputNumber, parseNumber, shownToKg, useUnits, weightUnit } from '../../common/units.ts'
+import { defaultWaistEvery } from '../../../shared/waist.ts'
 import { ChoiceRow, StepCard } from './step-parts.tsx'
 
 // The activity level of a day without training (PAL), in plain words (setup.you.levels).
@@ -44,6 +47,7 @@ export type You = {
   heightFt: string
   heightIn: string
   kg: string
+  waist?: boolean // whether to measure it; as the setting has it until answered
   pal: number | null
   goal: string
   ratePct: number | null
@@ -68,8 +72,9 @@ function fromProfile(profile: Profile): You {
 }
 
 /**
- * Sex, birth date, height, today's weight, activity and goal: the profile and the first weigh-in, then the target.
- * answers: what was answered so far, the wizard's, so that it is there on a way back to the step.
+ * Sex, birth date, height, today's weight, whether to measure the waist, activity and goal: the profile and the first
+ * weigh-in, then the target. answers: what was answered so far, the wizard's, so that it is there on a way back to the
+ * step.
  */
 export function YouStep(props: {
   today: string
@@ -87,6 +92,8 @@ export function YouStep(props: {
   // What is answered here, over the profile there already: it may be read after the first answers.
   const you: You = { ...(profile ? fromProfile(profile) : nothing), ...answers }
   const answer = (fields: Partial<You>) => setAnswers((last) => ({ ...last, ...fields }))
+  const waistEvery = useWaistEvery()
+  const waist = you.waist ?? waistEvery !== null
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [target, setTarget] = useState<number | null>()
@@ -119,6 +126,8 @@ export function YouStep(props: {
         ...(answers.ratePct !== undefined && { goalMode: 'rate', ratePct: you.ratePct }),
       })
       await api.send(writes.weighIn({ date: today }, shownToKg(parseNumber(you.kg), units))) // 154 lb: the exact kg
+      if (answers.waist !== undefined)
+        applySettings(await api.put<AppSettings>('/api/settings', { waistEvery: answers.waist ? (waistEvery ?? defaultWaistEvery) : null }))
       setError('')
       const energy = await api.get<Energy>(`/api/energy/${today}`).catch(() => null)
       setTarget(energy?.ready ? energy.target : null)
@@ -204,6 +213,7 @@ export function YouStep(props: {
             <Input inputMode="decimal" className="h-11" value={you.kg} onChange={(e) => answer({ kg: e.target.value })} required />
           </Field>
         </div>
+        <ChoiceRow label={t.waist} hint={t.waistHint} checked={waist} onChange={() => answer({ waist: !waist })} />
         <div role="radiogroup" aria-label={t.activity} className="flex flex-col gap-2">
           <span className="text-sm font-medium">{t.activityQuestion}</span>
           {activityLevels.map((level) => (

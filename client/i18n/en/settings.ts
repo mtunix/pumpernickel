@@ -29,6 +29,13 @@ export const settings = {
     note: 'It runs as long as the exercise says (More → Exercises), else the plan (“3 min rest”), else 2:00. With the screen off or another app in front, the phone may delay the signal or leave it out. The time left stays right.',
   },
 
+  waist: {
+    title: 'Waist',
+    description: 'How often Today asks for your waist. Its field then shows below your weight until you measure.',
+    everyWeeks: (weeks: number) => (weeks === 1 ? 'Every week' : `Every ${weeks} weeks`),
+    off: { label: 'Off', hint: 'Only your weight is asked; what you measured stays in History' },
+  },
+
   /** The names of the four meals (diary/MealNamesCard.tsx); the names themselves come from the server. */
   meals: {
     title: 'Meal names',

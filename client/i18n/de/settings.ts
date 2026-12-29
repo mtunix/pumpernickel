@@ -27,6 +27,13 @@ export const settings: Messages['settings'] = {
     note: 'Er läuft so lange, wie es bei der Übung steht (Mehr → Übungen), sonst im Plan („3 min rest“), sonst 2:00. Bei ausgeschaltetem Bildschirm oder mit einer anderen App davor kann das Handy das Signal verzögern oder weglassen. Die Restzeit stimmt trotzdem.',
   },
 
+  waist: {
+    title: 'Taille',
+    description: 'Wie oft „Heute“ nach deiner Taille fragt. Das Feld steht dann unter dem Gewicht, bis du gemessen hast.',
+    everyWeeks: (weeks) => (weeks === 1 ? 'Jede Woche' : `Alle ${weeks} Wochen`),
+    off: { label: 'Aus', hint: 'Nur nach dem Gewicht wird gefragt; was du gemessen hast, bleibt im Verlauf' },
+  },
+
   meals: {
     title: 'Namen der Mahlzeiten',
     description: 'Wie die vier Mahlzeiten eines Tages heißen. Ein leerer Name setzt den Standardnamen zurück.',

@@ -32,11 +32,17 @@
     (weeks = ln(goal ÷ current) ÷ ln(1 − rate)); a fixed kcal deficit loses the same kg each week.
   - No date when the pace leads away from the goal or would take over 5 years; "reached" once a cut is at or below
     the goal (a gain at or above it). `server/energy/goal.ts`, part of the day energy, sent as `goalWeight` in `/api/energy/:date` and `/api/check-in/:date`.
-- **Weight card folds** once the date has a weigh-in and the waist was measured in the 7 days up to it: one line
-  "80.2 kg ✓ weighed in 80.5 kg · waist 81 cm" (tap or the chevron opens it; a new date starts folded again). While the
-  waist is still loading it counts as measured (the usual day), so a due waist opens the card once known.
-- **Waist and neck** (optional, about weekly): one measurement per date (`waist`: `cm` 30–250, optional `neck_cm`
-  20–80), entered on Today under the weigh-in ("Measure waist", collapsed); the line shows the last waist and its date,
+- **Weight card folds** once the date has a weigh-in and no waist is due: one line
+  "80.2 kg ✓ weighed in 80.5 kg · waist 81 cm" (tap or the chevron opens it; a new date starts folded again). A waist
+  that could not be read counts as measured (the usual day).
+- **How often the waist is asked for** is a choice: every week (default), every 2 or 4 weeks, or off. It is the
+  `waist_every` key of the person's settings (`GET/PUT /api/settings`, `{ waistEvery: 7 | 14 | 28 | null }`, in days,
+  `shared/waist.ts`), on More → Settings, and on or off in the setup's About you; kept on the device like the units. The
+  waist is **due** when none was measured in that many days up to the date. Off, Today neither shows nor asks for a
+  waist and the weight card folds on the weigh-in alone; what was measured stays in History and the export.
+- **Waist and neck**: one measurement per date (`waist`: `cm` 30–250, optional `neck_cm`
+  20–80), entered on Today under the weigh-in: due, its fields are there like the weight's; else "Change waist" or "Measure
+  waist" opens them; the line shows the last waist and its date,
   below it the neck and the body fat by the US Navy method (men: 495 / (1.0324 − 0.19077·log10(waist − neck) +
   0.15456·log10(height)) − 450, height from the profile in force on that date; women would need the hip, not tracked,
   so none). A waist without a neck uses the last neck before it (the neck changes slowly). History charts the waist

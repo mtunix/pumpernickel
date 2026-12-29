@@ -39,6 +39,8 @@ export const setup = {
     heightIn: 'Height (in)',
     heightCm: 'Height (cm)',
     weightToday: (unit: string) => `Weight today (${unit})`,
+    waist: 'Measure my waist too',
+    waistHint: 'Once a week, on Today below your weight. More → Settings changes how often.',
     activity: 'Activity on a day without training',
     activityQuestion: 'On a day without training you are…',
     /** The activity level of a day without training (PAL 1.4, 1.6, 1.8, 2.0), in plain words. */

@@ -3,6 +3,7 @@ import { userEvent } from '@testing-library/user-event'
 import { startTestApi } from '../testing/test-api.ts'
 import { holdRequests } from '../testing/test-requests.ts'
 import { TodayOverview } from './TodayOverview.tsx'
+import { setWaistEvery } from '../body/waist-setting.ts'
 import { goalLines } from '../body/WeightCard.tsx'
 
 /**
@@ -201,22 +202,19 @@ describe('the focus, when what had it goes', () => {
 
   test('the waist saved: on its button, or on the folded weight card', async () => {
     const api = await seed()
-    const measure = async (name: string, cm: string) => {
-      await userEvent.click(await screen.findByRole('button', { name }))
-      const field = screen.getByRole('textbox', { name: 'Waist (cm)' })
-      await userEvent.clear(field)
-      await userEvent.type(field, cm)
+    const measure = async (cm: string) => {
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Waist (cm)' }), cm)
       await userEvent.click(within(screen.getByRole('group', { name: 'Waist' })).getByRole('button', { name: 'Save' }))
     }
     renderToday()
-    await measure('Measure waist', '90')
+    await measure('90')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Change waist' })).toHaveFocus())
     cleanup()
 
     await api.delete('/api/waist/2026-11-10').set('X-Pumpernickel', '1')
     await api.put('/api/weights/2026-11-10').send({ kg: 80 })
     renderToday()
-    await measure('Measure waist', '90')
+    await measure('90')
     await waitFor(() => expect(screen.getByRole('button', { name: /weighed in/ })).toHaveFocus())
   })
 
@@ -534,8 +532,7 @@ test('measurements of an earlier year say so', async () => {
   render(<TodayOverview today="2026-01-09" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
   expect(await screen.findByText('7-day average until 20 Dec 2025')).toBeInTheDocument()
   const waist = within(screen.getByRole('group', { name: 'Waist' }))
-  expect(await waist.findByText(/20 Dec 2025/)).toBeInTheDocument()
-  await userEvent.click(waist.getByRole('button', { name: 'Measure waist' }))
+  expect(await waist.findByText(/· 20 Dec 2025/)).toBeInTheDocument()
   expect(waist.getByText(/39 cm.*20 Dec 2025/)).toBeInTheDocument()
 })
 
@@ -554,14 +551,54 @@ test('weight folds once weighed in and the waist measured in the last 7 days; it
   expect(screen.getByRole('textbox', { name: 'Weigh-in (kg)' })).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Fold weight' }))
   expect(screen.getByRole('button', { name: /weighed in/ })).toBeInTheDocument()
+})
 
-  // The waist last measured over a week ago: stays open (the waist is due).
-  await api.delete('/api/waist/2026-11-05').set('X-Pumpernickel', '1')
-  await api.put('/api/waist/2026-11-02').send({ cm: 85 })
-  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
-  expect(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: /weighed in/ })).not.toBeInTheDocument()
+test("the waist due again: its field shows like the weight's, and the card folds once both are in", async () => {
+  const api = await seed()
+  await api.put('/api/waist/2026-11-03').send({ cm: 85 }) // a week ago
+  renderToday()
+  expect(await screen.findByRole('textbox', { name: 'Waist (cm)' })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Waist (cm)' })).not.toHaveFocus() // (no keyboard over the page)
+  expect(screen.queryByRole('button', { name: 'Measure waist' })).not.toBeInTheDocument()
+  await userEvent.type(screen.getByRole('textbox', { name: 'Waist (cm)' }), '84')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Weigh-in (kg)' }), '80')
+  await userEvent.click(screen.getByRole('button', { name: 'Weigh in' }))
+  expect(await screen.findByRole('button', { name: 'Update' })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Waist (cm)' })).toHaveValue('84') // (typed before the weigh-in was saved)
+  await userEvent.click(within(screen.getByRole('group', { name: 'Waist' })).getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('button', { name: /weighed in/ })).toHaveTextContent('80.0 kg✓ weighed in 80.0 kg · waist 84 cm')
+})
+
+test.each([
+  { every: 14, last: '2026-10-28', due: false }, // 13 days before
+  { every: 14, last: '2026-10-27', due: true },
+  { every: 28, last: '2026-10-14', due: false },
+  { every: 28, last: '2026-10-13', due: true },
+] as const)('asked for the waist every $every days, last measured $last: due $due', async ({ every, last, due }) => {
+  const api = await seed()
+  await api.put(`/api/waist/${last}`).send({ cm: 85 })
+  await api.put('/api/weights/2026-11-10').send({ kg: 80 })
+  setWaistEvery(every)
+  renderToday()
+  expect(await screen.findByRole('heading', { name: 'Weight' })).toBeVisible()
+  expect(!!screen.queryByRole('textbox', { name: 'Waist (cm)' })).toBe(due)
+  expect(!!screen.queryByRole('button', { name: /weighed in/ })).toBe(!due) // (the folded card)
+})
+
+test.each([
+  ['measured a week ago', '2026-11-03'],
+  ['never measured', null],
+])('without measuring the waist, weight folds once weighed in and shows none (%s)', async (_, measured) => {
+  const api = await seed()
+  if (measured) await api.put(`/api/waist/${measured}`).send({ cm: 85 })
+  setWaistEvery(null)
+  renderToday()
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' }), '80')
+  expect(screen.queryByRole('group', { name: 'Waist' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Weigh in' }))
+  const summary = await screen.findByRole('button', { name: /weighed in/ })
+  expect(summary.textContent).toBe('80.0 kg✓ weighed in 80.0 kg')
+  expect(screen.getByRole('textbox', { name: 'Weigh-in (kg)', hidden: true })).not.toBeVisible()
 })
 
 test.each(['the numbers', 'the supplements', 'the check-in', 'the waist', 'the meals'])(

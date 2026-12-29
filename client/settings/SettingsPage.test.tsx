@@ -17,6 +17,22 @@ test('the rest timer: silent until chosen otherwise, saved for every phone and k
   expect(localStorage.getItem(personalKey(me.id, 'rest-timer'))).toBe('sound')
 })
 
+test('the waist: asked for every week until chosen otherwise, saved for every phone and kept for the next start', async () => {
+  const api = startTestApi()
+  const me = await showTestPerson(api)
+  render(<SettingsPage />)
+  const choices = within(screen.getByRole('radiogroup', { name: 'Waist' }))
+  expect(choices.getByRole('radio', { name: 'Every week' })).toBeChecked()
+  await userEvent.click(choices.getByRole('radio', { name: 'Every 2 weeks' }))
+  await waitFor(() => expect(choices.getByRole('radio', { name: 'Every 2 weeks' })).toBeChecked())
+  expect((await api.get('/api/settings')).body.waistEvery).toBe(14)
+  expect(localStorage.getItem(personalKey(me.id, 'waist-every'))).toBe('14')
+  await userEvent.click(choices.getByRole('radio', { name: /^Off/ }))
+  await waitFor(() => expect(choices.getByRole('radio', { name: /^Off/ })).toBeChecked())
+  expect((await api.get('/api/settings')).body.waistEvery).toBeNull()
+  expect(localStorage.getItem(personalKey(me.id, 'waist-every'))).toBe('off')
+})
+
 test('two choices one after the other, the first answered late: the last one stands, here and on the server', async () => {
   const api = startTestApi()
   await showTestPerson(api)

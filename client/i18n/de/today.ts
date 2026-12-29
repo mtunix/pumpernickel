@@ -101,7 +101,7 @@ export const today: Messages['today'] = {
     neckField: (unit) => `Hals (${unit})`,
     delete: 'Messung löschen',
     howTo:
-      'Etwa einmal pro Woche, morgens. Taille: auf Höhe des Bauchnabels, entspannt, nach dem Ausatmen. Hals: knapp unter dem Kehlkopf, das Maßband vorne leicht nach unten geneigt',
+      'Morgens. Taille: auf Höhe des Bauchnabels, entspannt, nach dem Ausatmen. Hals: knapp unter dem Kehlkopf, das Maßband vorne leicht nach unten geneigt',
     keepNeck: (length, day) => `; leer lassen, um ${length} vom ${day} zu behalten`,
   },
 

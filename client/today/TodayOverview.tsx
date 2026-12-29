@@ -20,7 +20,8 @@ import { useT } from '../i18n/index.ts'
 import { SupplementsCard } from '../supplements/SupplementsCard.tsx'
 import type { Energy } from '../energy/nutrition-types.ts'
 import { formatKcal, formatLength, formatNumber, getUnits } from '../common/units.ts'
-import { useWaist, WaistEntry } from '../body/WaistEntry.tsx'
+import { useWaistEvery } from '../body/waist-setting.ts'
+import { isWaistDue, useWaist, WaistEntry } from '../body/WaistEntry.tsx'
 import { WeightCard } from '../body/WeightCard.tsx'
 
 /** "2,450", "2.450" (common/units.ts). */
@@ -47,12 +48,11 @@ export function TodayOverview(props: {
   const setDate = props.onDateChange ?? setOwnDate
   // save: a refused change says why at the top; after any change the numbers load again.
   const { data: shown, failed, error, save, reload } = usePageData<Energy>(`/api/energy/${date}`)
-  // The weight card folds once weighed in and the waist measured lately.
-  const waist = useWaist(date)
+  // The weight card folds once weighed in and, if they measure it, the waist isn't due (not known, it didn't load: folded).
+  const waistEvery = useWaistEvery()
+  const waist = useWaist(date, waistEvery !== null)
   const waistOfDate = waist.data
   const weighedIn = shown?.weight?.weighIn != null
-  // Waist about weekly: measured in the 7 days up to the date. Not known (it didn't load): folded, the usual day.
-  const waistRecent = waistOfDate ? !!waistOfDate.last && waistOfDate.last.date >= addDays(date, -6) : true
 
   return (
     <div className="flex flex-col gap-4">
@@ -117,7 +117,7 @@ export function TodayOverview(props: {
             date={date}
             weight={shown.weight}
             goal={shown.ready ? shown.goalWeight : null}
-            done={weighedIn && waistRecent}
+            done={weighedIn && !(waistOfDate && isWaistDue(waistOfDate, date, waistEvery))}
             summary={
               waistOfDate?.last
                 ? t.today.waistSummary(
@@ -129,7 +129,7 @@ export function TodayOverview(props: {
             onSave={(kg) => save(api.send(writes.weighIn({ date }, kg)))}
             onDelete={() => save(api.send(writes.weighIn({ date }, null)))}
           >
-            <WaistEntry date={date} save={save} waist={waist} />
+            {waistEvery !== null && <WaistEntry date={date} save={save} waist={waist} />}
           </WeightCard>
         )}
 

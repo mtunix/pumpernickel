@@ -4,23 +4,28 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
-import { formatShortDayOrDate } from '../common/dates.ts'
+import { addDays, formatShortDayOrDate } from '../common/dates.ts'
 import { focusAfter, useFocusWhenLost } from '../common/focus.ts'
 import { useOpened } from '../common/opened.ts'
 import { type PageData, usePageData } from '../common/page-data.ts'
 import type { Measured, Waist } from './body-types.ts'
+import type { WaistEvery } from '../../shared/waist.ts'
+import { useWaistEvery } from './waist-setting.ts'
 import { useT } from '../i18n/index.ts'
 import { cmToShown, formatLength, formatNumber, inputNumber, lengthUnit, parseNumber, shownToCm, type UnitSystem, useUnits } from '../common/units.ts'
 
 /** "81 cm", "32.5 in". */
 const length1 = (cm: number, units: UnitSystem) => formatLength(cm, units)
 
-/** The waist of a date, for its WaistEntry. */
-export const useWaist = (date: string) => usePageData<Waist>(`/api/waist/${date}`)
+/** The waist of a date, for its WaistEntry; nothing to load where the person doesn't measure it. */
+export const useWaist = (date: string, measured = true) => usePageData<Waist>(measured ? `/api/waist/${date}` : null)
+
+/** Due, asked for every so many days (null: never), when the last one isn't in that many days up to the date. */
+export const isWaistDue = (waist: Waist, date: string, every: WaistEvery) => every !== null && (!waist.last || waist.last.date <= addDays(date, -every))
 
 /**
- * The waist line in the weight card: the last measurement with the neck and the Navy body fat, and (opened) fields for
- * the shown date. About weekly.
+ * The waist in the weight card: the last measurement with the neck and the Navy body fat, and the fields for the shown
+ * date, there like the weight's when it is due, else once opened.
  */
 export function WaistEntry(props: {
   date: string
@@ -30,7 +35,15 @@ export function WaistEntry(props: {
   const { waist } = props
   const shown = waist.data
   const [open, openForm, closeForm] = useOpened<true>()
-  const opener = useRef<HTMLButtonElement>(null) // where the focus goes when the form with it closes
+  const every = useWaistEvery()
+  const due = !!shown && isWaistDue(shown, props.date, every)
+  const entry = useRef<HTMLDivElement>(null)
+  // Where the focus goes when what had it goes: what opens the form, or the field of a due one; the folded card's line,
+  // where the waist measured folds it.
+  const opener = () =>
+    entry.current?.closest('[hidden]')
+      ? entry.current.closest('[data-slot=card]')?.querySelector<HTMLElement>('[data-slot=card-content]:not([hidden]) button')
+      : entry.current?.querySelector<HTMLElement>('[data-opens-form], input')
   const whenFocusLost = useFocusWhenLost()
   const units = useUnits()
   const t = useT().today.waist
@@ -38,14 +51,14 @@ export function WaistEntry(props: {
   // props.save is the Today screen's: a refused change says why at the top, and the numbers there load again.
   async function run(request: Promise<unknown>) {
     if (await props.save(request)) {
-      whenFocusLost(() => opener.current)
+      whenFocusLost(opener)
       closeForm()
     }
     waist.reload()
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t pt-3" aria-label={t.title} role="group">
+    <div ref={entry} className="flex flex-col gap-2 border-t pt-3" aria-label={t.title} role="group">
       <div className="flex items-center gap-2 text-sm">
         <Ruler className="size-4 text-muted-foreground" aria-hidden />
         <span className="flex-1 text-muted-foreground">
@@ -58,8 +71,8 @@ export function WaistEntry(props: {
             t.notMeasured
           )}
         </span>
-        {!open && (
-          <Button ref={opener} variant="link" size="sm" className="h-7 px-0" onClick={() => openForm(true)}>
+        {!open && !due && (
+          <Button data-opens-form variant="link" size="sm" className="h-7 px-0" onClick={() => openForm(true)}>
             {shown?.cm != null ? t.change : t.measure}
           </Button>
         )}
@@ -81,15 +94,16 @@ export function WaistEntry(props: {
           )}
         </p>
       )}
-      {open && shown && (
+      {(open || due) && shown && (
         <WaistForm
+          key={`${props.date}-${units}`} // (never one's text on another date or in other units)
           date={props.date}
           cm={shown.cm}
           neckCm={shown.neckCm}
           lastNeck={shown.lastNeck?.date !== props.date ? shown.lastNeck : null}
           onSave={(cm, neckCm) => run(api.send(writes.waist({ date: props.date }, { cm, neckCm })))}
           onDelete={() => run(api.send(writes.waist({ date: props.date }, null)))}
-          onCancel={() => focusAfter(closeForm, () => opener.current)}
+          onCancel={due ? undefined : () => focusAfter(closeForm, opener)}
         />
       )}
     </div>
@@ -103,7 +117,7 @@ function WaistForm(props: {
   lastNeck: Measured | null // an earlier one, which a waist without a neck is paired with
   onSave: (cm: number, neckCm: number | null) => void
   onDelete: () => void
-  onCancel: () => void
+  onCancel?: () => void // not opened by a tap: none, and it doesn't take the focus
 }) {
   const t = useT()
   const units = useUnits()
@@ -133,7 +147,7 @@ function WaistForm(props: {
           onChange={(e) => setValue(e.target.value)}
           pattern={imperial ? '\\d{2}([.,]\\d{1,2})?' : '\\d{2,3}([.,]\\d{1,2})?'}
           required
-          autoFocus
+          autoFocus={!!props.onCancel}
         />
         <Input
           aria-label={t.today.waist.neckField(unit)}
@@ -152,9 +166,11 @@ function WaistForm(props: {
             <Trash2 />
           </Button>
         ) : (
-          <Button type="button" variant="ghost" onClick={props.onCancel}>
-            {t.common.cancel}
-          </Button>
+          props.onCancel && (
+            <Button type="button" variant="ghost" onClick={props.onCancel}>
+              {t.common.cancel}
+            </Button>
+          )
         )}
       </div>
       <p className="text-xs text-muted-foreground">

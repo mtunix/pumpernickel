@@ -80,7 +80,8 @@ before, where what was typed and picked is still there; but for the height and w
 2. **What is it for?** Training and Nutrition, both ticked; kept as `uses`. It decides the steps that follow and which
    button the last one puts first. Below them the units (Metric / Imperial, see Units), saved as the setting; the
    steps after it ask in them.
-3. **About you** (nutrition): sex, birth date, height, today's weight, the activity level of a day without training as
+3. **About you** (nutrition): sex, birth date, height, today's weight, whether to measure the waist too (ticked as the
+   setting is, see Body & energy; saved through `PUT /api/settings` only when tapped), the activity level of a day without training as
    four plain choices (mostly sitting 1.4, on your feet 1.6, physical job 1.8, very physical 2.0) and the goal (lose,
    keep, gain) with the pace as presets (lose 0.25 / 0.5 / 0.75 %, gain 0.1 / 0.25 % of body weight a week; steady
    picked). Saved through `PUT /api/profile` (from today) and `PUT /api/weights/:date` (the first weigh-in), then it

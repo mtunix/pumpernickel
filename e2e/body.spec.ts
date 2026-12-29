@@ -19,7 +19,6 @@ test('weigh in, measure the waist and set a goal weight', async ({ page }) => {
   // The waist, today.
   await page.goto('/')
   const waist = page.getByRole('group', { name: 'Waist' })
-  await waist.getByRole('button', { name: 'Measure waist' }).click()
   await waist.getByRole('textbox', { name: 'Waist (cm)' }).fill('78')
   await waist.getByRole('textbox', { name: 'Neck (cm)' }).fill('32.5')
   await waist.getByRole('button', { name: 'Save' }).click()
