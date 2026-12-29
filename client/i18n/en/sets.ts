@@ -93,8 +93,9 @@ export const sets = {
     /** With no next step due (it is planned already, say). target: "3 × 15 s" */
     atTarget: (target: string) => `This step’s target is ${target}: stay with it.`,
     targetLongAgo: 'You reached the target, but three weeks ago or more: see if it still goes.',
-    /** skill: "Front lever" */
-    goalReached: (skill: string) => `Goal reached: ${skill}. Keep it up.`,
+    /** skill: "Pistol squat"; next: a skill or two that build on it, "Dragon squat" (empty: none does); more: there are others */
+    goalReached: (skill: string, next: string, more: boolean) =>
+      `Goal reached: ${skill}. ${next ? `Next${more ? ', for example' : ''}: ${next}.` : 'Keep it up.'}`,
     more: (planned: string, seconds: boolean) => `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
   },
 }

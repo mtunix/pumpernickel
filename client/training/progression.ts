@@ -12,7 +12,7 @@
 import { combinationRange, compareHelp, compareStrength, helpOf, nextCombination, nextLessHelp, type Band } from '../../shared/training/bands.ts'
 import { hintRange, isHarder, nextHarder } from '../../shared/training/rules.ts'
 import { isDoneWithBands, isHelped, isSoonAfter } from '../../shared/training/skills/sessions.ts'
-import { stepOf } from '../../shared/training/skills/graph.ts'
+import { opens, stepOf } from '../../shared/training/skills/graph.ts'
 import { hardEffort } from '../../shared/training/stall.ts'
 import { getT } from '../i18n/index.ts'
 import { bandRangeText, combinationText } from './bands.ts'
@@ -193,7 +193,10 @@ function targetHint(
     return { kind: 'more', text: upTo > target.amount ? t.upToNext(planned, amount) : t.upToTarget(planned, amount) }
   }
   const isReached = sets.length >= target.sets && !hadHelp
-  if (isReached && exercise === skill.goal) return { kind: 'stay', text: t.goalReached(skillName(skill.id)) }
+  if (isReached && exercise === skill.goal) {
+    const next = opens(skill).map(({ id }) => skillName(id))
+    return { kind: 'stay', text: t.goalReached(skillName(skill.id), next.slice(0, 2).join(` ${t.or} `), next.length > 2) }
+  }
   if (isReached && isLongAgo) return { kind: 'repeat', text: t.targetLongAgo }
   return { kind: 'stay', text: t.atTarget(targetText(target, exercise)) }
 }

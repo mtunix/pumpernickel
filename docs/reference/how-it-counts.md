@@ -119,7 +119,8 @@
     - below what is asked (`upTo`) → "now go up to 15 s, the target of this step"; when more than the target is asked, "now go
       up to 18 s before the next step";
     - with a setting that has no next step of its own (feet height without one), the way to a harder one in words, as always;
-    - the goal, its target reached last time → "Goal reached: Front lever";
+    - the goal, its target reached last time → "Goal reached: Front lever. Keep it up", or in place of the last the skills that
+      build on it, two at most: "Goal reached: Wall handstand. Next: Handstand push-up";
     - the target reached, but 21 days ago or longer → "see if it still goes" (before the setting's way);
     - else (the next step is planned already, or too few sets) → "This step's target is 3 × 15 s: stay with it".
 

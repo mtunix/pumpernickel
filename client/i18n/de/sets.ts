@@ -60,7 +60,7 @@ export const sets: Messages['sets'] = {
     upToNext: (planned, amount) => `Letztes Mal hat jeder Satz ${planned} geschafft: steigere dich vor dem nächsten Schritt noch auf ${amount}.`,
     atTarget: (target) => `Der Zielwert dieses Schritts ist ${target}: Bleib dabei.`,
     targetLongAgo: 'Du hast den Zielwert erreicht, aber vor drei Wochen oder mehr: Schau, ob es noch klappt.',
-    goalReached: (skill) => `Ziel erreicht: ${skill}. Bleib dran.`,
+    goalReached: (skill, next, more) => `Ziel erreicht: ${skill}. ${next ? `Als Nächstes${more ? ' zum Beispiel' : ''}: ${next}.` : 'Bleib dran.'}`,
     more: (planned, seconds) => `Bei ${planned}: versuch pro Satz eine ${seconds ? 'Sekunde' : 'Wiederholung'} mehr als letztes Mal.`,
   },
 }

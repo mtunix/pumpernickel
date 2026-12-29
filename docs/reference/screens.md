@@ -68,13 +68,21 @@ you usually have), so none is below the list of all exercises. Each exercise is 
 ("Chest, helped by Triceps · reps + kg"), and for one linked to the library the i that opens how it is done. A tap opens its
 settings under it, another closes them; several can be open. One just added by name or copied is open already.
 
-**Skills** (More): the skills one can follow (How it counts, "Skills"), those followed first, each with the step one is on and its way as
-segments. A tap opens one (`/more/skills/<id>`): following it, and **the way there** from top to bottom, first what usually comes
-before it, then a stop per step with a marker (a tick: reached or behind you; a filled number: where you are; an outlined number: open;
-a flag, then a cup: the goal), each state in words too. The step one is on is a card with its target, the best session's sets
-against it and its days in the plan; two steps to choose from stand side by side ("One of these is enough"). An exercise that logs
-no amount per set says that the page can't tell when its target is reached. Following a skill held with straight arms shows the
-caution about elbows and shoulders first. Following needs a connection; the page itself shows what was loaded last.
+**Skills** (More): the skills one can follow (How it counts, "Skills"), those followed first, each with the step one is on and its
+way as segments. Below, every skill in its group (Legs, Push, Pull, Core) as a line: its name, and a tick once its goal is
+reached, else the step one is on once it is followed or past the first ("Step 2 of 4"), else how many steps it has. It stands
+under the skill of its group it builds on, set in and joined by a line; one that is followed keeps its place there, marked, as
+others may stand under it. A tap opens one (`/more/skills/<id>`): what it is, following it, and **the way there** from top to
+bottom, first what usually comes before it, then a stop per step with a marker (a tick: reached or behind you; a filled number:
+where you are; an outlined number: open; a flag, then a cup: the goal), each state in words too. The step one is on is a card with
+its target, the best session's sets against it and its days in the plan; two steps to choose from stand side by side ("One of
+these is enough"). An exercise that logs no amount per set says that the page can't tell when its target is reached. Following a
+skill held with straight arms shows the caution about elbows and shoulders first. Following needs a connection; the page itself
+shows what was loaded last.
+What usually comes first opens how it is done, or, where it is the goal of another skill, that skill. While one of those is open and no
+step is behind you, that is said on top of the way: "Pull-up first. You can start anyway."; nothing is held back. The skills that **build on
+this** one are at the end of its page, and once its goal is reached above the way, as what is next, until they are reached too. From one
+skill to another, Back goes to the one before; back on the list, it is where it was left.
 While a skill is followed, the card of the step one is on has "Next step" and "Back a step" (or "Put it in my plan" while it isn't planned),
 and a tap on another step opens the same **step sheet** (before that, a tap says how the step is done). The sheet shows the
 target, or two steps to choose from with none picked, the needs still open (one can start anyway), for one further
@@ -103,7 +111,7 @@ The open page is in the URL, so a reload, a bookmark or the phone's back button 
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|skills|exercises|foods|profile|supplements|data|settings|about>`,
 `/more/skills/<id>` (one skill), `/more/foods/<recipes|combos>`, `/more/exercises/<bands|gyms|equipment>` (`gyms?add=1`: with the form for a first gym open), `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
 new history entry; another day or another tab of Foods or Exercises replaces it (back leaves the page instead of stepping through days). "Back"
-in the header steps back to More when you came from there. The server (`server/platform/client.ts`) and the service worker answer
+in the header steps back to More when you came from there, and from a skill to the skill you came from. The server (`server/platform/client.ts`) and the service worker answer
 every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.
 
 **Today after midnight** (`client/app/today.ts`): which day is today is worked out when the app starts and whenever it comes back to

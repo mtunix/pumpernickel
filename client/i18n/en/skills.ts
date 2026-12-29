@@ -24,7 +24,10 @@ export const skills = {
   /** The list, while none is followed. */
   intro: 'A skill is a goal with the steps on the way to it. Follow one, and Training tells you when the next step is due.',
   followed: 'You follow',
-  others: 'More skills',
+  /** For screen readers, beside a skill in the list below. */
+  youFollow: 'You follow it',
+  /** The rest of the list, by what a skill trains; so the training apps name them. */
+  groups: { legs: 'Legs', push: 'Push', pull: 'Pull', core: 'Core' },
   /** Two steps to choose from count as one: "Step 2 of 4". */
   stepOf: (level: number, levels: number) => `Step\u00a0${level}\u00a0of\u00a0${levels}`,
   steps: (levels: number) => `${levels} steps`,
@@ -46,12 +49,20 @@ export const skills = {
   /** What comes before the first step. */
   needs: {
     title: 'Usually comes first',
+    /** In its place while the goal of another skill is among it and open: "Pistol squat first", "Pull-up and Dip first" */
+    first: (skills: string[]) => `${skills.join(' and ')} first`,
+    startAnyway: 'You can start anyway.',
+    /** What a tap on one of these opens (for screen readers). */
+    skill: (name: string) => `Skill “${name}”`,
     met: 'Done',
     open: 'Open',
     /** In a step: "First, usually: Chest-to-wall handstand 3 × 30 s (open)" */
     ofStep: (needs: string) => `First, usually: ${needs}`,
     one: (name: string, target: string, met: boolean) => `${name} ${target} (${met ? 'done' : 'open'})`,
   },
+  /** The skills that need this one's goal: under the way, and once the goal is reached above it as the next ones. */
+  buildsOnThis: 'Builds on this',
+  goalReachedNext: 'Goal reached. Next:',
   /** Over steps of which one is enough. */
   oneIsEnough: 'One of these is enough',
   states: { reached: 'Reached', training: 'In training', passed: 'Behind you', open: 'Open' },

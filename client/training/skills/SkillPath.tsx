@@ -1,4 +1,5 @@
-// The way to a skill on its page (SkillPage.tsx), from top to bottom: what usually comes first, then its steps, level by
+// The way to a skill on its page (SkillPage.tsx), from top to bottom: what usually comes first (another skill's goal leads
+// to that skill), then its steps, level by
 // level, with a marker each (reached, where one is, still ahead) on a line that is solid as far as one has come. The step
 // one is on stands out as a card with its target and best session; two to choose from stand side by side.
 import { Check, ChevronRight, Circle, CircleCheck, Flag, Info, ListChecks, Trophy } from 'lucide-react'
@@ -6,11 +7,12 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { NeedAnswer, SkillDetail, StepAnswer } from '../../../shared/training/skills/answers.ts'
-import { nextOf, previousOf, skillOf, stepOf } from '../../../shared/training/skills/graph.ts'
+import { nextOf, previousOf, skillOf, skillOfGoal, stepOf } from '../../../shared/training/skills/graph.ts'
 import { formatWeekdayShort } from '../../common/dates.ts'
 import { useT } from '../../i18n/index.ts'
 import type { Exercise } from '../types.ts'
-import { amountText, countsSeconds, exerciseName, targetText, weekdaysText } from './skill-text.ts'
+import { openSkill } from './open-skill.ts'
+import { amountText, countsSeconds, exerciseName, skillName, targetText, weekdaysText } from './skill-text.ts'
 
 /** What the marker of a level shows: the goal once reached, a level behind one, the one in hand, one ahead. */
 type Mark = 'won' | 'behind' | 'here' | 'ahead'
@@ -36,6 +38,9 @@ export function SkillPath(props: {
   }
   const marks = levels.map(markOf)
   const begun = skill.steps.some((step) => step.state !== 'open')
+  // Another skill to come first is said until a step is behind one: whoever got that far without it can do without.
+  const isPast = skill.steps.some(({ state }) => state === 'reached' || state === 'passed')
+  const openSkills = isPast ? [] : first.flatMap((need) => (need.met ? [] : (skillOfGoal(need.exercise)?.id ?? [])))
 
   return (
     <Card>
@@ -53,7 +58,13 @@ export function SkillPath(props: {
         <ol className="flex flex-col">
           {first.length > 0 && (
             <Level mark={first.every((need) => need.met) ? 'behind' : 'ahead'} solid={begun}>
-              <h3 className="flex min-h-7 items-center text-sm font-medium text-muted-foreground">{t.needs.title}</h3>
+              {openSkills.length > 0 ? (
+                <h3 className="flex min-h-7 flex-wrap items-center gap-x-2 font-medium">
+                  {t.needs.first(openSkills.map(skillName))} <span className="text-sm font-normal text-muted-foreground">{t.needs.startAnyway}</span>
+                </h3>
+              ) : (
+                <h3 className="flex min-h-7 items-center text-sm font-medium text-muted-foreground">{t.needs.title}</h3>
+              )}
               <ul className="flex flex-col">
                 {first.map((need) => (
                   <NeedRow key={need.exercise} need={need} onOpen={() => onInfo(need.exercise)} />
@@ -126,17 +137,18 @@ function Level(props: { mark: Mark; number?: number; goal?: boolean; last?: bool
   )
 }
 
-/** One of what usually comes first: tapped, how it is done. */
+/** One of what usually comes first: tapped, how it is done, or the skill whose goal it is. */
 function NeedRow({ need, onOpen }: { need: NeedAnswer; onOpen: () => void }) {
   const t = useT()
   const name = exerciseName(need.exercise)
+  const skill = skillOfGoal(need.exercise)
   return (
     <li>
       <button
         type="button"
-        aria-label={`${t.exercises.info.about(name)}: ${targetText(need.target, need.exercise)}, ${need.met ? t.skills.needs.met : t.skills.needs.open}`}
+        aria-label={`${skill ? t.skills.needs.skill(skillName(skill.id)) : t.exercises.info.about(name)}: ${targetText(need.target, need.exercise)}, ${need.met ? t.skills.needs.met : t.skills.needs.open}`}
         className="flex min-h-11 w-full items-center gap-2 rounded-md text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-        onClick={onOpen}
+        onClick={() => (skill ? openSkill(skill.id) : onOpen())}
       >
         {need.met ? (
           <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
@@ -145,6 +157,7 @@ function NeedRow({ need, onOpen }: { need: NeedAnswer; onOpen: () => void }) {
         )}
         <span className="min-w-0 flex-1">{name}</span>
         <span className="shrink-0 text-muted-foreground tabular-nums">{targetText(need.target, need.exercise)}</span>
+        {skill && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       </button>
     </li>
   )
@@ -153,26 +166,56 @@ function NeedRow({ need, onOpen }: { need: NeedAnswer; onOpen: () => void }) {
 /** A step one is not on: its target, and what it says of the way (reached, behind one). */
 function OtherStep({ step, needs, tile, onOpen }: { step: StepAnswer; needs: NeedAnswer[]; tile: boolean; onOpen: () => void }) {
   const t = useT().skills
+  const { ofSkills, others } = splitNeeds(needs)
+  return (
+    <div className={cn(tile && 'flex flex-col rounded-lg border')}>
+      <button
+        type="button"
+        className={cn(
+          'flex min-h-11 w-full gap-1 rounded-md text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
+          tile ? 'flex-1 p-2.5' : 'items-center',
+        )}
+        onClick={onOpen}
+      >
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="font-medium hyphens-auto wrap-break-word">{exerciseName(step.exercise)}</span>
+          <span className="text-muted-foreground tabular-nums">
+            <span>{targetText(step.target, step.exercise)}</span>
+            <span className={cn(step.state === 'open' ? 'sr-only' : tile ? 'block' : "before:content-['_·_']", step.state === 'reached' && 'text-success')}>
+              {t.states[step.state]}
+            </span>
+          </span>
+          {others.length > 0 && <span className="text-xs text-muted-foreground">{t.needs.ofStep(needsText(others, t))}</span>}
+        </span>
+        {!tile && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+      </button>
+      {ofSkills.map((need) => (
+        <SkillNeed key={need.exercise} need={need} inset={tile} />
+      ))}
+    </div>
+  )
+}
+
+/** Those that are the goal of another skill, which a tap opens, and the rest. */
+function splitNeeds(needs: NeedAnswer[]) {
+  const isOfSkill = ({ exercise }: NeedAnswer) => !!skillOfGoal(exercise)
+  return { ofSkills: needs.filter(isOfSkill), others: needs.filter((need) => !isOfSkill(need)) }
+}
+
+/** What a step asks for first, where that is another skill's goal: opens that skill. */
+function SkillNeed({ need, inset }: { need: NeedAnswer; inset?: boolean }) {
+  const t = useT().skills
   return (
     <button
       type="button"
       className={cn(
-        'flex min-h-11 w-full gap-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
-        tile ? 'h-full rounded-lg border p-2.5' : 'items-center rounded-md',
+        'flex min-h-11 w-full items-center gap-1 rounded-md text-left text-xs text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
+        inset && 'px-2.5',
       )}
-      onClick={onOpen}
+      onClick={() => openSkill(skillOfGoal(need.exercise)!.id)}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="font-medium hyphens-auto wrap-break-word">{exerciseName(step.exercise)}</span>
-        <span className="text-muted-foreground tabular-nums">
-          <span>{targetText(step.target, step.exercise)}</span>
-          <span className={cn(step.state === 'open' ? 'sr-only' : tile ? 'block' : "before:content-['_·_']", step.state === 'reached' && 'text-success')}>
-            {t.states[step.state]}
-          </span>
-        </span>
-        {needs.length > 0 && <span className="text-xs text-muted-foreground">{t.needs.ofStep(needsText(needs, t))}</span>}
-      </span>
-      {!tile && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+      <span className="min-w-0 flex-1">{t.needs.ofStep(needsText([need], t))}</span>
+      <ChevronRight className="size-4 shrink-0" aria-hidden />
     </button>
   )
 }
@@ -197,6 +240,7 @@ function CurrentStep(props: {
   const name = exerciseName(step.exercise)
   const target = targetText(step.target, step.exercise)
   const best = step.best && bestSets(step.best.amounts, step.target.sets)
+  const { ofSkills, others } = splitNeeds(needs)
   return (
     <div aria-current="step" className={cn('flex flex-col gap-3 rounded-xl p-3 ring-1', won ? 'bg-success/10 ring-success/40' : 'shadow-sm ring-primary/45')}>
       <div>
@@ -234,9 +278,13 @@ function CurrentStep(props: {
           </ul>
         </div>
       ) : (
-        <p className="text-muted-foreground">{t.nothingYet}</p>
+        // (A goal reached without one: by hand, or with something harder.)
+        !won && <p className="text-muted-foreground">{t.nothingYet}</p>
       )}
-      {needs.length > 0 && <p className="text-xs text-muted-foreground">{t.needs.ofStep(needsText(needs, t))}</p>}
+      {others.length > 0 && <p className="text-xs text-muted-foreground">{t.needs.ofStep(needsText(others, t))}</p>}
+      {ofSkills.map((need) => (
+        <SkillNeed key={need.exercise} need={need} />
+      ))}
       <p className="text-xs text-muted-foreground">{step.planned.length ? t.planned(weekdaysText(step.planned)) : t.notPlanned}</p>
       {props.onMove && <Moves step={step} onMove={props.onMove} />}
     </div>

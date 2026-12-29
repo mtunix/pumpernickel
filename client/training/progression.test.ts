@@ -1,6 +1,6 @@
 import { percentOfBody, progressionHint } from './progression.ts'
 import { repRange } from '../../shared/training/rules.ts'
-import { setLanguage } from '../i18n/index.ts'
+import { getT, setLanguage } from '../i18n/index.ts'
 import type { Exercise, SetDetail } from './types.ts'
 import type { Band } from '../../shared/training/bands.ts'
 import type { DaySkill } from '../../shared/training/skills/standing.ts'
@@ -489,6 +489,31 @@ describe('a step of a skill followed (tuck front lever, 3 × 15 s)', () => {
       })
     expect(last(3)?.text).toBe('Goal reached: Handstand push-up. Keep it up.')
     expect(last(1)?.text).toBe('This step’s target is 3\u00a0×\u00a05: stay with it.')
+  })
+
+  test('at a goal others build on: these next', () => {
+    const atGoal = (id: string, libraryId: string, reps: string, amounts: number[]) =>
+      progressionHint(held(reps, amounts, { ...skill(null, amounts[0]), id }), 'reps', 'amount', null, 'metric', [], false, undefined, null, {
+        exercise: libraryId,
+        date: '2026-11-27',
+      })
+    expect(atGoal('pull-up', 'pull-up', '5–8', [8, 8, 8])).toEqual({
+      kind: 'stay',
+      text: expect.stringMatching(/^Goal reached: Pull-up\. Next(, for example)?: /),
+    })
+    const texts = (language: 'en-GB' | 'de-DE') => {
+      setLanguage(language)
+      const { goalReached } = getT().sets.hint
+      return [goalReached('A', '', false), goalReached('A', 'B', false), goalReached('A', 'B or C', true)]
+    }
+    expect(texts('en-GB')).toEqual(['Goal reached: A. Keep it up.', 'Goal reached: A. Next: B.', 'Goal reached: A. Next, for example: B or C.'])
+    expect(texts('de-DE')).toEqual([
+      'Ziel erreicht: A. Bleib dran.',
+      'Ziel erreicht: A. Als Nächstes: B.',
+      'Ziel erreicht: A. Als Nächstes zum Beispiel: B or C.',
+    ])
+    setLanguage('en-GB')
+    expect(atGoal('pull-up', 'pull-up', '5–8', [8])?.text).toBe('This step’s target is 3\u00a0×\u00a08: stay with it.')
   })
 
   test('the target reached once: once more, also with one more set that wasn’t', () => {

@@ -121,10 +121,13 @@ export function navigate(route: Route, options: { replace?: boolean } = {}) {
 
 /**
  * Goes up to a route, e.g. from a page behind More to More: back in the history when that is where the user came
- * from (so the phone's back button does not return to the page), else in place of the current entry.
+ * from (so the phone's back button does not return to the page), else in place of the current entry. From one skill to
+ * the next it is a step back too: the one they came from, not the list.
  */
 export function navigateUp(route: Route) {
-  if ((window.history.state as EntryState)?.previous === routeUrl(route)) window.history.back()
+  const previous = (window.history.state as EntryState)?.previous
+  const isSkill = (url: string) => !!parseRoute(new URL(url, window.location.origin)).skill
+  if (previous !== undefined && (previous === routeUrl(route) || (isSkill(previous) && isSkill(currentUrl())))) window.history.back()
   else navigate(route, { replace: true })
 }
 
