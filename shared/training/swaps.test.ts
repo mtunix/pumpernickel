@@ -127,6 +127,38 @@ describe('the best first', () => {
   })
 })
 
+describe('among equals that are steps of a skill', () => {
+  /** What stands in for a step, out of these, in order; families: none, so only the skills tell them apart. */
+  const order = (id: string, ...of: string[]) =>
+    swaps(yours(id, [], { libraryId: id }), [], { have: null, families: [] }).flatMap(({ libraryId }) => (of.includes(libraryId!) ? libraryId : []))
+
+  test('its own skill’s easier ones first, the nearest of them before the rest', () => {
+    const levers = ['tuck-front-lever', 'advanced-tuck-front-lever', 'one-leg-front-lever', 'straddle-front-lever']
+    expect(order('front-lever', ...levers)).toEqual(['one-leg-front-lever', 'straddle-front-lever', 'advanced-tuck-front-lever', 'tuck-front-lever'])
+    // Those further on last, again the nearest first; one beside it is not further on.
+    expect(order('one-leg-front-lever', ...levers, 'front-lever')).toEqual([
+      'straddle-front-lever',
+      'advanced-tuck-front-lever',
+      'tuck-front-lever',
+      'front-lever',
+    ])
+    expect(order('tuck-front-lever', ...levers, 'front-lever')).toEqual([
+      'advanced-tuck-front-lever',
+      'one-leg-front-lever',
+      'straddle-front-lever',
+      'front-lever',
+    ])
+  })
+
+  test('the skills that build on it last: a wall handstand is not swapped for a free one first', () => {
+    const [walk, free] = ['wall-walk', ['handstand-kick-up', 'handstand-toe-pull', 'freestanding-handstand']]
+    expect(order('chest-to-wall-handstand', walk, ...free)).toEqual([walk, ...free])
+    expect(order('wall-walk', 'chest-to-wall-handstand', ...free)).toEqual(['chest-to-wall-handstand', ...free])
+    // However many skills further on, and one that builds on none of it before them.
+    expect(order('chest-to-wall-handstand', 'handstand-push-up', 'freestanding-handstand-push-up').at(-1)).toBe('freestanding-handstand-push-up')
+  })
+})
+
 describe('nobody is talked into a feat', () => {
   const library = (id: string) => ({ ...yours(id, []), libraryId: id })
   const demanding = new Set(starterExercises.filter((exercise) => exercise.demanding).map(({ id }) => id))

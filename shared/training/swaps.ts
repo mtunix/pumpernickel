@@ -1,6 +1,7 @@
 // Which exercises can stand in for another (a day's on Training, a holiday's on Plan): of yours and of the library, those
 // for the same muscles that need only what is there, the best first. Only ever a list to pick from.
-import { stepOf } from './skills/graph.ts'
+import { laterThan, levelOf, opens, stepOf } from './skills/graph.ts'
+import type { Skill } from './skills/skills.ts'
 import { type Equipment, fits } from './starter/equipment.ts'
 import { neededBy, type StarterExercise, starterExercises } from './starter/exercises.ts'
 import { type LocalStarterExercise, standardGroup } from './starter/localized.ts'
@@ -56,6 +57,29 @@ const muscle = (name: string) => {
 const muscles = (library: { primary: readonly string[] }) => library.primary.flatMap((name) => muscle(name) ?? [])
 
 /**
+ * Where others are on the way of the skills, seen from one exercise, to compare in this order: 0, a step of its skill it
+ * doesn't come before, 1, one off that way, or 2, one further on, in its skill or in one that builds on it; how many
+ * skills further; and how many levels away (in a skill further on: which level).
+ */
+function wayFrom(from: string | undefined): (to: string | undefined) => number[] {
+  const here = stepOf(from ?? '')
+  const offIt = [1, 0, 0]
+  if (!here) return () => offIt
+  const later = laterThan(here.skill, from!)
+  const further = new Map<Skill, number>() // the skills that build on this one, and how many skills on
+  for (let on = opens(here.skill), n = 1; on.length; on = on.flatMap((skill) => opens(skill)), n++)
+    for (const skill of on) if (!further.has(skill)) further.set(skill, n)
+  return (to) => {
+    const there = stepOf(to ?? '')
+    if (!there) return offIt
+    const level = levelOf(there.skill, to!)
+    if (there.skill === here.skill) return [later.includes(to!) ? 2 : 0, 0, Math.abs(level - levelOf(here.skill, from!))]
+    const skills = further.get(there.skill)
+    return skills ? [2, skills, level] : offIt
+  }
+}
+
+/**
  * What can stand in for an exercise, the best first. One of yours that isn't archived, or of the library (as named in
  * `library`, the language shown) that you don't have, shares a main muscle with it, isn't on that day already (onDay:
  * ids of yours) and needs only what is there (have; null: everything). A demanding one of the library is left out,
@@ -64,8 +88,9 @@ const muscles = (library: { primary: readonly string[] }) => library.primary.fla
  *
  * The order: those that don't say what they need last; then the same family (families: library ids from easy to hard),
  * the nearest first and an easier one before a harder one; the same movement pattern; more main muscles shared; yours;
- * the library's common ones; by name. But of a family's equals the easiest comes first when one of them is the first
- * choice (sliding leg curls before Nordic curl negatives).
+ * the library's common ones; of a skill's steps those not further on than it before others, and those further on last
+ * (wayFrom); by name. But of a family's equals the easiest comes first when one of them is the first choice (sliding leg
+ * curls before Nordic curl negatives).
  */
 export function swapsFor(
   exercise: SwapExercise,
@@ -83,6 +108,8 @@ export function swapsFor(
   const main = new Set(mainMuscles(exercise, groups))
   const family = families.find((ids) => itself && ids.includes(itself.id)) ?? []
 
+  const way = wayFrom(itself?.id)
+
   /** How far along its family another is, an easier one half a step nearer; no relative: farther than any. */
   const distance = (library?: { id: string }) => {
     if (library && library.id === itself?.id) return 0
@@ -99,7 +126,7 @@ export function swapsFor(
     const samePattern = library?.pattern !== undefined && library.pattern === itself?.pattern
     // The lower the better, compared in this order.
     const rank = [Number(swap.needs === null), distance(library), Number(!samePattern), -shared, Number(swap.id === undefined), Number(!library?.common)]
-    return { swap, shared, rank, library }
+    return { swap, shared, rank, library, way: way(library?.id) }
   }
 
   const yours = own
@@ -115,8 +142,12 @@ export function swapsFor(
   const found = [...yours, ...others]
     .filter(({ swap, shared }) => shared > 0 && (swap.needs === null || fits(swap.needs, have)))
     .sort((a, b) => {
-      const at = a.rank.findIndex((value, i) => value !== b.rank[i])
-      return at < 0 ? a.swap.name.localeCompare(b.swap.name) : a.rank[at] < b.rank[at] ? -1 : 1
+      const [one, other] = [
+        [...a.rank, ...a.way],
+        [...b.rank, ...b.way],
+      ]
+      const at = one.findIndex((value, i) => value !== other[i])
+      return at < 0 ? a.swap.name.localeCompare(b.swap.name) : one[at] < other[at] ? -1 : 1
     })
   // The first choice is never the harder of two of a family that are equals but for their names.
   const [first] = found

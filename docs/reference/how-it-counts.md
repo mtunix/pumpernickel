@@ -552,7 +552,10 @@
   - **The best first**: one of yours that doesn't say what it needs comes last (it may not fit). Then the same family
     (the library's easier and harder variations of one exercise, from easy to hard, see Variations), the nearest first and the
     easier of two; the same movement pattern; more main muscles shared; yours before the library's; the library's common
-    ones; by name. An unlinked exercise called like a library one (by any of its names: the match that hides the
+    ones; for a step of a skill (see Skills) what is not further on; by name. So among equals the steps of its own skill
+    beside or before it come first, the nearest level first, then the exercises off that way, and last the steps further on,
+    in its skill or in one that builds on it, however far up: for the chest-to-wall handstand the wall walk, and only then
+    the kick-up and the free handstand. An unlinked exercise called like a library one (by any of its names: the match that hides the
     library's) ranks as that one, and while it doesn't say what it needs it counts as needing what that one does:
     unlinked "Pike push-ups" are among the first three for a military press. Only here: Exercises still lists it as not
     said.
