@@ -195,7 +195,7 @@ export const howTo: HowTo = {
   'ring-dip':
     'Stütz dich mit gestreckten Armen auf die Ringe, nah am Körper, und warte, bis nichts mehr wackelt. Senk dich ab, bis die Oberarme etwa waagerecht sind, drück dich hoch und dreh die Ringe leicht nach außen. Fang damit an, wenn Dips am Barren leichtfallen, und häng die Ringe so tief, dass du die Füße abstellen kannst.',
   'negative-dip':
-    'Steig oder spring in den Stütz mit gestreckten Armen, die Schultern tief. Senk dich so langsam wie möglich ab, etwa 3 bis 5 Sekunden, und steig wieder hoch. Hör auf, wenn die Oberarme etwa waagerecht sind: Tiefer zu gehen belastet die Schultern.',
+    'Steig oder spring in den Stütz mit gestreckten Armen, die Schultern tief. Senk dich so langsam wie möglich ab, anfangs 3, später etwa 7 Sekunden, und steig wieder hoch. Hör auf, wenn die Oberarme etwa waagerecht sind: Tiefer zu gehen belastet die Schultern.',
   'straight-bar-dip':
     'Spring in den Stütz auf einer Stange, am besten einer niedrigen, die Arme gestreckt, die Stange an der Hüfte, die Hände etwas breiter als die Schultern. Lehn dich vor und senk dich ab, die Ellbogen nach hinten, bis die Stange die untere Brust berührt, dann drück dich hoch. Bleib nah an der Stange; kippst du darüber, lass die Beine etwas vor ihr hängen.',
   'support-hold':
@@ -223,7 +223,7 @@ export const howTo: HowTo = {
   'freestanding-handstand-push-up':
     'Halte einen freien Handstand, die Hände schulterbreit. Senk dich langsam ab, die Schultern wandern nach vorn, bis der Kopf sanft vor den Händen aufsetzt und mit ihnen ein Dreieck bildet, und drück dich zurück in den ruhigen Handstand. Fang an, wenn du ihn 30 Sekunden hältst und 5 an der Wand schaffst; dreh dich seitlich raus, statt auf den Kopf zu fallen.',
   'wall-walk':
-    'Geh in die Liegestützposition, die Fußsohlen an einer Wand. Lauf mit den Füßen die Wand hoch und mit den Händen in kleinen Schritten auf sie zu, bis die Brust nah an der Wand ist, und genauso langsam wieder runter. Halte den Bauch fest, damit der Rücken nicht durchhängt, und kehr um, solange die Kraft noch für den Rückweg reicht.',
+    'Geh in die Liegestützposition, die Fußsohlen an einer Wand. Lauf mit den Füßen die Wand hoch und mit den Händen in kleinen Schritten auf sie zu, bis die Brust nah an der Wand ist, und genauso langsam wieder runter. Spann den Bauch an, damit der Rücken nicht durchhängt, und kehr um, solange die Kraft noch für den Rückweg reicht.',
   'chest-to-wall-handstand':
     'Lauf wie beim Wall Walk die Wand hoch, bis die Hände etwa eine Handlänge vor ihr stehen und nur noch die Zehen sie berühren. Drück dich aus den Schultern vom Boden weg, der Körper in einer Linie, und atme weiter. Geh nicht ins Hohlkreuz; halte anfangs nur ein paar Sekunden und lauf zurück, bevor die Arme müde werden.',
   'handstand-kick-up':
@@ -319,7 +319,7 @@ export const howTo: HowTo = {
   'ring-row':
     'Nimm die Ringe, lehn dich mit gestreckten Armen zurück und geh mit den Füßen nach vorn, der Körper bildet eine Linie. Zieh die Ringe seitlich an die Brust und lass dich ab, bis die Arme lang sind. Je flacher du hängst, desto schwerer; die Hüfte geht nicht voran.',
   'negative-pull-up':
-    'Steig oder spring hoch, bis das Kinn über der Stange ist, Handflächen von dir weg. Lass dich so langsam wie möglich ab, 3 bis 5 Sekunden, bis die Arme lang sind, und steig wieder hoch. Der häufigste Fehler ist, das letzte Stück zu fallen: Brems bis zum Schluss.',
+    'Steig oder spring hoch, bis das Kinn über der Stange ist, Handflächen von dir weg. Lass dich so langsam wie möglich ab, anfangs 3, später etwa 7 Sekunden, bis die Arme lang sind, und steig wieder hoch. Der häufigste Fehler ist, das letzte Stück zu fallen: Brems bis zum Schluss.',
   'band-assisted-pull-up':
     'Schling das Band um die Stange und stell einen Fuß oder ein Knie hinein. Zieh dich hoch, bis das Kinn über der Stange ist, und lass dich ab, bis die Arme lang sind. Federe unten nicht im Band; steig vorsichtig aus, mit einer Hand an der Stange, denn es schnellt hoch.',
   'neutral-grip-pull-up':

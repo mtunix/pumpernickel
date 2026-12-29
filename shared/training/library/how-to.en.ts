@@ -200,7 +200,7 @@ export const howTo: HowTo = {
   'ring-dip':
     'Support yourself on the rings with straight arms, rings close to your body, and get steady first. Lower until your upper arms are about level, then press up and turn the rings out a little. Start once bar dips are easy, with the rings low enough to put your feet down.',
   'negative-dip':
-    'Step or jump up to straight arms on the bars, shoulders down. Lower yourself as slowly as you can, about 3 to 5 seconds, then step up again. Stop when your upper arms are about level: going deeper strains the shoulders.',
+    'Step or jump up to straight arms on the bars, shoulders down. Lower yourself as slowly as you can, 3 seconds at first and later about 7, then step up again. Stop when your upper arms are about level: going deeper strains the shoulders.',
   'straight-bar-dip':
     'Jump up onto a bar, preferably a low one, and support yourself on straight arms, the bar at your hips, hands a little wider than your shoulders. Lean forward and lower, elbows pointing back, until the bar touches your lower chest, then push up. Keep the bar close to you all the way; if you tip over it, let your legs hang slightly in front.',
   'support-hold':
@@ -324,7 +324,7 @@ export const howTo: HowTo = {
   'ring-row':
     "Hold the rings, lean back with straight arms and walk your feet forward, body in one line. Pull the rings to the sides of your chest, then lower to long arms. The flatter you hang, the harder it gets; don't lead with your hips.",
   'negative-pull-up':
-    'Step or jump up until your chin is over the bar, palms facing away. Lower yourself as slowly as you can, 3 to 5 seconds down to long arms, then step up again. Dropping through the last part is the usual mistake: control it to the end.',
+    'Step or jump up until your chin is over the bar, palms facing away. Lower yourself as slowly as you can down to long arms, 3 seconds at first and later about 7, then step up again. Dropping through the last part is the usual mistake: control it to the end.',
   'band-assisted-pull-up':
     "Loop the band around the bar and put a foot or knee in it. Pull until your chin is over the bar, then lower to long arms. Step out carefully with a hand on the bar, as the band snaps up; don't bounce in it at the bottom.",
   'neutral-grip-pull-up':
