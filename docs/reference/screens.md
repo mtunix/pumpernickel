@@ -79,7 +79,8 @@ its target, the best session's sets against it and its days in the plan; two ste
 these is enough"). An exercise that logs no amount per set says that the page can't tell when its target is reached. Following a
 skill held with straight arms shows the caution about elbows and shoulders first. Following needs a connection; the page itself
 shows what was loaded last.
-What usually comes first opens how it is done, or, where it is the goal of another skill, that skill. While one of those is open and no
+What usually comes first opens how it is done, or, where it is the goal of another skill, that skill. Its button is called as it reads ("Chest-to-wall
+handstand 3 × 30 s"), then whether it is done, and that skill's name where it is another one. While one of those is open and no
 step is behind you, that is said on top of the way: "Pull-up first. You can start anyway."; nothing is held back. The skills that **build on
 this** one are at the end of its page, and once its goal is reached above the way, as what is next, until they are reached too. From one
 skill to another, Back goes to the one before; back on the list, it is where it was left.

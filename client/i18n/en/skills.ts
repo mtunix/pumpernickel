@@ -77,7 +77,7 @@ export const skills = {
     /** In its place while the goal of another skill is among it and open: "Pistol squat first", "Pull-up and Dip first" */
     first: (skills: string[]) => `${skills.join(' and ')} first`,
     startAnyway: 'You can start anyway.',
-    /** What a tap on one of these opens (for screen readers). */
+    /** What a tap on one of these opens, where the skill is called otherwise than its goal (for screen readers). */
     skill: (name: string) => `Skill “${name}”`,
     met: 'Done',
     open: 'Open',

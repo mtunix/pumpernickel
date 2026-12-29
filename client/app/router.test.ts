@@ -103,3 +103,22 @@ test('navigateUp steps back when the page was opened from there, else replaces t
   expect(result.current).toEqual({ tab: 'more' })
   expect(window.history.length).toBe(before)
 })
+
+test('what a page kept in its history entry stays while the page does, not when another takes the entry', () => {
+  act(() => navigate({ tab: 'today' }))
+  act(() => navigate({ tab: 'more', page: 'exercises' }))
+  const kept = { previous: '/', scrolledTo: 800 }
+  window.history.replaceState({ ...window.history.state, scrolledTo: 800 }, '')
+  act(() => navigate({ tab: 'more', page: 'exercises', exercisesTab: 'gyms' }, { replace: true }))
+  expect(window.history.state).toEqual(kept)
+  act(() => navigateUp({ tab: 'more', page: 'skills' }))
+  expect(window.history.state).toEqual({ previous: '/' })
+
+  window.history.replaceState(kept, '', '/more/skills/front-lever')
+  act(() => navigateUp({ tab: 'more', page: 'skills' })) // from a skill to the list, never opened before
+  expect(window.location.pathname).toBe('/more/skills')
+  expect(window.history.state).toEqual({ previous: '/' })
+  window.history.replaceState(null, '', '/more/skills/front-lever') // opened by a link
+  act(() => navigateUp({ tab: 'more', page: 'skills' }))
+  expect(window.history.state).toBeNull()
+})

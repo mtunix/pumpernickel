@@ -93,7 +93,7 @@ test('a need that is the goal of another skill leads there, said first while it 
   expect(await screen.findByRole('heading', { name: /^Pull-up first/ })).toHaveTextContent('You can start anyway.')
   expect(screen.getByRole('button', { name: 'Follow' })).toBeEnabled()
   expect(screen.getByRole('button', { name: /^About Inverted row/ })).toBeInTheDocument() // no skill's goal: how it is done
-  await userEvent.click(screen.getByRole('button', { name: /^Skill “Pull-up”: 1\s×\s8, Open$/ }))
+  await userEvent.click(screen.getByRole('button', { name: /^Pull-up 1\s×\s8, Open$/ }))
   expect(await screen.findByRole('heading', { name: 'Pull-up' })).toBeInTheDocument()
   expect(window.location.pathname).toBe('/more/skills/pull-up')
 
@@ -111,6 +111,15 @@ test('a need that is the goal of another skill leads there, said first while it 
     expect(await screen.findByRole('heading', { name: 'Usually comes first' })).toBeInTheDocument()
     page.unmount()
   }
+})
+
+test('what comes first is called what is on the screen, and by the skill it opens where that has another name', async () => {
+  startTestApi()
+  answerSkills(on)
+  render(<SkillsPage skill="freestanding-handstand" />)
+  const need = await screen.findByRole('button', { name: /^Chest-to-wall handstand/ })
+  expect(need).toHaveAccessibleName('Chest-to-wall handstand 3\u00a0×\u00a030\u00a0s, Open, Skill “Wall handstand”')
+  expect([...need.querySelectorAll('span')].map((span) => span.textContent).join(' ')).toBe('Chest-to-wall handstand 3\u00a0×\u00a030\u00a0s')
 })
 
 test('back on the list, one is where one left it; a skill opens at its top', async () => {
@@ -234,8 +243,8 @@ test('the way: what comes first, each step with its state in words, the current 
   render(<SkillsPage skill="front-lever" />)
   expect(await screen.findByText('Step 2 of 4')).toBeInTheDocument()
   const button = (name: RegExp) => screen.getByRole('button', { name })
-  expect(button(/^Skill “Pull-up”: 1\s×\s8, Done$/)).toBeInTheDocument()
-  expect(button(/^About Hollow hold: 3\s×\s30\ss, Open$/)).toBeInTheDocument()
+  expect(button(/^Pull-up 1\s×\s8, Done$/)).toBeInTheDocument()
+  expect(button(/^About Hollow hold 3\s×\s30\ss, Open$/)).toBeInTheDocument()
   expect(button(/^Tuck front lever/)).toHaveTextContent('3 × 15 sReached')
   expect(button(/^One-leg front lever/)).toHaveTextContent('3 × 10 s per sideOpen')
 

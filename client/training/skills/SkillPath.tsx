@@ -142,11 +142,15 @@ function NeedRow({ need, onOpen }: { need: NeedAnswer; onOpen: () => void }) {
   const t = useT()
   const name = exerciseName(need.exercise)
   const skill = skillOfGoal(need.exercise)
+  const target = targetText(need.target, need.exercise)
+  // First what is on the screen, so that it can be tapped by voice; then what is not.
+  const label = [`${skill ? name : t.exercises.info.about(name)} ${target}`, need.met ? t.skills.needs.met : t.skills.needs.open]
+  if (skill && skillName(skill.id) !== name) label.push(t.skills.needs.skill(skillName(skill.id)))
   return (
     <li>
       <button
         type="button"
-        aria-label={`${skill ? t.skills.needs.skill(skillName(skill.id)) : t.exercises.info.about(name)}: ${targetText(need.target, need.exercise)}, ${need.met ? t.skills.needs.met : t.skills.needs.open}`}
+        aria-label={label.join(', ')}
         className="flex min-h-11 w-full items-center gap-2 rounded-md text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
         onClick={() => (skill ? openSkill(skill.id) : onOpen())}
       >
@@ -156,7 +160,7 @@ function NeedRow({ need, onOpen }: { need: NeedAnswer; onOpen: () => void }) {
           <Circle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
         <span className="min-w-0 flex-1">{name}</span>
-        <span className="shrink-0 text-muted-foreground tabular-nums">{targetText(need.target, need.exercise)}</span>
+        <span className="shrink-0 text-muted-foreground tabular-nums">{target}</span>
         {skill && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       </button>
     </li>

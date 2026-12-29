@@ -109,12 +109,24 @@ const currentUrl = () => window.location.pathname + window.location.search
 /** History entries made by navigate remember the URL before them, so "Back" in the header can step back to it. */
 type EntryState = { previous?: string } | null
 
+/** Whether a route is the page that is open, on another day or tab of it, say. */
+function isSamePage({ tab, page, skill }: Route) {
+  const open = parseRoute(window.location)
+  return open.tab === tab && open.page === page && open.skill === skill
+}
+
+/** The current entry's state without what its page kept there (training/skills/open-skill.ts), for another page in its place. */
+function ownState(): EntryState {
+  const previous = (window.history.state as EntryState)?.previous
+  return previous === undefined ? null : { previous }
+}
+
 /** Opens a route: a new history entry, or with replace the current one changed. The same URL again does nothing. */
 export function navigate(route: Route, options: { replace?: boolean } = {}) {
   const url = routeUrl(route)
   const from = currentUrl()
   if (url === from) return
-  if (options.replace) window.history.replaceState(window.history.state, '', url)
+  if (options.replace) window.history.replaceState(isSamePage(route) ? window.history.state : ownState(), '', url)
   else window.history.pushState({ previous: from } satisfies EntryState, '', url)
   window.dispatchEvent(new Event(changed))
 }
