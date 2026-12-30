@@ -1,6 +1,6 @@
-// Firefox as its own driver (geckodriver, WebDriver) runs it, for what Playwright's can't show: that one keeps every tab
-// active, so nothing of what a browser does to a tab in the background ever happens there. Both programs have to be
-// installed (GitHub's Ubuntu runners have them); GECKODRIVER names another copy of the driver.
+// Browsers as they are, run by their makers' own drivers (WebDriver: geckodriver), for what Playwright's can't
+// show. Those keep every tab active, so nothing of what a browser does to a tab in the background ever happens there, and
+// their Firefox and WebKit are no phone's. Browser and driver have to be installed (GitHub's runners have them); GECKODRIVER names another copy.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 
@@ -17,14 +17,33 @@ async function freePort() {
 /** An XPath text: names with an apostrophe go in double quotes. */
 const quoted = (text: string) => (text.includes("'") ? `"${text}"` : `'${text}'`)
 
+type Prefs = Record<string, string | number | boolean>
+
 /** A Firefox without a window, with a new profile and these settings (about:config). */
-export async function startFirefox(prefs: Record<string, string | number | boolean>) {
+export const startFirefox = (prefs: Prefs) => geckodriver({ args: ['-headless', '--width=480', '--height=900'], prefs })
+
+/** What opens an address in the Firefox of an Android device, as another app opens a link: a new tab, in front. */
+export const opensOnAndroid = (url: string) => [
+  ...['-a', 'android.intent.action.VIEW', '-d', url],
+  ...['--ez', 'performancetest', 'true'], // (without Firefox's own welcome over it: an emulator needs no more for that)
+]
+
+/** The Firefox of the Android device that adb knows (scripts/android-emulator.sh), with a new profile. */
+export const startFirefoxOnAndroid = (prefs: Prefs) =>
+  geckodriver({ androidPackage: firefoxOnAndroid, androidIntentArguments: opensOnAndroid('about:blank'), prefs })
+export const firefoxOnAndroid = 'org.mozilla.firefox'
+
+async function geckodriver(options: Record<string, unknown>) {
   const [port, marionette, socket] = [await freePort(), await freePort(), await freePort()]
-  const driver = spawn(process.env.GECKODRIVER ?? 'geckodriver', [`--port=${port}`, `--marionette-port=${marionette}`, `--websocket-port=${socket}`], {
-    stdio: 'ignore',
-  })
+  const args = [`--port=${port}`, `--marionette-port=${marionette}`, `--websocket-port=${socket}`]
+  return drive(process.env.GECKODRIVER ?? 'geckodriver', args, port, { 'moz:firefoxOptions': options })
+}
+
+/** A browser run by its driver, the program command, which listens on port. */
+async function drive(command: string, args: string[], port: number, capabilities: Record<string, unknown>) {
+  const driver = spawn(command, args, { stdio: ['ignore', 'inherit', 'inherit'] })
   let failed: Error | undefined
-  driver.on('error', (error) => (failed = new Error(`geckodriver did not start (is it installed?): ${error.message}`)))
+  driver.on('error', (error) => (failed = new Error(`${command} did not start (is it installed?): ${error.message}`)))
   const base = `http://127.0.0.1:${port}`
   let session = ''
 
@@ -33,6 +52,7 @@ export async function startFirefox(prefs: Record<string, string | number | boole
       method,
       headers: { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(120_000), // (a browser that says nothing any more; a phone's start takes a minute)
     })
     const { value } = (await response.json()) as { value: T & { message?: string } }
     if (!response.ok) throw new Error(`${method} ${path}: ${value.message}`)
@@ -48,7 +68,7 @@ export async function startFirefox(prefs: Record<string, string | number | boole
       } catch (error) {
         if (failed) throw failed
         if (Date.now() > until) {
-          const shown = session ? await script<string>('return document.body.innerText').catch(() => '') : ''
+          const shown = session ? await script<string>('return document.body.innerText').catch((e: Error) => `(no answer: ${e.message})`) : ''
           throw new Error(`${what}: not in ${ms} ms. The page says:\n${shown.slice(0, 600)}`, { cause: error })
         }
         await new Promise((resolve) => setTimeout(resolve, 100))
@@ -58,7 +78,12 @@ export async function startFirefox(prefs: Record<string, string | number | boole
 
   const script = <T>(code: string, ...args: unknown[]) => send<T>('POST', '/execute/sync', { script: code, args })
   const find = async (xpath: string) => (await send<Record<string, string>>('POST', '/element', { using: 'xpath', value: xpath }))[elementKey]
-  const click = (xpath: string, what: string) => patiently(async () => send('POST', `/element/${await find(xpath)}/click`, {}), what)
+  const click = (xpath: string, what: string) =>
+    patiently(async () => {
+      const element = await find(xpath)
+      await script('arguments[0].scrollIntoView({ block: "center" })', { [elementKey]: element }) // (not under the header)
+      await send('POST', `/element/${element}/click`, {})
+    }, what)
 
   async function close() {
     if (session) await send('DELETE', '').catch(() => {})
@@ -66,9 +91,9 @@ export async function startFirefox(prefs: Record<string, string | number | boole
   }
 
   try {
-    await patiently(() => send('GET', '/status'), 'geckodriver')
+    await patiently(() => send('GET', '/status'), command, 60_000)
     const { sessionId } = await send<{ sessionId: string }>('POST', '/session', {
-      capabilities: { alwaysMatch: { 'moz:firefoxOptions': { args: ['-headless', '--width=480', '--height=900'], prefs } } },
+      capabilities: { alwaysMatch: capabilities },
     })
     session = `/session/${sessionId}`
   } catch (error) {
@@ -84,6 +109,7 @@ export async function startFirefox(prefs: Record<string, string | number | boole
     tab: () => send<string>('GET', '/window'),
     /** Brings a tab to the front; the others are in the background then. */
     show: (handle: string) => send('POST', '/window', { handle }),
+    tabs: () => send<string[]>('GET', '/window/handles'),
     newTab: async () => (await send<{ handle: string }>('POST', '/window/new', { type: 'tab' })).handle,
     button: (name: string) => click(`//button[normalize-space()=${quoted(name)}]`, `Button ${name}`),
     /** A choice, by how its text starts. */
@@ -91,10 +117,40 @@ export async function startFirefox(prefs: Record<string, string | number | boole
     fill: (label: string, text: string) =>
       patiently(async () => {
         const field = await find(`//label[starts-with(normalize-space(), ${quoted(label)})]//input`)
-        await send('POST', `/element/${field}/value`, { text })
+        // (A date's field takes keys in another way in each browser: it gets its value as a picker gives it.)
+        const isDate = await script<boolean>(
+          `const [field, text] = arguments
+          if (field.type !== 'date') return false
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, text)
+          return field.dispatchEvent(new Event('input', { bubbles: true }))`,
+          { [elementKey]: field },
+          text,
+        )
+        if (!isDate) await send('POST', `/element/${field}/value`, { text })
       }, `Field ${label}`),
     /** Waits until the page shows an element with this text. */
     sees: (text: string, ms?: number) => patiently(() => find(`//body//*[not(self::script)][text()[contains(., ${quoted(text)})]]`), `"${text}"`, ms),
     patiently,
   }
+}
+
+export type Browser = Awaited<ReturnType<typeof drive>>
+
+/** The setup in the tab in front, from its first step to the plan added: each button that waits for the database. */
+export async function walkSetup(browser: Browser) {
+  await browser.button('Get started')
+  await browser.button('Next')
+  await browser.radio('Male')
+  await browser.fill('Birth date', '1994-04-21')
+  await browser.fill('Height (cm)', '180')
+  await browser.fill('Weight today (kg)', '71.5')
+  await browser.radio('Mostly sitting')
+  await browser.radio('Keep')
+  await browser.button('Save')
+  await browser.sees('Your target')
+  await browser.button('Next')
+  await browser.radio('Full body')
+  await browser.button('Next: your days')
+  await browser.button('Use this plan')
+  await browser.sees('Full body: 16 exercises')
 }

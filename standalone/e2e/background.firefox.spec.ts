@@ -3,7 +3,7 @@
 // it was added from, is that case (standalone/tabs.ts). In 0.8.0 every button of the setup that saves something waited for
 // ever there.
 import { expect, test } from '@playwright/test'
-import { startFirefox } from './webdriver.ts'
+import { startFirefox, walkSetup } from './webdriver.ts'
 
 test('the setup goes on while the tab with the database is in the background, and then the other way round', async ({ baseURL }) => {
   const firefox = await startFirefox({ 'dom.suspend_inactive.enabled': true, 'intl.accept_languages': 'en-GB' })
@@ -35,21 +35,7 @@ test('the setup goes on while the tab with the database is in the background, an
     await firefox.sees('Get started')
     await firefox.show(second)
     await firefox.goto(baseURL!)
-    await firefox.button('Get started')
-    await firefox.button('Next')
-    await firefox.radio('Male')
-    await firefox.fill('Birth date', '1994-04-21')
-    await firefox.fill('Height (cm)', '180')
-    await firefox.fill('Weight today (kg)', '71.5')
-    await firefox.radio('Mostly sitting')
-    await firefox.radio('Keep')
-    await firefox.button('Save')
-    await firefox.sees('Your target')
-    await firefox.button('Next')
-    await firefox.radio('Full body')
-    await firefox.button('Next: your days')
-    await firefox.button('Use this plan')
-    await firefox.sees('Full body: 16 exercises')
+    await walkSetup(firefox)
 
     // The first tab in front: now it is the second one, with the database, that is cut off.
     await firefox.show(first)

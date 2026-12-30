@@ -43,9 +43,9 @@ export function thisWeeks(weekday: number) {
   return day(weekday - monday)
 }
 
-/** A date as the app writes it in English (UK): "Mon 14 Dec". */
+/** A date as the app writes it in English (UK), as a regular expression's text: "Mon 28 Dec", in Safari "Mon, 28 Dec". */
 export const shortDate = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(/,? /, ',? ')
 
 /** Signs in on the sign-in page with a username and password. */
 export async function signIn(page: Page, who: { username: string; password: string }) {

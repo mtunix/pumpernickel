@@ -361,11 +361,17 @@ and a download; the names beside another site's; no connection; two tabs, the on
 or in the background with a worker that stands still; two versions; a backup saved and restored,
 with a second tab, with the tab that has the database closed in the middle, and over a damaged database.
 
-Playwright keeps every tab active, so what a browser does to one in the background never happens there. Hence one journey runs in
-the Firefox that is installed, by its own driver (`e2e/webdriver.ts`, geckodriver) and with the setting that makes it treat such a
-tab as on Android (`e2e/background.firefox.spec.ts`, which first checks that it does): `E2E_BROWSERS=firefox-android npm run
-e2e:standalone -- --project firefox-android`. It is Firefox for the desktop all the same: no journey runs on a phone, and none
-shows what Chrome or Safari do to a tab there.
+Playwright keeps every tab active, so what a browser does to one in the background never happens there. Hence some journeys run
+in browsers as people have them, each a project of its own that `E2E_BROWSERS` has to name (`E2E_BROWSERS=android npm run
+e2e:standalone -- --project android`), most of them by the browser's own driver (`e2e/webdriver.ts`):
+
+- `firefox-background` (`*.firefox.spec.ts`): the Firefox that is installed, by geckodriver, with the setting that makes it
+  treat a tab in the background as on Android; the journey first checks that it does.
+- `android` (`*.android.spec.ts`): Firefox and Chrome for Android, on the device that `adb` knows. In CI that is an emulator,
+  which `scripts/android-emulator.sh` starts with one version of Firefox. The setup runs in a second tab over the one with the
+  database. In Firefox that one is truly behind; Chrome is run by Playwright, so its tabs all count as in front.
+
+None runs on an iPhone, or shows a tab that Chrome has frozen, or the app opened from the home screen.
 
 `standalone/testing/fake-browser.ts` is a browser with several tabs for the rest. The tests of the browser's files in Node
 run SQLite's own code for them on files in memory (`testing/fake-opfs.ts`).

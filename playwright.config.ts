@@ -2,6 +2,9 @@
 // built app, served by server/main.ts as in production, on a fresh data folder each run. They check how the pieces join
 // (the bundle and its lazy chunks, the service worker, IndexedDB, cookies and CSRF, the router), never a behaviour a
 // closer test pins already (CLAUDE.md, "Tests: the closest, cheapest seam").
+//
+// E2E_BROWSER=firefox or webkit runs them in that one instead (npx playwright install firefox webkit): one a run, as the
+// first journey claims the instance. WebKit needs system libraries.
 import { defineConfig, devices } from '@playwright/test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,6 +20,15 @@ process.env.E2E_PORT ??= '3917' // not 3000 or 5173, where a development server 
 // picks another.
 const hour = new Date().getUTCHours()
 process.env.E2E_TZ ??= hour === 12 ? 'Etc/GMT' : hour < 12 ? `Etc/GMT-${12 - hour}` : `Etc/GMT+${hour - 12}`
+/** The browser, with a phone's window. (Playwright's Firefox has no phone mode: isMobile is refused there.) */
+const browsers = {
+  chromium: devices['Pixel 7'],
+  firefox: { browserName: 'firefox', viewport: devices['Pixel 7'].viewport, hasTouch: true },
+  webkit: devices['iPhone 15'],
+} as const
+const browser = (process.env.E2E_BROWSER || 'chromium') as keyof typeof browsers
+if (!(browser in browsers)) throw new Error(`E2E_BROWSER is ${browser}; it can be ${Object.keys(browsers).join(', ')}.`)
+
 const baseURL = `http://localhost:${process.env.E2E_PORT}`
 
 export default defineConfig({
@@ -31,7 +43,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    ...devices['Pixel 7'], // a phone: the app is a PWA used on one
+    ...browsers[browser], // a phone: the app is a PWA used on one
     baseURL,
     locale: 'en-GB',
     timezoneId: process.env.E2E_TZ, // the server's TZ below, so "today" is the same day for both

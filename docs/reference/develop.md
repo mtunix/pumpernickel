@@ -146,7 +146,8 @@ killed while building, one that throws or exits, and the script's `Ready`, `Fail
 `scripts/shot.test.ts` (its options, and what it prints with a fake page).
 
 **End-to-end tests** (`e2e/`, `playwright.config.ts`, Playwright; `npm run e2e`): what a person does with the app, happy
-paths only, in Chromium with a phone's screen (Pixel 7), against the built app (`npm run e2e` builds it first) served by
+paths only, in Chromium with a phone's screen (Pixel 7; `E2E_BROWSER=firefox` or `webkit` for that one instead, once
+`npx playwright install` has it), against the built app (`npm run e2e` builds it first) served by
 `server/main.ts` as in production. They check how the pieces join: the bundle and its lazy chunks, the service worker,
 IndexedDB, the cookies and CSRF rules, the router; every rule and error is tested closer to the code (CLAUDE.md,
 "Tests"). `e2e/server.ts` starts the server on a temporary data folder of its own (deleted when the run ends; none of
@@ -157,14 +158,15 @@ too, so "today" stays one day for the whole run. One instance for the whole run,
 (`workers: 1`): first `first-run.spec.ts` (the setup link from the server's log, the admin's account, the setup with
 profile and starter plan), which saves the signed-in browser; then the others with it, in file order, each apart from
 the others (on days or in places they leave alone): `accounts` (signing out and in, an invite, the switcher, a passkey
-with Chromium's virtual authenticator; on devices of their own), `body`, `diary`, `export`, `offline`
+with Chromium's virtual authenticator, so in Chromium only; on devices of their own), `body`, `diary`, `export`, `offline`
 (`context.setOffline`, the queue and the sync), `plan`, `settings` (German and imperial, then back), `supplements` and
 `training` (last in it a skill, as that changes the plan). Locators are what a person sees (roles, labels, the English texts); waits are on what the page shows or on
 the server's answer, never a fixed time. Not covered: the camera (barcode scanning) and the food import (1.5 GB). CI
-runs them too, as the job `e2e` (`.github/workflows/ci.yml`; on a failure the report with each failed test's trace is
-kept as the artifact `playwright-report`). The app without a server has journeys of its own, which CI runs as the jobs
-`e2e without a server` in Chromium (at the root of an address and in a folder), Firefox, WebKit and Firefox as it is on
-Android ([Without a server](standalone.md), "Commands and tests"), each on a machine of its own;
+runs them too, in each of the three browsers, as the jobs `e2e` (`.github/workflows/ci.yml`; on a failure the report with
+each failed test's trace is kept as the artifact `playwright-report-<browser>`). The app without a server has journeys of its own, which CI runs as the jobs
+`e2e without a server` in Chromium (at the root of an address and in a folder), Firefox, WebKit, Firefox with a tab in the
+background, and Firefox and Chrome on Android ([Without a server](standalone.md), "Commands and tests"), each on a machine of
+its own;
 one that fails is tried once more and listed as flaky if it passes then, with the trace of the first try as an artifact.
 CI installs the browsers with `scripts/install-browser.sh`: Azure's Ubuntu mirror, which GitHub's runners use, is at times too slow
 for the job's 20 minutes, so the system packages have 3 minutes a try, and from the second on they come from the other mirrors.

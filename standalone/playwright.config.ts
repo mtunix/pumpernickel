@@ -3,19 +3,21 @@
 // test sees: the worker, SQLite in the browser's files, the browser's locks between tabs, the built bundle.
 //
 // In Chromium; E2E_BROWSERS=firefox,webkit runs them in those as well (npx playwright install firefox webkit). WebKit
-// needs system libraries: WEBKIT_PATH names another copy of it to run. firefox-android is the Firefox installed here, run
-// by geckodriver with Android's settings (e2e/webdriver.ts).
+// needs system libraries: WEBKIT_PATH names another copy of it to run. Also there, by name: firefox-background, the Firefox
+// installed here, set to treat a tab in the background as on Android; android, Firefox and Chrome on the device adb knows.
 import { defineConfig } from '@playwright/test'
 import type { Engine } from './e2e/browsers.ts'
 
 const port = Number(process.env.STANDALONE_E2E_PORT ?? 3931) // (another one when two checkouts run it at once)
 const address = `http://localhost:${port}/`
 const asked = (process.env.E2E_BROWSERS ?? '').split(',').filter(Boolean)
-/** The Firefox that is installed, set as it is on Android (e2e/webdriver.ts): the one that stops tabs in the background. */
-const firefoxOnAndroid = 'firefox-android'
-const androidToo = asked.includes(firefoxOnAndroid)
-const ofFirefox = '**/*.firefox.spec.ts'
-const others = asked.filter((name) => name !== firefoxOnAndroid) as Engine[]
+/** Browsers as people have them, each with journeys of its own (e2e/webdriver.ts). */
+const driven: Record<string, string> = {
+  'firefox-background': '**/*.firefox.spec.ts',
+  android: '**/*.android.spec.ts',
+}
+const testIgnore = Object.values(driven)
+const others = asked.filter((name) => !(name in driven)) as Engine[]
 
 export default defineConfig<{ engine: Engine }>({
   testDir: 'e2e',
@@ -26,10 +28,10 @@ export default defineConfig<{ engine: Engine }>({
   expect: { timeout: 15_000 },
   reporter: 'list',
   projects: [
-    { name: 'at the root', testIgnore: ofFirefox, use: { baseURL: address } },
-    { name: 'in a folder', testIgnore: ofFirefox, use: { baseURL: `${address}pumpernickel/` } },
-    ...(androidToo ? [{ name: firefoxOnAndroid, testMatch: ofFirefox, use: { baseURL: `${address}pumpernickel/` } }] : []),
-    ...others.map((engine) => ({ name: engine, testIgnore: ofFirefox, use: { engine, baseURL: `${address}pumpernickel/` } })),
+    { name: 'at the root', testIgnore, use: { baseURL: address } },
+    { name: 'in a folder', testIgnore, use: { baseURL: `${address}pumpernickel/` } },
+    ...asked.filter((name) => name in driven).map((name) => ({ name, testMatch: driven[name], use: { baseURL: `${address}pumpernickel/` } })),
+    ...others.map((engine) => ({ name: engine, testIgnore, use: { engine, baseURL: `${address}pumpernickel/` } })),
   ],
   webServer: {
     command: 'node e2e/serve.ts',

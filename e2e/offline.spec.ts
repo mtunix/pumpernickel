@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test'
 import { day } from './app.ts'
 
-test('log food offline and see it synced once back online', async ({ page, context }) => {
+test('log food offline and see it synced once back online', async ({ page, context, browserName }) => {
   const yesterday = day(-1)
   await page.goto(`/?date=${yesterday}`)
   // The worker installs with the app shell cached; once it controls the page (a second load), the answers are saved.
@@ -30,9 +30,10 @@ test('log food offline and see it synced once back online', async ({ page, conte
   await expect(snacks).toContainText('340 kcal')
   await expect(page.getByText('1 change waiting to sync')).toBeVisible()
 
-  // Back online: the queue goes out by itself.
+  // Back online: the queue goes out by itself. (In Playwright's Firefox a page loaded offline gets no
+  // `online` event from setOffline: there the app finds out by trying again, every 30 s.)
   await context.setOffline(false)
-  await expect(page.getByText(/waiting to sync/)).toBeHidden()
+  await expect(page.getByText(/waiting to sync/)).toBeHidden({ timeout: browserName === 'firefox' ? 40_000 : undefined })
   await expect(page.getByText('Offline — showing saved data')).toBeHidden()
 
   // From the server now: the entry is there after a new start.

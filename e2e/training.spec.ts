@@ -8,7 +8,7 @@ import { day, shortDate, thisWeeks } from './app.ts'
 test('log the sets of a training day and see it in History', async ({ page }) => {
   const monday = thisWeeks(0)
   await page.goto(`/training?date=${monday}`)
-  await expect(page.getByRole('heading', { name: shortDate(monday), level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: new RegExp(`^${shortDate(monday)}$`), level: 2 })).toBeVisible()
   await expect(page.getByRole('progressbar', { name: '0 of 5 done' })).toBeVisible()
 
   const squat = page.getByRole('listitem', { name: 'Back squat' })
@@ -28,7 +28,7 @@ test('log the sets of a training day and see it in History', async ({ page }) =>
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'History' }).click()
 
   await expect(page).toHaveURL('/history')
-  await expect(page.getByRole('cell', { name: `${shortDate(monday)}: 3 sets, RPE 7` })).toBeVisible()
+  await expect(page.getByRole('cell', { name: new RegExp(`^${shortDate(monday)}: 3 sets, RPE 7$`) })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Personal records' }).getByRole('listitem', { name: 'Back squat' })).toContainText('8 × 60 kg')
 
   // Back on the day after a reload: the sets and the note were saved on the server.

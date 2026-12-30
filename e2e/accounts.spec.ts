@@ -68,7 +68,8 @@ test('sign out and in, invite a second person, and switch between the two', asyn
   await expect(page.getByRole('button', { name: "Who's using this? Now: Ben" })).toBeVisible()
 })
 
-test('add a passkey and sign in with it', async ({ page }) => {
+test('add a passkey and sign in with it', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium has a virtual authenticator to test with.')
   // A platform authenticator that verifies the user (as a fingerprint would) and keeps resident keys.
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('WebAuthn.enable')

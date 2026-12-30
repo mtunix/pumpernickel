@@ -1,6 +1,6 @@
 # Type check, lint, formatting check, unit tests, the licence check and the migrations check on every branch push and
-# pull request; the server's tests once more on Postgres; the end-to-end happy paths in Chromium (npm run e2e);
-# the app without a server in three browsers, and in Firefox as it is on Android (npm run e2e:standalone).
+# pull request; the server's tests once more on Postgres; the end-to-end happy paths in three browsers (npm run e2e);
+# the app without a server in them too, and on an Android phone (npm run e2e:standalone).
 name: CI
 
 on:
@@ -94,6 +94,11 @@ jobs:
           TEST_DATABASE_URL: postgres://pumpernickel:pumpernickel@localhost:5432/pumpernickel_test
 
   e2e:
+    name: e2e (${{ matrix.browser }})
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -111,20 +116,23 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Chromium's headless shell (all the tests use) and the system libraries it needs, at the version package-lock.json
-      # pins. Not cached: Playwright's advice for GitHub Actions, as restoring takes about as long as downloading.
-      - name: Install Chromium
-        run: scripts/install-browser.sh chromium
+      # The browser (Chromium's headless shell is all the tests use) and the system libraries it needs, at the version
+      # package-lock.json pins. Not cached: Playwright's advice for GitHub Actions, as restoring takes about as long as
+      # downloading.
+      - name: Install the browser
+        run: scripts/install-browser.sh ${{ matrix.browser }}
 
       - name: Run the end-to-end tests
         run: npm run e2e
+        env:
+          E2E_BROWSER: ${{ matrix.browser }}
 
       # The report with a trace of each failed test (npx playwright show-report, or show-trace on its trace.zip).
       - name: Keep the report of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: playwright-report/
           retention-days: 14
 
@@ -140,7 +148,10 @@ jobs:
           - { where: in a folder, browser: chromium }
           - { where: firefox, browser: firefox }
           - { where: webkit, browser: webkit }
-          - { where: firefox-android, browser: installed } # the runner's own Firefox and geckodriver (standalone/e2e/webdriver.ts)
+          # The runner's own Firefox and geckodriver (standalone/e2e/webdriver.ts).
+          - { where: firefox-background }
+          # Firefox and Chrome for Android, in the emulator.
+          - { where: android }
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -159,21 +170,25 @@ jobs:
         run: npm ci
 
       - name: Install the browser
-        if: matrix.browser != 'installed'
+        if: matrix.browser
         run: scripts/install-browser.sh ${{ matrix.browser }}
+
+      - name: Start the Android phone
+        if: matrix.where == 'android'
+        run: scripts/android-emulator.sh
 
       # A test that fails is tried once more, and listed as flaky if it passes then: Firefox failed once in ten runs, for
       # a reason not found yet. The trace of the first try is kept to find it.
       - name: Run the journeys
         run: npm run e2e:standalone -- --project "${{ matrix.where }}" --retries 1 --trace retain-on-first-failure
         env:
-          E2E_BROWSERS: firefox,webkit,firefox-android
+          E2E_BROWSERS: firefox,webkit,firefox-background,android
 
       - name: Keep the traces of what failed
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: standalone-${{ matrix.browser }}-${{ strategy.job-index }}
+          name: standalone-${{ strategy.job-index }}
           path: test-results/standalone/
           if-no-files-found: ignore
           retention-days: 14
