@@ -340,5 +340,7 @@ test('each new step has the focus on its title, so that a screen reader goes on 
   await userEvent.click(within(training).getByRole('radio', { name: /^Bodyweight at home/ }))
   await click(training, 'Next: your days')
   await click(training, 'Use this plan')
-  expect(await heading('Your plan')).toHaveFocus() // (the same step, another card)
+  // (The same step, another card. It comes with an answer, not with a click: the focus follows a moment after it is there.)
+  const plan = await heading('Your plan')
+  await waitFor(() => expect(plan).toHaveFocus())
 })
