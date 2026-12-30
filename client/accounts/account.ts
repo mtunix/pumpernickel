@@ -17,6 +17,7 @@ import { accountChannel, personChanged } from './tell-tabs.ts'
 import { flush, pendingWrites } from '../offline/queue.ts'
 import { activePerson, setActivePerson, type Me } from '../common/person.ts'
 import { navigate } from '../app/router.ts'
+import { standalone } from '../common/standalone.ts'
 import { passkeys } from './signin/webauthn.ts'
 import { deviceOf } from '../common/user-agent.ts'
 
@@ -127,7 +128,10 @@ export function checkMe() {
         await showDataOf(null)
         if (previous) await forgetSavedOf(previous.id) // (their waiting changes stay: person-data.ts)
         set({ status: 'signedOut', previous, ...(refused && { refused: error.message }) })
-      } else if (account.status === 'starting') set({ status: 'signedOut' })
+      } else if (account.status === 'starting') {
+        if (standalone) console.error('The app could not start:', error)
+        set({ status: 'signedOut' })
+      }
     }
   })().finally(() => (checking = undefined))
   return checking

@@ -1,7 +1,7 @@
 // The client in the build without a server (standalone/): nothing only a server has is offered, and it is never offline.
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { startAccount } from '../accounts/account.ts'
+import { resetAccount, startAccount } from '../accounts/account.ts'
 import { api } from '../common/api.ts'
 import { noteDataBefore } from '../common/data-before.ts'
 import { watchInstallOffer } from '../common/install.ts'
@@ -87,6 +87,25 @@ test('a change that a closed page left and that could not be made is named, with
   await expect(userEvent.click(ok)).rejects.toThrow(/pointer-events: none/)
   await waitFor(() => userEvent.click(ok), { timeout: 3000 })
   expect(notice).not.toBeInTheDocument()
+})
+
+test('when the first question of a start fails, a page says so and offers to try again: never an empty one', async () => {
+  resetAccount()
+  onTestFinished(() => {
+    resetAccount()
+    setTransport((url, init) => fetch(url, init))
+  })
+  setTransport(() => Promise.reject(new Error('The object is in an invalid state.')), { inOrder: true, onDevice: true })
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const reload = vi.fn()
+  vi.stubGlobal('location', { ...window.location, href: window.location.href, pathname: '/', reload })
+  render(<Root />)
+  await act(() => startAccount())
+  const page = screen.getByRole('region', { name: "Pumpernickel can't start" })
+  expect(page).toHaveTextContent('Nothing was deleted')
+  expect(said).toHaveBeenCalledWith('The app could not start:', expect.objectContaining({ message: 'The object is in an invalid state.' }))
+  await userEvent.click(within(page).getByRole('button', { name: 'Try again' }))
+  expect(reload).toHaveBeenCalledOnce()
 })
 
 describe('the setup', () => {

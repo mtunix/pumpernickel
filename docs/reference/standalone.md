@@ -139,6 +139,8 @@ start does what a server's start does (`server/start.ts`).
 - **When it can't start**, a page says why: a part of the app didn't arrive (`notLoaded`: the worker, its code, SQLite or
   the client's; nobody has looked at the data then, so it says nothing of it), no storage here (a private window of Firefox or Safari, or a browser too
   old), the files held by another window for 8 s, or anything else (`Cover.tsx`); the console has the error.
+  When the database opens but the first question of a first start fails (`GET /api/me`), the client says the same and
+  offers to try again (`client/app/Root.tsx`): never an empty page.
 - **The way out of the last** (`WayOut.tsx`): the page saves the database's file as it is, read without SQLite
   (`rescue.ts`), with its journal when a change was cut short. Only once that copy is saved does it offer to restore a
   backup, in a worker that opens the files without the app (`serveRescue`). That worker takes the lock of the tabs, and
