@@ -84,32 +84,32 @@ test('a tab that has it and is asleep is named, and once it wakes up everything 
   await at(second, 'ready')
 })
 
-test('a hidden tab whose worker the browser stopped gives the database up, and is answered by the next one', async () => {
+test("a hidden tab that doesn't hear its worker gives the database up, and is answered by the next one", async () => {
   const { openTab, database } = fakeBrowser()
   const first = openTab()
   const second = openTab()
   await second.ask('a')
   first.hide()
-  const goOn = first.stopWorker()
+  const goOn = first.cutOff()
   const asked = [second.ask('b'), first.ask('c'), second.ask('d')]
   expect(await answer(Promise.all(asked))).toEqual(['b', 'c', 'd'])
   expect([...database.made].sort()).toEqual(['a', 'b', 'c', 'd'])
   expect(database.most).toBe(1)
-  // In front again, it has its turn when the other one is stopped.
+  // In front again, it has its turn when the other one is cut off.
   goOn()
   first.hide(false)
   second.hide()
-  second.stopWorker()
+  second.cutOff()
   expect(await answer(first.ask('e'))).toBe('e')
   expect(database.most).toBe(1)
 })
 
-test('a stopped worker of a tab in sight is not taken from it: the tab is named, until the worker goes on', async () => {
+test("a tab in sight that doesn't hear its worker keeps the database: it is named, until it does", async () => {
   const { openTab, database } = fakeBrowser()
   const first = openTab()
   const second = openTab()
   await second.ask('a')
-  const goOn = first.stopWorker()
+  const goOn = first.cutOff()
   const asked = second.ask('b')
   await at(second, 'silent')
   goOn()
@@ -166,12 +166,12 @@ describe('two builds of the app at once', () => {
     expect(database.most).toBe(1)
   })
 
-  test('a newer tab gets the database also from an older, hidden one whose worker the browser stopped', async () => {
+  test("a newer tab gets the database also from an older, hidden one that doesn't hear its worker", async () => {
     const { openTab, database } = fakeBrowser()
     const older = openTab({ build: 1 })
     await older.ask('a')
     older.hide()
-    older.stopWorker()
+    older.cutOff()
     expect(await answer(openTab({ build: 2 }).ask('b'))).toBe('b')
     expect(older.state()).toEqual({ at: 'outdated' })
     expect(database.most).toBe(1)

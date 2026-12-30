@@ -8,7 +8,7 @@ import { acrossTabs, type TabsOptions, type TabState } from '../tabs.ts'
 
 const soon = (work: () => void) => void setTimeout(work)
 
-/** Two ends that hear each other, as a page and its worker; through holds back what goes to the worker while that is stopped. */
+/** Two ends that hear each other, as a page and its worker; through may hold back what the worker says. */
 function portPair(through: (deliver: () => void) => void): [Port, Port] {
   const make = (other: () => Port, pass: (deliver: () => void) => void): Port => ({
     onmessage: null,
@@ -17,11 +17,11 @@ function portPair(through: (deliver: () => void) => void): [Port, Port] {
       soon(() => pass(() => other().onmessage?.({ data } as MessageEvent)))
     },
   })
-  const page: Port = make(() => worker, through)
-  const worker: Port = make(
-    () => page,
+  const page: Port = make(
+    () => worker,
     (deliver) => deliver(),
   )
+  const worker: Port = make(() => page, through)
   return [page, worker]
 }
 
@@ -83,9 +83,9 @@ export function fakeBrowser() {
     let worker: { terminate: () => void } | undefined
     const releases: (() => void)[] = []
     let hidden = false
-    let stopped: (() => void)[] | undefined
+    let unheard: (() => void)[] | undefined
     const startWorker = () => {
-      const [page, port] = portPair((deliver) => (stopped ? stopped.push(deliver) : deliver()))
+      const [page, port] = portPair((deliver) => (unheard ? unheard.push(deliver) : deliver()))
       let closed = false
       let has = false
       const terminate = () => {
@@ -128,7 +128,7 @@ export function fakeBrowser() {
       channel,
       silentMs: 60,
       askAgainMs: 10,
-      stoppedMs: 30,
+      cutOffMs: 30,
       hidden: () => hidden,
       onState: (state) => states.push(state),
       // The browser gives a lock back when its tab goes, whatever the tab's own code still waits for.
@@ -162,12 +162,12 @@ export function fakeBrowser() {
       },
       /** Another tab is in front of it, or (false) it is in front again. */
       hide: (now = true) => void (hidden = now),
-      /** The browser stops its worker, and the page goes on (Firefox on Android, for a tab in the background), until the answer is called. */
-      stopWorker: () => {
-        stopped = []
+      /** The browser holds back what its worker says, and both go on (Firefox on Android, for a tab in the background), until the answer is called. */
+      cutOff: () => {
+        unheard = []
         return () => {
-          const heard = stopped!
-          stopped = undefined
+          const heard = unheard!
+          unheard = undefined
           for (const deliver of heard) deliver()
         }
       },

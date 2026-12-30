@@ -163,7 +163,8 @@ with Chromium's virtual authenticator; on devices of their own), `body`, `diary`
 the server's answer, never a fixed time. Not covered: the camera (barcode scanning) and the food import (1.5 GB). CI
 runs them too, as the job `e2e` (`.github/workflows/ci.yml`; on a failure the report with each failed test's trace is
 kept as the artifact `playwright-report`). The app without a server has journeys of its own, which CI runs as the jobs
-`e2e without a server` in Chromium (at the root of an address and in a folder), Firefox and WebKit, each on a machine of its own;
+`e2e without a server` in Chromium (at the root of an address and in a folder), Firefox, WebKit and Firefox as it is on
+Android ([Without a server](standalone.md), "Commands and tests"), each on a machine of its own;
 one that fails is tried once more and listed as flaky if it passes then, with the trace of the first try as an artifact.
 CI installs the browsers with `scripts/install-browser.sh`: Azure's Ubuntu mirror, which GitHub's runners use, is at times too slow
 for the job's 20 minutes, so the system packages have 3 minutes a try, and from the second on they come from the other mirrors.

@@ -7,9 +7,10 @@
 // other: the older one lets go of the database as soon as it hears of the newer one, and asks to be loaded anew. So the
 // newer one can bring the tables up to date, and no old code writes to them (nor opens them later: database.ts).
 //
-// A browser may stop the worker of a tab in the background and let its page go on (Firefox on Android does, for every tab
-// that isn't in front). So the owner's page speaks for its worker only once that has said that it runs; and when it
-// doesn't, a hidden page ends it and gives the database to the tab that asks.
+// A browser may cut a page in the background off from its worker: Firefox on Android holds back what the worker of a tab
+// that isn't in front says to its page, while that page still hears the other tabs. So the owner's page speaks for its
+// worker only once it has heard from it; and when it doesn't, a hidden page ends the worker and gives the database to the
+// tab that asks.
 //
 // What every build says and understands, and so must never change: messages are { build, from, type, … }, `who` asks for
 // the owner, and a message with a higher build than one's own means "you are outdated".
@@ -54,9 +55,9 @@ export type TabsOptions = {
   /** After this long without a word from the owner while something is asked of it, it counts as silent. */
   silentMs?: number
   askAgainMs?: number
-  /** A worker that doesn't say for this long that it runs counts as stopped by the browser. */
-  stoppedMs?: number
-  /** Whether the page is in the background: only then a browser stops its worker. */
+  /** A worker that isn't heard for this long after it was asked counts as cut off from its page. */
+  cutOffMs?: number
+  /** Whether the page is in the background: only then a browser cuts it off from its worker. */
   hidden?: () => boolean
 }
 
@@ -74,7 +75,7 @@ export function acrossTabs({
   id: me = crypto.randomUUID(),
   silentMs = 6000,
   askAgainMs = 1000,
-  stoppedMs = 2000,
+  cutOffMs = 2000,
   hidden = () => globalThis.document?.visibilityState === 'hidden',
 }: TabsOptions) {
   type Waiting = { name: Shared; input: unknown; resolve: (output: never) => void; reject: (error: Error) => void }
@@ -199,8 +200,8 @@ export function acrossTabs({
 
   /**
    * Another tab waits for the worker here: says that this tab has the database once the worker says that it runs. One
-   * that doesn't for stoppedMs is ended if the page is hidden, and the other tab gets the database: the browser has
-   * stopped it, and nobody knows for how long. (By the clock, at the other tab's next question: this page's timers are
+   * that isn't heard for cutOffMs is ended if the page is hidden, and the other tab gets the database: the browser holds
+   * back what it says, and nobody knows for how long. What it did meanwhile is known by its key. (By the clock, at the other tab's next question: this page's timers are
    * stopped as well.) In sight a worker is only busy, and ending it would undo what the person waits for.
    */
   function askWorker() {
@@ -215,7 +216,7 @@ export function acrossTabs({
         },
         () => {}, // (ended meanwhile)
       )
-    } else if (hidden() && Date.now() - asked.askedAt >= stoppedMs) {
+    } else if (hidden() && Date.now() - asked.askedAt >= cutOffMs) {
       const leaving = asked.closing()
       asked.end()
       if (!leaving) askAnew()
@@ -241,7 +242,7 @@ export function acrossTabs({
 
   channel.onmessage = ({ data }: MessageEvent<Message>) => {
     if (typeof data?.build !== 'number') return
-    // (Also of an outdated tab: a stopped worker would never let go of the database.)
+    // (Also of an outdated tab: it would never hear that its worker has let go of the database.)
     if (data.build >= build && (data.type === 'who' || data.type === 'call')) askWorker()
     if (over()) return
     if (data.build > build) return giveWay()

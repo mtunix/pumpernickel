@@ -3,13 +3,19 @@
 // test sees: the worker, SQLite in the browser's files, the browser's locks between tabs, the built bundle.
 //
 // In Chromium; E2E_BROWSERS=firefox,webkit runs them in those as well (npx playwright install firefox webkit). WebKit
-// needs system libraries: WEBKIT_PATH names another copy of it to run.
+// needs system libraries: WEBKIT_PATH names another copy of it to run. firefox-android is the Firefox installed here, run
+// by geckodriver with Android's settings (e2e/webdriver.ts).
 import { defineConfig } from '@playwright/test'
 import type { Engine } from './e2e/browsers.ts'
 
 const port = Number(process.env.STANDALONE_E2E_PORT ?? 3931) // (another one when two checkouts run it at once)
 const address = `http://localhost:${port}/`
-const others = (process.env.E2E_BROWSERS ?? '').split(',').filter(Boolean) as Engine[]
+const asked = (process.env.E2E_BROWSERS ?? '').split(',').filter(Boolean)
+/** The Firefox that is installed, set as it is on Android (e2e/webdriver.ts): the one that stops tabs in the background. */
+const firefoxOnAndroid = 'firefox-android'
+const androidToo = asked.includes(firefoxOnAndroid)
+const ofFirefox = '**/*.firefox.spec.ts'
+const others = asked.filter((name) => name !== firefoxOnAndroid) as Engine[]
 
 export default defineConfig<{ engine: Engine }>({
   testDir: 'e2e',
@@ -20,9 +26,10 @@ export default defineConfig<{ engine: Engine }>({
   expect: { timeout: 15_000 },
   reporter: 'list',
   projects: [
-    { name: 'at the root', use: { baseURL: address } },
-    { name: 'in a folder', use: { baseURL: `${address}pumpernickel/` } },
-    ...others.map((engine) => ({ name: engine, use: { engine, baseURL: `${address}pumpernickel/` } })),
+    { name: 'at the root', testIgnore: ofFirefox, use: { baseURL: address } },
+    { name: 'in a folder', testIgnore: ofFirefox, use: { baseURL: `${address}pumpernickel/` } },
+    ...(androidToo ? [{ name: firefoxOnAndroid, testMatch: ofFirefox, use: { baseURL: `${address}pumpernickel/` } }] : []),
+    ...others.map((engine) => ({ name: engine, testIgnore: ofFirefox, use: { engine, baseURL: `${address}pumpernickel/` } })),
   ],
   webServer: {
     command: 'node e2e/serve.ts',

@@ -111,7 +111,7 @@ export function callsTo(port: Port, onProgress: (step: Progress) => void = () =>
     started,
     stop,
     call: <N extends Name>(name: N, input: Calls[N]['input']) => ask<Calls[N]['output']>(name, input),
-    /** Fulfilled once the worker says that it runs; never, while the browser has stopped it. */
+    /** Fulfilled once the worker says that it runs; never, while the browser holds back what it says. */
     alive: () => ask<null>('alive', null),
   }
 }

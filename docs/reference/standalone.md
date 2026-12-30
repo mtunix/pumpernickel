@@ -59,10 +59,10 @@ soon as that tab is gone.
 - **Handing over**: a page that is left (`pagehide`) lets go of the database and the lock; the next owner opens it, says so,
   and every call without an answer is sent again, in its order. One shown again from the browser's memory (`pageshow`,
   persisted) asks for the lock again. It takes 0.3 to 1.5 s.
-- **A worker the browser has stopped**: Firefox on Android stops the workers and timers of every tab that isn't in front
-  (`dom.suspend_inactive.enabled`), while its page still hears the others. The app on the home screen beside the Firefox tab
+- **A worker its page doesn't hear**: Firefox on Android holds back what a worker says to its page, and stops the page's timers,
+  in every tab that isn't in front (`dom.suspend_inactive.enabled`), while the worker runs and the page still hears the other tabs. The app on the home screen beside the Firefox tab
   it was added from is that case. So the owner's page says that it has the database only once its worker has said that it runs,
-  which it says at once, however long a call takes. When it hasn't for 2 s and the page is hidden, the page ends the worker,
+  which it says at once, however long a call takes. When it isn't heard for 2 s and the page is hidden, the page ends the worker,
   lets go of the lock, and the tab that asks has the database after some 3 s. What the worker was doing is undone or
   known by its key, as when its tab is closed. A download of foods under way ends with it, and goes on in the next tab as after a crash.
 - **An owner that says nothing** for 6 s while something waits for it (the whole page is asleep, or the worker of one in
@@ -357,7 +357,15 @@ E2E_BROWSERS=firefox,webkit npm run e2e:standalone  # and in these (WEBKIT_PATH:
 same answers: status, body and the headers the client reads. It fails when a route of the features gets no request, so
 a new route needs one there. `standalone/router.test.ts` does the same with small routes on Express and on the router.
 The journeys (`standalone/e2e/`): the setup with the products of a small pack, a search among them, a set, a food, a reload
-and a download; the names beside another site's; no connection; two tabs, the one with the database closing; two versions; a backup saved and restored,
+and a download; the names beside another site's; no connection; two tabs, the one with the database closing,
+or in the background with a worker that stands still; two versions; a backup saved and restored,
 with a second tab, with the tab that has the database closed in the middle, and over a damaged database.
+
+Playwright keeps every tab active, so what a browser does to one in the background never happens there. Hence one journey runs in
+the Firefox that is installed, by its own driver (`e2e/webdriver.ts`, geckodriver) and with the setting that makes it treat such a
+tab as on Android (`e2e/background.firefox.spec.ts`, which first checks that it does): `E2E_BROWSERS=firefox-android npm run
+e2e:standalone -- --project firefox-android`. It is Firefox for the desktop all the same: no journey runs on a phone, and none
+shows what Chrome or Safari do to a tab there.
+
 `standalone/testing/fake-browser.ts` is a browser with several tabs for the rest. The tests of the browser's files in Node
 run SQLite's own code for them on files in memory (`testing/fake-opfs.ts`).
