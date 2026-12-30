@@ -50,7 +50,13 @@ export default defineConfig({
     serviceWorker({ source: path.join(root, 'client/sw.js'), publicDir, names, isLazy: (file) => file.includes('zxing') }),
     staticHost(),
   ],
-  worker: { format: 'es', plugins: () => [withoutFiles(), bundledPackages(inWorkers)] },
+  worker: {
+    format: 'es',
+    plugins: () => [withoutFiles(), bundledPackages(inWorkers)],
+    // What a worker loads with its first file is in a file of its own, so that nothing imports the first one: Safari on
+    // an iPhone runs it a second time then (docs/reference/standalone.md).
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'worker-parts', tags: ['$initial'], test: (id) => !id.endsWith('worker.ts') }] } } },
+  },
   define: {
     __SOURCE_URL__: JSON.stringify(pkg.repository.url),
     __STANDALONE__: 'true',

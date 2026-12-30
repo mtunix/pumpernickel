@@ -40,6 +40,10 @@ own server code on SQLite compiled to WebAssembly (`@sqlite.org/sqlite-wasm`), o
   (`loading`, `opening`, `updating`). `close` lets go of the database once what came before is answered; whatever comes
   after fails with a `ClosedError` and was not run. Any tab may make a call, and a call may be run twice (below), so a
   new one must bear that; its input goes to every open tab, so large bytes are better a `Blob`.
+- **The worker's first file** (`worker.ts`) is imported by no other: what it shares with the files it loads is built into
+  one of its own (`worker-parts`, `vite.config.ts`; `built-workers.test.ts` builds the app and looks). Safari on an iPhone
+  runs a worker's first file a second time when another imports it (in the simulator at each of 9 starts). Two starts
+  then want the one database, and when the second gives up, after 8 s, the page's requests fail.
 - **The app in the worker** (`standaloneApp` in `app.ts`): the routes of `server/features.ts`, `GET /api/me` and
   `GET /api/health`, on the ORM it is given. It knows nothing of the browser, so the tests run it in Node. Any other
   route (signing in, tokens, people, the imports, the reminders) is a 404. `router.ts` stands in for Express.
