@@ -37,7 +37,7 @@
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist": "6.0.1",
     "@mikro-orm/core": "7.2.16",
     "@mikro-orm/migrations": "7.2.16",
     "@mikro-orm/postgresql": "7.2.16",
