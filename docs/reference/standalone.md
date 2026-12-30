@@ -363,15 +363,17 @@ with a second tab, with the tab that has the database closed in the middle, and 
 
 Playwright keeps every tab active, so what a browser does to one in the background never happens there. Hence some journeys run
 in browsers as people have them, each a project of its own that `E2E_BROWSERS` has to name (`E2E_BROWSERS=android npm run
-e2e:standalone -- --project android`), most of them by the browser's own driver (`e2e/webdriver.ts`):
+e2e:standalone -- --project android`), most by the browser's own driver (`e2e/webdriver.ts`):
 
 - `firefox-background` (`*.firefox.spec.ts`): the Firefox that is installed, by geckodriver, with the setting that makes it
   treat a tab in the background as on Android; the journey first checks that it does.
 - `android` (`*.android.spec.ts`): Firefox and Chrome for Android, on the device that `adb` knows. In CI that is an emulator,
   which `scripts/android-emulator.sh` starts with one version of Firefox. The setup runs in a second tab over the one with the
   database. In Firefox that one is truly behind; Chrome is run by Playwright, so its tabs all count as in front.
+- `iphone` (`*.iphone.spec.ts`): Safari in Xcode's simulator, by safaridriver, on macOS only;
+  `scripts/iphone-simulator.sh` starts one.
 
-None runs on an iPhone, or shows a tab that Chrome has frozen, or the app opened from the home screen.
+None shows a tab that Chrome has frozen, or the app opened from the home screen.
 
 `standalone/testing/fake-browser.ts` is a browser with several tabs for the rest. The tests of the browser's files in Node
 run SQLite's own code for them on files in memory (`testing/fake-opfs.ts`).

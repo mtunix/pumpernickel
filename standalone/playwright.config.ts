@@ -4,7 +4,8 @@
 //
 // In Chromium; E2E_BROWSERS=firefox,webkit runs them in those as well (npx playwright install firefox webkit). WebKit
 // needs system libraries: WEBKIT_PATH names another copy of it to run. Also there, by name: firefox-background, the Firefox
-// installed here, set to treat a tab in the background as on Android; android, Firefox and Chrome on the device adb knows.
+// installed here, set to treat a tab in the background as on Android; android, Firefox and Chrome on the device adb knows;
+// iphone, Safari in Xcode's simulator (macOS).
 import { defineConfig } from '@playwright/test'
 import type { Engine } from './e2e/browsers.ts'
 
@@ -15,6 +16,7 @@ const asked = (process.env.E2E_BROWSERS ?? '').split(',').filter(Boolean)
 const driven: Record<string, string> = {
   'firefox-background': '**/*.firefox.spec.ts',
   android: '**/*.android.spec.ts',
+  iphone: '**/*.iphone.spec.ts',
 }
 const testIgnore = Object.values(driven)
 const others = asked.filter((name) => !(name in driven)) as Engine[]

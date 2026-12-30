@@ -1,4 +1,4 @@
-// Browsers as they are, run by their makers' own drivers (WebDriver: geckodriver), for what Playwright's can't
+// Browsers as they are, run by their makers' own drivers (WebDriver: geckodriver, safaridriver), for what Playwright's can't
 // show. Those keep every tab active, so nothing of what a browser does to a tab in the background ever happens there, and
 // their Firefox and WebKit are no phone's. Browser and driver have to be installed (GitHub's runners have them); GECKODRIVER names another copy.
 import { spawn } from 'node:child_process'
@@ -33,14 +33,37 @@ export const startFirefoxOnAndroid = (prefs: Prefs) =>
   geckodriver({ androidPackage: firefoxOnAndroid, androidIntentArguments: opensOnAndroid('about:blank'), prefs })
 export const firefoxOnAndroid = 'org.mozilla.firefox'
 
+/** Safari on an iPhone of Xcode's simulator (macOS; the driver is Safari's own): the one IPHONE_UDID names, or any. */
+export async function startSafariOnIphone(tries = 4): Promise<Browser> {
+  const port = await freePort()
+  try {
+    const iphone = {
+      platformName: 'iOS',
+      browserName: 'Safari',
+      'safari:useSimulator': true,
+      'safari:deviceType': 'iPhone',
+      ...(process.env.IPHONE_UDID && { 'safari:deviceUDID': process.env.IPHONE_UDID }),
+    }
+    // (In the page: a tip of a new Safari's own lies over it, and takes what its driver taps there.)
+    return await drive('safaridriver', [`--port=${port}`], port, iphone, true)
+  } catch (error) {
+    // (Its driver gives Safari some 40 s to come up, which on a phone just started may not do.)
+    if (tries <= 1) throw error
+    return startSafariOnIphone(tries - 1)
+  }
+}
+
 async function geckodriver(options: Record<string, unknown>) {
   const [port, marionette, socket] = [await freePort(), await freePort(), await freePort()]
   const args = [`--port=${port}`, `--marionette-port=${marionette}`, `--websocket-port=${socket}`]
   return drive(process.env.GECKODRIVER ?? 'geckodriver', args, port, { 'moz:firefoxOptions': options })
 }
 
-/** A browser run by its driver, the program command, which listens on port. */
-async function drive(command: string, args: string[], port: number, capabilities: Record<string, unknown>) {
+/**
+ * A browser run by its driver, the program command, which listens on port. With inPage a click or a text comes from a script
+ * in the page, not as from a finger.
+ */
+async function drive(command: string, args: string[], port: number, capabilities: Record<string, unknown>, inPage = false) {
   const driver = spawn(command, args, { stdio: ['ignore', 'inherit', 'inherit'] })
   let failed: Error | undefined
   driver.on('error', (error) => (failed = new Error(`${command} did not start (is it installed?): ${error.message}`)))
@@ -68,8 +91,12 @@ async function drive(command: string, args: string[], port: number, capabilities
       } catch (error) {
         if (failed) throw failed
         if (Date.now() > until) {
-          const shown = session ? await script<string>('return document.body.innerText').catch((e: Error) => `(no answer: ${e.message})`) : ''
-          throw new Error(`${what}: not in ${ms} ms. The page says:\n${shown.slice(0, 600)}`, { cause: error })
+          const shown = session
+            ? await script<string>('return `${location.href} (${document.readyState}) says:\\n${document.body?.innerText}`').catch(
+                (e: Error) => `gives no answer: ${e.message}`,
+              )
+            : 'is not there yet.'
+          throw new Error(`${what}: not in ${ms} ms. The page ${shown.slice(0, 700)}`, { cause: error })
         }
         await new Promise((resolve) => setTimeout(resolve, 100))
       }
@@ -82,7 +109,8 @@ async function drive(command: string, args: string[], port: number, capabilities
     patiently(async () => {
       const element = await find(xpath)
       await script('arguments[0].scrollIntoView({ block: "center" })', { [elementKey]: element }) // (not under the header)
-      await send('POST', `/element/${element}/click`, {})
+      if (inPage) await script('arguments[0].click()', { [elementKey]: element })
+      else await send('POST', `/element/${element}/click`, {})
     }, what)
 
   async function close() {
@@ -118,15 +146,16 @@ async function drive(command: string, args: string[], port: number, capabilities
       patiently(async () => {
         const field = await find(`//label[starts-with(normalize-space(), ${quoted(label)})]//input`)
         // (A date's field takes keys in another way in each browser: it gets its value as a picker gives it.)
-        const isDate = await script<boolean>(
-          `const [field, text] = arguments
-          if (field.type !== 'date') return false
+        const filled = await script<boolean>(
+          `const [field, text, always] = arguments
+          if (field.type !== 'date' && !always) return false
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, text)
           return field.dispatchEvent(new Event('input', { bubbles: true }))`,
           { [elementKey]: field },
           text,
+          inPage,
         )
-        if (!isDate) await send('POST', `/element/${field}/value`, { text })
+        if (!filled) await send('POST', `/element/${field}/value`, { text })
       }, `Field ${label}`),
     /** Waits until the page shows an element with this text. */
     sees: (text: string, ms?: number) => patiently(() => find(`//body//*[not(self::script)][text()[contains(., ${quoted(text)})]]`), `"${text}"`, ms),

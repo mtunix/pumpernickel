@@ -166,7 +166,8 @@ runs them too, in each of the three browsers, as the jobs `e2e` (`.github/workfl
 each failed test's trace is kept as the artifact `playwright-report-<browser>`). The app without a server has journeys of its own, which CI runs as the jobs
 `e2e without a server` in Chromium (at the root of an address and in a folder), Firefox, WebKit, Firefox with a tab in the
 background, and Firefox and Chrome on Android ([Without a server](standalone.md), "Commands and tests"), each on a machine of
-its own;
+its own; Safari on an iPhone is the workflow `iphone.yml`, on `dev` and `master`, as the images wait for `ci.yml` and a macOS
+machine takes long to come;
 one that fails is tried once more and listed as flaky if it passes then, with the trace of the first try as an artifact.
 CI installs the browsers with `scripts/install-browser.sh`: Azure's Ubuntu mirror, which GitHub's runners use, is at times too slow
 for the job's 20 minutes, so the system packages have 3 minutes a try, and from the second on they come from the other mirrors.

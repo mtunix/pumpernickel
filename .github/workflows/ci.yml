@@ -1,6 +1,6 @@
 # Type check, lint, formatting check, unit tests, the licence check and the migrations check on every branch push and
 # pull request; the server's tests once more on Postgres; the end-to-end happy paths in three browsers (npm run e2e);
-# the app without a server in them too, and on an Android phone (npm run e2e:standalone).
+# the app without a server in them too, and on an Android phone (npm run e2e:standalone). On an iPhone: iphone.yml.
 name: CI
 
 on:
