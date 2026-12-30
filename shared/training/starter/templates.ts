@@ -20,7 +20,7 @@ export type StarterTemplate = {
   days: StarterDay[]
 }
 
-export const templateIds = ['full-body', 'upper-lower', 'bodyweight', 'calisthenics', 'climber', 'climber-6-day', 'own'] as const
+export const templateIds = ['full-body', 'upper-lower', 'bodyweight', 'calisthenics-basics', 'calisthenics', 'climber', 'climber-6-day', 'own'] as const
 export type TemplateId = (typeof templateIds)[number]
 
 export const isTemplateId = (value: unknown): value is TemplateId => templateIds.includes(value as TemplateId)
@@ -43,6 +43,15 @@ function templates<Name extends string, Description extends string, Day extends 
 
 /** A climbing session, the same in every plan; its days and its length are picked with the plan (week.ts). */
 const session = { exercise: 'Bouldering', sets: '1', reps: '120 min', notes: 'Warm up on easy problems first', minutes: 120 } as const
+
+/** Steps of the pull-up and the push-up on every day of the basics, so the next one takes their place on each. */
+const hang = { exercise: 'Dead hang', sets: '3', reps: '18–30 s' } as const
+const inclinePushUp = {
+  exercise: 'Incline push-up',
+  sets: '3',
+  reps: '5–8',
+  notes: 'The higher your hands, the easier: a table, a windowsill, the wall',
+} as const
 
 const list = templates([
   {
@@ -176,6 +185,49 @@ const list = templates([
           { exercise: 'Sliding leg curl', sets: '3', reps: '6–12' },
           { exercise: 'Dead bug', sets: '2', reps: '8–12', notes: 'Per side' },
           { exercise: 'Dead hang', sets: '2', reps: '20–40 s', optional: true },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'calisthenics-basics',
+    name: 'Calisthenics basics',
+    description:
+      'From zero to your first pull-ups and push-ups, with only a pull-up bar. Follow both skills under More → Skills: they say when the next step is due.',
+    days: [
+      {
+        weekday: 1,
+        name: 'Basics A',
+        entries: [
+          hang,
+          inclinePushUp,
+          { exercise: 'Table row', sets: '3', reps: '6–12', notes: 'Or an inverted row under a low bar' },
+          { exercise: 'Bodyweight squat', sets: '3', reps: '12–20' },
+          { exercise: 'Reverse crunch', sets: '3', reps: '5–8' },
+        ],
+      },
+      {
+        weekday: 3,
+        name: 'Basics B',
+        entries: [
+          hang,
+          inclinePushUp,
+          { exercise: 'Split squat', sets: '3', reps: '8–12', notes: 'Per leg' },
+          { exercise: 'Glute bridge', sets: '3', reps: '8–12' },
+          { exercise: 'Prone Y raise', sets: '2', reps: '8–12' },
+          { exercise: 'Plank', sets: '3', reps: '20–45 s' },
+        ],
+      },
+      {
+        weekday: 5,
+        name: 'Basics C',
+        entries: [
+          hang,
+          inclinePushUp,
+          { exercise: 'Table row', sets: '3', reps: '6–12', notes: 'Or an inverted row under a low bar' },
+          { exercise: 'Bodyweight squat', sets: '3', reps: '12–20' },
+          { exercise: 'Sliding leg curl', sets: '2', reps: '5–8' },
+          { exercise: 'Reverse crunch', sets: '3', reps: '5–8' },
         ],
       },
     ],

@@ -8,7 +8,7 @@ import { groupsOf, type Pattern, patterns, starterExercises } from '../../shared
 import { starterGroups } from '../../shared/training/starter/groups.ts'
 import { localStarter } from '../../shared/training/starter/localized.ts'
 import { equipmentOf, starterTemplates, templateIds } from '../../shared/training/starter/templates.ts'
-import { skillOf } from '../../shared/training/skills/graph.ts'
+import { skillOf, skillOfGoal } from '../../shared/training/skills/graph.ts'
 
 const names = starterExercises.map((exercise) => exercise.name)
 
@@ -464,6 +464,7 @@ test('what each plan needs: nothing of a gym at home or for climbers', () => {
   const needed = (id: string) => [...equipmentOf(templateOf(id))]
   expect(needed('full-body')).toEqual(['barbell', 'dumbbells', 'cable', 'machine', 'bench'])
   expect(needed('bodyweight')).toEqual(['pull-up-bar'])
+  expect(needed('calisthenics-basics')).toEqual(['pull-up-bar'])
   expect(needed('calisthenics')).toEqual(['pull-up-bar', 'dip-bars'])
   expect(needed('climber')).toEqual(['dumbbells', 'pull-up-bar', 'bands', 'hangboard', 'climbing-wall'])
   expect(needed('climber-6-day')).toEqual(['barbell', 'dumbbells', 'added-weight', 'pull-up-bar', 'dip-bars', 'bands', 'hangboard', 'climbing-wall'])
@@ -479,6 +480,15 @@ test('the calisthenics plan has the first step of the front lever and of the han
       [String(first.target.sets), first.target.amount],
     ])
   }
+})
+
+test('the calisthenics basics start on the way to the pull-up and the push-up, on every day, below the target, and ask for neither', () => {
+  const byDay = (name: string) => entriesOf('calisthenics-basics').filter(({ exercise }) => exercise === name)
+  expect(byDay('Dead hang').map(({ weekday, sets, reps }) => [weekday, sets, reps])).toEqual([1, 3, 5].map((day) => [day, '3', '18–30 s']))
+  expect(byDay('Incline push-up').map(({ weekday, sets, reps }) => [weekday, sets, reps])).toEqual([1, 3, 5].map((day) => [day, '3', '5–8']))
+  // Nothing in it is a goal, or hard on the joints: who starts from zero can do each of them.
+  const planned = entriesOf('calisthenics-basics').map(({ exercise }) => byName.get(exercise)!)
+  expect(planned.filter(({ id, demanding }) => demanding || skillOfGoal(id)).map(({ id }) => id)).toEqual([])
 })
 
 test('the climber’s six days: Saturday off, max hangs first and rested from climbing', () => {

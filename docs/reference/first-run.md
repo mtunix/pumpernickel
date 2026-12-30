@@ -33,9 +33,13 @@ hand:
   (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set = a 90 min session, own effort). 46 of
   them are the common ones (`common`), which the setup offers to add at once, and 75 are marked `demanding` (see Swaps
   in How it counts).
-- Six starter plans, and **Build my own** (only the groups). Mostly 2–3 sets in a range of reps:
+- Seven starter plans, and **Build my own** (only the groups). Mostly 2–3 sets in a range of reps:
   - **Full body** (Mon, Wed, Fri, gym) and **Upper / lower** (Mon, Tue, Thu, Fri, gym);
   - **Bodyweight at home** (Mon, Wed, Fri, a pull-up bar);
+  - **Calisthenics basics** (the whole body on Mon, Wed and Fri; a pull-up bar), from zero: no pull-up, push-up or
+    anything demanding is in it. A step of the way to the pull-up (the dead hang) and one of the way to the push-up (the
+    incline push-up) are in it on each day, their reps ending at the step's target, so with both skills followed the next
+    step takes their place on all three;
   - **Calisthenics** (push on Mon and Thu, pull and legs on Tue and Fri; a pull-up bar and dip bars), for five clean
     pull-ups and dips or more. The first step of the front lever and of the handstand push-up is in it twice a week, its
     reps ending at the step's target, so following these skills (see How it counts, Skills) goes on from there; nobody

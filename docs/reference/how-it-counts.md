@@ -265,6 +265,9 @@
   - A step comes after the one above it, or after any one of those it names (`after`). Its **level** is one more than the
     highest of these: the one-leg and the straddle front lever are both 3, the full one 4 (`graph.ts`).
   - The **needs** are what usually comes first. They block nothing.
+  - The skills, their steps and their targets are the same for everyone; there are none of one's own. A step can be
+    skipped, a higher number of reps planned asks for more than the target (`upTo`, below), and bands are help within a
+    step, no step of their own (but for the band-assisted pull-up).
   - The targets are coaching conventions, not measured values. An id is permanent. An exercise is a step of at most one
     skill, every step leads to its goal, and no order goes against a family's (`skills.test.ts`).
   - **Following**: `PUT` + `DELETE /api/skills/:id/followed` (204, also when asked again). It changes neither the plan nor

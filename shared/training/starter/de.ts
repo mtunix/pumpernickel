@@ -575,6 +575,13 @@ export const de: StarterTranslation = {
     'Home A': 'Zu Hause A',
     'Home B': 'Zu Hause B',
     'Home C': 'Zu Hause C',
+    // Calisthenics basics
+    'Calisthenics basics': 'Calisthenics-Grundlagen',
+    'From zero to your first pull-ups and push-ups, with only a pull-up bar. Follow both skills under More → Skills: they say when the next step is due.':
+      'Von null zu deinen ersten Klimmzügen und Liegestützen, mit nur einer Klimmzugstange. Folge beiden Skills unter Mehr → Skills: Sie sagen, wann der nächste Schritt dran ist.',
+    'Basics A': 'Grundlagen A',
+    'Basics B': 'Grundlagen B',
+    'Basics C': 'Grundlagen C',
     // Calisthenics
     Calisthenics: 'Calisthenics',
     'Pull-ups, dips and the first steps to the front lever and the handstand push-up. For five clean pull-ups and dips or more; follow both skills under More → Skills.':
@@ -607,6 +614,7 @@ export const de: StarterTranslation = {
     'Per leg': 'Pro Bein',
     'Per side': 'Pro Seite',
     'Per leg; alternate with the band rotations': 'Pro Bein; im Wechsel mit den Bandrotationen',
+    'The higher your hands, the easier: a table, a windowsill, the wall': 'Je höher die Hände, desto leichter: ein Tisch, eine Fensterbank, die Wand',
     'Or an inverted row under a low bar': 'Oder Rudern im Hang unter einer niedrigen Stange',
     'Slowly, and only as close to the wall as feels safe': 'Langsam und nur so nah an die Wand, wie es sich sicher anfühlt',
     'Alternate with the calf raises': 'Im Wechsel mit dem Wadenheben',

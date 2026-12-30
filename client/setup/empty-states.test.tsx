@@ -45,13 +45,14 @@ describe('Plan', () => {
       ['Full body', '3 days a week'],
       ['Upper / lower', '4 days a week'],
       ['Bodyweight at home', '3 days a week'],
+      ['Calisthenics basics', '3 days a week'],
       ['Calisthenics', '4 days a week'],
       ['Climber', '4 days a week'],
       ['Climber, 6 days', '6 days a week'],
       ['Build my own', 'No days yet'],
     ])
     expect(within(starter).queryByText(/^Needs/)).not.toBeInTheDocument()
-    await userEvent.click(within(starter).getByRole('radio', { name: /^Calisthenics/ }))
+    await userEvent.click(within(starter).getByRole('radio', { name: /^Calisthenics(?! basics)/ }))
     expect(within(starter).getByText('Needs pull-up bar, dip bars')).toBeInTheDocument()
     await userEvent.click(within(starter).getByRole('radio', { name: /^Build my own/ }))
     expect(within(starter).queryByText(/^Needs/)).not.toBeInTheDocument()
