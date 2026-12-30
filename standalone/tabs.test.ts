@@ -4,6 +4,8 @@ import { fakeBrowser } from './testing/fake-browser.ts'
 const at = (tab: { state: () => { at: string } }, state: string) => vi.waitFor(() => expect(tab.state().at).toBe(state))
 /** Whether a promise is still open after a while. */
 const open = async (promise: Promise<unknown>) => (await Promise.race([promise, new Promise((resolve) => setTimeout(resolve, 40, 'open'))])) === 'open'
+/** What a promise comes to; 'no answer' if that takes 3 s. */
+const answer = <T>(promise: Promise<T>) => Promise.race([promise, new Promise<string>((resolve) => setTimeout(resolve, 3000, 'no answer'))])
 
 test('one tab has the database, the others are answered through it', async () => {
   const { openTab, database } = fakeBrowser()
@@ -82,9 +84,44 @@ test('a tab that has it and is asleep is named, and once it wakes up everything 
   await at(second, 'ready')
 })
 
-test('a long call is no silence', async () => {
+test('a hidden tab whose worker the browser stopped gives the database up, and is answered by the next one', async () => {
   const { openTab, database } = fakeBrowser()
-  openTab()
+  const first = openTab()
+  const second = openTab()
+  await second.ask('a')
+  first.hide()
+  const goOn = first.stopWorker()
+  const asked = [second.ask('b'), first.ask('c'), second.ask('d')]
+  expect(await answer(Promise.all(asked))).toEqual(['b', 'c', 'd'])
+  expect([...database.made].sort()).toEqual(['a', 'b', 'c', 'd'])
+  expect(database.most).toBe(1)
+  // In front again, it has its turn when the other one is stopped.
+  goOn()
+  first.hide(false)
+  second.hide()
+  second.stopWorker()
+  expect(await answer(first.ask('e'))).toBe('e')
+  expect(database.most).toBe(1)
+})
+
+test('a stopped worker of a tab in sight is not taken from it: the tab is named, until the worker goes on', async () => {
+  const { openTab, database } = fakeBrowser()
+  const first = openTab()
+  const second = openTab()
+  await second.ask('a')
+  const goOn = first.stopWorker()
+  const asked = second.ask('b')
+  await at(second, 'silent')
+  goOn()
+  expect(await asked).toBe('b')
+  expect(first.states.filter(({ at }) => at === 'ready')).toHaveLength(1)
+  expect(database.most).toBe(1)
+})
+
+test.each([false, true])('a long call is no silence, and takes the database from nobody (hidden: %s)', async (hidden) => {
+  const { openTab, database } = fakeBrowser()
+  const first = openTab()
+  first.hide(hidden)
   const second = openTab()
   await at(second, 'ready')
   let go!: () => void
@@ -94,6 +131,7 @@ test('a long call is no silence', async () => {
   expect(second.states.map(({ at }) => at)).not.toContain('silent')
   go()
   expect(await asked).toBe('a')
+  expect(first.states.filter(({ at }) => at === 'ready')).toHaveLength(1)
 })
 
 test('where the database cannot be opened, the tab says why, and the next one tries for itself', async () => {
@@ -125,6 +163,17 @@ describe('two builds of the app at once', () => {
     expect(newer.states.map(({ at }) => at)).not.toContain('outdated')
     expect(await open(older.ask('c'))).toBe(true)
     expect(database.made).toEqual(['a', 'b'])
+    expect(database.most).toBe(1)
+  })
+
+  test('a newer tab gets the database also from an older, hidden one whose worker the browser stopped', async () => {
+    const { openTab, database } = fakeBrowser()
+    const older = openTab({ build: 1 })
+    await older.ask('a')
+    older.hide()
+    older.stopWorker()
+    expect(await answer(openTab({ build: 2 }).ask('b'))).toBe('b')
+    expect(older.state()).toEqual({ at: 'outdated' })
     expect(database.most).toBe(1)
   })
 

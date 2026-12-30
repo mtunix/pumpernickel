@@ -7,6 +7,10 @@
 // other: the older one lets go of the database as soon as it hears of the newer one, and asks to be loaded anew. So the
 // newer one can bring the tables up to date, and no old code writes to them (nor opens them later: database.ts).
 //
+// A browser may stop the worker of a tab in the background and let its page go on (Firefox on Android does, for every tab
+// that isn't in front). So the owner's page speaks for its worker only once that has said that it runs; and when it
+// doesn't, a hidden page ends it and gives the database to the tab that asks.
+//
 // What every build says and understands, and so must never change: messages are { build, from, type, … }, `who` asks for
 // the owner, and a message with a higher build than one's own means "you are outdated".
 import type { StartProblem } from './open.ts'
@@ -17,7 +21,7 @@ export type TabState =
   /** The database is being opened, here or in the tab that has it; step: how far that is. */
   | { at: 'starting'; step?: Progress }
   | { at: 'ready' }
-  /** Another tab has the database and says nothing (its phone or browser has put it to sleep). It may wake up again. */
+  /** Another tab has the database and says nothing (its phone or browser has put it, or its worker, to sleep). It may wake up again. */
   | { at: 'silent' }
   /** A newer version of the app has the database. For good: this tab has to be loaded anew. */
   | { at: 'outdated' }
@@ -50,6 +54,10 @@ export type TabsOptions = {
   /** After this long without a word from the owner while something is asked of it, it counts as silent. */
   silentMs?: number
   askAgainMs?: number
+  /** A worker that doesn't say for this long that it runs counts as stopped by the browser. */
+  stoppedMs?: number
+  /** Whether the page is in the background: only then a browser stops its worker. */
+  hidden?: () => boolean
 }
 
 /** Held by the tab that has the database's files open. */
@@ -66,6 +74,8 @@ export function acrossTabs({
   id: me = crypto.randomUUID(),
   silentMs = 6000,
   askAgainMs = 1000,
+  stoppedMs = 2000,
+  hidden = () => globalThis.document?.visibilityState === 'hidden',
 }: TabsOptions) {
   type Waiting = { name: Shared; input: unknown; resolve: (output: never) => void; reject: (error: Error) => void }
   /** What this tab asked and has no answer to, in the order it was asked. */
@@ -74,6 +84,8 @@ export function acrossTabs({
   let state: TabState = { at: 'starting' }
   /** The worker, in the tab that has it. */
   let mine: { as: string; calls: ReturnType<typeof callsTo>; letGo: () => Promise<void>; ready: boolean; step?: Progress } | undefined
+  /** The same worker for as long as it is there, so also while it lets go of the database; askedAt: when it was asked whether it runs, and hasn't said so yet. */
+  let held: { calls: ReturnType<typeof callsTo>; closing: () => boolean; end: () => void; askedAt?: number } | undefined
   /** Who has it otherwise (as), once they said so and answer calls. */
   let owner: string | undefined
   let asking: AbortController | undefined
@@ -131,9 +143,18 @@ export function acrossTabs({
       (closing ??= (async () => {
         if (mine?.calls === calls) mine = undefined
         await calls.call('close', null).catch(() => {})
-        worker.terminate()
-        release()
+        end()
       })())
+    /** Ends the worker, whatever it is doing: what it has not answered was not run, or is run again by its key. */
+    const end = () => {
+      closing ??= Promise.resolve()
+      if (mine?.calls === calls) mine = undefined
+      if (held?.calls === calls) held = undefined
+      worker.terminate()
+      calls.stop(Object.assign(new Error('The worker was ended.'), { name: 'ClosedError' }))
+      release()
+    }
+    held = { calls, closing: () => !!closing, end }
     mine = { as: crypto.randomUUID(), calls, letGo, ready: false }
     owner = undefined
     become({ at: 'starting' })
@@ -150,10 +171,8 @@ export function acrossTabs({
       (error) => {
         if (closing) return
         // (The next tab tries for itself: what fails here may work there.)
-        mine = undefined
         become({ at: 'cannotStart', problem: error.problem ?? 'other', error })
-        worker.terminate()
-        release()
+        end()
       },
     )
     await released
@@ -168,6 +187,39 @@ export function acrossTabs({
       if (error?.name !== 'AbortError') void own()
     })
     say({ type: 'who' })
+  }
+
+  /** Starts anew without the database: asks for the lock, and who has it. */
+  function askAnew() {
+    owner = undefined
+    askedAt = undefined
+    become({ at: 'starting' })
+    askForLock()
+  }
+
+  /**
+   * Another tab waits for the worker here: says that this tab has the database once the worker says that it runs. One
+   * that doesn't for stoppedMs is ended if the page is hidden, and the other tab gets the database: the browser has
+   * stopped it, and nobody knows for how long. (By the clock, at the other tab's next question: this page's timers are
+   * stopped as well.) In sight a worker is only busy, and ending it would undo what the person waits for.
+   */
+  function askWorker() {
+    const asked = held
+    if (!asked) return
+    if (asked.askedAt === undefined) {
+      asked.askedAt = Date.now()
+      asked.calls.alive().then(
+        () => {
+          asked.askedAt = undefined
+          sayOwner()
+        },
+        () => {}, // (ended meanwhile)
+      )
+    } else if (hidden() && Date.now() - asked.askedAt >= stoppedMs) {
+      const leaving = asked.closing()
+      asked.end()
+      if (!leaving) askAnew()
+    }
   }
 
   /** A newer build is open: nothing of this one's reaches the database any more. What waits is sent by the next page (unanswered.ts). */
@@ -188,9 +240,16 @@ export function acrossTabs({
   }
 
   channel.onmessage = ({ data }: MessageEvent<Message>) => {
-    if (typeof data?.build !== 'number' || over()) return
+    if (typeof data?.build !== 'number') return
+    // (Also of an outdated tab: a stopped worker would never let go of the database.)
+    if (data.build >= build && (data.type === 'who' || data.type === 'call')) askWorker()
+    if (over()) return
     if (data.build > build) return giveWay()
-    if (data.type === 'who') return void sayOwner()
+    if (data.type === 'who') {
+      // (While it starts, its code may still be on its way: the page speaks for it.)
+      if (data.build < build || (mine && !mine.ready)) sayOwner()
+      return
+    }
     if (data.build < build) return // (it has heard of this build by now, and gives way)
     if (data.type === 'call') return void (mine && data.to === mine.as && answer(data.from, data))
     if (mine) return
@@ -205,7 +264,7 @@ export function acrossTabs({
     }
   }
 
-  // Asks after the owner while something waits for it. Its page answers at once, however long the worker takes.
+  // Asks after the owner while something waits for it. It answers at once, however long the call takes (askWorker).
   let askedAt: number | undefined // the first time it was asked since it last said something
   const timer = setInterval(() => {
     if (mine || over() || (!waiting.size && state.at === 'ready')) return
@@ -232,11 +291,6 @@ export function acrossTabs({
       return mine?.letGo() ?? Promise.resolve()
     },
     /** The page is shown again as it was left (pageshow, persisted): what waited goes on. */
-    comeBack: () => {
-      owner = undefined
-      askedAt = undefined
-      become({ at: 'starting' })
-      askForLock()
-    },
+    comeBack: askAnew,
   }
 }

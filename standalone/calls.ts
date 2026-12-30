@@ -36,7 +36,8 @@ type Name = keyof Calls
 export type Handlers = { [N in Name]: (input: Calls[N]['input']) => Promise<Calls[N]['output']> }
 
 export type Failure = { name: string; message: string; problem?: StartProblem }
-type Question = { id: number; call: Name; input: unknown }
+/** alive: answered at once by a worker that runs, whatever it is doing or waiting for (not one of Calls: no handler has it). */
+type Question = { id: number; call: Name | 'alive'; input: unknown }
 type Reply = { id: number; output: unknown } | { id: number; failure: Failure } | { progress: Progress } | { started: true } | { startFailed: Failure }
 
 /** A Worker, the worker's own global scope or a MessagePort. */
@@ -58,6 +59,7 @@ export function answerCalls(port: Port, start: (progress: (step: Progress) => vo
   const handlers = start((progress) => reply({ progress }))
   port.onmessage = async ({ data }: MessageEvent<Question>) => {
     const { id, call, input } = data
+    if (call === 'alive') return reply({ id, output: null })
     try {
       const handler = (await handlers)[call] as (input: unknown) => Promise<unknown>
       reply({ id, output: await handler(input) })
@@ -98,15 +100,18 @@ export function callsTo(port: Port, onProgress: (step: Progress) => void = () =>
     if ('failure' in data) call?.reject(errorOf(data.failure))
     else call?.resolve(data.output as never)
   }
+  const ask = <T>(call: Question['call'], input: unknown) =>
+    new Promise<T>((resolve, reject) => {
+      if (stopped) return reject(stopped)
+      const id = next++
+      waiting.set(id, { resolve, reject })
+      port.postMessage({ id, call, input } satisfies Question)
+    })
   return {
     started,
     stop,
-    call: <N extends Name>(name: N, input: Calls[N]['input']) =>
-      new Promise<Calls[N]['output']>((resolve, reject) => {
-        if (stopped) return reject(stopped)
-        const id = next++
-        waiting.set(id, { resolve, reject })
-        port.postMessage({ id, call: name, input } satisfies Question)
-      }),
+    call: <N extends Name>(name: N, input: Calls[N]['input']) => ask<Calls[N]['output']>(name, input),
+    /** Fulfilled once the worker says that it runs; never, while the browser has stopped it. */
+    alive: () => ask<null>('alive', null),
   }
 }

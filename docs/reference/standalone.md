@@ -59,9 +59,15 @@ soon as that tab is gone.
 - **Handing over**: a page that is left (`pagehide`) lets go of the database and the lock; the next owner opens it, says so,
   and every call without an answer is sent again, in its order. One shown again from the browser's memory (`pageshow`,
   persisted) asks for the lock again. It takes 0.3 to 1.5 s.
-- **An owner that says nothing** for 6 s while something waits for it (a phone puts tabs in the background to sleep) is
-  named: the page asks to go to that tab or to close it, and goes on by itself once it answers. A long call is no
-  silence, as the owner's page answers, not its worker. No other tab can take the files from it.
+- **A worker the browser has stopped**: Firefox on Android stops the workers and timers of every tab that isn't in front
+  (`dom.suspend_inactive.enabled`), while its page still hears the others. The app on the home screen beside the Firefox tab
+  it was added from is that case. So the owner's page says that it has the database only once its worker has said that it runs,
+  which it says at once, however long a call takes. When it hasn't for 2 s and the page is hidden, the page ends the worker,
+  lets go of the lock, and the tab that asks has the database after some 3 s. What the worker was doing is undone or
+  known by its key, as when its tab is closed. A download of foods under way ends with it, and goes on in the next tab as after a crash.
+- **An owner that says nothing** for 6 s while something waits for it (the whole page is asleep, or the worker of one in
+  sight doesn't answer) is named: the page asks to go to that tab or to close it, and goes on by itself once it answers.
+  No other tab can take the files from it.
 - **Two versions at once**: an update loads every open tab anew (see [Offline](offline.md)), but one may miss it. Each
   build has a number, its commit's time; messages carry it, and builds don't answer each other. The tab that hears of
   a newer build lets go of the database and asks to be loaded anew, so the newer one can migrate it. And a build
