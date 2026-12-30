@@ -16,7 +16,9 @@ test('log food offline and see it synced once back online', async ({ page, conte
 
   await context.setOffline(true)
   await page.reload()
-  await expect(page.getByText('Offline — showing saved data')).toBeVisible()
+  // (Playwright's Firefox cuts off the page but never its service worker, which goes on getting the server's answers:
+  // whether the page counts as offline there depends on which answer comes last.)
+  if (browserName !== 'firefox') await expect(page.getByText('Offline — showing saved data')).toBeVisible()
   await expect(snacks).toContainText('0 kcal')
 
   await snacks.getByRole('button', { name: 'Add to Snacks' }).click()
