@@ -48,3 +48,46 @@ test('a version that waits at the launch takes over unless another page is in vi
   applyUpdate()
   expect(waiting.postMessage).toHaveBeenLastCalledWith('skipWaiting')
 })
+
+/** A worker being installed, whose state is changed by hand. */
+function fakeWorker() {
+  let tell = () => {}
+  const worker = {
+    state: 'installing',
+    postMessage: vi.fn(),
+    addEventListener: (_type: string, listener: () => void) => (tell = listener),
+    become(state: string) {
+      worker.state = state
+      tell()
+    },
+  }
+  return worker
+}
+
+test('on the very first visit no new version is announced, also where the first worker takes over before it says it is installed (WebKit)', async () => {
+  const container = fakeContainer()
+  const first = fakeWorker()
+  let found = () => {}
+  const registration = {
+    waiting: null,
+    installing: first,
+    addEventListener: (_type: string, listener: () => void) => (found = listener),
+    update: async () => {},
+  }
+  container.register.mockResolvedValue(registration as never)
+  vi.stubGlobal('navigator', { ...navigator, serviceWorker: container })
+  setStatus({ updateReady: false })
+  onTestFinished(() => setStatus({ updateReady: false }))
+  registerServiceWorker()
+  await container.register.mock.results[0].value
+
+  container.takeOver(first)
+  first.become('installed')
+  expect(getStatus().updateReady).toBe(false)
+
+  const second = fakeWorker()
+  registration.installing = second
+  found()
+  second.become('installed')
+  expect(getStatus().updateReady).toBe(true)
+})

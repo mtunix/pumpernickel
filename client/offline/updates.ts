@@ -37,12 +37,15 @@ export function registerServiceWorker() {
         left.postMessage('skipWaitingUnseen') // the next launch
         setTimeout(() => registration.waiting === left && ready(left), 3000) // (it did not: another page is in view)
       }
-      const track = (worker: ServiceWorker | null) =>
+      const track = (worker: ServiceWorker | null) => {
+        // (Asked now: WebKit may say that the very first worker is installed only once that one has taken over.)
+        const first = !container.controller
         worker?.addEventListener('statechange', () => {
-          if (worker.state !== 'installed' || !container.controller) return
+          if (worker.state !== 'installed' || first) return
           if (document.visibilityState === 'hidden') worker.postMessage('skipWaitingUnseen') // nobody is looking
           ready(worker)
         })
+      }
       track(registration.installing) // found by the browser's own check on this launch, before we listened
       registration.addEventListener('updatefound', () => track(registration.installing))
       const check = () => registration.update().catch(() => {})
