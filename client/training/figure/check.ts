@@ -225,9 +225,8 @@ export function joints(k: Skeleton) {
     out[`hip flex ${S}`] = Math.atan2(dot(thigh, pelvis.f), -dot(thigh, pelvis.u)) / D
     out[`hip out ${S}`] = Math.asin(clamp(dot(thigh, right), -1, 1)) / D
     out[`knee ${S}`] = deg(thigh, F('K').Y)
-    const foot = norm(k.shoe[s].ball)
     // 0: square to the shin
-    out[`ankle point ${S}`] = 90 - deg(norm(sub(k.shoe[s].ball, k.shoe[s].heel)), F('K').Y) - 0 * foot[0]
+    out[`ankle point ${S}`] = 90 - deg(norm(sub(k.shoe[s].ball, k.shoe[s].heel)), F('K').Y)
     out[`ankle tip ${S}`] = Math.asin(clamp(dot(F('A').Z, F('K').Y), -1, 1)) / D
     const arm = F('H').Y
     // (an arm that points up behind the back has gone there past straight back)
