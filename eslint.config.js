@@ -6,6 +6,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import reactHooks from 'eslint-plugin-react-hooks'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
+import { doubleCast, doubleCastExemptions } from './eslint-exemptions.ts'
 
 export default defineConfig(
   globalIgnores(['dist/', 'dist-standalone/', '.scratch/', 'data/', '.cache/', '.claude/']),
@@ -40,6 +41,29 @@ export default defineConfig(
   { files: ['server/**', 'scripts/**', 'mcp/**', 'e2e/**', '*.{ts,js}'], languageOptions: { globals: globals.node } },
   // Vitest runs with globals: true (vite.config.ts).
   { files: ['**/*.test.{ts,tsx}', '**/test-setup.ts'], languageOptions: { globals: globals.vitest } },
+  {
+    // Test code may: a stand-in has only the part of a type its test needs (the patterns are scripts/is-test-code.ts's).
+    files: ['**/*.{ts,tsx}'],
+    ignores: [
+      ...Object.keys(doubleCastExemptions),
+      '**/*.test.{ts,tsx}',
+      '**/{test,fake}-*.{ts,tsx}',
+      '**/fixture-zip.ts',
+      '**/testing/**',
+      'e2e/**',
+      'standalone/e2e/**',
+    ],
+    rules: { 'no-restricted-syntax': ['error', doubleCast] },
+  },
+  {
+    files: ['e2e/**', 'standalone/e2e/**'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        { property: 'waitForTimeout', message: "Wait on what the page shows or on the server's answer, never a fixed time (docs/reference/develop.md)." },
+      ],
+    },
+  },
   // Last: turns off the rules Prettier's formatting would fight.
   prettier,
 )

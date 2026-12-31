@@ -42,6 +42,10 @@ that `allowScripts` in `package.json` neither allows nor denies. `fsevents`, for
 what `package-lock.json` names, however new; `npm install` keeps to it too. For a security fix younger than that:
 `npm install <package>@<version> --min-release-age=0`. Dependabot waits as long (`cooldown`), but for security updates.
 
+**Lint rules of our own** (`eslint.config.js`): no cast through unknown (`x as unknown as T`) but in test code, and in
+the files `eslint-exemptions.ts` lists with how many each has, a list that only shrinks (`scripts/lint-rules.test.ts`
+compares it with the code); and no `waitForTimeout` in the end-to-end tests.
+
 Two TypeScripts are installed. `tsc` (the type check) is TypeScript 7, the native compiler, as `@typescript/native` in
 `package.json`. The `typescript` package is TypeScript 6 (`@typescript/typescript6`, which has only a `tsc6`): it is
 there for typescript-eslint, which parses with TypeScript's JavaScript API, and 7.0 has none. So ESLint uses only
