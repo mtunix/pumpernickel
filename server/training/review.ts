@@ -4,7 +4,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { addDays, datesIn } from '../../shared/dates.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
-import { beats, bestOf, hintRange, isDone, isRanked, rankingOf, type BandEnds, type SetValues } from '../../shared/training/rules.ts'
+import { beats, bestOf, hintRange, isDone, isRanked, rankingOf, type BandEnds, type SetValues, setValuesOf } from '../../shared/training/rules.ts'
 import { fits, isLighter, setsOf, stallOf, type StallSession } from '../../shared/training/stall.ts'
 import type { GroupWeek } from '../../shared/training/week.ts'
 import { loadWeightLog } from '../body/index.ts'
@@ -58,10 +58,7 @@ export async function trainingReview(em: EntityManager, from: string, to: string
     const { sets, sessions } = loggedOf.get(exercise.id)!
     const steps = recordSteps(sets, rankingOf(logging, bands))
     const best = steps.at(-1)
-    if (best && steps.length > 1 && best.date >= from) {
-      const { reps, weightKg, easierReps, timedReps, bands, setting } = best
-      review.bests.push({ ...named, reps, weightKg, easierReps, timedReps, bands, setting })
-    }
+    if (best && steps.length > 1 && best.date >= from) review.bests.push({ ...named, ...setValuesOf(best), setting: best.setting })
     // Sessions kept apart on a holiday are a run of their own, and held against each other only.
     const runs = [true, false].map(sessions).filter((run) => (run.at(-1)?.date ?? '') >= from)
     // Only what the Training page has a next step for: not "hold" or "~10 min", and nothing the week had no plan for.

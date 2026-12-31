@@ -8,10 +8,10 @@ import { cn } from '@/lib/utils'
 import { formatShortDay } from '../../common/dates.ts'
 import { useDraft } from '../../common/use-draft.ts'
 import { useT } from '../../i18n/index.ts'
-import type { SetValues } from '../../../shared/training/rules.ts'
+import { type SetValues, setValuesOf } from '../../../shared/training/rules.ts'
 import type { Band } from '../../../shared/training/bands.ts'
 import { BandPicker } from './BandPicker.tsx'
-import { followed, noValues, sameValues, type SetFields, type TypedSet, typedOf, valuesOf } from '../set-fields.ts'
+import { followed, sameValues, type SetFields, type TypedSet, typedOf, valuesOf } from '../set-fields.ts'
 import { fieldText, parseAmount, parseKg, parseLoad, parseSetting } from '../sets.ts'
 import { loadStep, useUnits, weightUnit } from '../../common/units.ts'
 import type { NextSet } from './use-next-set.ts'
@@ -246,11 +246,10 @@ export function DoneSetRow({
   onLeave: () => void
 }) {
   const units = useUnits()
-  const { reps, weightKg, easierReps, timedReps, bands: bandIds } = detail ?? noValues
-  // (null, not undefined, in days cached before reps in the time or bands)
-  const stored: SetValues = { reps, weightKg, easierReps, timedReps: timedReps ?? null, bands: bandIds ?? null }
+  const stored = setValuesOf(detail ?? {}) // (days cached before reps in the time or bands lack them)
+  const { reps, weightKg, easierReps, timedReps, bands: bandIds } = stored
   const [typed, setTyped] = useState(() => typedOf(stored, units))
-  const held = useRef(stored) // the values the fields hold, or held last
+  const held = useRef<SetValues>(stored) // the values the fields hold, or held last
   const names = useT().training.fields
 
   // Values that come from elsewhere (a reload, another phone) replace the fields; the user's own come back here as

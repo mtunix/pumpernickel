@@ -7,7 +7,7 @@
 import * as z from 'zod'
 import { bandLimits } from '../shared/training/bands.ts'
 import { maxClimbs } from '../shared/training/climbs.ts'
-import { maxExerciseName, setLimits } from '../shared/training/rules.ts'
+import { maxExerciseName, noValues, setLimits } from '../shared/training/rules.ts'
 import { ApiError, type Api } from './api.ts'
 import { exerciseOf } from './setup-tools.ts'
 import { adds, changes, date, equipmentList, exerciseId, id, overwrites, reads, Refusal, removes, type Tool, tool } from './tool.ts'
@@ -138,7 +138,7 @@ export const trainingTools: Tool[] = [
       const noted: number[] = []
       for (const [index, { setNumber, ...held }] of ordered.entries()) {
         try {
-          await api.put(`${path}/sets/${setNumber}`, { reps: null, weightKg: null, easierReps: null, timedReps: null, bands: null, ...held })
+          await api.put(`${path}/sets/${setNumber}`, { ...noValues, ...held })
         } catch (error) {
           if (!(error instanceof ApiError)) throw error
           const before = noted.length ? `, and ${setsNamed(noted)} ${noted.length === 1 ? 'was' : 'were'} noted` : ''

@@ -7,7 +7,7 @@
 import { weekOf } from '../../shared/dates.ts'
 import { activityKcal } from '../../shared/energy.ts'
 import { compareText } from '../../shared/text.ts'
-import { withSetDetail, type SetValues } from '../../shared/training/rules.ts'
+import { setValuesOf, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
 import type { Asked } from '../../shared/training/instead.ts'
 import { weekTotals, type WeekSources } from '../../shared/training/week.ts'
 import { bandIdsOf, isBandIds } from '../../shared/training/bands.ts'
@@ -328,12 +328,8 @@ const kinds = {
     effects: {
       training(day, write, date) {
         if (write.params.date !== date || write.method !== 'PUT') return
-        const reps = (write.body.reps as number | null | undefined) ?? null
-        const weightKg = (write.body.weightKg as number | null | undefined) ?? null
-        const easierReps = (write.body.easierReps as number | null | undefined) ?? null
-        const timedReps = (write.body.timedReps as number | null | undefined) ?? null
         const bands = isBandIds(write.body.bands) ? bandIdsOf(write.body.bands) : null // sorted, as the server keeps them
-        const detail = { setNumber: Number(write.params.setNumber), reps, weightKg, easierReps, timedReps, bands }
+        const detail = { setNumber: Number(write.params.setNumber), ...setValuesOf(write.body as Partial<SetValues>), bands }
         for (const entry of day.entries)
           if (entry.exerciseId === Number(write.params.exerciseId)) entry.details = withSetDetail(entry.details, entry.setsDone, detail)
       },

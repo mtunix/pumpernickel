@@ -74,6 +74,18 @@ export const isKg = (value: unknown): value is number | null =>
 export const noted = (values: Partial<Omit<SetValues, 'bands'>> & { bands?: number[] | string | null }) =>
   [values.reps, values.weightKg, values.easierReps, values.timedReps].some((value) => value !== null && value !== undefined) || !!values.bands?.length
 
+/** Nothing noted. */
+export const noValues: Required<SetValues> = { reps: null, weightKg: null, easierReps: null, timedReps: null, bands: null }
+
+/** What a set holds, picked out of anything that has it (with its number, its date, …); what is missing there is null. */
+export const setValuesOf = ({ reps = null, weightKg = null, easierReps = null, timedReps = null, bands = null }: Partial<SetValues>): Required<SetValues> => ({
+  reps,
+  weightKg,
+  easierReps,
+  timedReps,
+  bands,
+})
+
 /** The details left when the sets done change: those of sets taken back go and don't reappear when done again. */
 export const detailsWithin = (details: SetDetail[], setsDone: number) => details.filter((detail) => detail.setNumber <= setsDone)
 

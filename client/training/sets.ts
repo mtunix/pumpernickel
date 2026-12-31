@@ -1,6 +1,6 @@
 // How the Training screen shows and reads sets. What a set means (done, which details are kept, what a set may
 // hold) is in shared/training/rules.ts, shared with the server.
-import { isDone, isKg, isRanked, isReps, setRange } from '../../shared/training/rules.ts'
+import { isDone, isKg, isRanked, isReps, noted, noValues, setRange, setValuesOf } from '../../shared/training/rules.ts'
 import { getT } from '../i18n/index.ts'
 import type { DayEntry, Exercise, SetDetail, Setting, Track } from './types.ts'
 import { formatWeight, getUnits, inputNumber, kgToShown, shownToKg, type UnitSystem, weightUnit } from '../common/units.ts'
@@ -120,31 +120,30 @@ export function loadOf(set: SetShown, units: UnitSystem, bands: readonly Band[] 
  */
 export function detailsLabel(details: SetDetail[], measure: Exercise['measure'], units: UnitSystem = getUnits(), bands?: readonly Band[], assisted = false) {
   const withBands = (detail: SetDetail) => bands !== undefined && !!detail.bands?.length
-  const noted = details.filter(
-    (detail) => detail.reps !== null || detail.weightKg !== null || detail.easierReps !== null || detail.timedReps != null || withBands(detail),
-  )
-  if (!noted.length) return ''
+  // Without the bands' names, bands alone are nothing to show.
+  const shown = details.filter((detail) => noted(bands === undefined ? { ...detail, bands: null } : detail))
+  if (!shown.length) return ''
   const t = getT().sets
   const seconds = measure === 'seconds'
-  const timed = noted.some((detail) => detail.timedReps != null)
+  const timed = shown.some((detail) => detail.timedReps != null)
   const amount = (detail: SetDetail) =>
     timed ? timedText(detail) : detail.reps === null && detail.easierReps === null ? '–' : seconds ? `${repsText(detail)} ${t.secondsUnit}` : repsText(detail)
-  if (assisted || noted.some(withBands)) {
+  if (assisted || shown.some(withBands)) {
     // What each set was done with: its kg and its bands, whichever it has.
     const load = (detail: SetDetail) => loadOf(detail, units, bands, assisted) ?? ''
-    const loads = new Set(noted.map(load))
-    if (loads.size === 1) return `${noted.map(amount).join(t.separator)} × ${load(noted[0])}`
-    return noted.map((detail) => (load(detail) ? `${amount(detail)} × ${load(detail)}` : amount(detail))).join(t.separatorMixed)
+    const loads = new Set(shown.map(load))
+    if (loads.size === 1) return `${shown.map(amount).join(t.separator)} × ${load(shown[0])}`
+    return shown.map((detail) => (load(detail) ? `${amount(detail)} × ${load(detail)}` : amount(detail))).join(t.separatorMixed)
   }
-  const weights = new Set(noted.map((detail) => detail.weightKg))
+  const weights = new Set(shown.map((detail) => detail.weightKg))
   if (weights.size === 1) {
     const [kg] = weights
-    if (kg === null && timed) return noted.map(amount).join(t.separator)
-    if (kg === null && !seconds && noted.length === 1 && noted[0].reps === 1 && noted[0].easierReps === null) return t.reps(1)
-    if (kg === null) return `${noted.map(repsText).join(t.separator)} ${seconds ? t.secondsUnit : t.repsUnit}`
-    return `${noted.map(amount).join(t.separator)} × ${loadNumber(kg, units)} ${weightUnit(units)}`
+    if (kg === null && timed) return shown.map(amount).join(t.separator)
+    if (kg === null && !seconds && shown.length === 1 && shown[0].reps === 1 && shown[0].easierReps === null) return t.reps(1)
+    if (kg === null) return `${shown.map(repsText).join(t.separator)} ${seconds ? t.secondsUnit : t.repsUnit}`
+    return `${shown.map(amount).join(t.separator)} × ${loadNumber(kg, units)} ${weightUnit(units)}`
   }
-  return `${noted.map((detail) => (detail.weightKg === null ? amount(detail) : `${amount(detail)} × ${loadNumber(detail.weightKg, units)}`)).join(t.separatorMixed)} ${weightUnit(units)}`
+  return `${shown.map((detail) => (detail.weightKg === null ? amount(detail) : `${amount(detail)} × ${loadNumber(detail.weightKg, units)}`)).join(t.separatorMixed)} ${weightUnit(units)}`
 }
 
 /** The set the next one is probably like: the set before it today, else the same set last time (or its last set). */
@@ -156,12 +155,9 @@ function setLikeNext(entry: Pick<DayEntry, 'setsDone' | 'details' | 'previous'>)
 /** What the next set probably is: like the set before it (setLikeNext), else the planned reps when they are a single number. */
 export function suggestedSet(entry: Pick<DayEntry, 'setsDone' | 'details' | 'previous' | 'reps'>) {
   const like = setLikeNext(entry)
-  if (like) {
-    const { reps, weightKg, easierReps, timedReps, bands } = like
-    return { reps, weightKg, easierReps, timedReps, bands: bands ?? null }
-  }
+  if (like) return setValuesOf(like)
   const planned = entry.reps.match(/^\s*(\d+)\s*$/)?.[1]
-  return { reps: planned ? Number(planned) : null, weightKg: null, easierReps: null, timedReps: null, bands: null }
+  return { ...noValues, reps: planned ? Number(planned) : null }
 }
 
 /**

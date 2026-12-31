@@ -6,7 +6,7 @@
 // in TypeScript, as SQL ordered them. The table is in entities.ts, the routes in records.routes.ts.
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import { Exercise, Milestone, SetDetail, SettingChange } from './entities.ts'
-import { beats, bestOf, noted, type Ranking, rankingOf, type SetValues } from '../../shared/training/rules.ts'
+import { beats, bestOf, noted, noValues, type Ranking, rankingOf, type SetValues, setValuesOf } from '../../shared/training/rules.ts'
 import { settingIn } from './setting.ts'
 import { compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { loadWeightLog } from '../body/index.ts'
@@ -67,11 +67,9 @@ export async function recordSetsOf(em: EntityManager, exerciseIds: number[], bef
       const reached = (milestones.get(id) ?? []).map((m) => {
         const set: RecordSet = {
           date: m.date,
+          ...noValues,
           reps: m.reps ?? null,
           weightKg: m.weightKg ?? null,
-          easierReps: null,
-          timedReps: null,
-          bands: null,
           milestoneId: m.id,
           setting: settingIn(settings, m.date),
         }
@@ -91,17 +89,7 @@ export async function recordSetsOf(em: EntityManager, exerciseIds: number[], bef
  */
 export function recordOf(sets: RecordSet[], ranking: Ranking) {
   const best = bestOf(sets, ranking)
-  return (
-    best && {
-      date: best.date,
-      reps: best.reps,
-      weightKg: best.weightKg,
-      easierReps: best.easierReps,
-      timedReps: best.timedReps,
-      bands: best.bands ?? null,
-      setting: best.setting,
-    }
-  )
+  return best && { date: best.date, ...setValuesOf(best), setting: best.setting }
 }
 
 /** Each day's best that beat everything before it, oldest first: how the record of an exercise went up. */

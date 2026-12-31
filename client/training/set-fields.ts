@@ -4,7 +4,7 @@
 // nothing of it is sent until the field holds a number or is empty; meanwhile the field is marked. (Only the bands
 // tapped for a done set are sent before, with the numbers it has: set-inputs.tsx DoneSetRow.)
 import { bandOrderOf } from '../../shared/training/bands.ts'
-import type { SetValues } from '../../shared/training/rules.ts'
+import { noValues, type SetValues } from '../../shared/training/rules.ts'
 import { getUnits, type UnitSystem } from '../common/units.ts'
 import { fieldText, loadText, notesSets, parseAmount, parseKg } from './sets.ts'
 import type { Exercise } from './types.ts'
@@ -35,9 +35,6 @@ export function setFields(exercise: Pick<Exercise, 'measure' | 'track' | 'assist
 
 /** A set as its fields hold it: the numbers as typed, the bands as picked (null: none; undefined: not picked yet). */
 export type TypedSet = { reps: string; easier: string; timed: string; kg: string; bands: number[] | null | undefined }
-
-/** Nothing noted. */
-export const noValues: SetValues = { reps: null, weightKg: null, easierReps: null, timedReps: null, bands: null }
 
 /** What the fields show for a set's values (one of a day saved on the phone before a field was there lacks it: empty). */
 export const typedOf = (values: SetValues, units: UnitSystem = getUnits()): TypedSet => ({

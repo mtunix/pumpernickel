@@ -10,7 +10,7 @@ import { type PendingWrite, writes } from '../offline/writes.ts'
 import { weekOf } from '../../shared/dates.ts'
 import type { Climbs } from '../../shared/training/climbs.ts'
 import { askedInstead } from '../../shared/training/instead.ts'
-import type { SetValues } from '../../shared/training/rules.ts'
+import { noted, type SetValues, setValuesOf } from '../../shared/training/rules.ts'
 import { endRestOf, endRestStarted, restAfterSets, restAfterSkip, type RestDay } from './rest-changes.ts'
 import { setRest, useRestTimer } from './rest-state.ts'
 import type { Beeper } from './timer-hooks.ts'
@@ -101,8 +101,7 @@ export function useDayChanges({
     flushDetails() // typed reps of a set that is now taken back reach the server first, so they go with it
     const refused = () => endRestStarted(started) // (the set is not there any more, nor its rest)
     send(writes.sets({ date, exerciseId }, setsDone), { afterwards: week.reload, refused })
-    if (values && (values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps !== null || values.bands?.length))
-      send(writes.setDetail({ date, exerciseId, setNumber: setsDone }, values))
+    if (values && noted(values)) send(writes.setDetail({ date, exerciseId, setNumber: setsDone }, values))
   }
 
   // Reps and kg are saved while typing: a moment after the last key, at once when the field is left, the day changes
@@ -124,8 +123,7 @@ export function useDayChanges({
 
   function changeDetail(exerciseId: number, detail: SetDetail) {
     const key = `${exerciseId}/${detail.setNumber}`
-    const values = { reps: detail.reps, weightKg: detail.weightKg, easierReps: detail.easierReps, timedReps: detail.timedReps, bands: detail.bands ?? null }
-    const write = writes.setDetail({ date, exerciseId, setNumber: detail.setNumber }, values)
+    const write = writes.setDetail({ date, exerciseId, setNumber: detail.setNumber }, setValuesOf(detail))
     day.show(write)
     clearTimeout(pendingDetails.current.get(key)?.timer)
     const stillTheirs = sameActivePerson()

@@ -13,6 +13,7 @@ import {
   type Ranking,
   nextHarder,
   settingValueText,
+  setValuesOf,
   withSetDetail,
 } from './rules.ts'
 
@@ -38,6 +39,17 @@ test('a set with only its bands noted keeps them, like kg alone; an empty list i
   expect(withSetDetail([banded], 3, { ...set(1, null), bands: [] })).toEqual([])
   expect(withSetDetail([banded], 3, { ...set(1, null), bands: null })).toEqual([])
   expect(bestOf([set(1, null), banded])).toBe(banded)
+})
+
+test('the values of a set out of a larger row: what is missing is null, nothing else comes along', () => {
+  const nothing = { reps: null, weightKg: null, easierReps: null, timedReps: null, bands: null }
+  expect(setValuesOf({})).toStrictEqual(nothing)
+  // as a day saved on the phone before sets had reps in the time and bands
+  expect(setValuesOf({ setNumber: 2, date: '2026-11-20', reps: 0, weightKg: 20, easierReps: undefined } as object)).toStrictEqual({
+    ...nothing,
+    reps: 0,
+    weightKg: 20,
+  })
 })
 
 test('a set that is not done keeps no details (a late write after taking it back)', () => {
