@@ -78,7 +78,8 @@
     groups in `GroupChips`; `muscles.ts` what a tap on one does and the library's for a linked exercise),
     `LibraryLinks` (the link to the library, and those that could be linked), `ExerciseActivityFields` (each exercise's activity, for From
     training), `ExerciseEquipment` (what an exercise needs), `KitCard` (the equipment you have), `BandsCard` (the bands
-    you own), `GymsCard` (the gyms you boulder in and their colours), `ExerciseInfo`
+    you own), `GymsCard` (the gyms you boulder in and their colours), both an `ArchivableCard` (a list whose rows are archived and
+    restored, with a form in place), `ExerciseInfo`
     (how a library exercise is done, its muscles, equipment and variations; its texts through `how-to.ts`),
     `library.ts` (the library's names in the language shown, and which of yours a library exercise is), `yours.ts` (the request that
     changes an exercise; making a library exercise one of yours: added, or restored from the archive).

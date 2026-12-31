@@ -1,143 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
-import { Archive, ArchiveRestore, ArrowUp, Pencil, Plus, X } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Archive, ArchiveRestore, ArrowUp, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
-import { api } from '../../common/api.ts'
-import { useFocusWhenRowGoes, useRowForm } from '../../common/focus.ts'
-import { usePageData } from '../../common/page-data.ts'
 import { useT } from '../../i18n/index.ts'
 import { type Gym, type GymColour, type GymInput, gymLimits, isGym, nameTwice, swatches, type Swatch as SwatchName } from '../../../shared/training/climbs.ts'
 import { Swatch } from '../Swatch.tsx'
 import { colourLabel, swatchFills } from '../gyms.ts'
+import { ArchivableCard, type FormActions } from './ArchivableCard.tsx'
 
 /**
- * The gyms you boulder in (More → Exercises): each with the colours of its boulders, easiest first; added and changed in
- * a form in place, archived and restored (never deleted: the boulders climbed keep their colour). Changes need a
- * connection, as the bands' do. add: with the form for one open, if there is none in use yet (from the card on Training).
+ * The gyms you boulder in (More → Exercises): each with the colours of its boulders, easiest first. Archived, never
+ * deleted: the boulders climbed keep their colour. add: with the form for one open, if there is none in use yet (from
+ * the card on Training).
  */
 export function GymsCard({ add = false }: { add?: boolean }) {
-  const t = useT().exercises.gyms
-  const gymsRead = usePageData<Gym[]>('/api/gyms')
-  const gyms = gymsRead.data
-  const [error, setError] = useState('')
-  const { editing, open, close, busy, run, list, addButton } = useRowForm<Gym>()
-  const archive = useRef<HTMLUListElement>(null)
-  const goesToArchive = useFocusWhenRowGoes(list, () => addButton.current)
-  const goesFromArchive = useFocusWhenRowGoes(archive, () => addButton.current)
-
-  const loaded = gyms !== undefined
-  useEffect(() => {
-    if (add && loaded && gyms.every((gym) => gym.archived)) open('new')
-  }, [add, loaded])
-
-  /** Sends a change, then shows the gyms as the server has them; false (and why) when it was refused. */
-  async function send(change: Promise<unknown>) {
-    try {
-      await change
-      setError('')
-      return true
-    } catch (e) {
-      setError((e as Error).message)
-      return false
-    } finally {
-      gymsRead.reload() // (refused too: the colours may have changed since the form was opened)
-    }
-  }
-
-  const save = (gym: GymInput) =>
-    run(async () => {
-      const saved = await send(
-        editing === 'new' || !editing ? api.post('/api/gyms', gym) : api.put(`/api/gyms/${editing.id}`, { ...gym, archived: editing.archived }),
-      )
-      if (saved) close()
-    })
-
-  function setArchived(gym: Gym, archived: boolean) {
-    if (archived) goesToArchive(gym.id)
-    else goesFromArchive(gym.id)
-    void send(api.put(`/api/gyms/${gym.id}`, { ...gym, archived }))
-  }
-
-  const active = gyms?.filter((gym) => !gym.archived) ?? []
-  const archived = gyms?.filter((gym) => gym.archived) ?? []
-
   return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
-        <CardDescription>{t.description}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        {gyms && active.length === 0 && editing !== 'new' && <p className="text-sm text-muted-foreground">{t.empty}</p>}
-        {active.length > 0 && (
-          <ul ref={list} aria-label={t.list} className="flex flex-col">
-            {active.map((gym) =>
-              editing !== 'new' && editing?.id === gym.id ? (
-                <li key={gym.id} className="border-t py-2 first:border-t-0 first:pt-0">
-                  <GymForm gym={gym} busy={busy} onSave={save} onCancel={close} />
-                </li>
-              ) : (
-                <li key={gym.id} aria-label={gym.name} className="flex items-center gap-2 border-t py-2 first:border-t-0 first:pt-0">
-                  <GymLine gym={gym} />
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground"
-                    aria-label={t.edit(gym.name)}
-                    data-edit={gym.id}
-                    onClick={() => open(gym)}
-                  >
-                    <Pencil />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground"
-                    aria-label={t.archiveName(gym.name)}
-                    data-goes={gym.id}
-                    onClick={() => setArchived(gym, true)}
-                  >
-                    <Archive />
-                  </Button>
-                </li>
-              ),
-            )}
-          </ul>
-        )}
-        {editing === 'new' && <GymForm busy={busy} onSave={save} onCancel={close} />}
-        {archived.length > 0 && (
-          <div className="flex flex-col gap-1 border-t pt-3">
-            <h3 className="text-sm font-medium text-muted-foreground">{t.archived}</h3>
-            <ul ref={archive} aria-label={t.archived} className="flex flex-col gap-1">
-              {archived.map((gym) => (
-                <li key={gym.id} aria-label={gym.name} className="flex items-center gap-2 text-muted-foreground">
-                  <GymLine gym={gym} />
-                  <Button variant="ghost" size="sm" aria-label={t.restoreName(gym.name)} data-goes={gym.id} onClick={() => setArchived(gym, false)}>
-                    <ArchiveRestore /> {t.restore}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </CardContent>
-      {editing !== 'new' && (
-        <CardFooter className="border-t bg-muted/50 py-3">
-          <Button ref={addButton} variant="outline" onClick={() => open('new')}>
-            <Plus /> {t.add}
-          </Button>
-        </CardFooter>
-      )}
-    </Card>
+    <ArchivableCard<Gym, GymInput>
+      url="/api/gyms"
+      texts={useT().exercises.gyms}
+      line={(gym) => <GymLine gym={gym} />}
+      form={(gym, actions) => <GymForm gym={gym} {...actions} />}
+      addFirst={add}
+      reloadRefused // (the colours may have changed since the form was opened)
+    />
   )
 }
 
@@ -200,7 +87,7 @@ const nextKey = (rows: Row[]) => Math.max(-1, ...rows.map((row) => row.key)) + 1
  * is being sent (busy). The gym loaded again meanwhile (it was changed elsewhere) is taken in under what was changed here.
  * Opened, a new one has the focus in its name; one to change on the form itself, so no keyboard covers its colours.
  */
-function GymForm({ gym, busy, onSave, onCancel }: { gym?: Gym; busy: boolean; onSave: (gym: GymInput) => void; onCancel: () => void }) {
+function GymForm({ gym, busy, onSave, onCancel }: { gym?: Gym } & FormActions<GymInput>) {
   const all = useT()
   const t = all.exercises.gyms
   const [name, setName] = useState(gym?.name ?? '')
