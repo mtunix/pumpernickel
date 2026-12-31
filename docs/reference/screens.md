@@ -6,7 +6,7 @@ meals, activities, link to the training; on Mondays the weekly check-in; all bel
 has its data or can't have it, so that none pushes a button away from a finger), **Training** (the sets of the day, see How it counts),
 **History** (nutrition, weight and waist charts, training), **More**, in groups: Training (Plan, Skills,
 Exercises), Food & body (Foods with recipes and combos, Profile & targets, Supplements) and App (Data, Settings, About,
-for an admin Users). The app is installable (PWA, see Code) and works offline
+for an admin Users). The app is installable (PWA, see [Client code](code-client.md)) and works offline
 (see Offline).
 
 **Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of the person's settings

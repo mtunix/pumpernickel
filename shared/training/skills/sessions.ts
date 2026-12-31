@@ -1,4 +1,4 @@
-// A person's sessions of an exercise as a target of a skill judges them (docs/reference/how-it-counts.md, "Skills"):
+// A person's sessions of an exercise as a target of a skill judges them (docs/reference/skills.md, "Skills"):
 // which sets count, how many of them have to reach it, and when two sessions are two in a row. The rules on top are
 // standing.ts (a step on the Training day) and answers.ts (a skill as a whole).
 import { addDays } from '../../dates.ts'

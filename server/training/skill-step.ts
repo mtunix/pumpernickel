@@ -1,7 +1,7 @@
 // Moving to a step of a skill, up or back (POST /api/skills/:id/step; GET: what it would do): its exercise takes the place of the old step's in
 // the usual plan, from today on, or is put on days of its own. Past days keep what they were planned with: they are
 // worked out from the plan each time (asks.ts), so a plan that started before is not changed but split.
-// The rules are docs/reference/how-it-counts.md, "Skills"; a change of the plan by hand is plan.ts's.
+// The rules are docs/reference/skills.md, "Skills"; a change of the plan by hand is plan.ts's.
 import type { EntityManager } from '@mikro-orm/core'
 import { addDays, localDate } from '../../shared/dates.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'

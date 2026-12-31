@@ -1,6 +1,7 @@
 # Code
 
-One bullet per folder: `shared/`, the server's, the client's, `scripts/`, `mcp/`, `standalone/`; then what runs through several of
+One bullet per folder: `shared/`, the server's, `scripts/`, `standalone/`, `e2e/` (the client's are in
+[Client code](code-client.md), `mcp/` in [MCP adapter](mcp.md)); then what runs through several of
 them (units, language & format, adding a theme, the tests).
 
 - `shared/` — pure code that both the server and the client run, so a rule is written once. It imports only
@@ -17,7 +18,7 @@ them (units, language & format, adding a theme, the tests).
     `training/holidays.ts`: the holiday a date lies in (`holidayOn`, compared as the databases compare text);
   - `training/stall.ts`: whether an exercise's last sessions brought no progress (`stallOf`), and the kg to use in the
     lighter week after it and to go back to then (`lighterWeek`);
-  - `training/skills/`: the skills one can follow (see How it counts). `skills.ts`, their steps, targets and needs, plain
+  - `training/skills/`: the skills one can follow (see [Skills](skills.md)). `skills.ts`, their steps, targets and needs, plain
     data, each skill in its group; `graph.ts`, which step comes before and after which, and its level, and the tree of
     the skills (`buildsOn`, `opens`, `treeOf`); `sessions.ts`, how a target judges a
     person's sessions (which sets count, when two are in a row); on top of it `reached.ts`, whether a goal
@@ -205,186 +206,9 @@ them (units, language & format, adding a theme, the tests).
   setup, and the one-time `setup_done` for a database that was in use before); its routes `GET/PUT /api/setup`
   and `POST /api/setup/starter` (the starter content, added by `training/starter.ts`) in `setup.routes.ts`.
 - `server/export/` — `export.ts`: what `/api/export.json` holds; its route in `export.routes.ts`.
-- `client/` — the React app (Vite, Tailwind CSS v4, shadcn/ui). At its top, what Vite and the build plugins point
-  at: `main.tsx`, `index.html`, `styles.css`, `globals.d.ts`, `sw.js` and `public/`. The first load is the start
-  page's code only (Today, More, the header and its switcher, English): `app/pages.ts` makes every other page
-  (Training, History, the pages behind More, the setup, the pages outside the app) a chunk of its own with
-  `React.lazy`, loaded when first opened inside a `<Suspense fallback={null}>` (nothing meanwhile, as while a page's
-  data loads); `app/pages.test.ts` checks that starting the app loads none of them. The folders are by feature, as on
-  the server but in no order (a screen shows several features' cards), and with no `index.ts` barrels: a barrel
-  imported by Today could pull a lazy page's code into the first chunk. The client imports server
-  code only from `shared/` (its tests aside), and no module imports itself back through a chain of imports
-  (`scripts/architecture.test.ts` checks both).
-- `client/app/` — the frame: `Root.tsx` (the app or a page outside it; see Accounts and sign-in, "The app"), `App`
-  (the bottom bar), `router.ts` (the open page in the URL, see Screens), `today.ts` (which day is today, see Screens),
-  `pages.ts` (the lazy pages), `MorePage`, `SyncStatus` (the bar under the header), `LostChanges` (without a server), `keyboard.ts` (the phone's
-  on-screen keyboard), `app-settings.ts` (loads the units, the language, the theme, the rest timer's and the waist's setting once
-  per start).
-- `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
-  `saved-copies.ts` keeps the phone's saved answers up with the changes sent (see Offline),
-  `page-data.ts` (`usePageData`) loads what a page or card shows from one url (Today's numbers, meals and waist, the
-  Training day and week, History, most of More with the account cards and Users, a food import's progress, asked again
-  while it runs; a form takes only its first answer, or keeps what is typed over the latest (Profile & targets), not to
-  undo what is typed): again after a change sent with its `save` (a refused one becomes the error line, a read the server
-  refused says why where a page shows it) and once offline changes have synced;
-  an answer shown is always read after the changes its `save` sent are on the server or queued. A
-  queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it; one only shown
-  (`show`: reps being typed) is laid over the answer to a read already on its way. Only the
-  latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
-  shown. `Together.tsx` hides parts of a page that load on their own until none waits any more (`usePageData` says so by
-  itself, the backup reminder with `useWaits`), then shows them at once: Today.
-  `base.ts` (the folder of the address the app is served from), `own-names.ts` (the app's name in front of what that build keeps in the browser), `standalone.ts` (whether it is the app without a server, see Without
-  a server), `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
-  `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
-  module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
-  `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `install.ts` (the browser's offer to install the app), `use-busy.ts` (one submit at a time, or one
-  per thing), `opened.ts` (the sheet or form that is open, closed only by the answer to its own save),
-  `use-debounced.ts` (a value once typing pauses), `unsaved.ts` (what is typed over a saved row, once a part of it is
-  saved), `in-turn.ts` (requests sent one after another, for changes that build on each other; and a page's
-  changes of its rows, none of one deleted meanwhile), `on-closing.ts` (the
-  page closed or put in the background: the last moment to send what is typed), `use-draft.ts` (the fields of a row
-  that are typed first and saved when left: what is typed stays over what is read, a field nobody typed in shows what is
-  saved, and only a changed text is sent, also when the page is left or closed), `focus.ts` (where the focus goes when a
-  change takes away what has it: a form that closes, a row that goes from its list), `NotLoaded` (a page or card never
-  loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More → Foods), `ErrorLine` (what went wrong,
-  under a form), `Hint` (a calm note, not an error), `ConfirmDialog` (asks before a button deletes something),
-  `LineChart`.
-- `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
-  `test-foods.ts`, `test-skills.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
-- `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).
-- `client/training/` — `TrainingPage` (the Training screen: Up next card, Later today and Done lines, finish the day,
-  week totals), its parts in `day/` (`EntryCard.tsx` the exercise card: its sets in `SetTiles.tsx`, the next step in
-  `NextStepHint.tsx`, its fields in `set-inputs.tsx` and its bands in `BandPicker.tsx`, the set they make in `use-next-set.ts`;
-  `rows.tsx` the lines, `AddExtraForm.tsx`, `RestBar.tsx` the rest timer's bar, `FinishCard.tsx`
-  with `DayNote.tsx`, `WeekTotals.tsx`). `use-day-changes.ts` has the day and sends its changes one after another (a
-  queue), so quick taps arrive in order; a failed save shows an error and reloads the day. `use-your-exercises.ts` changes
-  an exercise itself from this screen. `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone;
-  `set-fields.ts` which fields a set of an exercise has, their text and the values of what is typed;
-  `progression.ts` the next-step hint and the % of body weight; `timer.ts` + `HangTimer.tsx` the hang timer,
-  `timer-hooks.ts` the timers' beeps and the screen kept on; `rest.ts` the rest timer's rules, `rest-changes.ts` what a
-  change of the day does to the rest under way, `rest-state.ts` that rest and the timer's setting;
-  `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one, of the
-  day's holiday on one);
-  `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `ClimbHistory` (the bouldering pyramid, in History), `WeekReview` (last week's
-  training in the check-in), `bands.ts` (a band's
-  swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look, the gym a session starts with, its boulders in short), `Swatch` (a gym's or, as `BandSwatch`, a
-  band's colour as a dot), `EquipmentChips` (equipment to tick), `SwapSheet` (what to do instead of an exercise), `types.ts` (the API's shapes).
-  - `plan/`: `PlanPage` (More → Plan: the week and which plan is shown; + `PlansCard` the plans' card, `StarterCard` the
-    way out of an empty plan, `HolidayCards` the holidays' cards, `use-keep-apart.ts` what a holiday keeps apart,
-    `HolidayEquipment` what there is there and what to swap, `PlanEntryFields`, `DateInput` a date saved once it is
-    finished, `VolumeCard`),
-    `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
-    written, for Training too), `plan-volume.ts` (Plan's weekly volume).
-  - `skills/`: `SkillsPage` (More → Skills: the list as a tree, or one skill), `SkillRow` (a skill as a line), `SkillPage` (one: following it, its way),
-    `SkillPath` (the way with a stop per step), `SkillNext` (the skills that build on it), `StepSheet` (going to another step: the choice and what the plan gets, as `GET /api/skills/:id/step` answers it), `SkillLine` (the sessions so far as a line and a table), `open-skill.ts` (the
-    way to a skill's page, and back to where one was on the page before), `skill-text.ts` (how a skill, a target and its amounts are written).
-  - `exercises/`: `ExercisesPage` (its tabs), `ExercisesTab` (your exercises, the muscle groups, the archive),
-    `ExerciseCard` (one exercise: its line and, opened, its settings; its small fields in `exercise-fields.tsx`, what a set logs in `per-set.ts`, its muscle
-    groups in `GroupChips`; `muscles.ts` what a tap on one does and the library's for a linked exercise),
-    `LibraryLinks` (the link to the library, and those that could be linked), `ExerciseActivityFields` (each exercise's activity, for From
-    training), `ExerciseEquipment` (what an exercise needs), `KitCard` (the equipment you have), `BandsCard` (the bands
-    you own), `GymsCard` (the gyms you boulder in and their colours), `ExerciseInfo`
-    (how a library exercise is done, its muscles, equipment and variations; its texts through `how-to.ts`),
-    `library.ts` (the library's names in the language shown, and which of yours a library exercise is), `yours.ts` (the request that
-    changes an exercise; making a library exercise one of yours: added, or restored from the archive).
-  - `figure/`: the anatomical figure that does each library exercise (figure.md): `Figure` what the page shows, `stage.ts`
-    playing it on a canvas, `render.ts` the drawing (WebGL 2), `player.ts` its timing, `poses.worker.ts` the worker that
-    works the poses out; only that one loads `moves.ts` + `moves/` (every exercise's movement), `pace.ts` (how a movement
-    is spread over its time), `skeleton.ts`, `muscles.ts`, `mesh.ts` (the body's surface), `gear.ts` and `stance.ts`
-    (`scripts/architecture.test.ts` checks it).
-    `check.ts` finds what couldn't be done for real; `muscle-names.ts` the muscles' names per language.
-- `client/diary/` — `DiaryMeals` (meals on Today; `meal-at.ts`: the meal of the hour) with `EditEntrySheet` and `SaveComboSheet`, `AddFoodSheet` (the add
-  sheet; its `toolbar` holds the Scan button), `QuickAddForm`, `FoodSearch` (its lists in `FoodLists`), `UsualCard`,
-  `AmountStep` (amount, portion, meal, preview), `ComboStep` (logging a combo), `FoodForm` (own food / correction),
-  `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
-  the picker), `MealNamesCard`, `diary-types.ts` (the API's shapes).
-  - `barcode/`: `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector, twice-in-a-row, what to do with
-    a lookup), `zxing-detector.ts` (the lazily loaded fallback).
-- `client/food-data/` — `FoodDatabaseCard` (More → Data → Food database), `FoodImport` (the import run by the server),
-  `FoodCountrySelect` (the country picker), `FoodPacks` (the same card in the app without a server, and the setup's step),
-  `food-data-text.ts` (what the app says about the food data, also in the food search and the setup).
-- `client/body/` — `ProfilePage` (`form-fields.tsx`: the parts of its form, also for the setup's About you;
-  `profile-form.ts`: what the form shows and saves of the settings; `profile-draft.ts`: what is typed there and not
-  saved, kept while the app is open), `WeightCard`, `WeightHistory`, `WaistEntry`,
-  `WaistHistory`, `waist-setting.ts` (how often the waist is asked for), `body-types.ts` (the API's waist shapes, also read by `offline/writes.ts`).
-- `client/energy/` — `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per week),
-  `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard` (`MondayCheckIn`
-  on Today); API shapes and texts in `history-types.ts`, the body & energy API's shapes in
-  `nutrition-types.ts`.
-- `client/activities/` — `ActivitiesCard`.
-- `client/supplements/` — `SupplementsPage` (More → Supplements; its cards and forms next to it), `SupplementsCard`
-  (the card on Today) with `SupplementRow`, `supplement-hints.ts` (the timing hints), `supplement-types.ts`.
-- `client/reminders/` — `RemindersCard`.
-- `client/history/` — `HistoryPage`, with `TrainingWeeks` (sets per muscle group and training days, two tables) and
-  `ExerciseProgress` (an exercise's sessions; which measure its chart shows is in `session-chart.ts`).
-- `client/data/` — `DataPage`, `download.ts` (its downloads without a server), `OntImportCard` (More → Data); without a
-  server `DeviceCard` (where the data is) and the backup file (see Without a server): `backup.ts` (who makes it, set by
-  the app's entry), `BackupCard`, `RestoreCard`, `BackupReminder` (on Today), `hand-over.ts` (the share sheet or a
-  download).
-- `client/settings/` — `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme, Rest
-  timer, and the diary's `MealNamesCard` and the reminders' `RemindersCard`),
-  `AboutPage` (version, licence, source link, data credits; the source URL comes from `package.json` through Vite's
-  `define`, `client/globals.d.ts`; the version from `GET /api/health`, which the service worker never keeps, so
-  offline it shows the last version seen, kept in `localStorage` as `appVersion`, or none).
-- `client/accounts/` — signing in (see Accounts and sign-in, "The app"): `account.ts` (who is signed in, signing in
-  and out, passkeys, switching), `Switcher.tsx` (the header's switcher, the PIN prompt, the chooser),
-  `AccountPage.tsx` (More → Account; its cards next to it), `SignOutButton.tsx` (More's and the switcher's),
-  `UsersPage.tsx` (More → Users).
-  - `signin/`: `SignInPage`, `SetupPage`, `LinkPage`, `InvitePage`, `ResetPage`, `Frame` with their shared pieces,
-    `link-page.tsx` (what the pages opened by a link share: asking what it is for, sending, a link that doesn't work),
-    `Passkey.tsx` (a passkey's outcome, the note where they work), `webauthn.ts` (the browser's passkeys, a seam the
-    tests replace), `SignInAgain.tsx`, `oidc-result.ts`.
-- `client/offline/` — offline: `http.ts` (the transport, fetch unless another is set, and errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
-  (the queueable changes: a builder each, `writes.sets(…)`, with its url's pattern, its label and what it shows over
-  loaded data until sent; the answers they show in, one table), `diary-overlay.ts` (the sums that follow from them in
-  the day's diary and its energy), `training-overlay.ts` (what one of the training does to the exercises of its day, once for the
-  Training day, the week and the energy), `optimistic.ts` (an entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with
-  the server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB, a database per person), `person-data.ts`
-  (switching between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
-  failed, update), `updates.ts` (service worker, new versions). `client/common/api.ts` puts them together.
-- `client/setup/` — first run: `WelcomePage` (the setup at `/welcome`; most steps in `steps/`, one file each, their
-  card and tick boxes in `step-parts.tsx`), `setup-check.ts` (whether App opens it), `StarterPlans` (the starter plan
-  cards, on an empty Plan and in the setup), `LibrarySheet` (Add from library), `setup-types.ts`.
-- `client/i18n/` — the texts: `index.ts` (the setting kept like the units, `useT()` in components, `getT()` elsewhere,
-  `useLocale`; only the language shown is loaded: English is in the first chunk, German a chunk of its own loaded
-  when first shown, and `client/main.tsx` renders once `languageReady()`), `en/` (the texts by page or feature, put
-  together in `en/index.ts`, which lists which files each serves; `en/us.ts` en-US's words over them, its own object
-  so a switch from en-GB renders again) and `de/` (typed as `Messages`, so `tsc` fails when
-  a German text is missing; the glossary of German terms is at the top of `de/index.ts`).
-- `client/themes/` — the colour themes, one file each, `<id>.theme.ts` (`pumpernickel.theme.ts`, the default;
-  `rye-field.theme.ts`): `export default defineTheme({ id, name, light, dark })`, where `light` and `dark` give every
-  colour of `themeColorNames` (`define.ts`): shadcn's surfaces and texts, primary (buttons, links, selected states,
-  macro bars), ring (focus outline), destructive, success (a green for every done, complete or saved state, with
-  `success-foreground` on it; `bg-success`, `text-success`), and the `zone-*` ramp of the History grid and kcal bars
-  with an ink per fill. `index.ts` finds the files (`import.meta.glob`), lists them (default first, then by name) and
-  writes a theme as CSS (`:root` light, `.dark` dark); `client/common/theme.ts` keeps the chosen id (localStorage,
-  like the units), puts the theme's CSS in a `<style id="theme-colors">` before the first render, sets the
-  `theme-color` meta tags to its backgrounds and toggles `.dark` as the phone is. `themes.test.ts` checks every
-  theme: id = file name, every colour in both modes, each text on its background at least 4.5:1 (foreground, card,
-  popover, primary, secondary, muted, accent, success, primary, destructive and success as text, the zone inks on
-  their fills), and the ramp one-way (OKLab lightness steps of at least 0.06, light → dark in light mode, dark →
-  light in dark mode) with each fill at least 2:1 against the card (the dataviz palette validator's ordinal checks).
-- `client/components/ui/` — shadcn/ui components (style radix-nova, see `components.json`; their helper in
-  `client/lib/`), copied into the project by `npx shadcn@latest add <name>`. They are ours to change:
-  `progress.tsx` passes `value` on for screen readers. `client/styles.css` maps shadcn's colour variables to
-  Tailwind's classes; the colours themselves come from the chosen theme (`client/themes/`, above); dark mode follows
-  the phone.
-- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (the Pumpernickel mark: an isometric dumbbell
-  whose plates are pumpernickel slices with seeds on the cut faces, on kraft-paper brown `#C9A77C`; plates `#6B4528`
-  / `#2E1C10` / `#4A2E1A`, bar cream `#F6EBD6`; all of it is drawn by `scripts/icons.ts` (`node scripts/icons.ts`
-  writes both SVGs and, with Inkscape installed, the PNGs: 192 and 512 from `icon.svg`, maskable 512 from
-  `icon-maskable.svg`, `apple-touch-icon.png` (180) from the tile without its rounded corners, as iOS rounds them
-  itself), so change the colours there, not in the SVGs; the welcome screen and More → About show `icon.svg` too;
-  the manifest's theme and background colour are the default theme's near-black dark background `#17110d`, so the
-  Android gesture bar and the splash screen match the bottom bar; the `theme-color` meta tags in `index.html` start
-  as the default theme's backgrounds and `client/common/theme.ts` sets them to the chosen theme's). Service worker:
-  `client/sw.js`, written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by
-  `client/offline/updates.ts` (built app only). `licenses-plugin.ts` (Vite plugin) writes
-  `dist/third-party-licenses.txt`: the licence of each npm package with code in the bundle, plus zxing-cpp's
-  (`licenses/zxing-cpp.txt`); the service worker caches it on first open only.
 - `scripts/` — tools run by Node directly (type-checked with `scripts/tsconfig.json`, the server's settings):
   `check-licenses.ts` (`npm run licenses:check`, see Develop), `migrations.ts` (`npm run migrations`), `icons.ts`
-  (above), `test-lock.ts` (test runs take turns), `red-check.ts` (`npm run red-check`, see Develop) with its vitest
+  (PWA in [Client code](code-client.md)), `test-lock.ts` (test runs take turns), `red-check.ts` (`npm run red-check`, see Develop) with its vitest
   reporter `red-check-reporter.ts`, `is-test-code.ts` (which files are test code, for it and the architecture check),
   `orm-spike-measure.ts` (start-up time, memory and request times of checkouts side by side), `screenshots.ts` (`npm run
   screenshots`, see Develop), `dev-instance.ts` and `shot.ts` (a throwaway instance and a look at it, see Develop;
@@ -392,92 +216,6 @@ them (units, language & format, adding a theme, the tests).
   `dev-instance.ts --seed`), `food-packs.ts` (the food packs, see Food data), `phone.ts` (the phone-sized Chromium they look through); and `architecture.test.ts`, the
   import structure above, and `spec-citations.test.ts`, the citations of the spec (`docs/reference.md`, its index,
   says how to cite it).
-- `mcp/` — the MCP adapter: a local MCP server for Claude Code (README.md, "Use it with Claude"), run by Node from a
-  checkout (`node mcp/server.ts`; type-checked with `mcp/tsconfig.json`, the server's settings; not in the image). It
-  reaches one person's data through the API only, as any program with an API token does (see Accounts and sign-in,
-  "API tokens"), so each rule stays where the routes check it; it imports only `mcp/`, `shared/` and packages
-  (`@modelcontextprotocol/sdk`, `zod`; `scripts/architecture.test.ts` checks it). `server.ts` the start (stdio; what
-  stops it goes to stderr, exit 1), `adapter.ts` the configuration and the tools a token gets, `api.ts` the requests
-  (JSON, `Authorization: Bearer`, `X-Pumpernickel: 1` on a change; an answer that isn't 2xx throws with its status and
-  the server's `{ error }`; a redirect is not followed, as fetch would make a POST a GET without its body and leave the
-  token out on another origin: it throws, naming where to and that `PUMPERNICKEL_URL` should be that address; one not
-  answered within 30 s throws, saying so), `tools.ts` the list of the tools, from `food-tools.ts` (foods, recipes, the
-  diary), `training-tools.ts` (training, plans, holidays), `setup-tools.ts` (what training is set up with, below) and
-  `skill-tools.ts` (the skills, below), and `tool.ts` what a tool is made of. From the environment: `PUMPERNICKEL_URL` (needed:
-  http or https) and `PUMPERNICKEL_TOKEN` (optional: without it, a server with `AUTH=none`). With a token the start
-  asks `GET /api/me/token`: a `read` token gets only the reading tools; 401 (wrong, revoked or expired), 404 (a server
-  that takes no tokens) or no answer stops the start with what to do; the token is never shown. Without one it asks
-  `GET /api/me`: 401 (a server that wants a token) stops the start, saying to make one with `api-token`; no answer
-  stops it too. The tools, each one route of the token's list (`tokenRoutes`): `whoami` (`GET /api/me`),
-  `search_foods`, `get_food`, `list_recipes`, `get_recipe`, `get_day` (reading); `create_food`, `update_food` (only
-  the fields given; of the nutrients only those given: it reads the food first, as the route takes them whole),
-  `archive_food` (`DELETE /api/your-foods/:id`: archived, or deleted if never used), `create_recipe`, `update_recipe`,
-  `log_food`, `update_entry`, `delete_entry`. Training: `get_training_day` (`GET /api/days/:date`), `list_exercises`,
-  `list_muscle_groups`, `list_bands`, `list_gyms`, `get_sessions` (an exercise's), `get_records`, `get_week` (`GET
-  /api/weeks/:date`), `list_plans`, `get_plan` (by its id, a holiday's too), `list_holidays` (reading);
-  `create_exercise` (`POST /api/exercises`, `groupIds` left out: none, `equipment` left out: not said) and
-  `copy_exercise` (`POST
-  /api/exercises/:id/copy`); `log_sets` (the sets done, `PUT /api/days/:date/exercises/:exerciseId`, then each set
-  given, `PUT …/sets/:setNumber`, whole: a field left out is none; then the day read back, answering the exercise's
-  entry), `log_climbs` (the boulders of a session, each colour given whole, `PUT …/climbs/:colourId`: a count left out is 0;
-  answers the same entry), `skip_exercise`, `unskip_exercise`, `set_effort` (`rpe` null: `DELETE`; without `exerciseId` the day's
-  effort of the rest, `0`; an exercise without `ownEffort` is refused, nothing sent), `set_day_note`, `remove_extra` (`DELETE /api/days/:date/exercises/:exerciseId`),
-  `swap_exercise` and `undo_swap` (`PUT` and `DELETE …/exercises/:exerciseId/instead/:insteadId`; the first answers the entry of the one swapped in),
-  `add_plan_entry`, `update_plan_entry` and `delete_plan_entry` (each names its plan, `planId`, needed: the usual one
-  and a holiday's are told apart; the change and the delete read the plan first and refuse an entry not in it, nothing
-  sent; the change sends the whole entry with only the fields given changed), `order_plan_day`, `create_holiday`,
-  `update_holiday` (only the fields given: it reads the holidays first; an unknown one refused, nothing sent; no tool
-  swaps: `update_plan_entry` takes another `exerciseId`, and what you usually have is a setting, which no token reads),
-  `delete_holiday` and `keep_apart` (`apart` true: `PUT /api/holidays/:id/apart/:exerciseId`, false: `DELETE`). A
-  change that answers nothing (204) answers what it did (`{ skipped: true }`, `{ rpe }`, `{ deleted: true }`, …).
-  Their input schemas (zod) are those of the routes (names, types, a real date (`isDate`), the meal keys, no unknown
-  field), and refuse what a route would take as something other than asked: `foodId` with `refId` (the route takes
-  `refId`), `amount` with `portionName` (the diary takes the portion, a recipe the amount), `portionCount` without
-  `portionName` (ignored: `update_entry` with only it would change nothing), a colour given twice to
-  `log_climbs`, a set of `log_sets` that isn't one of the sets done (`setNumber` 1 to `setsDone`, once each: the route drops a detail of a set not done); the values the
-  server checks, and a refusal is a tool error with its message. Only `log_sets` and
-  `log_climbs`, which send a request per set or colour, check each one's values first, with the shared rules
-  (`setLimits`, `bandLimits`, `maxClimbs`: reps 0–9,999, kg −500–1,000, up to 3 bands, 0–99 boulders), so a value the server would refuse leaves nothing half written; one refused anyway (a band that isn't
-  yours, the server unreachable) is a tool error saying how many sets are done now, which sets were noted and which
-  not, and to correct that set and call it again with all the sets (repeating sets the same values, adding nothing); so
-  with the colours of `log_climbs`.
-  Retrying: every change but an adding one sets what it says (sets done, a set whole, a skip, an entry or holiday
-  whole), so the same call again changes no more; the adding ones (`log_food`, `create_food`, `create_recipe`,
-  `add_plan_entry`; `create_holiday` again is refused as overlapping, `create_exercise` and `copy_exercise` as a name
-  taken) add again, and their descriptions say to look first after an error without an answer. Each description says
-  the rules the model needs (per 100 g or ml, a recipe's nutrients from its ingredients and its "Portion", snapshots,
-  archiving, dates in the server's time zone; kg always, also when the app shows lb, and as added to the body for
-  `bodyweight` exercises; a holiday's plan on its dates and keeping apart; editing the plan of today or later, a
-  holiday's while on holiday); annotations: `readOnlyHint` on the readers; `destructiveHint` on every
-  change but the adding ones (`add_library_exercises` and `create_gym` too) and `skip_exercise`, as MCP means it (what
-  takes something away or replaces it:
-  `update_food` the portions and barcodes, `update_recipe` the ingredients, `update_entry` the amount; `log_sets` drops
-  a set's details with a lower sets done and replaces those given, `log_climbs` a colour's row; a note, an effort, a plan entry, a day's order, a
-  holiday's dates replaced; a food archived, a skip, an entry, a holiday, a switch taken away); `idempotentHint` on
-  every change but the adding ones. Tests:
-  `adapter.test.ts` (a fake `fetch`, through the SDK's client in memory: each tool's request, answers and refusals,
-  the scopes, the start, a redirect, `log_sets` and `log_climbs` failing part way; `createApi` with a fake signal for the 30 s),
-  `server.test.ts` (`node mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe
-  made, read, logged and its ingredient archived; a holiday made with dips kept apart and changed in its week only,
-  its dips logged (3 × 15 and 13 at body weight), "Last time" on holiday and back home; the start without
-  `PUMPERNICKEL_URL`), and training set up (exercises of the library, one changed and linked, a gym, the equipment, a
-  swap on holiday, the check-in), and a skill followed whose step is planned, reached and moved on from.
-  Setting training up (`setup-tools.ts`): `list_library`, `get_library_exercise` (with its how-to and its easier and
-  harder variation) and `suggest_swaps` (`swapsFor`, as Training's Swap: with the holiday's equipment on its dates, else
-  the usual; `equipment` given comes before both) read the library in `shared/training/`, not a route, and ask the
-  server for what is the person's: `GET /api/exercises`, `/api/settings` (the language of its names; automatic:
-  English), and for a swap `/api/groups` and the day. `add_library_exercises` (`POST /api/setup/starter` with
-  `exercises`; it answers yours, and those not added as one of that name is linked to nothing), `update_exercise`
-  (`PUT /api/exercises/:id`: it reads the exercise first for what the route needs every time, and sends only the
-  fields given besides; helping groups that are none of its groups, or all of them, are refused, as the route would put
-  them right by itself), `link_exercise` (`PUT /api/exercises/:id/library`), `create_gym`, `update_gym` (it reads the gym first; a
-  colour missing in `colours` is refused, nothing sent), `get_training_settings` and `update_training_settings`
-  (`/api/settings`, of which they show and take only `equipment`, `restTimer` and `secondarySets`) and `get_check_in`
-  (`GET /api/check-in/:date`).
-  The skills (`skill-tools.ts`): `list_skills` (`GET /api/skills`), `get_skill` (`GET /api/skills/:id`, without the
-  line the app draws), both with the skill's `group`, `buildsOn` and `opens` from `shared/`, `follow_skill` (`follow` false: `DELETE`) and `move_step` (`POST /api/skills/:id/step`, with
-  `from` or `weekdays`, not both). The server names steps and needs by their library ids; the answers here add the names
-  in the language of the settings, which is read first, and what a target counts (`measure`, `perSide`).
 - `standalone/` — the app without a server, in the browser alone (see [Without a server](standalone.md)): `main.tsx` the
   page's entry, `transport.ts` and `unanswered.ts` its requests to the worker, `tabs.ts` which tab has the worker,
   `calls.ts` what page and worker say to each other;
@@ -500,7 +238,7 @@ them (units, language & format, adding a theme, the tests).
   `server/settings/request-locale.ts` (each request runs in its locale, an AsyncLocalStorage; `withLocale`,
   `storedLocale`), `shared/i18n/` (the server's words: `en.ts` the source of truth, `de.ts` the same shape, `t()`),
   `shared/training/starter/localized.ts` + `de.ts` (starter content in the language now). Client: `client/i18n/`
-  (above), `client/app/app-settings.ts` (the setting once per start) and `client/common/dates.ts` (dates and times).
+  ([Client code](code-client.md)), `client/app/app-settings.ts` (the setting once per start) and `client/common/dates.ts` (dates and times).
   No i18n library: plain objects and small functions for plurals were enough, and the types check completeness.
   **Adding a language**: add its locale to `languageSettings`/`locales` in `shared/locale.ts` (and to
   `localeFromLanguages`, `languageOf` and `Language`), copy `client/i18n/en/` to `client/i18n/<xx>/` (each file

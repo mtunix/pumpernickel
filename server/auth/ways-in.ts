@@ -1,4 +1,4 @@
-// A person's ways in (docs/reference/accounts.md, "Accounts and sign-in"): what lets them sign in with the settings
+// A person's ways in (docs/reference/ways-in.md, "Re-authentication"): what lets them sign in with the settings
 // there are now: a password, a passkey, a provider's login. Adding one (addWayIn: a passkey, a login linked) and
 // removing one (removeWayIn) are here; the last one can't be removed, so nobody locks themselves out. The CLI's sign-in
 // link is no way in (break-glass), nor is the account switcher's PIN.

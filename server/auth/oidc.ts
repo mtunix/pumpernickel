@@ -1,4 +1,4 @@
-// Signing in with an OpenID Connect provider (docs/reference/accounts.md, "Accounts and sign-in"): OIDC_ISSUER,
+// Signing in with an OpenID Connect provider (docs/reference/ways-in.md, "OIDC"): OIDC_ISSUER,
 // OIDC_CLIENT_ID, OIDC_CLIENT_SECRET (settings.ts), with openid-client: the authorization code flow with PKCE (S256), a
 // state and a nonce, the scopes openid, profile and email. The provider's `sub` (at its issuer) is who someone is (an
 // identity, entities.ts); the e-mail address is kept for display only.

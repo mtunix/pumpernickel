@@ -1,5 +1,5 @@
 // What a day asks for: the exercises on a date in the day's order, each with the sets and reps still wanted of it, what
-// is done of it, whether it is skipped, an extra or optional, and which one it stands in for (docs/reference/how-it-counts.md,
+// is done of it, whether it is skipped, an extra or optional, and which one it stands in for (docs/reference/exercises.md,
 // "Swaps"). The Training day (day.ts), the week (week.ts), "From training" (sources.ts) and the check-in (review.ts) lay
 // their answers out from it, so that they agree on a day. asksOf is the rule, asksFrom reads what it goes by.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'

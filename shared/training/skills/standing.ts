@@ -1,4 +1,4 @@
-// What the Training day says of an exercise that is a step of a skill one follows (docs/reference/how-it-counts.md,
+// What the Training day says of an exercise that is a step of a skill one follows (docs/reference/skills.md,
 // "Skills"): ready for the next step, the target once more, better a step back, or nothing. Pure; the client's
 // next-step hint (client/training/progression.ts) says it, and changes the plan only on a tap.
 import { addDays } from '../../dates.ts'

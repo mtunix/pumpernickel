@@ -12,6 +12,8 @@
 //   can't read;
 // - docs/reference.md is the index only: a quote after it, or "in" before it, fails, as a section of the old spec;
 // - a Markdown file's links to Markdown files reach a file, and none goes to an anchor of reference.md.
+// And a file of the spec has at most 40 KB, a `##` section of it at most 12 KB: what an agent reads in one go. One that
+// outgrows it is split, its parts moved whole.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -93,6 +95,35 @@ function citationProblems(files: Map<string, string>) {
         else if (linked === 'docs/reference.md' && anchor)
           problem(match.index, 'links to an anchor of docs/reference.md: its sections are files of docs/reference/ now')
       }
+  }
+  return problems
+}
+
+const fileCap = 40 * 1024
+const sectionCap = 12 * 1024
+
+/** The spec's files, and the `##` sections in them, that are over their size (bytes, as UTF-8). */
+function sizeProblems(files: Map<string, string>) {
+  const problems: string[] = []
+  const measure = (what: string, text: string, cap: number) => {
+    const size = Buffer.byteLength(text)
+    if (size > cap) problems.push(`${what} has ${size} bytes, over the ${cap} allowed: split it`)
+  }
+  for (const [file, text] of files) {
+    if (!/^docs\/reference\/[^/]+\.md$/.test(file)) continue
+    measure(file, text, fileCap)
+    let inCode = false
+    let section: string[] | undefined
+    const close = () => section && measure(`${file}, "${section[0].slice(3).trim()}"`, section.join('\n'), sectionCap)
+    for (const line of text.split('\n')) {
+      if (/^\s*```/.test(line)) inCode = !inCode
+      if (!inCode && /^##? /.test(line)) {
+        close()
+        section = line.startsWith('## ') ? [] : undefined
+      }
+      section?.push(line)
+    }
+    close()
   }
   return problems
 }
@@ -224,6 +255,17 @@ test("a Markdown file's links to Markdown files reach a file, and none to an anc
   ])
 })
 
+test('a file of the spec over 40 KB fails, and a ## section of one over 12 KB, counted in bytes', () => {
+  const sizes = (text: string, file = 'docs/reference/x.md') => sizeProblems(new Map([[file, text]]))
+  expect(sizes('x'.repeat(40_960))).toEqual([])
+  expect(sizes('ä'.repeat(20_481))).toEqual(['docs/reference/x.md has 40962 bytes, over the 40960 allowed: split it'])
+  // "## Long\n" is 8 bytes, so 12,280 more fill a section; the next heading ends it, a # in a code block doesn't.
+  expect(sizes(`# X\n\n## Long\n${'x'.repeat(12_280)}\n## Next\n${'x'.repeat(9_000)}`)).toEqual([])
+  expect(sizes(`# X\n\n## Long\n${'x'.repeat(12_281)}\n## Next\n`)).toEqual(['docs/reference/x.md, "Long" has 12289 bytes, over the 12288 allowed: split it'])
+  expect(sizes(`## Long\n\`\`\`\n## a\n\`\`\`\n${'x'.repeat(12_280)}`)).toHaveLength(1)
+  expect(sizes('x'.repeat(50_000), 'docs/self-hosting.md')).toEqual([])
+})
+
 describe('the files it reads', () => {
   let dir: string
   beforeEach(() => {
@@ -257,4 +299,8 @@ describe('the files it reads', () => {
 
 test("the repository's citations of the spec all hold", () => {
   expect(citationProblems(repositoryFiles(root))).toEqual([])
+})
+
+test("the spec's files are short enough to read in one go", () => {
+  expect(sizeProblems(repositoryFiles(root))).toEqual([])
 })

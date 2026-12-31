@@ -1,4 +1,4 @@
-// The admin's management of people (More → Users; docs/reference/accounts.md, "Accounts and sign-in", has the requests
+// The admin's management of people (More → Users; docs/reference/accounts-api.md, "Accounts API", has the requests
 // and answers). Every route is under /api/admin, behind one check for the whole prefix (registerPeopleRoutes): a member
 // gets 403, and with AUTH=none (nobody signs in) they answer 404. With AUTH=header the proxy lets people in and
 // AUTH_ADMINS says who is an admin (header.ts): roles, invites and reset links answer 409 there.

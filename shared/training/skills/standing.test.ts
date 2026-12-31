@@ -1,5 +1,5 @@
 // What the Training day says of a step of a skill one follows: ready for the next, once more, better a step back, or
-// nothing (docs/reference/how-it-counts.md, "Skills"; its worked examples are here).
+// nothing (docs/reference/skills.md, "Skills"; its worked examples are here).
 import type { SetValues } from '../rules.ts'
 import type { StallSession } from '../stall.ts'
 import { amountReached, isOnlyTry, isTooHard, measureOf, reaches, type StepSession } from './sessions.ts'

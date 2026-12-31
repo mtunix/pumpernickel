@@ -1,4 +1,4 @@
-// The tools for the skills (docs/reference/how-it-counts.md, "Skills"): how far the person is in each, following one, and
+// The tools for the skills (docs/reference/skills.md, "Skills"): how far the person is in each, following one, and
 // moving to another step in the plan. The server names the steps by their library ids; the answers here add their names,
 // in the language of the person's settings, and what an amount counts.
 import * as z from 'zod'

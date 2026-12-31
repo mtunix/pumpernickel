@@ -1,7 +1,7 @@
 // The skills one can follow (pull-up, front lever, handstand push-up): each a goal one could be happy to stop at and the
 // steps on the way to it, every step an exercise of the library with the target that says it is time for the next. A
 // harder goal is a skill of its own that needs this one's, never more steps after it: so the skills make a tree
-// (graph.ts). Plain data, read with graph.ts; what counts as reaching a target is in docs/reference/how-it-counts.md,
+// (graph.ts). Plain data, read with graph.ts; what counts as reaching a target is in docs/reference/skills.md,
 // "Skills". The targets are coaching conventions, no measured values.
 import type { StarterExerciseId } from '../starter/exercises.ts'
 

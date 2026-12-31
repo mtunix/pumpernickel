@@ -1,6 +1,6 @@
 // The skills one can follow (shared/training/skills/): which ones a person follows (their setting `skills`), and how far
 // they are in each. That is worked out from what they logged and plan each time it is asked; nothing of it is stored.
-// Here is only what is read for it: the rules are docs/reference/how-it-counts.md, "Skills". The routes are in
+// Here is only what is read for it: the rules are docs/reference/skills.md, "Skills". The routes are in
 // skills.routes.ts.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { addDays, localDate } from '../../shared/dates.ts'

@@ -1,4 +1,4 @@
-// That it is the person (docs/reference/accounts.md, "Re-authentication"; server/auth/ways-in.ts): what adds a lasting
+// That it is the person (docs/reference/ways-in.md, "Re-authentication"; server/auth/ways-in.ts): what adds a lasting
 // way into an account, or makes a link that lets someone in, needs a sign-in within 15 minutes, their password where it
 // is a way in, or else signing in again. The server decides; here its refusal becomes the question to ask, the same for
 // all of them: adding a passkey, linking a login, a first password, an admin's invite and reset link.

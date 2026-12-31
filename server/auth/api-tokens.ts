@@ -1,4 +1,4 @@
-// Personal API tokens (docs/reference/accounts.md, "Accounts and sign-in", "API tokens"): a way into one person's data
+// Personal API tokens (docs/reference/api-tokens.md, "API tokens"): a way into one person's data
 // for a program (Claude's MCP adapter, a script), with AUTH=accounts only. A token is `pn_` and 32 random bytes
 // (base64url, tokens.ts); the table keeps its SHA-256, never the token, and the token is never logged or answered
 // again.

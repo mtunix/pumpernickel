@@ -71,7 +71,7 @@ export default defineConfig({
     env: {
       PORT: process.env.E2E_PORT,
       TZ: process.env.E2E_TZ,
-      // Passkeys work at http://localhost (docs/reference/accounts.md, "Passkeys"); the setup link names this address.
+      // Passkeys work at http://localhost (docs/reference/ways-in.md, "Passkeys"); the setup link names this address.
       PUBLIC_URL: baseURL,
       // No food import: it downloads about 1.5 GB. Own foods and quick add work without it.
       FOOD_IMPORT: 'off',

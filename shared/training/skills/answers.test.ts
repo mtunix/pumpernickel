@@ -1,4 +1,4 @@
-// A skill as the API answers it (docs/reference/how-it-counts.md, "Skills"): the state of each step, the one a person
+// A skill as the API answers it (docs/reference/skills.md, "Skills"): the state of each step, the one a person
 // is on, the needs, the best session and the line, from what they logged and plan. Expected values are the spec's.
 import type { SetValues } from '../rules.ts'
 import { starterExercises } from '../starter/exercises.ts'

@@ -1,5 +1,5 @@
 // Whether and when a person reached a target once and for all: a skill's goal, or what usually comes before one, by one
-// rule for both (docs/reference/how-it-counts.md, "Skills"). So no page calls an exercise done as a need and open as a
+// rule for both (docs/reference/skills.md, "Skills"). So no page calls an exercise done as a need and open as a
 // goal. Reaching a step on the way takes more: two sessions in a row (answers.ts, standing.ts).
 import { families } from '../library/families.ts'
 import type { SetValues } from '../rules.ts'

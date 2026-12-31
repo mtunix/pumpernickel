@@ -25,7 +25,7 @@ hand:
   and one for a gym, where there can be one (`starter.test.ts` lists what is missing). Each has a permanent id
   (`back-squat`; never renamed, never used again: an exercise added from it keeps the id, `exercises.library_id`), other
   names it goes by, the muscle groups it is done for (`primary`) and those that help (`secondary`; adding it links both,
-  each as what it is, see How it counts), all the equipment it needs (`equipment.ts`; none: an empty list), its movement
+  each as what it is, see Primary and secondary groups in [How it counts](how-it-counts.md)), all the equipment it needs (`equipment.ts`; none: an empty list), its movement
   pattern (squat, hinge, horizontal pull, …), what Today asks per set (the band exercises their bands; assisted pull-ups
   with bands that help; bouldering its boulders per colour of the gym), easier variations (push-up → knee push-ups,
   pull-up → negative pull-ups), % of body weight (dips, max hangs), whether its number is for one side (`perSide`: 10 pistols are 10 with each leg; the library says
@@ -42,7 +42,7 @@ hand:
     step takes their place on all three;
   - **Calisthenics** (push on Mon and Thu, pull and legs on Tue and Fri; a pull-up bar and dip bars), for five clean
     pull-ups and dips or more. The first step of the front lever and of the handstand push-up is in it twice a week, its
-    reps ending at the step's target, so following these skills (see How it counts, Skills) goes on from there; nobody
+    reps ending at the step's target, so following these skills (see [Skills](skills.md)) goes on from there; nobody
     is made to follow one;
   - **Climber** (bouldering Mon and Fri, fingers and push on Wed, legs, push and core on Sat);
   - **Climber, 6 days** (all but Sat; bouldering Tue, Thu and Sun, max hangs rested on Fri), for after some years of
@@ -117,8 +117,8 @@ template** (the starter plans, the picked one
 with its week and what it needs, then your days) instead of seven empty days, and "Add exercises first" while there are none. Exercises has **Add from
 library** (a centred sheet like "Add an extra": search (by the other names too, "military" finds the overhead press),
 group filter, one tap adds and the sheet stays open; one that looks like one of yours says "You have it as Dips", with
-**Link** and **Add anyway**, see How it counts; one you have already, added from here under whatever name or of the same
-name in any case, shows as added; the i of each opens how it is done, see How it counts, Info) and, without groups,
+**Link** and **Add anyway**, see [Exercises and equipment](exercises.md); one you have already, added from here under whatever name or of the same
+name in any case, shows as added; the i of each opens how it is done, see Info in [Exercises and equipment](exercises.md)) and, without groups,
 "Add the 12 standard groups"; its long explanation is folded behind "How exercises work". The "Add an extra" picker offers the library while there are no exercises at all. Without
 `foods.db` the food search says where food data comes from and that your own foods, barcodes (looked up online) and
 quick add work meanwhile. A new profile has no sex and goal picked; Save waits for both (an existing profile keeps its

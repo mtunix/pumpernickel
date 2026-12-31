@@ -1,4 +1,4 @@
-// A skill as the API answers it (docs/reference/how-it-counts.md, "Skills"): how far a person is, worked out each time
+// A skill as the API answers it (docs/reference/skills.md, "Skills"): how far a person is, worked out each time
 // from what they logged and plan, so nothing of it is stored but which skills they follow. Pure: the server reads the
 // rows (of exercisesOf) and calls skillSummary or skillDetail. Here the target alone counts, never the planned range.
 import { laterThan, levelOf, levelsOf, nextOf } from './graph.ts'

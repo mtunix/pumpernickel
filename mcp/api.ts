@@ -1,5 +1,5 @@
-// The adapter's way to the server: its HTTP API, as any program with a token reaches it (docs/reference/accounts.md,
-// "Accounts and sign-in", "API tokens"). JSON in and out; the token, when there is one, as `Authorization: Bearer`. A
+// The adapter's way to the server: its HTTP API, as any program with a token reaches it (docs/reference/api-tokens.md,
+// "API tokens"). JSON in and out; the token, when there is one, as `Authorization: Bearer`. A
 // change says it is one (`X-Pumpernickel: 1`, the server's check of a change, also for a DELETE without a body). An
 // answer that isn't 2xx throws an ApiError that carries the status and the server's own message ({ error }, in the
 // person's language), so the tool shows it. The token is never part of a message. A redirect is not followed: fetch
