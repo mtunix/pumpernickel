@@ -107,3 +107,13 @@ export async function deleteActivity(em: EntityManager, id: number) {
 export async function deleteActivities(em: EntityManager, ids: number[]) {
   for (const batch of batches(ids)) await em.nativeDelete(Activity, { id: { $in: batch } })
 }
+
+/** Sets the minutes of a training activity on a date by hand, in place of those worked out from the sets. */
+export async function setTrainingMinutes(em: EntityManager, date: string, activityCode: string, minutes: number) {
+  await em.upsert(TrainingMinutes, { date, activityCode, minutes })
+}
+
+/** Takes minutes set by hand back: those worked out from the sets count again. */
+export async function clearTrainingMinutes(em: EntityManager, date: string, activityCode: string) {
+  await em.nativeDelete(TrainingMinutes, { date, activityCode })
+}

@@ -1,26 +1,15 @@
 // GET /api/waist, GET/PUT/DELETE /api/waist/:date: the waist and neck measurements, with the body fat of each where
 // it can be estimated (waist.ts reads them and has the formula).
-import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
-import { profileVersions, type Profile } from './profile.ts'
+import { profileVersions } from './profile.ts'
 import { isDate } from '../../shared/dates.ts'
-import { versionOn } from '../../shared/profile.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { unitsOf } from '../settings/index.ts'
 import { lengthLimits, lengthUnit } from '../../shared/units.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { Waist } from './entities.ts'
-import { lastNeck, lastOnOrBefore, measurements, navyBodyFatPct, type Row } from './waist.ts'
+import { bodyFatOn, deleteMeasurement, lastNeck, lastOnOrBefore, measurements, putMeasurement } from './waist.ts'
 
 export function registerWaistRoutes(app: Express) {
-  /** versions: all profile versions (profileVersions), read once per request. */
-  async function bodyFatOn(em: EntityManager, row: Row, versions: Profile[]) {
-    const neck = row.neckCm ?? (await lastNeck(em, row.date))?.cm
-    const profile = versionOn(versions, row.date)
-    if (neck === undefined || profile?.sex !== 'male') return null
-    return navyBodyFatPct(row.cm, neck, profile.heightCm)
-  }
-
   // Measurements ?from..?to (default: all), oldest first.
   app.get('/api/waist', async (req, res) => {
     // Only dates: Postgres refuses to compare a date with other text.
@@ -60,13 +49,13 @@ export function registerWaistRoutes(app: Express) {
       return res.status(400).json({ error: t().waist.waist(unit, lengthLimits(30, 250, units)) })
     if (neckCm !== null && (typeof neckCm !== 'number' || !(neckCm >= 20 && neckCm <= 80)))
       return res.status(400).json({ error: t().waist.neck(unit, lengthLimits(20, 80, units)) })
-    await requestEm().upsert(Waist, { date, cm, neckCm })
+    await putMeasurement(requestEm(), { date, cm, neckCm })
     res.json({ date, cm, neckCm })
   })
 
   app.delete('/api/waist/:date', async (req, res) => {
     // Only real dates are stored, so nothing else can be there; Postgres would refuse it or take 'today' for a date.
-    if (isDate(req.params.date)) await requestEm().nativeDelete(Waist, { date: req.params.date })
+    if (isDate(req.params.date)) await deleteMeasurement(requestEm(), req.params.date)
     res.status(204).end()
   })
 }

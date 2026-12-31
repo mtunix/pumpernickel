@@ -30,6 +30,12 @@ export type ExerciseChange = {
   equipment?: Equipment[] | null // all it needs; null: not said
 }
 
+/** Whether there is such an exercise (an id no row can have names none). */
+export async function hasExercise(em: EntityManager, exerciseId: number) {
+  const id = rowId(exerciseId)
+  return id !== undefined && !!(await em.findOne(Exercise, { id }))
+}
+
 /** Only the timer's own fields are stored. */
 const pickTimer = ({ work, reps, restRep, restSet }: Timer): Timer => ({ work, reps, restRep, restSet })
 

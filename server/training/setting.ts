@@ -84,7 +84,7 @@ export async function syncLevelUps(em: EntityManager, exerciseId: number) {
  * Sets the value from date on. The same value as the one before is no change (nothing is kept for date); null takes
  * date's change back, so the one before applies again. The level-ups of date and of the next change follow.
  */
-export async function changeSetting(em: EntityManager, exerciseId: number, date: string, value: number | null) {
+async function changeSetting(em: EntityManager, exerciseId: number, date: string, value: number | null) {
   await em.nativeDelete(SettingChange, { exerciseId, date })
   if (value !== null && (await settingOn(em, exerciseId, date))?.value !== value) await em.insert(SettingChange, { exerciseId, date, value })
   await syncLevelUp(em, exerciseId, date)
@@ -96,7 +96,7 @@ export async function changeSetting(em: EntityManager, exerciseId: number, date:
  * The value before the first one (what it was at the start): from the exercise's first logged day before date on.
  * Only while there is no value before date; false when nothing was logged before date.
  */
-export async function settingBefore(em: EntityManager, exerciseId: number, date: string, value: number) {
+async function settingBefore(em: EntityManager, exerciseId: number, date: string, value: number) {
   if ((await valueBefore(em, exerciseId, date)) !== null) return true
   const first = await em.findOne(SetLog, { exerciseId, setsDone: { $gt: 0 }, date: { $lt: date } }, { orderBy: { date: 'asc' } })
   if (!first) return false
@@ -105,4 +105,15 @@ export async function settingBefore(em: EntityManager, exerciseId: number, date:
   await changeSetting(em, exerciseId, String(first.date), value)
   if (todayValue !== null) await changeSetting(em, exerciseId, date, todayValue) // the same as before it now: no change any more
   return true
+}
+
+/**
+ * Notes the setting of an exercise from date on (null: back to the one before) and, unless `before` is null, what it was
+ * until then (settingBefore); both or neither.
+ */
+export async function noteSetting(em: EntityManager, exerciseId: number, date: string, value: number | null, before: number | null) {
+  await em.transactional(async (em) => {
+    await changeSetting(em, exerciseId, date, value)
+    if (before !== null) await settingBefore(em, exerciseId, date, before)
+  })
 }

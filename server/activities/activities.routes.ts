@@ -10,8 +10,7 @@ import { exerciseActivities, setExerciseActivity } from '../training/index.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { rowId } from '../platform/orm-types.ts'
-import { TrainingMinutes } from './entities.ts'
-import { activitiesFrom, byCode, deleteActivity, insertActivity, searchCompendium } from './activities.ts'
+import { activitiesFrom, byCode, clearTrainingMinutes, deleteActivity, insertActivity, searchCompendium, setTrainingMinutes } from './activities.ts'
 
 /** Minutes of activity on a day (logged, set by hand, per set): a number from 0 to a day's 1440. */
 const isDayMinutes = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1440
@@ -58,14 +57,14 @@ export function registerActivityRoutes(app: Express) {
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     if (!byCode.has(req.params.code)) return res.status(400).json({ error: t().activities.unknown })
     if (!isDayMinutes(minutes)) return res.status(400).json({ error: t().activities.minutes })
-    await requestEm().upsert(TrainingMinutes, { date: req.params.date, activityCode: req.params.code, minutes })
+    await setTrainingMinutes(requestEm(), req.params.date, req.params.code, minutes)
     res.status(204).end()
   })
 
   // Back to done sets × minutes per set.
   app.delete('/api/days/:date/training-minutes/:code', async (req, res) => {
     // Only real dates are stored, so nothing else can be there; Postgres would refuse it or take 'today' for a date.
-    if (isDate(req.params.date)) await requestEm().nativeDelete(TrainingMinutes, { date: req.params.date, activityCode: req.params.code })
+    if (isDate(req.params.date)) await clearTrainingMinutes(requestEm(), req.params.date, req.params.code)
     res.status(204).end()
   })
 

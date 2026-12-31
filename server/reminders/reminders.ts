@@ -43,6 +43,12 @@ export async function reminderSettings(em: EntityManager): Promise<ReminderSetti
   }
 }
 
+/** Stores the person's settings, all of them. */
+export async function saveReminderSettings(em: EntityManager, { enabled, serverUrl, topic, weighInBy, loggedBy }: ReminderSettings) {
+  const row = { enabled: enabled ? 1 : 0, serverUrl, topic, weighInBy, loggedBy }
+  await em.upsert(ReminderSettings, row, { onConflictFields: ['userId'] }) // the person's row, by user_id
+}
+
 const kinds = ['weighIn', 'logged'] as const
 type Kind = (typeof kinds)[number]
 

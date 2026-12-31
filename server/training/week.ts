@@ -6,8 +6,9 @@ import { addDays, datesIn, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { secondarySetsOf } from '../settings/index.ts'
 import { asksFrom } from './asks.ts'
-import { DayEffort, MuscleGroup, SetLog } from './entities.ts'
+import { DayEffort, SetLog } from './entities.ts'
 import { groupsByExercise } from './exercises.ts'
+import { groupsOf } from './groups.ts'
 import { bodyKgOn, effortOf, setDetails, type Effort } from './log.ts'
 import { settingOn } from './setting.ts'
 import { climbsOfExercise } from './climbs.ts'
@@ -47,7 +48,7 @@ async function weekSources(em: EntityManager, start: string, end: string, from: 
 
 /** Sets done per muscle group start..end (every group, by id; 0 without any), counted as the week's (weekTotals). */
 async function groupTotals(em: EntityManager, counted: Awaited<ReturnType<typeof countedBy>>, start: string, end: string) {
-  const groups = await em.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })
+  const groups = await groupsOf(em)
   const logs = await plainRows(em, SetLog, { date: { $gte: start, $lte: end } }, { fields: ['date', 'exerciseId', 'setsDone'] })
   const days = logs.map(({ date, exerciseId, setsDone }) => ({ date, exerciseId, setsDone, planned: [], skipped: false }))
   return weekTotals(groups, { ...counted, days }).map(({ id, name, setsDone }) => ({ id, name, setsDone }))
@@ -59,7 +60,7 @@ async function groupTotals(em: EntityManager, counted: Awaited<ReturnType<typeof
  */
 export async function trainingWeek(em: EntityManager, date: string, from: string) {
   const { start, end } = weekOf(date)
-  const groups = (await em.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })).map(({ id, name }) => ({ id, name }))
+  const groups = await groupsOf(em)
   const sources = await weekSources(em, start, end, from > start ? from : start)
   return { start, end, groups: weekTotals(groups, sources), sources }
 }

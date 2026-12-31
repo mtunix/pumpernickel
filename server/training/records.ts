@@ -5,11 +5,17 @@
 // Through the ORM, as log.ts says: rows are written natively and read with find; the sets that count are put in order
 // in TypeScript, as SQL ordered them. The table is in entities.ts, the routes in records.routes.ts.
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
-import { Milestone, SetDetail, SettingChange } from './entities.ts'
-import { beats, bestOf, noted, type Ranking, type SetValues } from '../../shared/training/rules.ts'
+import { Exercise, Milestone, SetDetail, SettingChange } from './entities.ts'
+import { beats, bestOf, noted, type Ranking, rankingOf, type SetValues } from '../../shared/training/rules.ts'
 import { settingIn } from './setting.ts'
-import { compareText, groupBy, plainRows } from '../platform/orm-types.ts'
-import { bandsIn } from './bands.ts'
+import { compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
+import { loadWeightLog } from '../body/index.ts'
+import { bandsIn, bandsOf } from './bands.ts'
+import { bodyKgOn } from './log.ts'
+import { loggingOf } from './stall.ts'
+
+/** What a milestone says, as records.routes.ts checked it. */
+export type MilestoneFields = { date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }
 
 /** A set that counts for records: a logged set or a milestone (milestoneId). */
 export type RecordSet = SetValues & { date: string; milestoneId: number | null; setting: number | null }
@@ -79,11 +85,8 @@ export async function recordSetsOf(em: EntityManager, exerciseIds: number[], bef
   )
 }
 
-/** recordSetsOf for one exercise. */
-export const recordSets = async (em: EntityManager, exerciseId: number, before?: string) => (await recordSetsOf(em, [exerciseId], before)).get(exerciseId)!
-
 /**
- * The personal record of an exercise among sets, all those before a date (recordSets: logged sets and milestones), to
+ * The personal record of an exercise among sets, all those before a date (recordSetsOf: logged sets and milestones), to
  * beat on that date.
  */
 export function recordOf(sets: RecordSet[], ranking: Ranking) {
@@ -109,4 +112,62 @@ export function recordSteps(sets: RecordSet[], ranking: Ranking) {
     if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!, ranking))) steps.push(dayBest)
   }
   return steps
+}
+
+/**
+ * How the record of each exercise with anything noted went up: its steps (recordSteps), each with the body weight then.
+ * Exercises with the newest record first, then by name.
+ */
+export async function allRecords(em: EntityManager) {
+  const ids = new Set([
+    ...(await em.find(SetDetail, {})).filter(noted).map((d) => Number(d.setLog[2])),
+    ...(await em.find(Milestone, { exerciseId: { $ne: null } })).filter((m) => noted(m)).map((m) => m.exerciseId!),
+  ])
+  // By id: the order SQLite gave (the IN list, a sorted index); it decides between names that compare equal below.
+  const exercises = await em.find(Exercise, { id: { $in: [...ids] } }, { orderBy: { id: 'asc' } })
+  const weights = await loadWeightLog(em)
+  const bands = await bandsOf(em) // sets with bands rank by them as they are now
+  const setsOf = await recordSetsOf(
+    em,
+    exercises.map(({ id }) => id),
+  )
+  const records = exercises.map((exercise) => {
+    const steps = recordSteps(setsOf.get(exercise.id)!, rankingOf(loggingOf(exercise), bands))
+    return { exerciseId: exercise.id, name: exercise.name, steps: steps.map((step) => ({ ...step, bodyKg: bodyKgOn(weights, step.date) })) }
+  })
+  return records.sort((a, b) => b.steps.at(-1)!.date.localeCompare(a.steps.at(-1)!.date) || a.name.localeCompare(b.name))
+}
+
+/** A milestone as the API sends it (without level_up). */
+const milestoneOf = (row: InferEntity<typeof Milestone>): MilestoneFields & { id: number } => ({
+  id: row.id,
+  date: row.date,
+  exerciseId: row.exerciseId ?? null,
+  reps: row.reps ?? null,
+  weightKg: row.weightKg ?? null,
+  note: row.note,
+})
+
+/** Every milestone, newest first. */
+export async function milestonesOf(em: EntityManager) {
+  return (await em.find(Milestone, {}, { orderBy: [{ date: 'desc' }, { id: 'desc' }] })).map(milestoneOf)
+}
+
+/** Adds a milestone; returns it. */
+export async function addMilestone(em: EntityManager, milestone: MilestoneFields) {
+  const id = Number(await em.insert(Milestone, { ...milestone }))
+  return milestoneOf((await em.findOne(Milestone, { id }))!)
+}
+
+/** Changes a milestone, all of it; returns it, or null when there is none with this id. */
+export async function changeMilestone(em: EntityManager, milestoneId: unknown, milestone: MilestoneFields) {
+  const id = rowId(milestoneId)
+  if (id === undefined || !(await em.nativeUpdate(Milestone, { id }, { ...milestone }))) return null
+  return milestoneOf((await em.findOne(Milestone, { id }))!) // first read here (log.ts says why)
+}
+
+/** Deletes a milestone; an id none has deletes nothing. */
+export async function deleteMilestone(em: EntityManager, milestoneId: unknown) {
+  const id = rowId(milestoneId)
+  if (id !== undefined) await em.nativeDelete(Milestone, { id })
 }

@@ -1,13 +1,12 @@
-// The reminders' routes (reminders.ts reads the settings and sends): GET/PUT /api/reminders, the settings, and
-// POST /api/reminders/test, a test message; with the check of the times they are sent.
+// The reminders' routes (reminders.ts reads and stores the settings, and sends): GET/PUT /api/reminders, the settings,
+// and POST /api/reminders/test, a test message; with the check of the times they are sent.
 import type { Express } from 'express'
 import { isTime } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { storedLocale, withLocale } from '../settings/index.ts'
-import { ReminderSettings } from './entities.ts'
 import { ntfyAllowed, sendNtfy } from './ntfy.ts'
-import { reminderSettings, type ReminderOptions } from './reminders.ts'
+import { reminderSettings, type ReminderOptions, saveReminderSettings } from './reminders.ts'
 
 export function registerReminderRoutes(app: Express, options: ReminderOptions = {}) {
   const env = () => options.env ?? process.env
@@ -34,17 +33,7 @@ export function registerReminderRoutes(app: Express, options: ReminderOptions = 
       if (settings[field] === '') settings[field] = null
       if (settings[field] !== null && !isTime(settings[field])) return res.status(400).json({ error: 'Times are HH:MM, e.g. 10:00.' })
     }
-    await em.upsert(
-      ReminderSettings,
-      {
-        enabled: settings.enabled ? 1 : 0,
-        serverUrl: settings.serverUrl,
-        topic: settings.topic,
-        weighInBy: settings.weighInBy,
-        loggedBy: settings.loggedBy,
-      },
-      { onConflictFields: ['userId'] }, // the person's row, by user_id
-    )
+    await saveReminderSettings(em, settings)
     res.json({ ...(await reminderSettings(em)), defaultServerUrl: env().NTFY_URL ?? null })
   })
 

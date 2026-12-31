@@ -1,13 +1,13 @@
-// The plan's routes (plan.ts reads and writes it): the muscle groups (/api/groups), the plans (/api/plans), the holidays
+// The plan's routes (plan.ts reads and writes it): the muscle groups (/api/groups; groups.ts), the plans (/api/plans), the holidays
 // (/api/holidays) and their entries (/api/plan, and a day's order); with the checks of what they are sent and the
 // shapes they answer with. The exercises' are in exercises.routes.ts.
 import type { Express, Response } from 'express'
 import { isDate, localDate } from '../../shared/dates.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { type Equipment, equipmentProblem } from '../../shared/training/starter/equipment.ts'
-import { MuscleGroup } from './entities.ts'
+import { addGroup, deleteGroup, groupsOf, renameGroup } from './groups.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { assertBindable, rowId, storedAlike } from '../platform/orm-types.ts'
+import { assertBindable, storedAlike } from '../platform/orm-types.ts'
 import {
   addEntry,
   addPlan,
@@ -112,13 +112,13 @@ function refuse(res: Response, refusal: Refused) {
 
 export function registerPlanRoutes(app: Express) {
   app.get('/api/groups', async (_req, res) => {
-    res.json((await requestEm().find(MuscleGroup, {}, { orderBy: { id: 'asc' } })).map(({ id, name }) => ({ id, name })))
+    res.json(await groupsOf(requestEm()))
   })
 
   app.post('/api/groups', async (req, res) => {
     const { name } = req.body
     assertBindable(name)
-    const id = Number(await requestEm().insert(MuscleGroup, { name }))
+    const id = await addGroup(requestEm(), name)
     res.status(201).json({ id, name })
   })
 
@@ -126,14 +126,12 @@ export function registerPlanRoutes(app: Express) {
     const id = Number(req.params.id)
     const { name } = req.body
     assertBindable(name)
-    const row = rowId(id) // one no row can have changes nothing, as SQLite found nothing
-    if (row !== undefined) await requestEm().nativeUpdate(MuscleGroup, { id: row }, { name })
+    await renameGroup(requestEm(), id, name)
     res.json({ id, name })
   })
 
   app.delete('/api/groups/:id', async (req, res) => {
-    const id = rowId(req.params.id)
-    if (id !== undefined) await requestEm().nativeDelete(MuscleGroup, { id })
+    await deleteGroup(requestEm(), req.params.id)
     res.status(204).end()
   })
 

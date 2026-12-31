@@ -255,6 +255,15 @@ test('only routes files, platform/ and the composition files import express', ()
   expect(found).toEqual([])
 })
 
+test('a routes file reaches no table: its topic reads and writes them', () => {
+  // Type imports count too: a route that knows a row's type knows the table. One lasting exception, as for express:
+  // auth/, whose flows are not split into topics and routes.
+  const found = imports.filter(
+    ({ from, to }) => from.endsWith('.routes.ts') && !from.startsWith('server/auth/') && /^server\/([\w-]+\/)?entities\.ts$/.test(to),
+  )
+  expect(found.map(({ from, to }) => `${from} → ${to}`)).toEqual([])
+})
+
 /** What runs in the browser of the app without a server (standalone/serve.ts, app.ts), each file by the one that imports it. */
 function reachedWithoutNode(entries: string[]) {
   const reached = new Map(entries.map((file) => [file, file]))

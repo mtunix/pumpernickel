@@ -2,7 +2,9 @@
 // are in waist.routes.ts, their table in entities.ts.
 // With both and the profile's height, the US Navy method estimates body fat (men only: for women it needs the hip too).
 import type { EntityManager } from '@mikro-orm/core'
+import { versionOn } from '../../shared/profile.ts'
 import { Waist } from './entities.ts'
+import type { Profile } from './profile.ts'
 
 export type Row = { date: string; cm: number; neckCm: number | null }
 
@@ -30,4 +32,25 @@ export function navyBodyFatPct(waistCm: number, neckCm: number, heightCm: number
   if (waistCm - neckCm <= 0) return null
   const pct = 495 / (1.0324 - 0.19077 * Math.log10(waistCm - neckCm) + 0.15456 * Math.log10(heightCm)) - 450
   return pct > 0 && pct < 75 ? Math.round(pct * 10) / 10 : null
+}
+
+/**
+ * The body fat of a measurement, with the profile in force then (versions: all of them, profileVersions); null where it
+ * can't be estimated: no neck measured yet, no man's profile.
+ */
+export async function bodyFatOn(em: EntityManager, row: Row, versions: Profile[]) {
+  const neck = row.neckCm ?? (await lastNeck(em, row.date))?.cm
+  const profile = versionOn(versions, row.date)
+  if (neck === undefined || profile?.sex !== 'male') return null
+  return navyBodyFatPct(row.cm, neck, profile.heightCm)
+}
+
+/** Stores the measurement of its date, in place of the one there was. */
+export async function putMeasurement(em: EntityManager, { date, cm, neckCm }: Row) {
+  await em.upsert(Waist, { date, cm, neckCm })
+}
+
+/** Deletes the measurement of a date, if there is one. */
+export async function deleteMeasurement(em: EntityManager, date: string) {
+  await em.nativeDelete(Waist, { date })
 }

@@ -60,7 +60,8 @@ them (units, language & format, adding a theme, the tests).
   hands out: functions and types, and of its tables only the lists the export takes. Within a feature, the tables are
   in `entities.ts`, the reads, writes and server-only logic in a file per topic (`<topic>.ts`), the HTTP in
   `<topic>.routes.ts`. Only the routes files, `platform/` and the composition files import `express`, and only
-  `entities.ts` files and `platform/` define tables (`defineEntity`). Two lasting exceptions take `express` elsewhere:
+  `entities.ts` files and `platform/` define tables (`defineEntity`). A routes file reads and writes no table itself: it
+  asks its topic's file (but in `auth/`). Two lasting exceptions take `express` elsewhere:
   `auth/`, whose sign-in flows are HTTP through and through, and `settings/request-locale.ts`, an Express middleware.
   A feature's tables are its own: another feature reads and writes them only through the functions its `index.ts`
   exports, never with queries of its own. The features' code also runs without Node, as an app without a server needs
@@ -144,15 +145,15 @@ them (units, language & format, adding a theme, the tests).
   range, current weight, 7-day averages, trend). `profile.ts`: the profile versions (`saveProfile` stores one).
   `waist.ts`: the waist and neck measurements and the Navy body fat. Their routes are in `body.routes.ts`
   (`/api/profile`, `/api/weights`, `/api/weight/:date`) and `waist.routes.ts` (`/api/waist`).
-- `server/training/` — `plan.ts` (the weekly plan), `exercises.ts` (the exercises and the groups they train), `log.ts`
-  (the training log: sets done, set details, extras, skips, efforts, day notes), read back as the Training day
+- `server/training/` — `plan.ts` (the weekly plan), `exercises.ts` (the exercises and the groups they train), `groups.ts` (the
+  muscle groups), `log.ts` (the training log: sets done, set details, extras, skips, efforts, day notes), read back as the Training day
   (`day.ts`), the week's sets per muscle group, the history and an exercise's sessions (`week.ts`), what other
   features count, the sets for From training and the training days (`sources.ts`), and the CSV of the sets (`csv.ts`);
   `swaps.ts` (an exercise done instead of a planned one); `asks.ts` (what each day of a range asks for: its exercises in the day's order,
   each with the sets and reps still wanted of it, done, skipped, extra, optional and which one it stands in for), from which the day, the
   week, From training and the check-in lay out their answers;
-  `records.ts` (personal records), `sessions.ts` (what was logged of exercises before a date: their sets and their sessions, those a
-  holiday keeps apart and the usual ones), `stall.ts` (what else says whether one is in a stall), `review.ts` (a
+  `records.ts` (personal records and milestones), `sessions.ts` (what was logged of exercises before a date: their sets and
+  their sessions, those a holiday keeps apart and the usual ones), `stall.ts` (what else says whether one is in a stall), `review.ts` (a
   week in short, for the check-in), `setting.ts` (an exercise's setting over time and its level-ups), `bands.ts` (the
   bands you own), `gyms.ts` (the gyms you boulder in and their colours), `climbs.ts` (the boulders of a session),
   `skills.ts` (the skills a person follows, and what is read to say how far they are), `skill-step.ts` (`moveStep`:
