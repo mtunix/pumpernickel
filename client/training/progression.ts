@@ -10,7 +10,7 @@
 // With kg and bands the kg go up, and the bands stay theirs to change. Assisted exercises, whose bands help, go down the ladder instead, at last to no band;
 // a step that is done with bands goes down it before the next step, which takes the place of no band.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
-import { combinationRange, compareHelp, compareStrength, helpOf, nextCombination, nextLessHelp, type Band } from '../../shared/training/bands.ts'
+import { bandOrderOf, combinationRange, compareHelp, compareStrength, helpOf, nextCombination, nextLessHelp, type Band } from '../../shared/training/bands.ts'
 import { hintRange, isHarder, nextHarder, setRange } from '../../shared/training/rules.ts'
 import { isDoneWithBands, isHelped, isSoonAfter, reaches } from '../../shared/training/skills/sessions.ts'
 import { skillOf, stepOf } from '../../shared/training/skills/graph.ts'
@@ -38,41 +38,46 @@ export const hintedKg = (hint: Hint | null) => (hint && 'kg' in hint ? hint.kg :
 
 const loadText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { digits: 2 })
 
+/** What a hint goes by, beside the day's entry. */
+export type HintBasis = {
+  /** The exercise as it is set up; one that isn't loaded tracks nothing, so it has no hint but a skill's. */
+  exercise: (Pick<Exercise, 'measure' | 'track'> & Partial<Pick<Exercise, 'setting' | 'assisted' | 'bodyweight' | 'libraryId'>>) | undefined
+  date?: string // of the day the hint is for; without it, or a library exercise, a step of a skill is told no more than ready or back
+  bands?: readonly Band[] // all of them, archived ones too
+  bodyKg?: number | null // body weight that day, for an exercise whose kg are added to it; null: not known
+  harder?: string // the variation to name as the harder one (harderName, exercises/library.ts), if any
+  units?: UnitSystem
+}
+
 /**
  * The hint for an exercise that notes reps (or seconds), from last time's sets and the planned range; null without
  * either. Weighted exercises go up in kg; banded ones to the next combination of bands (bandLadder), and at the
  * strongest they have, like the others: ones with a setting ask for a harder setting; others for a harder variation
- * (or more weight). assisted: its bands help, so the next step is the next weaker combination, then no band, and only
- * then the harder variation or setting. harder: the variation to name there (harderName, exercises/library.ts), if any.
+ * (or more weight). Where its bands help (assisted), the next step is the next weaker combination, then no band, and only
+ * then the harder variation or setting.
  * In a stall (entry.stall) a lighter week after hard sessions with kg, else a variation (named too, unless a set was
  * below the range) in place of "stay" and "one more rep", or staying at last time's load when holding is the aim
  * (entry.stall.holding); in the lighter week (entry.lighterWeek) to stay at its kg,
  * then back.
  * A step of a skill followed (entry.skill): ready for the next one, or better one back, which needs no planned range;
  * where a harder variation would be named, what it still takes to the next one, or to stay at the step's target
- * (targetHint). of: the library exercise it is, and the date the hint is for; without it a step is told no more than that.
+ * (targetHint).
  * An easier step of a skill whose goal was reached lately (skill.goalReached) has the hint of any exercise.
- * body: for an exercise whose kg are added to body weight, that of today (kg null: not known).
  */
 export function progressionHint(
   entry: Pick<DayEntry, 'reps' | 'previous' | 'setting' | 'stall' | 'lighterWeek' | 'skill'> & Partial<Pick<DayEntry, 'sets'>>,
-  measure: Exercise['measure'],
-  track: Exercise['track'],
-  setting: Exercise['setting'] = null,
-  units: UnitSystem = getUnits(),
-  bands: readonly Band[] = [],
-  assisted = false,
-  harder?: string,
-  body: { kg: number | null } | null = null,
-  of?: { exercise: string | null | undefined; date: string },
+  { exercise, date, bands = [], bodyKg = null, harder, units = getUnits() }: HintBasis,
 ): Hint | null {
+  const { measure = 'reps', track = 'sets', setting = null, libraryId = null } = exercise ?? {}
+  const assisted = bandOrderOf(exercise) === 'least help first'
+  const body = exercise?.bodyweight ? { kg: bodyKg } : null // what its kg are added to
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
   const settingThen = entry.previous?.setting ?? null
   const settingNow = entry.setting?.value ?? null
   const isHarderSet = !!setting && settingThen !== null && isHarder(settingNow, settingThen, setting.harder)
   const hasKg = track === 'weighted' || track === 'weighted_bands'
-  const skill = entry.skill?.goalReached && of?.exercise !== skillOf(entry.skill.id)?.goal ? undefined : entry.skill
-  const isBandStep = !!skill && isDoneWithBands(of?.exercise)
+  const skill = entry.skill?.goalReached && libraryId !== skillOf(entry.skill.id)?.goal ? undefined : entry.skill
+  const isBandStep = !!skill && isDoneWithBands(libraryId)
   const step = stepHint(skill)
   const range = hintRange(entry.reps, track, last)
   if (!range) return isHarderSet || (hasKg && entry.lighterWeek) ? null : step
@@ -131,10 +136,10 @@ export function progressionHint(
       return { kind: 'bands', bands: nextBands, text: load === null ? t.withoutBand(planned) : helped ? t.lessHelp(planned, load) : t.heavier(planned, load) }
     }
     /** In place of a harder variation. */
-    const unhelped = last.filter((set) => !isHelped(set, { track, assisted, libraryId: of?.exercise ?? null }))
+    const unhelped = last.filter((set) => !isHelped(set, { track, assisted, libraryId }))
     const session = { amounts: unhelped.map(({ reps }) => reps), sets: last.length, lowest }
     const plannedSets = entry.sets ? setRange(entry.sets).min : 0
-    const toTarget = skill && of?.exercise && targetHint(skill, of.exercise, session, plannedSets, !isSoonAfter(of.date, entry.previous!.date), planned)
+    const toTarget = skill && libraryId && date && targetHint(skill, libraryId, session, plannedSets, !isSoonAfter(date, entry.previous!.date), planned)
     const far = lowest >= range.max + 4 ? t.far(lowest, seconds) : ''
     if (setting) {
       const base = settingThen ?? settingNow
