@@ -1,7 +1,7 @@
 # Build the React app, then run the API. Node runs the TypeScript server directly (type stripping).
 FROM node:26.15.1-slim AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY . .
 RUN npm run build
@@ -17,7 +17,7 @@ RUN npm test && npm run typecheck
 # The production dependencies, installed with npm here: the image the app runs in has no npm (and no shell).
 FROM node:26.15.1-slim AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev
 # The data folder, empty, to be copied with its owner: the image below can't run mkdir or chown.
 RUN mkdir /data

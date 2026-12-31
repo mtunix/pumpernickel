@@ -30,6 +30,12 @@ too (`vitest run --changed dev`). A change to `package.json`, the config or a mi
 path where vitest can't follow it (`forceRerunTriggers` in `vite.config.ts`), runs every test; so does one to a setup
 file. It is for the inner loop; before a commit the whole suite runs (CLAUDE.md, "Tests: red before green").
 
+**Package installs** (`.npmrc`): npm picks no version that has been out for less than 14 days (`min-release-age`; most
+hijacked releases are taken down within days), none from a git repository, and stops at a package with an install script
+that `allowScripts` in `package.json` neither allows nor denies. `fsevents`, for macOS only, is denied. `npm ci` takes
+what `package-lock.json` names, however new; `npm install` keeps to it too. For a security fix younger than that:
+`npm install <package>@<version> --min-release-age=0`. Dependabot waits as long (`cooldown`), but for security updates.
+
 Two TypeScripts are installed. `tsc` (the type check) is TypeScript 7, the native compiler, as `@typescript/native` in
 `package.json`. The `typescript` package is TypeScript 6 (`@typescript/typescript6`, which has only a `tsc6`): it is
 there for typescript-eslint, which parses with TypeScript's JavaScript API, and 7.0 has none. So ESLint uses only

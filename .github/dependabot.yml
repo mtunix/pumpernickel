@@ -8,6 +8,10 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    # As old as .npmrc asks (min-release-age), so no pull request takes a version npm install would refuse. Security
+    # updates don't wait.
+    cooldown:
+      default-days: 14
     groups:
       # All minor and patch updates in one pull request; major updates stay separate.
       npm-minor-patch:
