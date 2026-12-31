@@ -15,7 +15,7 @@ import { foodCountry, type FoodCountry } from './countries.ts'
 import { importFoodCountry } from './import-country.ts'
 import { createFoodsWriter, type FoodsWriter } from './database-file.ts'
 import { downloadTo, fileVersion, isUrl, openSource } from './download.ts'
-import { countryOfMeta, readMeta } from './database.ts'
+import { foodsInfo, sourceMeta } from './database.ts'
 import type { RefSource } from '../../shared/food-data/item.ts'
 import { emptyOffStats, offDownloadUrl, readOffCsv } from './off-export.ts'
 import { defaultFoodsDbPath } from './store.ts'
@@ -72,9 +72,9 @@ async function importBls(job: Job): Promise<Record<string, string>> {
   try {
     const version = downloading ? await downloadTo(path, source) : fileVersion(path)
     for await (const food of readBls(path, `${options.out}.bls-sheet`)) writer.add(food)
-    const rows = String(writer.count('bls'))
+    const rows = writer.count('bls')
     log(`BLS: ${rows} foods (${version})`)
-    return { bls_version: version, bls_rows: rows }
+    return sourceMeta('bls', version, rows)
   } finally {
     if (downloading) await rm(path, { force: true })
   }
@@ -108,9 +108,9 @@ async function importUsda(job: Job): Promise<Record<string, string>> {
     const stats = emptyUsdaStats()
     for await (const food of readUsda(files, stats)) writer.add(food)
     const version = versions.join('; ')
-    const rows = String(writer.count('usda'))
+    const rows = writer.count('usda')
     log(`USDA: ${rows} foods (${version}); ${stats.withoutEnergy} without energy left out, ` + `${stats.sameName} names in both datasets kept once`)
-    return { usda_version: version, usda_rows: rows }
+    return sourceMeta('usda', version, rows)
   } finally {
     for (const path of downloads) await rm(path, { force: true })
   }
@@ -140,13 +140,13 @@ async function importOff(job: Job): Promise<Record<string, string>> {
       log(`OFF: ${Math.round(stats.bytes / 1e6)} MB read, ${stats.lines} products, ${stats.kept} kept`)
     }
   }
-  const rows = String(writer.count('off'))
+  const rows = writer.count('off')
   log(
     `OFF: ${stats.lines} products read, ${stats.inCountry} sold in ${country.name}, ${rows} with kcal kept` +
       (stats.malformed ? `, ${stats.malformed} malformed lines skipped` : '') +
       (stats.truncated ? ' (file was cut off: development only)' : ''),
   )
-  return { off_version: version, off_rows: rows }
+  return sourceMeta('off', version, rows)
 }
 
 /** Throws when source has fewer rows than a good import has, or far fewer than the last one for the same country. */
@@ -156,8 +156,8 @@ function checkRows({ options, country, writer }: Job, source: RefSource, previou
   if (count < least) throw new Error(`Only ${count} ${source} rows (expected at least ${least})`)
   // A big drop since the last import is more likely a broken export than products leaving the market
   // (unless the last import was for another country).
-  if (previous?.country === country.code && !options.force && count < previous[source] * 0.8) {
-    throw new Error(`Only ${count} ${source} rows, the current foods.db has ${previous[source]} (--force to accept)`)
+  if (previous?.country === country.code && !options.force && count < previous[source].rows * 0.8) {
+    throw new Error(`Only ${count} ${source} rows, the current foods.db has ${previous[source].rows} (--force to accept)`)
   }
 }
 
@@ -203,10 +203,9 @@ export async function importFoods(options: ImportOptions) {
 function readPrevious(path: string) {
   try {
     const db = new DatabaseSync(path, { readOnly: true })
-    const meta = readMeta(db)
+    const info = foodsInfo(db)
     db.close()
-    const rows = (source: RefSource) => Number(meta[`${source}_rows`] ?? 0)
-    return { country: countryOfMeta(meta), bls: rows('bls'), usda: rows('usda'), off: rows('off') }
+    return info
   } catch {
     return null // unreadable: replace it
   }

@@ -1,7 +1,7 @@
 // Filling a database of foods from packs: each downloaded, unless it is there from before, checked, and put in. The
 // work of the filling worker (fill-worker.ts), which has no part in answering requests.
 import { createFoods } from '../../server/food-data/database-writer.ts'
-import type { FoodsDatabase } from '../../server/food-data/database.ts'
+import { sourceMeta, type FoodsDatabase } from '../../server/food-data/database.ts'
 import { readPack, type FoodPack } from '../../server/food-data/pack.ts'
 import type { PackProblem, PackWork } from '../../shared/food-data/packs.ts'
 import type { PackStore } from './store.ts'
@@ -119,10 +119,9 @@ export async function fillFoods(job: FillJob, options: FillOptions) {
         foods.add(food)
         if (++done % 2000 === 0) progress({ step: 'fill', done, total })
       }
-      meta[`${pack.source}_version`] = read.about.version
+      Object.assign(meta, sourceMeta(pack.source, read.about.version, foods.count(pack.source)))
     }
     progress({ step: 'index', done: 0, total: 0 })
-    for (const { source } of job.packs) meta[`${source}_rows`] = String(foods.count(source))
     foods.finish(meta)
   } finally {
     close()

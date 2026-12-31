@@ -1,7 +1,7 @@
 // The foods of the app without a server as they come and go (packs.ts): the country's generic foods by themselves, its
 // products when asked for, and that whatever goes wrong leaves the foods from before in use.
 import { foodCountry } from '../../server/food-data/countries.ts'
-import { countryOfMeta, readMeta, searchFoods } from '../../server/food-data/database.ts'
+import { foodsInfo, searchFoods } from '../../server/food-data/database.ts'
 import type { FoodPacks as Manifest } from '../../server/food-data/pack.ts'
 import { memoryCache, samplePacks, testTools } from '../testing/food-packs.ts'
 import { FillError, type FillJob, type FillStep } from './fill.ts'
@@ -76,7 +76,7 @@ test('a country picked anew: its own generic foods, or none, and no foods of the
   await idle()
 
   await begun(britain)
-  expect(countryOfMeta(readMeta(packs.get()!))).toBe('GB')
+  expect(foodsInfo(packs.get()!).country).toBe('GB')
   expect(packs.status(britain)).toMatchObject({ generic: { source: 'usda', foods: 27 }, products: null, offer: { foods: 1 } })
 
   await begun(france)

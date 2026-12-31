@@ -32,8 +32,33 @@ export function readMeta(db: FoodsDatabase) {
   return Object.fromEntries(rows.map((row) => [row.key, String(row.value)])) as Record<string, string>
 }
 
-/** The country code foods.db was built for; files from before the food country was a setting are German. */
-export const countryOfMeta = (meta: Record<string, string>) => meta.country ?? defaultFoodCountry
+/** What foods.db was built from: of each source the version (null: not used) and how many foods. */
+export type FoodsInfo = { country: string; importedAt: string | null } & Record<RefSource, { version: string | null; rows: number }>
+
+const infos = new WeakMap<FoodsDatabase, FoodsInfo>()
+
+/** What foods.db says of itself (its meta table), read once per opened file. */
+export function foodsInfo(db: FoodsDatabase): FoodsInfo {
+  const known = infos.get(db)
+  if (known) return known
+  const meta = readMeta(db)
+  const source = (name: RefSource) => ({ version: meta[`${name}_version`] ?? null, rows: Number(meta[`${name}_rows`] ?? 0) })
+  const info = {
+    country: meta.country ?? defaultFoodCountry, // files from before the food country was a setting are German
+    importedAt: meta.imported_at ?? null,
+    bls: source('bls'),
+    usda: source('usda'),
+    off: source('off'),
+  }
+  infos.set(db, info)
+  return info
+}
+
+/** The meta entries of a source, as foodsInfo reads them, for who fills a foods.db. */
+export const sourceMeta = (source: RefSource, version: string, rows: number): Record<string, string> => ({
+  [`${source}_version`]: version,
+  [`${source}_rows`]: String(rows),
+})
 
 type Row = Record<string, string | number | null>
 

@@ -7,9 +7,8 @@ import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'no
 import { setPriority } from 'node:os'
 import path from 'node:path'
 import { join } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
 import { countryNameOf, type FoodCountry } from './countries.ts'
-import { countryOfMeta, readMeta } from './database.ts'
+import { foodsInfo, type FoodsInfo } from './database.ts'
 import type { ImportProgress } from './import.ts'
 import { openFoodsStore } from './store.ts'
 import { t } from '../../shared/i18n/index.ts'
@@ -56,7 +55,7 @@ export type ImportChild = {
 export type LaunchImport = (job: ImportJob) => ImportChild
 
 /** The current foods.db, as far as the triggers need it; null when there is none (or it can't be read). */
-export type FoodsDbInfo = { country: string; importedAt: string | null }
+export type FoodsDbInfo = Pick<FoodsInfo, 'country' | 'importedAt'>
 
 const childScript = join(import.meta.dirname, 'import-child.ts')
 
@@ -114,15 +113,9 @@ type LastImport = { trigger: ImportTrigger; country: string; startedAt: string; 
 /** foods.db meta data, read again only when the file changed (the store compares its stat()). */
 function foodsDbInfo(path: string) {
   const store = openFoodsStore(path)
-  const infos = new WeakMap<DatabaseSync, FoodsDbInfo>()
   return () => {
     const db = store.get()
-    if (!db) return null
-    if (!infos.has(db)) {
-      const meta = readMeta(db)
-      infos.set(db, { country: countryOfMeta(meta), importedAt: meta.imported_at ?? null })
-    }
-    return infos.get(db)!
+    return db && foodsInfo(db)
   }
 }
 

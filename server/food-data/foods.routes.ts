@@ -1,6 +1,6 @@
 import type { Express } from 'express'
 import { countryNameOf, foodCountry, type FoodCountry } from './countries.ts'
-import { countryOfMeta, findByBarcode, findById, readMeta, searchFoods, type FoodsDatabase } from './database.ts'
+import { findByBarcode, findById, foodsInfo, searchFoods, type FoodsDatabase } from './database.ts'
 import type { FoodItem, RefSource } from '../../shared/food-data/item.ts'
 import type { FoodImportRunner } from './import-runner.ts'
 import { createOffClient, type LiveError, type OffClient } from './live.ts'
@@ -49,7 +49,6 @@ export function registerFoodRoutes(app: Express, options: Omit<FoodOptions, 'dbP
   const store = options.store ?? { get: () => null }
   const currentCountry = options.country ?? (() => foodCountry())
   const off = options.off ?? createOffClient({ fetch: options.fetch, country: currentCountry })
-  const metas = new WeakMap<FoodsDatabase, Record<string, string>>() // read once per opened file
 
   /**
    * foods.db when it can be used: there, and built for the food country. Else db is null; databaseCountry says
@@ -59,13 +58,12 @@ export function registerFoodRoutes(app: Express, options: Omit<FoodOptions, 'dbP
     const country = await currentCountry()
     const countryInfo = { code: country.code, name: country.name, generic: country.generic ?? null }
     const file = store.get()
-    if (!file) return { db: null, meta: null, databaseMissing: true, country: countryInfo, databaseCountry: null }
-    if (!metas.has(file)) metas.set(file, readMeta(file))
-    const meta = metas.get(file)!
-    const code = countryOfMeta(meta)
+    if (!file) return { db: null, info: null, databaseMissing: true, country: countryInfo, databaseCountry: null }
+    const info = foodsInfo(file)
+    const code = info.country
     return {
       db: code === country.code ? file : null,
-      meta,
+      info,
       databaseMissing: false,
       country: countryInfo,
       databaseCountry: { code, name: countryNameOf(code) },
@@ -149,17 +147,16 @@ export function registerFoodRoutes(app: Express, options: Omit<FoodOptions, 'dbP
    * when the country doesn't use that source). Without a file only the countries.
    */
   async function foodsStatus() {
-    const { meta, databaseMissing, country, databaseCountry } = await foods()
-    if (!meta) return { databaseMissing, country, databaseCountry }
-    const source = (name: string) => ({ version: meta[`${name}_version`] ?? null, rows: Number(meta[`${name}_rows`] ?? 0) })
+    const { info, databaseMissing, country, databaseCountry } = await foods()
+    if (!info) return { databaseMissing, country, databaseCountry }
     return {
       databaseMissing,
       country,
       databaseCountry,
-      importedAt: meta.imported_at ?? null,
-      bls: source('bls'),
-      usda: source('usda'),
-      off: source('off'),
+      importedAt: info.importedAt,
+      bls: info.bls,
+      usda: info.usda,
+      off: info.off,
     }
   }
 
