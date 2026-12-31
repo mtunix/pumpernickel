@@ -4,7 +4,7 @@
 // transaction (replace), so at any moment the browser's file is wholly the old one or wholly the new one.
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm'
 import type { Contents, Preview, Refusal } from '../client/data/backup.ts'
-import { signInEntities } from '../server/auth/entities.ts'
+import { signInEntities, signInKeys } from '../server/auth/entities.ts'
 import { foodCountries } from '../server/food-data/countries.ts'
 import { foodCountryKey } from '../server/food-data/country.ts'
 import type { Orm } from '../server/platform/orm.ts'
@@ -138,7 +138,7 @@ export function replace(sqlite3: Sqlite, live: Database, next: Database, { damag
 function withoutSignIn(db: Database) {
   for (const table of ['idempotency_keys', ...signInEntities.map((entity) => entity.meta.tableName)]) db.exec(`DELETE FROM ${table}`)
   db.exec("UPDATE users SET password_hash = NULL, switch_pin_hash = NULL, role = 'admin', disabled_at = NULL, delete_after = NULL")
-  db.exec("DELETE FROM instance_settings WHERE key IN ('oidc_state_key', 'passkey_flow_key')")
+  for (const key of signInKeys) db.exec({ sql: 'DELETE FROM instance_settings WHERE key = ?', bind: [key] })
   db.exec('VACUUM')
 }
 

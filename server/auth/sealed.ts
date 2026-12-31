@@ -5,13 +5,14 @@
 // kind of flow never opens as another (each kind has its own key as well), and its end, so an old one opens as none.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
-import { getInstanceSetting, insertInstanceSetting, type InstanceKey } from '../settings/index.ts'
+import { getInstanceSetting, insertInstanceSetting } from '../settings/index.ts'
+import type { signInKeys } from './entities.ts'
 
 /** What a sealed value is for: the kind of flow, inside the signed payload. */
 export type Purpose = 'oidc' | 'passkey'
 
-/** The instance's keys of the flow cookies (instance_settings): made once, never shown, logged or exported. */
-export type KeyName = Extract<InstanceKey, 'oidc_state_key' | 'passkey_flow_key'>
+/** The instance's keys of the flow cookies. */
+export type KeyName = (typeof signInKeys)[number]
 
 /** The key name (instance_settings): 32 random bytes made at its first use, the same from then on. */
 export async function instanceKey(em: EntityManager, name: KeyName): Promise<Buffer> {

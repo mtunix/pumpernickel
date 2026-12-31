@@ -6,6 +6,7 @@
 // are never stored, only their SHA-256 (tokens.ts).
 import { defineEntity, p, type InferEntity } from '@mikro-orm/core'
 import { User } from '../platform/users.ts'
+import type { InstanceKey } from '../settings/index.ts'
 
 /**
  * A browser (a device cookie, pn_device): the hash of its token, which browser it said it was, and whose of its
@@ -178,6 +179,12 @@ export const ApiToken = defineEntity({
 
 /** The sign-in tables: the instance's, nobody's data (not owned, not exported). */
 export const signInEntities = [Device, Session, Invite, Identity, Passkey, KnownDevice, ApiToken]
+
+/**
+ * The instance's keys of the sign-in flows' cookies, in instance_settings (sealed.ts): made once, never shown, logged or
+ * exported. A key not listed here can't be used, and those listed stay out of a standalone backup (standalone/backup.ts).
+ */
+export const signInKeys = ['oidc_state_key', 'passkey_flow_key'] as const satisfies readonly InstanceKey[]
 
 export type DeviceRow = InferEntity<typeof Device>
 export type SessionRow = InferEntity<typeof Session>

@@ -219,7 +219,7 @@ test('a file of a server comes without its sign-in', async () => {
     sql: `INSERT INTO api_tokens (id, user_id, name, token_hash, scope, created_at) VALUES ('t', ?, 'Claude', 'token-secret', 'read', '${at}')`,
     bind: [id],
   })
-  db.exec(`INSERT INTO instance_settings (key, value) VALUES ('oidc_state_key', '"key-secret"')`)
+  db.exec(`INSERT INTO instance_settings (key, value) VALUES ('oidc_state_key', '"key-secret"'), ('passkey_flow_key', '"flow-secret"')`)
   const disk = new FakeOpfs()
   const { app, calls, stop } = await startOn(disk)
   expect(await calls.restoreBackup(aRestore(raw()))).toBeNull()
