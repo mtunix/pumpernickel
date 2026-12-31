@@ -363,6 +363,7 @@ test('in German', async () => {
 })
 
 test('the way so far: each session a point on one line up to the goal, and the same as a table, newest first', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${on}T12:00:00`) }) // (the table names the year of another one's dates)
   startTestApi()
   answerSkills(on, middle, { followed: ['front-lever'] })
   render(<SkillsPage skill="front-lever" />)
