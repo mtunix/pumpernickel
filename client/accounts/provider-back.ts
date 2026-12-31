@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { authConfig, type AuthConfig } from './account.ts'
 
 const askAgainMs = 10_000
@@ -15,4 +15,17 @@ export function useProviderBack(config: AuthConfig | null | undefined, setConfig
     const timer = setInterval(() => void authConfig().then((answer) => answer && setConfig(answer)), askAgainMs)
     return () => clearInterval(timer)
   }, [away, setConfig])
+}
+
+/**
+ * How one can sign in here, asked as the part appears (not with ask false) and again while the provider is away
+ * (useProviderBack). Undefined until answered.
+ */
+export function useAuthConfig(ask = true) {
+  const [config, setConfig] = useState<AuthConfig>()
+  useProviderBack(config, setConfig)
+  useEffect(() => {
+    if (ask) void authConfig().then(setConfig)
+  }, [])
+  return config
 }

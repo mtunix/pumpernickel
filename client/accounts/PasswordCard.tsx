@@ -1,17 +1,17 @@
 // More → Account's new password, while password sign-in is on (AccountPage.tsx).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { authConfig, type AuthConfig, meChanged, useMe } from './account.ts'
+import { meChanged, useMe } from './account.ts'
 import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
 import { useT } from '../i18n/index.ts'
 import { Field, NewPasswordFields } from './signin/Frame.tsx'
 import { useBusy } from '../common/use-busy.ts'
 import { ErrorLine } from '../common/ErrorLine.tsx'
-import { useProviderBack } from './provider-back.ts'
+import { useAuthConfig } from './provider-back.ts'
 
 /**
  * Current, new, new again (POST /api/auth/password). The current one may stay empty: with no password yet, or within 15
@@ -21,18 +21,13 @@ import { useProviderBack } from './provider-back.ts'
 export function PasswordCard() {
   const t = useT().account
   const me = useMe()
-  const [config, setConfig] = useState<AuthConfig>()
-  useProviderBack(config, setConfig)
+  const config = useAuthConfig()
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState({ next: '', again: '' })
   const [error, setError] = useState('')
   const proof = useProof({ ownPassword: true }) // a first password is a new way in (the current one: this form's field)
   const [done, setDone] = useState('')
   const [busy, run] = useBusy()
-
-  useEffect(() => {
-    void authConfig().then(setConfig)
-  }, [])
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CircleCheck, Copy } from 'lucide-react'
 import {
   AlertDialog,
@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { authConfig, useMe, type AuthConfig } from './account.ts'
+import { useMe, type AuthConfig } from './account.ts'
 import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
 import { type PageData, usePageData } from '../common/page-data.ts'
@@ -25,7 +25,7 @@ import { ErrorLine } from '../common/ErrorLine.tsx'
 import { Field, Note } from './signin/Frame.tsx'
 import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from '../common/use-busy.ts'
-import { useProviderBack } from './provider-back.ts'
+import { useAuthConfig } from './provider-back.ts'
 
 // More → Users, an admin's (server/auth/people.ts): invite someone, the open invites, the people with their role and
 // state, and what an admin does with an account: make admin or member, a reset link, disable, delete (30 days to
@@ -58,10 +58,9 @@ const date = (iso: string) => formatMomentDate(iso, 'short')
 const wholeLink = (link: string) => new URL(link, window.location.origin).href
 
 export function UsersPage() {
-  const [config, setConfig] = useState<AuthConfig>()
-  useProviderBack(config, setConfig)
   // AUTH=header: the proxy lets people in and AUTH_ADMINS says who is an admin: no invites, roles or reset links here.
   const proxy = useMe()?.auth === 'header'
+  const config = useAuthConfig(!proxy)
   const people = usePageData<Person[]>('/api/admin/users')
   const invites = usePageData<Invite[]>(proxy ? null : '/api/admin/invites')
   const oidcMessage = useOidcMessage(useOidcResult()) // (back from signing in again with the provider: what went wrong)
@@ -71,10 +70,6 @@ export function UsersPage() {
     people.reload()
     invites.reload()
   }
-
-  useEffect(() => {
-    if (!proxy) void authConfig().then(setConfig)
-  }, [])
 
   return (
     <div className="flex flex-col gap-4">

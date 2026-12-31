@@ -1,9 +1,9 @@
 // More → Account's linked logins of the OIDC provider (AccountPage.tsx).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
-import { authConfig, startOidc, type AuthConfig } from './account.ts'
+import { startOidc } from './account.ts'
 import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
 import { formatMoment } from '../common/dates.ts'
@@ -12,7 +12,7 @@ import { useT } from '../i18n/index.ts'
 import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from '../common/use-busy.ts'
 import { ErrorLine } from '../common/ErrorLine.tsx'
-import { useProviderBack } from './provider-back.ts'
+import { useAuthConfig } from './provider-back.ts'
 
 /** A linked login of the OIDC provider, as GET /api/auth/identities answers (server/auth/oidc.ts). */
 type Identity = { id: string; provider: string; email: string | null; createdAt: string; removable: boolean }
@@ -24,18 +24,13 @@ type Identity = { id: string; provider: string; email: string | null; createdAt:
 export function IdentitiesCard() {
   const all = useT().account
   const t = all.identities
-  const [config, setConfig] = useState<AuthConfig>()
-  useProviderBack(config, setConfig)
+  const config = useAuthConfig()
   const proof = useProof()
   const { data: identities, error, readError, clearError, save } = usePageData<Identity[]>('/api/auth/identities')
   const [linkError, setLinkError] = useState('')
   const result = useOidcResult()
   const resultMessage = useOidcMessage(result)
   const [busy, run] = useBusy()
-
-  useEffect(() => {
-    void authConfig().then(setConfig)
-  }, [])
 
   /** As linking or unlinking starts: why the last one failed goes, whichever it was. */
   function start() {

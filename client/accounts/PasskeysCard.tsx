@@ -1,5 +1,5 @@
 // More → Account's passkeys, when they are on (AccountPage.tsx).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CircleCheck } from 'lucide-react'
 import {
   AlertDialog,
@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { addPasskey, authConfig, passkeysHere, type AuthConfig, type PasskeyRow } from './account.ts'
+import { addPasskey, passkeysHere, type PasskeyRow } from './account.ts'
 import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
 import { formatMoment } from '../common/dates.ts'
@@ -25,7 +25,7 @@ import { Field } from './signin/Frame.tsx'
 import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './signin/Passkey.tsx'
 import { useBusy } from '../common/use-busy.ts'
 import { ErrorLine } from '../common/ErrorLine.tsx'
-import { useProviderBack } from './provider-back.ts'
+import { useAuthConfig } from './provider-back.ts'
 
 /**
  * The person's passkeys (for this address: GET /api/auth/passkeys): when added and last used, "synced" when a password
@@ -36,8 +36,7 @@ import { useProviderBack } from './provider-back.ts'
 export function PasskeysCard() {
   const all = useT().account
   const t = all.passkeys.card
-  const [config, setConfig] = useState<AuthConfig>()
-  useProviderBack(config, setConfig)
+  const config = useAuthConfig()
   const { data: rows, error, readError, clearError, save, reload } = usePageData<PasskeyRow[]>('/api/auth/passkeys')
   const [signInError, setSignInError] = useState('') // signing in again with the provider
   const proof = useProof()
@@ -46,10 +45,6 @@ export function PasskeysCard() {
   const [removing, setRemoving] = useState<PasskeyRow>()
   const [outcome, attempt, setOutcome] = usePasskeyOutcome()
   const [busy, run] = useBusy()
-
-  useEffect(() => {
-    void authConfig().then(setConfig)
-  }, [])
 
   /** As each action starts: what the last one came to goes, whichever it was. */
   function start() {
