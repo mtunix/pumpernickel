@@ -13,6 +13,12 @@ export type SupplementSlot = (typeof supplementSlots)[number]
 export const schedules = ['daily', 'optional', 'training', 'weekdays'] as const
 export type Schedule = (typeof schedules)[number]
 
+/** A name up to 60 characters; a dose or an amount taken above 0 and up to 100,000; up to 3 kg of water held. */
+export const supplementLimits = { maxName: 60, maxAmount: 100_000, maxWaterKg: 3 }
+
+/** The water a supplement holds with full stores, in kg. */
+export const isWaterKg = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= supplementLimits.maxWaterKg
+
 /** Less apart than this, two amounts are the same: 0.7 + 0.1 is 0.7999999999999999, and that is a dose of 0.8. */
 const tolerance = 1e-9
 

@@ -8,7 +8,7 @@ import { unitsOf } from '../settings/index.ts'
 import { weightLimits, type UnitSystem } from '../../shared/units.ts'
 import { addDays, isDate, isTime, localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { schedules, supplementSlots, supplementUnits, type Schedule, type SupplementSlot } from '../../shared/supplements.ts'
+import { isWaterKg, schedules, supplementLimits, supplementSlots, supplementUnits, type Schedule, type SupplementSlot } from '../../shared/supplements.ts'
 import { rowId } from '../platform/orm-types.ts'
 import { clearIntake, intakeHistory, supplementDay, takeOverPeriod, takeSupplement } from './intake.ts'
 import { setSlotReminder, slotsOf } from './slots.ts'
@@ -24,6 +24,9 @@ import {
 } from './supplements.ts'
 
 const isSlot = (value: unknown): value is SupplementSlot => supplementSlots.includes(value as SupplementSlot)
+
+/** A dose, or an amount taken. */
+const isAmount = (value: unknown): value is number => typeof value === 'number' && value > 0 && value <= supplementLimits.maxAmount
 
 /** Longest range "Log a period" fills or clears at once. */
 const maxPeriodDays = 400
@@ -42,11 +45,10 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
   const schedule = body.schedule === undefined ? (old?.schedule ?? 'daily') : body.schedule
   const weekdays = body.weekdays === undefined && body.schedule === undefined ? (old?.weekdays ?? null) : body.weekdays
   if (!name) throw new InputError(t().supplements.enterName)
-  if (name.length > 60) throw new InputError(t().supplements.nameTooLong)
-  if (typeof dose !== 'number' || !(dose > 0 && dose <= 100_000)) throw new InputError(t().supplements.dose)
+  if (name.length > supplementLimits.maxName) throw new InputError(t().supplements.nameTooLong)
+  if (!isAmount(dose)) throw new InputError(t().supplements.dose)
   if (typeof unit !== 'string' || !supplementUnits.includes(unit)) throw new InputError(t().supplements.unit(supplementUnits.join(', ')))
-  if (waterKg !== null && (typeof waterKg !== 'number' || !(waterKg >= 0 && waterKg <= 3)))
-    throw new InputError(t().supplements.water(weightLimits(0, 3, units)))
+  if (waterKg !== null && !isWaterKg(waterKg)) throw new InputError(t().supplements.water(weightLimits(0, supplementLimits.maxWaterKg, units)))
   if (waterKg !== null && unit !== 'g') throw new InputError(t().supplements.creatineInGrams)
   if (typeof archived !== 'boolean') throw new InputError('archived must be true or false.')
   if (step !== null && (typeof step !== 'number' || !(step > 0))) throw new InputError(t().supplements.step)
@@ -59,7 +61,7 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
     name,
     dose,
     unit,
-    waterKg: waterKg as number | null,
+    waterKg,
     archived,
     step: step === dose ? null : (step as number | null),
     slot,
@@ -69,7 +71,7 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
 }
 
 function checkAmount(amount: unknown) {
-  if (typeof amount !== 'number' || !(amount > 0 && amount <= 100_000)) throw new InputError(t().supplements.amount)
+  if (!isAmount(amount)) throw new InputError(t().supplements.amount)
   return amount
 }
 

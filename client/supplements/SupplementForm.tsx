@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { api } from '../common/api.ts'
 import { weekdayName } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
-import { schedules, supplementUnits, type Schedule } from '../../shared/supplements.ts'
+import { isWaterKg, schedules, supplementLimits, supplementUnits, type Schedule } from '../../shared/supplements.ts'
 import { isCreatineName, parseNumber, unitText, type Slot } from './supplement-types.ts'
 import { suggestedSlot, timingHints } from './supplement-hints.ts'
 import { formatWeight, inputNumber, shownToKg, useUnits, weightUnit } from '../common/units.ts'
@@ -75,12 +75,7 @@ export function SupplementForm(props: {
   const waterValue = water === waterShown ? (initial.waterKg ?? 1) : shownToKg(parseNumber(water), units) // kg
   const stepValue = step.trim() ? parseNumber(step) : null
   const stepValid = stepValue === null || (stepValue > 0 && (!(doseValue > 0) || stepValue <= doseValue))
-  const valid =
-    name.trim() !== '' &&
-    doseValue > 0 &&
-    stepValid &&
-    (!holdsWater || (waterValue >= 0 && waterValue <= 3)) &&
-    (schedule !== 'weekdays' || weekdays.length > 0)
+  const valid = name.trim() !== '' && doseValue > 0 && stepValid && (!holdsWater || isWaterKg(waterValue)) && (schedule !== 'weekdays' || weekdays.length > 0)
 
   // A new supplement named creatine holds water unless switched off; its time follows the name until picked by hand.
   function changeName(next: string) {
@@ -114,7 +109,7 @@ export function SupplementForm(props: {
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{t.common.name}</span>
-        <Input value={name} onChange={(e) => changeName(e.target.value)} maxLength={60} required />
+        <Input value={name} onChange={(e) => changeName(e.target.value)} maxLength={supplementLimits.maxName} required />
       </label>
       <div className="flex gap-2">
         <label className="flex flex-1 flex-col gap-1 text-sm">
@@ -210,13 +205,7 @@ export function SupplementForm(props: {
         {holdsWater && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">{t.supplements.form.water(weightUnit(units))}</span>
-            <Input
-              inputMode="decimal"
-              className="w-24"
-              value={water}
-              onChange={(e) => setWater(e.target.value)}
-              aria-invalid={!(waterValue >= 0 && waterValue <= 3)}
-            />
+            <Input inputMode="decimal" className="w-24" value={water} onChange={(e) => setWater(e.target.value)} aria-invalid={!isWaterKg(waterValue)} />
             <span className="text-xs text-muted-foreground">
               {t.supplements.form.waterHint(formatWeight(1, units), formatWeight(0.5, units, { unit: false }), formatWeight(2, units))}
             </span>
