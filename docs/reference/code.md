@@ -151,7 +151,8 @@ them (units, language & format, adding a theme, the tests).
   `swaps.ts` (an exercise done instead of a planned one); `asks.ts` (what each day of a range asks for: its exercises in the day's order,
   each with the sets and reps still wanted of it, done, skipped, extra, optional and which one it stands in for), from which the day, the
   week, From training and the check-in lay out their answers;
-  `records.ts` (personal records), `stall.ts` (an exercise's sessions, for whether it is in a stall), `review.ts` (a
+  `records.ts` (personal records), `sessions.ts` (what was logged of exercises before a date: their sets and their sessions, those a
+  holiday keeps apart and the usual ones), `stall.ts` (what else says whether one is in a stall), `review.ts` (a
   week in short, for the check-in), `setting.ts` (an exercise's setting over time and its level-ups), `bands.ts` (the
   bands you own), `gyms.ts` (the gyms you boulder in and their colours), `climbs.ts` (the boulders of a session),
   `skills.ts` (the skills a person follows, and what is read to say how far they are), `skill-step.ts` (`moveStep`:

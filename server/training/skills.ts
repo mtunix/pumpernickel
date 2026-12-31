@@ -24,8 +24,8 @@ import { inTurn } from '../platform/owner.ts'
 import { getSetting, setSetting } from '../settings/index.ts'
 import { Exercise, PlanEntry, SetLog } from './entities.ts'
 import { type Calendar, calendarOf, type Holiday, keptApart, planIdIn, usualPlansIn } from './plan.ts'
-import { recordSetsOf } from './records.ts'
-import { loggingOf, sessionsOf, skippedIn } from './stall.ts'
+import { loggedBefore } from './sessions.ts'
+import { loggingOf } from './stall.ts'
 
 /** The ids of the skills followed, as stored: also those only a newer version knows. */
 async function storedSkills(em: EntityManager): Promise<string[]> {
@@ -68,20 +68,18 @@ async function doneBefore(em: EntityManager, exerciseIds: number[], before: stri
 async function ownExercises(em: EntityManager, libraryIds: string[], before: string, holidays: Holiday[], weights: WeightLog) {
   const exercises = await em.find(Exercise, { libraryId: { $in: libraryIds } }, { orderBy: { id: 'asc' } })
   const ids = exercises.map((exercise) => exercise.id)
-  const setsOf = await recordSetsOf(em, ids, before)
+  const loggedOf = await loggedBefore(em, exercises, before, { holidays, weights })
   const doneOn = await doneBefore(em, ids, before)
-  const skippedOn = await skippedIn(em, ids)
   return (apart: boolean): OwnExercise[] =>
     exercises.map((exercise) => {
       const { id } = exercise
-      const sets = setsOf.get(id)!
-      const isAsked = ({ date }: { date: string }) => keptApart(holidays, date, id) === apart
+      const { sets, sessions } = loggedOf.get(id)!
       return {
         ...judged(exercise),
         archived: exercise.archived === 1,
-        sessions: sessionsOf(sets, loggingOf(exercise), weights, skippedOn(id)).filter(isAsked),
+        sessions: sessions(apart),
         milestones: sets.filter(({ milestoneId }) => milestoneId !== null),
-        doneOn: (doneOn.get(id) ?? []).filter(isAsked).map(({ date }) => date),
+        doneOn: (doneOn.get(id) ?? []).map(({ date }) => date).filter((date) => keptApart(holidays, date, id) === apart),
       }
     })
 }

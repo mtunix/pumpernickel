@@ -7,10 +7,11 @@ import { asksFrom } from './asks.ts'
 import { calendarOf, keptApart } from './plan.ts'
 import { DayNote } from './entities.ts'
 import { bodyKgOn, effortsOn, setDetails } from './log.ts'
-import { recordOf, recordSetsOf } from './records.ts'
+import { recordOf } from './records.ts'
+import { loggedBefore } from './sessions.ts'
 import { settingOn } from './setting.ts'
 import { skillsOn } from './skills.ts'
-import { effortsBefore, loggingOf, othersPlannedIn, sessionsOf, skippedIn } from './stall.ts'
+import { loggingOf, othersPlannedIn } from './stall.ts'
 import { rankingOf } from '../../shared/training/rules.ts'
 import { lighterWeek, stallOf, type DayStall, type StallSession } from '../../shared/training/stall.ts'
 import { bandsOf } from './bands.ts'
@@ -37,10 +38,14 @@ export async function trainingDay(em: EntityManager, date: string) {
   const climbs = await climbsOfDay(em, date)
   const before = await climbedBefore(em, date)
   const bands = await bandsOf(em)
-  const rpeOn = await effortsBefore(em, date)
-  const setsBefore = await recordSetsOf(em, ids, date) // read once: the records, last time and the stalls
+  // Read once: the records, last time and the stalls.
+  const loggedOf = await loggedBefore(
+    em,
+    exercises.map((row) => row.exercise),
+    date,
+    { holidays: calendar.holidays, weights, efforts: true },
+  )
   const othersPlanned = await othersPlannedIn(em, calendar, ids)
-  const skippedOn = await skippedIn(em, ids)
   const skillOf = await skillsOn(
     em,
     date,
@@ -53,14 +58,12 @@ export async function trainingDay(em: EntityManager, date: string) {
   for (const { exercise, entry, sets, reps, optional, setsDone, extra, skipped, insteadOf } of exercises) {
     const { id: exerciseId, name } = exercise
     const logging = loggingOf(exercise)
-    const setsLogged = setsBefore.get(exerciseId)!
-    const best = recordOf(setsLogged, rankingOf(logging, bands)) // the personal record to beat
+    const logged = loggedOf.get(exerciseId)!
+    const best = recordOf(logged.sets, rankingOf(logging, bands)) // the personal record to beat
     // Last time and the stall go by the sessions of the same kind: one kept apart on a holiday (keptApart) goes on from
     // those kept apart, of any holiday; every other one skips them.
     const apart = keptApart(calendar.holidays, date, exerciseId)
-    const sessions = sessionsOf(setsLogged, logging, weights, skippedOn(exerciseId), rpeOn).filter(
-      (s) => keptApart(calendar.holidays, s.date, exerciseId) === apart,
-    )
+    const sessions = logged.sessions(apart)
     const last = sessions.at(-1)
     const others = othersPlanned(exerciseId, reps) // planned with other reps then: a stall says nothing about these
     const stall = last && !others(last.date) ? stallOf(sessions, logging, bands, date) : null

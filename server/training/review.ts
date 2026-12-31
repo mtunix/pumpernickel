@@ -12,9 +12,10 @@ import { type AskedExercise, asksFrom } from './asks.ts'
 import { bandsOf } from './bands.ts'
 import { Exercise, Milestone } from './entities.ts'
 import { trainingWeek } from './week.ts'
-import { calendarOf, keptApart } from './plan.ts'
-import { recordSetsOf, recordSteps } from './records.ts'
-import { loggingOf, sessionsOf, skippedIn, type Logging } from './stall.ts'
+import { calendarOf } from './plan.ts'
+import { recordSteps } from './records.ts'
+import { loggedBefore } from './sessions.ts'
+import { loggingOf, type Logging } from './stall.ts'
 
 /** Weeks before the week whose best sets last week's are held against ("weaker"). */
 const weeksBefore = 4
@@ -49,17 +50,12 @@ export async function trainingReview(em: EntityManager, from: string, to: string
   const bands = await bandsOf(em)
   const weights = await loadWeightLog(em)
   const after = addDays(to, 1)
-  const setsBefore = await recordSetsOf(
-    em,
-    exercises.map((exercise) => exercise.id),
-    after,
-  )
-  const skippedOn = await skippedIn(em, [...ids])
+  const loggedOf = await loggedBefore(em, exercises, after, { holidays: calendar.holidays, weights })
   const review: TrainingReview = { days: { done: done.length, planned: planned.length }, groups, bests: [], stalled: [], weaker: false }
   for (const exercise of exercises) {
     const named = { exerciseId: exercise.id, name: exercise.name }
     const logging = loggingOf(exercise)
-    const sets = setsBefore.get(exercise.id)!
+    const { sets, sessions } = loggedOf.get(exercise.id)!
     const steps = recordSteps(sets, rankingOf(logging, bands))
     const best = steps.at(-1)
     if (best && steps.length > 1 && best.date >= from) {
@@ -67,9 +63,7 @@ export async function trainingReview(em: EntityManager, from: string, to: string
       review.bests.push({ ...named, reps, weightKg, easierReps, timedReps, bands, setting })
     }
     // Sessions kept apart on a holiday are a run of their own, and held against each other only.
-    const sessions = sessionsOf(sets, logging, weights, skippedOn(exercise.id))
-    const isApart = (session: StallSession) => keptApart(calendar.holidays, session.date, exercise.id)
-    const runs = [true, false].map((apart) => sessions.filter((session) => isApart(session) === apart)).filter((run) => (run.at(-1)?.date ?? '') >= from)
+    const runs = [true, false].map(sessions).filter((run) => (run.at(-1)?.date ?? '') >= from)
     // Only what the Training page has a next step for: not "hold" or "~10 min", and nothing the week had no plan for.
     const reps = rows.filter((row) => row.exercise.id === exercise.id).map((row) => row.reps)
     const stalls = runs
