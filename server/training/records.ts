@@ -107,20 +107,18 @@ export function recordSteps(sets: RecordSet[], ranking: Ranking) {
  * Exercises with the newest record first, then by name.
  */
 export async function allRecords(em: EntityManager) {
-  const ids = new Set([
-    ...(await em.find(SetDetail, {})).filter(noted).map((d) => Number(d.setLog[2])),
-    ...(await em.find(Milestone, { exerciseId: { $ne: null } })).filter((m) => noted(m)).map((m) => m.exerciseId!),
-  ])
-  // By id: the order SQLite gave (the IN list, a sorted index); it decides between names that compare equal below.
-  const exercises = await em.find(Exercise, { id: { $in: [...ids] } }, { orderBy: { id: 'asc' } })
+  // By id: the order SQLite gave (a sorted index); it decides between names that compare equal below.
+  const exercises = await em.find(Exercise, {}, { orderBy: { id: 'asc' } })
   const weights = await loadWeightLog(em)
   const bands = await bandsOf(em) // sets with bands rank by them as they are now
   const setsOf = await recordSetsOf(
     em,
     exercises.map(({ id }) => id),
   )
-  const records = exercises.map((exercise) => {
-    const steps = recordSteps(setsOf.get(exercise.id)!, rankingOf(loggingOf(exercise), bands))
+  const records = exercises.flatMap((exercise) => {
+    const sets = setsOf.get(exercise.id)!
+    if (!sets.length) return []
+    const steps = recordSteps(sets, rankingOf(loggingOf(exercise), bands))
     return { exerciseId: exercise.id, name: exercise.name, steps: steps.map((step) => ({ ...step, bodyKg: bodyKgOn(weights, step.date) })) }
   })
   return records.sort((a, b) => b.steps.at(-1)!.date.localeCompare(a.steps.at(-1)!.date) || a.name.localeCompare(b.name))
