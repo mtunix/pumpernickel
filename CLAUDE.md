@@ -38,10 +38,10 @@ Every bug fix and every new behaviour starts with a test that goes **red**:
 1. Write the test for the behaviour you want.
 2. Run it (`npx vitest run <file> -t '<name>'`) and see it fail, for the reason the bug or the missing behaviour gives (not a typo or a missing import).
 3. Make the smallest change that turns it green; run it again.
-4. Run the whole suite (`npm test`), `npm run typecheck`, `npm run lint` and `npm run format:check` before committing
+4. Run `npm run check` before committing: the whole suite, the types, the lint and what else CI's job `check` runs
    (`npm run format` fixes the formatting).
 
-`npm run e2e` is not one of them: run it before committing only when the change could break a journey it walks (a
+`npm run e2e` is not part of it: run it before committing only when the change could break a journey it walks (a
 screen's flow, routing, sign-in, the service worker or offline, the build or the server's start). CI runs it on every
 push.
 

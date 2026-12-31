@@ -20,6 +20,7 @@
     "build:standalone": "vite build --config standalone/vite.config.ts",
     "preview:standalone": "vite preview --config standalone/vite.config.ts",
     "start": "node server/main.ts",
+    "check": "node scripts/check.ts",
     "test": "vitest run",
     "test:related": "node scripts/test-related.ts",
     "e2e": "npm run build && playwright test",

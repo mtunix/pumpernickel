@@ -2,6 +2,7 @@
 
 ```sh
 npm install
+npm run check          # everything CI's job check runs, before a commit (below)
 npm test               # all tests
 npm run test:related   # the tests that reach the files named, or the files changed since dev
 npm run e2e            # the end-to-end happy paths (Playwright; once: npx playwright install chromium)
@@ -29,6 +30,11 @@ files, it does so for the files changed since `dev` (`origin/dev` where there is
 too (`vitest run --changed dev`). A change to `package.json`, the config or a migration, which the ORM loads by its
 path where vitest can't follow it (`forceRerunTriggers` in `vite.config.ts`), runs every test; so does one to a setup
 file. It is for the inner loop; before a commit the whole suite runs (CLAUDE.md, "Tests: red before green").
+
+**Check** (`scripts/check.ts`; `npm run check`): the type check, ESLint, Prettier's check, the licences and
+the migrations side by side, then all tests, as they use every core, with the exercise figures beside them all. It prints a line per step as
+it ends, then the output of the steps that failed only, and exits with 1 if any did. Its steps are those of CI's job
+`check` (`scripts/check.test.ts` compares them).
 
 **Package installs** (`.npmrc`): npm picks no version that has been out for less than 14 days (`min-release-age`; most
 hijacked releases are taken down within days), none from a git repository, and stops at a package with an install script
