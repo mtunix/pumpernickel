@@ -211,7 +211,8 @@ them (units, language & format, adding a theme, the tests).
 - `server/export/` — `export.ts`: what `/api/export.json` holds; its route in `export.routes.ts`.
 - `scripts/` — tools run by Node directly (type-checked with `scripts/tsconfig.json`, the server's settings):
   `check-licenses.ts` (`npm run licenses:check`, see Develop), `migrations.ts` (`npm run migrations`), `icons.ts`
-  (PWA in [Client code](code-client.md)), `test-lock.ts` (test runs take turns), `red-check.ts` (`npm run red-check`, see Develop) with its vitest
+  (PWA in [Client code](code-client.md)), `test-lock.ts` (test runs take turns), `processes.ts` (what it and two others
+  below ask of a process by its pid), `red-check.ts` (`npm run red-check`, see Develop) with its vitest
   reporter `red-check-reporter.ts`, `is-test-code.ts` (which files are test code, for it and the architecture check),
   `orm-spike-measure.ts` (start-up time, memory and request times of checkouts side by side), `screenshots.ts` (`npm run
   screenshots`, see Develop), `dev-instance.ts` and `shot.ts` (a throwaway instance and a look at it, see Develop;

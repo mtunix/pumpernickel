@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { linkSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { commandLine, isThere } from './processes.ts'
 
 type Holder = { pid: number; cwd: string; since: string }
 
@@ -27,20 +28,10 @@ export const testLockPath = join(process.platform === 'win32' ? tmpdir() : '/tmp
 
 /** Whether pid is a vitest run still going. */
 export function vitestRunning(pid: number) {
-  try {
-    process.kill(pid, 0)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EPERM') return false // EPERM: there, another user's
-  }
-  try {
-    // The program run is vitest (node …/.bin/vitest or …/vitest.mjs), not a command that only names it (sh -c "npx vitest").
-    return readFileSync(`/proc/${pid}/cmdline`, 'utf8')
-      .split('\0')
-      .slice(0, 2)
-      .some((arg) => /(^|[\\/])vitest(\.mjs)?$/.test(arg))
-  } catch {
-    return true // no /proc (macOS): the process is there
-  }
+  if (!isThere(pid)) return false
+  // The program run is vitest (node …/.bin/vitest or …/vitest.mjs), not a command that only names it (sh -c "npx vitest").
+  const program = commandLine(pid)?.slice(0, 2)
+  return program?.some((arg) => /(^|[\\/])vitest(\.mjs)?$/.test(arg)) ?? true // no /proc (macOS): the process is there
 }
 
 function read(path: string): { text: string; holder?: Holder } | undefined {

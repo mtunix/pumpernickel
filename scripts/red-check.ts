@@ -9,12 +9,13 @@
 // changed ones count (testShape, changesIn and isChanged say which). The worktree goes in every case, also when the run
 // is stopped; one left by a run that was killed goes at the next run's start.
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import ts from 'typescript'
 import { isTestCode } from './is-test-code.ts'
+import { allPids, commandLine, isThere, processStat } from './processes.ts'
 import type { RedCheckReport } from './red-check-reporter.ts'
 
 export type { RedCheckReport }
@@ -391,7 +392,7 @@ const isTestHelper = (file: string) => !isVitestFile(file) && !file.startsWith('
 /** The temporary worktrees' folder names, and the reason each is locked with: the run's pid. */
 const prefix = 'pumpernickel-red-check-'
 const lockReason = (pid: number) => {
-  const start = startOf(pid)
+  const start = processStat(pid)?.start
   return `red-check pid ${pid}${start ? ` start ${start}` : ''}`
 }
 
@@ -628,35 +629,13 @@ function removeWorktree(root: string, dir: string) {
 }
 
 /**
- * When a process started, in clock ticks after boot: the 22nd field of /proc/<pid>/stat (counted after its name, which
- * is in parentheses and may hold any). With the pid it names one process: a pid may be taken again, not with the same
- * start. None without /proc (macOS).
- */
-function startOf(pid: number) {
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
-    return stat.slice(stat.lastIndexOf(') ') + 2).split(' ')[19]
-  } catch {
-    return undefined
-  }
-}
-
-/**
  * Whether the red check of a lock is still going: on Linux its pid with the start the lock names; for a lock that names
  * none (no /proc when it was made), its pid there and, on Linux, naming red-check.
  */
 function redCheckRunning(pid: number, start: string | undefined) {
-  if (start && existsSync('/proc/self/stat')) return startOf(pid) === start
-  try {
-    process.kill(pid, 0)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EPERM') return false
-  }
-  try {
-    return readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('red-check')
-  } catch {
-    return true // no /proc (macOS): the process is there
-  }
+  if (start && existsSync('/proc/self/stat')) return String(processStat(pid)?.start) === start
+  if (!isThere(pid)) return false
+  return commandLine(pid)?.some((arg) => arg.includes('red-check')) ?? true // no /proc (macOS): the process is there
 }
 
 /**
@@ -670,15 +649,11 @@ function removeLeftWorktrees(root: string, git: (args: string[]) => string, say:
     const [, pid, start] = /^locked red-check pid (\d+)(?: start (\d+))?$/m.exec(entry) ?? []
     if (!path || !pid || !basename(path).startsWith(prefix) || redCheckRunning(Number(pid), start)) continue
     const program = join(path, 'node_modules', 'vitest', 'vitest.mjs')
-    let processes: string[] = []
-    try {
-      processes = readdirSync('/proc').filter((name) => /^\d+$/.test(name))
-    } catch {
-      // no /proc: nothing is stopped
-    }
-    for (const other of processes) {
+    // no /proc: nothing is stopped
+    for (const other of allPids() ?? []) {
+      if (commandLine(other)?.[1] !== program) continue
       try {
-        if (readFileSync(`/proc/${other}/cmdline`, 'utf8').split('\0')[1] === program) process.kill(Number(other), 'SIGTERM')
+        process.kill(other, 'SIGTERM')
       } catch {
         // gone meanwhile, or not ours
       }

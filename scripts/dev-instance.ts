@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
 import { demoPerson, demoTimezone } from './demo-data.ts'
+import { allPids, isThere, processStat } from './processes.ts'
 
 const root = join(import.meta.dirname, '..')
 const guard = pathToFileURL(join(import.meta.dirname, 'instance-guard.ts')).href
@@ -80,8 +81,8 @@ export async function freePort() {
 }
 
 /**
- * A process in a record: its pid, and when it started (the 22nd field of /proc/<pid>/stat: clock ticks since boot;
- * none without /proc), so that a later process given the same pid is not taken for it.
+ * A process in a record: its pid, and when it started (processStat's; none without /proc), so that a later process
+ * given the same pid is not taken for it.
  */
 type Recorded = { pid: number; start?: number }
 /**
@@ -90,36 +91,15 @@ type Recorded = { pid: number; start?: number }
  */
 type InstanceRecord = { script: Recorded; server?: Recorded; build?: Recorded; keep: boolean }
 
-/** The state (Z: a zombie, ended but not yet collected), process group and start time of process pid; none without /proc or once gone. */
-function procStat(pid: number) {
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
-    const fields = stat.slice(stat.lastIndexOf(') ') + 2).split(' ') // from the 3rd: past the name, which may hold spaces
-    return { state: fields[0], group: Number(fields[2]), start: Number(fields[19]) }
-  } catch {
-    return undefined
-  }
-}
-
 /** process as a record holds it: with when it started. */
 function recorded(pid: number): Recorded {
-  return { pid, start: procStat(pid)?.start }
-}
-
-/** Whether a signal reaches target (a pid; a process group's id, negated): EPERM, it is there, another user's. */
-function reaches(target: number) {
-  try {
-    process.kill(target, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
-  }
+  return { pid, start: processStat(pid)?.start }
 }
 
 /** Whether the process recorded runs: its pid, not a zombie, and (recorded with one) the same start time. */
 function alive({ pid, start }: Recorded) {
-  if (!reaches(pid)) return false
-  const stat = procStat(pid)
+  if (!isThere(pid)) return false
+  const stat = processStat(pid)
   if (!stat) return true // no /proc (macOS), or it ended just now: taken as running, so its folder stays
   return stat.state !== 'Z' && (start === undefined || stat.start === start)
 }
@@ -130,17 +110,13 @@ function alive({ pid, start }: Recorded) {
  * that one has another start time.
  */
 function groupAlive({ pid, start }: Recorded) {
-  if (!reaches(-pid)) return false
-  const leader = procStat(pid)
+  if (!isThere(-pid)) return false
+  const leader = processStat(pid)
   if (leader && start !== undefined && leader.start !== start) return false
-  let pids: string[]
-  try {
-    pids = readdirSync('/proc').filter((name) => /^\d+$/.test(name))
-  } catch {
-    return true // no /proc (macOS)
-  }
-  return pids.some((name) => {
-    const stat = procStat(Number(name))
+  const pids = allPids()
+  if (!pids) return true // no /proc (macOS)
+  return pids.some((other) => {
+    const stat = processStat(other)
     return stat !== undefined && stat.group === pid && stat.state !== 'Z'
   })
 }
