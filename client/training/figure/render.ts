@@ -39,7 +39,7 @@ void main(){
  if(mode==3){if(I.y>.5||(pick>.5?ceil(I.x/2.)!=pick:H<.5||H>1.5)||uv.y<T.x||uv.y>1.-T.y)discard;o=vec4(cHit*(.75+.35*abs(dot(normalize(N),cam))),1.)*.5;return;}
  vec3 n=normalize(N);float fc=dot(n,cam);n=normalize(n*(fc<-.6?-1.:1.)+cam*(fc<0.&&fc>=-.6?.02-fc:0.));vec3 b=n;vec3 c=cBody;float spec=.05,gl=18.,cav=1.,kind=I.y,rel=0.;
  if(kind<.5){                                                        // muscle: fibres along it, tendon where it ends
-  float x=uv.x*I.z+I.w*abs(uv.x*2.-1.)*0.+I.w*uv.y*.5*(uv.x<.25||uv.x>.75?1.:-1.),wx=fwidth(uv.x*I.z)+abs(I.w)*fwidth(uv.y)*.5,fine=1.-smoothstep(.35,.9,wx),big=1.-smoothstep(.35,.9,wx/3.5);
+  float x=uv.x*I.z+I.w*uv.y*.5*(uv.x<.25||uv.x>.75?1.:-1.),wx=fwidth(uv.x*I.z)+abs(I.w)*fwidth(uv.y)*.5,fine=1.-smoothstep(.35,.9,wx),big=1.-smoothstep(.35,.9,wx/3.5);
   float st=strand(x+.25*sin(uv.y*9.+hash(I.x)*6.)),bu=strand(x/3.5+hash(I.x)*9.+.12*sin(uv.y*7.));
   float jag=(hash(floor(x))-.5)*.07+(hash(floor(x/3.5)+3.)-.5)*.08,v=uv.y+jag*(T.x<.99?1.:0.);
   float ten=T.x>.99?1.:max(1.-smoothstep(T.x-.035,T.x+.035,v),smoothstep(1.-T.y-.035,1.-T.y+.035,v));

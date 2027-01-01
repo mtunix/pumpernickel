@@ -1,10 +1,8 @@
 import { anchor, band, bench, box, cableStation, disc, dumbbell, kettlebell, level, line, rod } from '../gear.ts'
-import { ankleUp, hang, onBall, plant, within, wristUp } from '../stance.ts'
+import { ankleUp, feetFlat, hang, onBall, plant, within, wristUp } from '../stance.ts'
 import type { Foot, Gear, Move, Pose, Side, Skeleton } from '../types.ts'
 import { shoeOf, size } from '../skeleton.ts'
 import { type V, X, Y, Z, add, at, clamp, cos, cross, dot, front, lean, len, mix, mul, norm, reject, sin, smooth, spin, sub, sum, table } from '../vec.ts'
-
-const feetFlat = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' } as const
 
 /** 0 → 1 → 0 while u goes 0…1, staying at 1 a moment in between; 0 outside. */
 const outAndBack = (u: number, hold = 0.16) => smooth(u / (0.5 - hold / 2)) * smooth((1 - u) / (0.5 - hold / 2))

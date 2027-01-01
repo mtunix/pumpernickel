@@ -1,7 +1,7 @@
 // The figure's skeleton: a frame per bone, from a pose (types.ts). Limb frames: X their front, Y from the near joint to
 // the far one, Z outwards.
 import { type Axes, type Bone, type BoneName, type Foot, type PerSide, type Pose, type Side, type Skeleton, sides } from './types.ts'
-import { D, type V, X, Y, add, at, clamp, cos, cross, dot, front, lean, len, mix, mul, norm, reach, reject, sin, smooth, spin, sub, sum } from './vec.ts'
+import { D, type V, X, Y, add, clamp, cos, cross, dot, front, lean, len, mix, mul, norm, reach, reject, sin, smooth, spin, sub, sum } from './vec.ts'
 
 export const size = { thigh: 0.43, shin: 0.43, arm: 0.3, fore: 0.25, palm: 0.075, hip: 0.088, shoulder: 0.172 }
 
@@ -75,7 +75,7 @@ export function solve(pose: Pose): Skeleton {
   F.D = { o: sum(k.neck, mul(skull.u, 0.112), mul(skull.f, o.nod ?? 0.022)), X: skull.f, Y: skull.u, Z: skull.r }
 
   for (const s of sides) arm(k, s, chest, base(s))
-  for (const s of sides) leg(k, s, turn)
+  for (const s of sides) leg(k, s)
   k.gear = o.gear(k)
   return k
 }
@@ -196,7 +196,7 @@ function arm(k: Skeleton, s: Side, chest: { u: V; f: V; r: V }, base: V) {
   k.hold[s] = { c: held, axis: across, palm: face, point: Yw }
 }
 
-function leg(k: Skeleton, s: Side, turn: number) {
+function leg(k: Skeleton, s: Side) {
   const { o, F } = k
   const pelvis = k.spine(0)
   const hip = add(o.pel, mul(k.R([0, 0, 1]), s * size.hip))
@@ -239,7 +239,6 @@ function leg(k: Skeleton, s: Side, turn: number) {
   const Xa = norm(sub(shoe.ball, shoe.heel))
   const Ya = norm(reject(shoe.heel, Xa))
   F[`A${s}`] = { o: chain.end, X: Xa, Y: Ya, Z: mul(cross(Ya, Xa), s) }
-  void turn
 }
 
 /** Ball, toes and heel from the ankle, for a foot pointing `ahead` with its sole towards `down`; its toes bent up by `curl`. */
@@ -337,4 +336,3 @@ export function clearBall(p: V, c: V, r: number): V {
   const l = len(sub(p, c))
   return l < r && l > 1e-4 ? add(c, mul(sub(p, c), r / l)) : p
 }
-export const between = at

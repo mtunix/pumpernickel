@@ -1,5 +1,5 @@
 import { arc, band, barbell, box, disc, dumbbell, line, rod, step, wall, weightStack } from '../gear.ts'
-import { onBall, plant } from '../stance.ts'
+import { feetFlat, onBall, plant } from '../stance.ts'
 import type { Axes, Gear, Move, Pose, Side, Skeleton } from '../types.ts'
 import { type V, Y, Z, add, clamp, cos, dot, front, lean, mix, mul, norm, sin, sub, sum, table } from '../vec.ts'
 
@@ -8,7 +8,6 @@ const wide = (out = 16, z = 0.16): Pick<Pose, 'foot' | 'knee'> => ({
   foot: (s) => plant(s, [0, 0, s * z], { out }),
   knee: (s) => [1, 0.2, s * 0.34],
 })
-const feetFlat: Move['touch'] = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' }
 
 /** On the right leg, the left one stretched out ahead and `raised` degrees up from hanging, the arms ahead for balance. */
 function oneLegged(hips: V, raised: number): Pick<Pose, 'pel' | 'grip' | 'palm' | 'arm' | 'elbow' | 'foot' | 'knee'> {

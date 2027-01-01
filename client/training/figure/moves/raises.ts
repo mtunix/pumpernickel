@@ -1,9 +1,8 @@
 import { anchor, arc, band, barbell, box, cableStation, disc, dumbbell, handle, line, rod, rope, weightStack } from '../gear.ts'
-import { plant } from '../stance.ts'
+import { feetFlat, plant } from '../stance.ts'
 import type { Gear, Move, Side, Skeleton } from '../types.ts'
 import { type V, X, Y, Z, add, at, cos, cross, len, mix, mul, norm, sin, smooth, sub } from '../vec.ts'
 
-const feetFlat: Move['touch'] = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' }
 /** Feet as wide as the hips, the knees just soft. */
 const stand = (z = 0.12, out = 9) => ({
   foot: (s: Side) => plant(s, [0, 0, s * z], { out }),

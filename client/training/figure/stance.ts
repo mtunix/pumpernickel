@@ -7,6 +7,9 @@ import { type V, X, Y, add, cos, cross, dot, len, mul, norm, reject, sin, sub, s
 export const ankleUp = 0.073
 export const wristUp = 0.022
 
+/** Both feet flat on the floor, as a movement's `touch` says it. */
+export const feetFlat = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' } as const
+
 type Plant = {
   /** The toes turned out by so many degrees. */
   out?: number

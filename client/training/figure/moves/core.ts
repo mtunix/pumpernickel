@@ -1,6 +1,6 @@
 import { cableStation, dumbbell, dumbbellSize, pullUpBar, rope, step } from '../gear.ts'
 import { place, shoeOf } from '../skeleton.ts'
-import { plant, wristUp } from '../stance.ts'
+import { feetFlat, plant, wristUp } from '../stance.ts'
 import { type Pose, type Move, type Side, type Skeleton, sides } from '../types.ts'
 import { type V, X, Z, add, clamp, cos, cross, front, lean, mix, mul, norm, reject, sin, smooth, sub, sum, table } from '../vec.ts'
 
@@ -35,8 +35,6 @@ function atTemples(headLean: number, ahead: number): Pick<Pose, 'grip' | 'palm' 
 
 /** On the back with the lower back pressed to the floor, as it should be in all of these: the pelvis tipped back a little. */
 const pressed = { pel: [0, 0.1435, 0] as V, p: -101, bend: 16, head: -92, nod: -0.02 }
-
-const feetFlat = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' } as const
 
 /**
  * The way of a sit-up: the shoulders come first, then the back piece by piece, at last the hips roll up on the seat. The

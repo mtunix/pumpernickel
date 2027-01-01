@@ -1,13 +1,12 @@
 // Bridges: the front to the ceiling, the feet ahead (+x) and the hands behind the head, from a straight line to a full arch.
 import { box, wall } from '../gear.ts'
-import { plant, within, wristUp } from '../stance.ts'
+import { feetFlat, plant, within, wristUp } from '../stance.ts'
 import type { Gear, Move, Pose, Side, Skeleton } from '../types.ts'
 import { type V, Y, add, at, cos, front, lean, len, mix, mul, norm, sin, smooth, sub, sum, table } from '../vec.ts'
 
 const down = mul(Y, -1)
 const deltoids = ['Deltoid, front', 'Deltoid, side']
 const back = 'Erector spinae'
-const feetFlat: Move['touch'] = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' }
 
 /** Both feet flat, shoulder width, the ankles over x = 0. */
 const standing: Pick<Pose, 'foot' | 'knee'> = {

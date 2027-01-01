@@ -1,13 +1,12 @@
 import { band, barbell, bench as flatBench, box, disc, dumbbell, line, ring, rod, table, tilted, weightStack } from '../gear.ts'
 import { shoeOf } from '../skeleton.ts'
-import { hang, plant } from '../stance.ts'
+import { feetFlat, hang, plant } from '../stance.ts'
 import { type Gear, type Move, type Pose, type Side, sides } from '../types.ts'
 import { type V, X, Y, Z, add, at, cos, front, lean, len, mix, mul, norm, sin, smooth, sub, sum } from '../vec.ts'
 
 // What a row works: the back between and under the shoulder blades, with the elbow's benders helping.
 const back = ['lats', 'Rhomboids', 'Trapezius, middle part', 'Trapezius, lower part']
 const benders = ['Biceps, long head', 'Biceps, short head', 'Brachialis']
-const feetFlat = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' } as const
 
 /** The shoulder blades: a little apart with the arms long, together at the end. */
 export const together = (t: number) => mix(5, -17, smooth(t))

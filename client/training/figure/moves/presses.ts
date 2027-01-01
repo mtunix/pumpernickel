@@ -1,9 +1,8 @@
 import { adjustableBench, arc, band, barbell, box, disc, dumbbell, line, rod, step, weightStack } from '../gear.ts'
-import { plant, wristUp } from '../stance.ts'
+import { feetFlat, plant, wristUp } from '../stance.ts'
 import type { Gear, Move, Pose, Side, Skeleton } from '../types.ts'
 import { type V, Z, add, cos, front, lean, mix, mul, norm, sin, smooth, sum } from '../vec.ts'
 
-const feetFlat: Move['touch'] = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' }
 const onHands: Move['touch'] = { 'hand L': 'floor', 'hand R': 'floor' }
 
 const dumbbells = (k: Skeleton): Gear[] => ([-1, 1] as const).flatMap((s, i) => dumbbell(k.hands[i], k.hold[s].axis))

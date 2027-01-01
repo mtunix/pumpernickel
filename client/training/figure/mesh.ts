@@ -276,10 +276,10 @@ function trunk(k: Skeleton, M: Mesher) {
   )
 }
 
-/** What lies under the muscles of a side: shoulder, arm and leg; the collarbone and the shoulder blade's ridge. */
 /** What fills the hip, in its frame G; the buttock muscles go round it. */
 const hipBall: [number, number, number] = [-0.036, 0.004, -0.008]
 
+/** What lies under the muscles of a side: shoulder, arm and leg; the collarbone and the shoulder blade's ridge. */
 function limbs(k: Skeleton, M: Mesher, s: Side) {
   type Knob = [...Spot, number, number?]
   const front = (f: Spot[0]) => k.F[(f === 'B' ? `S${s}` : `${f}${s}`) as BoneName].X

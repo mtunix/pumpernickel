@@ -1,6 +1,6 @@
 import { anchor, band, bench, box, cableBar, cableStation, disc, dumbbell, line, pullUpBar, rod, step, tilted, weightStack } from '../gear.ts'
 import { girth, shoeOf, solve } from '../skeleton.ts'
-import { plant } from '../stance.ts'
+import { feetFlat, plant } from '../stance.ts'
 import { type Foot, type Gear, type Move, type Pose, type Side, type Skeleton, sides } from '../types.ts'
 import { type V, X, Y, Z, add, at, clamp, cos, cross, front, len, mix, mul, sin, smooth, sub, sum } from '../vec.ts'
 
@@ -181,8 +181,6 @@ function armsDown(t: number): Omit<Pose, 'gear'> {
     knee: (s) => [1, 0.1, s * 0.1],
   }
 }
-
-const feetFlat = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' } as const
 
 export const pulls: Record<string, Move> = {
   'lat-pulldown': {

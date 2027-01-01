@@ -346,7 +346,7 @@ export function band(
   slack: number,
   { across = Y, w = 0.02, part = 'band', joins = [] as string[] }: { across?: V; w?: number; part?: string; joins?: string[] } = {},
 ): Gear {
-  const length = points.slice(1).reduce((l, p, i) => l + len(sub(p, points[i])), 0)
+  const length = lengthOf(points)
   return { kind: 'band', part, points, ...rubber(length, slack, w), slack, across, mat: 'band', joins: ['anchor', 'handle', ...joins] }
 }
 /** What a band is fixed to: a ring at c on a slim post that is bolted to the floor. */

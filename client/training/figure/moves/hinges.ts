@@ -1,10 +1,8 @@
 import { band, barbell, bench, box, disc, dumbbell, kettlebell, rod } from '../gear.ts'
-import { ankleUp, hang, hipsOver, plant, wristUp } from '../stance.ts'
+import { ankleUp, feetFlat, hang, hipsOver, plant, wristUp } from '../stance.ts'
 import { size } from '../skeleton.ts'
 import { type Foot, type Gear, type Move, type Side, sides } from '../types.ts'
 import { type V, X, Z, add, cos, front, lean, mix, mul, norm, reach, sin, smooth, spin, sub, sum, table } from '../vec.ts'
-
-const feetFlat = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' } as const
 
 /** Where the hips of someone standing are: the shin leaning ahead by so many degrees, the knee bent by so many. */
 const standing = (shin: number, knee: number): V => hipsOver([0, ankleUp, 0], shin, knee)
