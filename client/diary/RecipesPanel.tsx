@@ -1,19 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Archive, ArchiveRestore, ChevronLeft, CircleAlert, Plus, Star, Trash2, X } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Plus, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
-import { api } from '../common/api.ts'
 import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
-import { useBusy } from '../common/use-busy.ts'
 import { NutrientPreview } from './AmountStep.tsx'
 import type { FoodNutrients, Recipe } from './diary-types.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
 import { useT } from '../i18n/index.ts'
-import { amountOf, amountProblem, draftOf, draftTotals, itemBody, ItemPicker, ItemRow, type ItemDraft } from './ItemRows.tsx'
+import { amountOf, draftTotals, itemBody, type ItemDraft } from './ItemRows.tsx'
+import { ItemsEditor } from './ItemsEditor.tsx'
 import { foodAmountUnit, formatFoodAmount, formatKcal, formatNumber, inputNumber, parseNumber, type UnitSystem, useUnits } from '../common/units.ts'
 
 /** "500" → 500, "" → null (not given), anything else → NaN. */
@@ -97,108 +94,55 @@ export function RecipesPanel(props: { openId?: number }) {
   )
 }
 
-/** Name, ingredients with amounts, cooked weight and portions (both optional), with the result per 100 g and per portion. */
+/** A recipe's editor: its ingredients, the cooked weight and portions (both optional), with the result per 100 g and per portion. */
 function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
   const { recipe } = props
   const t = useT()
   const units = useUnits()
   const weightUnit = foodAmountUnit('g', units) // a recipe is weighed in g (or oz)
-  const [name, setName] = useState(recipe?.name ?? '')
-  const [drafts, setDrafts] = useState(() => recipe?.ingredients.map((item) => draftOf(item)) ?? [])
   const cookedShown = recipe?.cookedWeight ? inputNumber(recipe.cookedWeight / weightUnit.per, weightUnit.per === 1 ? 1 : 2) : ''
   const [cooked, setCooked] = useState(cookedShown)
   const [servings, setServings] = useState(recipe?.servings ? inputNumber(recipe.servings, 2) : '')
-  const [favourite, setFavourite] = useState(recipe?.favourite ?? false)
-  const [picking, setPicking] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, run] = useBusy()
 
   const cookedTyped = optionalNumber(cooked)
   // g, also when typed in oz; left as shown it keeps the stored weight (no drift from rounding to 0.01 oz)
   const cookedWeight = cookedTyped === null ? null : cooked === cookedShown && recipe?.cookedWeight ? recipe.cookedWeight : cookedTyped * weightUnit.per
   const servingCount = optionalNumber(servings)
-  const preview = recipePreview(drafts, cookedWeight && cookedWeight > 0 ? cookedWeight : null, servingCount && servingCount > 0 ? servingCount : null)
-
-  async function send(request: Promise<unknown>) {
-    try {
-      await request
-      props.onDone()
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    const problem = amountProblem(drafts, t.foods.recipes.enterEveryAmount)
-    if (problem) return setError(problem)
-    if (Number.isNaN(cookedWeight) || Number.isNaN(servingCount)) return setError(t.foods.recipes.numbersOrEmpty)
-    const body = { name, cookedWeight, servings: servingCount, favourite, ingredients: drafts.map(itemBody) }
-    void run(() => send(recipe ? api.put(`/api/recipes/${recipe.foodId}`, body) : api.post('/api/recipes', body)))
-  }
-
-  if (picking)
-    return (
-      <ItemPicker
-        title={t.foods.recipes.addIngredient}
-        check={(food) => (food.source === 'recipe' ? t.foods.recipes.noRecipeInRecipe : null)}
-        onCancel={() => setPicking(false)}
-        onAdd={(draft) => (setDrafts([...drafts, draft]), setPicking(false))}
-      />
-    )
 
   return (
-    <div className="flex flex-col gap-4">
-      <Button variant="ghost" className="self-start" onClick={props.onDone}>
-        <ChevronLeft /> {t.foods.recipes.allRecipes}
-      </Button>
-      {error && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-base font-semibold">{recipe ? recipe.name : t.foods.recipes.newRecipe}</h2>
-          {recipe && recipe.uses > 0 && <p className="text-sm text-muted-foreground">{t.foods.recipes.loggedKeep}</p>}
-        </CardHeader>
-        <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={submit} aria-label={t.foods.recipes.form}>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">{t.common.name}</span>
-              <Input value={name} onChange={(e) => setName(e.target.value)} required />
-            </label>
-
-            <section aria-label={t.foods.recipes.ingredients} className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium">{t.foods.recipes.ingredientsRaw}</h3>
-              {drafts.length > 0 && (
-                <ul className="flex flex-col divide-y rounded-lg border px-3">
-                  {drafts.map((draft) => (
-                    <ItemRow
-                      key={draft.key}
-                      draft={draft}
-                      onChange={(changed) => setDrafts(drafts.map((d) => (d.key === changed.key ? changed : d)))}
-                      trailing={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={t.foods.recipes.remove(draft.food.name)}
-                          onClick={() => setDrafts(drafts.filter((d) => d !== draft))}
-                        >
-                          <X />
-                        </Button>
-                      }
-                    />
-                  ))}
-                </ul>
-              )}
-              <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setPicking(true)}>
-                <Plus /> {t.foods.recipes.addIngredient}
-              </Button>
-            </section>
-
+    <ItemsEditor
+      saved={
+        recipe && {
+          ...recipe,
+          items: recipe.ingredients,
+          url: `/api/recipes/${recipe.foodId}`,
+          deleteUrl: recipe.uses === 0 && recipe.usedIn === 0 ? `/api/your-foods/${recipe.foodId}` : undefined,
+        }
+      }
+      url="/api/recipes"
+      texts={{
+        new: t.foods.recipes.newRecipe,
+        all: t.foods.recipes.allRecipes,
+        form: t.foods.recipes.form,
+        items: t.foods.recipes.ingredients,
+        itemsTitle: t.foods.recipes.ingredientsRaw,
+        add: t.foods.recipes.addIngredient,
+        enterEveryAmount: t.foods.recipes.enterEveryAmount,
+        create: t.foods.recipes.create,
+      }}
+      note={recipe && recipe.uses > 0 ? t.foods.recipes.loggedKeep : undefined}
+      check={(food) => (food.source === 'recipe' ? t.foods.recipes.noRecipeInRecipe : null)}
+      body={(drafts) =>
+        Number.isNaN(cookedWeight) || Number.isNaN(servingCount)
+          ? t.foods.recipes.numbersOrEmpty
+          : { cookedWeight, servings: servingCount, ingredients: drafts.map(itemBody) }
+      }
+      onDone={props.onDone}
+    >
+      {(drafts) => {
+        const preview = recipePreview(drafts, cookedWeight && cookedWeight > 0 ? cookedWeight : null, servingCount && servingCount > 0 ? servingCount : null)
+        return (
+          <>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">{t.foods.recipes.cookedWeight(weightUnit.label)}</span>
@@ -230,47 +174,9 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                 )}
               </div>
             )}
-
-            <label className="flex items-center justify-between gap-3 text-sm font-medium">
-              {t.foods.favourite}
-              <Switch checked={favourite} onCheckedChange={setFavourite} aria-label={t.foods.favourite} />
-            </label>
-
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!drafts.length || busy}>
-                {recipe ? t.common.save : t.foods.recipes.create}
-              </Button>
-              {recipe && !recipe.archived && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-11"
-                  onClick={() => send(api.put(`/api/recipes/${recipe.foodId}`, { archived: true }))}
-                >
-                  <Archive /> {t.common.archive}
-                </Button>
-              )}
-              {recipe?.archived && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-11"
-                  onClick={() => send(api.put(`/api/recipes/${recipe.foodId}`, { archived: false }))}
-                >
-                  <ArchiveRestore /> {t.foods.restore}
-                </Button>
-              )}
-              {recipe && recipe.uses === 0 && recipe.usedIn === 0 && (
-                <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => send(api.delete(`/api/your-foods/${recipe.foodId}`))}>
-                  <Trash2 /> {t.common.delete}
-                </Button>
-              )}
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+          </>
+        )
+      }}
+    </ItemsEditor>
   )
 }

@@ -1,19 +1,15 @@
 import { useState } from 'react'
-import { Archive, ArchiveRestore, ChevronLeft, CircleAlert, Plus, Star, Trash2, X } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Plus, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
-import { api } from '../common/api.ts'
+import { Card } from '@/components/ui/card'
 import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
-import { useBusy } from '../common/use-busy.ts'
 import { NutrientPreview } from './AmountStep.tsx'
 import type { Combo } from './diary-types.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
 import { useT } from '../i18n/index.ts'
-import { amountProblem, draftOf, draftTotals, itemBody, ItemPicker, ItemRow } from './ItemRows.tsx'
+import { draftTotals, itemBody } from './ItemRows.tsx'
+import { ItemsEditor } from './ItemsEditor.tsx'
 import { formatKcal } from '../common/units.ts'
 
 /** More → Foods → Combos: the list (active / archived) and the editor. A meal on Today can be saved as a combo too. */
@@ -60,122 +56,28 @@ export function CombosPanel() {
   )
 }
 
-/** Name, foods with amounts (changeable again when logging), favourite. */
+/** A combo's editor: its foods (their amounts can be changed again when logging) and their total. */
 function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
   const { combo } = props
   const t = useT()
-  const [name, setName] = useState(combo?.name ?? '')
-  const [drafts, setDrafts] = useState(() => combo?.items.map((item) => draftOf(item)) ?? [])
-  const [favourite, setFavourite] = useState(combo?.favourite ?? false)
-  const [picking, setPicking] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, run] = useBusy()
-
-  async function send(request: Promise<unknown>) {
-    try {
-      await request
-      props.onDone()
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    const problem = amountProblem(drafts, t.foods.combos.enterEveryAmount)
-    if (problem) return setError(problem)
-    const body = { name, favourite, items: drafts.map(itemBody) }
-    void run(() => send(combo ? api.put(`/api/combos/${combo.id}`, body) : api.post('/api/combos', body)))
-  }
-
-  if (picking)
-    return (
-      <ItemPicker title={t.foods.combos.addFood} onCancel={() => setPicking(false)} onAdd={(draft) => (setDrafts([...drafts, draft]), setPicking(false))} />
-    )
-
   return (
-    <div className="flex flex-col gap-4">
-      <Button variant="ghost" className="self-start" onClick={props.onDone}>
-        <ChevronLeft /> {t.foods.combos.allCombos}
-      </Button>
-      {error && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-base font-semibold">{combo ? combo.name : t.foods.combos.newCombo}</h2>
-        </CardHeader>
-        <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={submit} aria-label={t.foods.combos.form}>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">{t.common.name}</span>
-              <Input value={name} onChange={(e) => setName(e.target.value)} required />
-            </label>
-            <section aria-label={t.foods.combos.foods} className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium">{t.foods.combos.foods}</h3>
-              {drafts.length > 0 && (
-                <ul className="flex flex-col divide-y rounded-lg border px-3">
-                  {drafts.map((draft) => (
-                    <ItemRow
-                      key={draft.key}
-                      draft={draft}
-                      onChange={(changed) => setDrafts(drafts.map((d) => (d.key === changed.key ? changed : d)))}
-                      trailing={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={t.foods.recipes.remove(draft.food.name)}
-                          onClick={() => setDrafts(drafts.filter((d) => d !== draft))}
-                        >
-                          <X />
-                        </Button>
-                      }
-                    />
-                  ))}
-                </ul>
-              )}
-              <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setPicking(true)}>
-                <Plus /> {t.foods.combos.addFood}
-              </Button>
-            </section>
-            {drafts.length > 0 && <NutrientPreview nutrients={draftTotals(drafts)} label={t.foods.combos.total} />}
-            <label className="flex items-center justify-between gap-3 text-sm font-medium">
-              {t.foods.favourite}
-              <Switch checked={favourite} onCheckedChange={setFavourite} aria-label={t.foods.favourite} />
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!drafts.length || busy}>
-                {combo ? t.common.save : t.foods.combos.create}
-              </Button>
-              {combo && !combo.archived && (
-                <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => send(api.put(`/api/combos/${combo.id}`, { archived: true }))}>
-                  <Archive /> {t.common.archive}
-                </Button>
-              )}
-              {combo?.archived && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-11"
-                  onClick={() => send(api.put(`/api/combos/${combo.id}`, { archived: false }))}
-                >
-                  <ArchiveRestore /> {t.foods.restore}
-                </Button>
-              )}
-              {combo && (
-                <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => send(api.delete(`/api/combos/${combo.id}`))}>
-                  <Trash2 /> {t.common.delete}
-                </Button>
-              )}
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+    <ItemsEditor
+      saved={combo && { ...combo, url: `/api/combos/${combo.id}`, deleteUrl: `/api/combos/${combo.id}` }}
+      url="/api/combos"
+      texts={{
+        new: t.foods.combos.newCombo,
+        all: t.foods.combos.allCombos,
+        form: t.foods.combos.form,
+        items: t.foods.combos.foods,
+        itemsTitle: t.foods.combos.foods,
+        add: t.foods.combos.addFood,
+        enterEveryAmount: t.foods.combos.enterEveryAmount,
+        create: t.foods.combos.create,
+      }}
+      body={(drafts) => ({ items: drafts.map(itemBody) })}
+      onDone={props.onDone}
+    >
+      {(drafts) => drafts.length > 0 && <NutrientPreview nutrients={draftTotals(drafts)} label={t.foods.combos.total} />}
+    </ItemsEditor>
   )
 }

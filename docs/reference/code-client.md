@@ -92,8 +92,9 @@
 - `client/diary/` — `DiaryMeals` (meals on Today; `meal-at.ts`: the meal of the hour) with `EditEntrySheet` and `SaveComboSheet`, `AddFoodSheet` (the add
   sheet; its `toolbar` holds the Scan button), `QuickAddForm`, `FoodSearch` (its lists in `FoodLists`), `UsualCard`,
   `AmountStep` (amount, portion, meal, preview), `ComboStep` (logging a combo), `FoodForm` (own food / correction),
-  `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
-  the picker), `MealNamesCard`, `diary-types.ts` (the API's shapes).
+  `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, both with an `ItemsEditor` (name, foods, favourite, and what
+  is sent when), `ItemRows` (foods with amounts in recipes and combos, and the picker), `ArchiveButtons` (archive, restore
+  and delete in an editor), `MealNamesCard`, `diary-types.ts` (the API's shapes).
   - `barcode/`: `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector, twice-in-a-row, what to do with
     a lookup), `zxing-detector.ts` (the lazily loaded fallback).
 - `client/food-data/` — `FoodDatabaseCard` (More → Data → Food database), `FoodImport` (the import run by the server),

@@ -73,7 +73,6 @@ export const foods = {
     ingredientsRaw: 'Ingredients (raw)',
     addIngredient: 'Add ingredient',
     noRecipeInRecipe: "A recipe can't be an ingredient.",
-    remove: (name: string) => `Remove ${name}`,
     enterEveryAmount: 'Enter the amount of every ingredient.',
     numbersOrEmpty: 'Cooked weight and portions must be numbers (or empty).',
     cookedWeight: (unit: string) => `Cooked weight (${unit})`,
@@ -106,5 +105,6 @@ export const foods = {
   /** A recipe ingredient or combo item (diary/ItemRows.tsx). */
   item: {
     amountOf: (name: string) => `Amount of ${name}`,
+    remove: (name: string) => `Remove ${name}`,
   },
 }

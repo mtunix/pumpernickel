@@ -61,7 +61,6 @@ export const foods: Messages['foods'] = {
     ingredientsRaw: 'Zutaten (roh)',
     addIngredient: 'Zutat hinzufügen',
     noRecipeInRecipe: 'Ein Rezept kann keine Zutat sein.',
-    remove: (name) => `${name} entfernen`,
     enterEveryAmount: 'Gib die Menge jeder Zutat ein.',
     numbersOrEmpty: 'Gewicht gekocht und Portionen müssen Zahlen sein (oder leer).',
     cookedWeight: (unit) => `Gewicht gekocht (${unit})`,
@@ -93,5 +92,6 @@ export const foods: Messages['foods'] = {
 
   item: {
     amountOf: (name) => `Menge von ${name}`,
+    remove: (name) => `${name} entfernen`,
   },
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Archive, ArchiveRestore, ChevronLeft, CircleAlert, Plus, Search, Star, Trash2 } from 'lucide-react'
+import { ChevronLeft, CircleAlert, Plus, Search, Star } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { api } from '../common/api.ts'
 import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
+import { ArchiveButtons } from './ArchiveButtons.tsx'
 import { CombosPanel } from './CombosPanel.tsx'
 import type { FoodInput, YourFood } from './diary-types.ts'
 import { FoodForm } from './FoodForm.tsx'
@@ -108,32 +109,12 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
               submitLabel={food ? t.common.save : t.foods.yours.create}
               onSubmit={(input: FoodInput) => save(food ? api.put(`/api/your-foods/${food.foodId}`, input) : api.post('/api/your-foods', input))}
             >
-              {food && !food.archived && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-11"
-                  onClick={() => save(api.put(`/api/your-foods/${food.foodId}`, { archived: true }))}
-                >
-                  <Archive /> {t.common.archive}
-                </Button>
-              )}
-              {food?.archived && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-11"
-                  onClick={() => save(api.put(`/api/your-foods/${food.foodId}`, { archived: false }))}
-                >
-                  <ArchiveRestore /> {t.foods.restore}
-                </Button>
-              )}
-              {food && food.uses === 0 && food.usedIn === 0 && (
-                <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => save(api.delete(`/api/your-foods/${food.foodId}`))}>
-                  <Trash2 /> {t.common.delete}
-                </Button>
+              {food && (
+                <ArchiveButtons
+                  archived={food.archived}
+                  onArchive={(archived) => save(api.put(`/api/your-foods/${food.foodId}`, { archived }))}
+                  onDelete={food.uses === 0 && food.usedIn === 0 ? () => save(api.delete(`/api/your-foods/${food.foodId}`)) : undefined}
+                />
               )}
             </FoodForm>
           </CardContent>
