@@ -42,7 +42,8 @@
   - Favourites and combos as before.
   
   A food you logged before starts with the amount of its last entry in that meal (else of its last entry anywhere); a
-  product with its serving; else 100 g/ml.
+  product with its serving; else 100 g/ml. An amount logged in a portion the food no longer has (renamed or removed) is
+  offered in g/ml, here as in the suggestions.
 - Copy a meal (into the same or another meal) or a whole day from another date; the copies keep the snapshots.
 - **Day complete** (`day_status`) marks a day as fully logged (for the adaptive TDEE; `completeDates` in
   `server/diary/diary.ts`). A day with diary entries is marked complete automatically once it is over (the server

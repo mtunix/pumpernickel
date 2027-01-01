@@ -15,7 +15,7 @@ import { requestEm } from '../platform/request-em.ts'
 import { ComboItem, DiaryEntry, Food, FoodBarcode, FoodPortion, RecipeIngredient } from './entities.ts'
 import { findFoods, InputError } from '../../shared/diary/rules.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
-import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Logged } from './suggest.ts'
+import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Amount, type Logged } from './suggest.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
 
@@ -30,7 +30,7 @@ export type YourFood = FoodItem & {
   uses: number // diary entries with this food
   usedIn: number // recipes and combos it is part of
   lastUsed: string | null // date of the last one
-  last: { amount: number; portionName: string | null; portionCount: number | null } | null // how it was logged last
+  last: Amount | null // how it was logged last, as it can be logged again
 }
 
 export type FoodRow = InferEntity<typeof Food>
@@ -65,6 +65,15 @@ async function usesOf(em: EntityManager, ids: number[]): Promise<Map<number, Use
   return uses
 }
 
+/**
+ * An amount as it was logged, to log again: in the food's unit when the food no longer has the portion (renamed or
+ * removed since), which logging it would refuse.
+ */
+const offered = (logged: Amount, portions: Portion[]): Amount =>
+  logged.portionName === null || portions.some((portion) => portion.name === logged.portionName)
+    ? logged
+    : { amount: logged.amount, portionName: null, portionCount: null }
+
 /** The foods as the API returns them, in the order of rows; their portions and barcodes read for all of them at once. */
 async function toItems(em: EntityManager, rows: FoodRow[], uses: Map<number, Use>): Promise<YourFood[]> {
   if (!rows.length) return []
@@ -75,6 +84,7 @@ async function toItems(em: EntityManager, rows: FoodRow[], uses: Map<number, Use
     const id = row.id
     const use = uses.get(id)!
     const nutrients = nutrientsOf(row)
+    const own = portions.filter((portion) => portion.foodId === id).map(({ name, amount }) => ({ name, amount }))
     return {
       id: `food:${id}`,
       source: row.kind,
@@ -84,7 +94,7 @@ async function toItems(em: EntityManager, rows: FoodRow[], uses: Map<number, Use
       barcodes: barcodes.filter((barcode) => barcode.foodId === id).map((barcode) => barcode.barcode),
       unit: row.unit as Unit,
       nutrients,
-      portions: portions.filter((portion) => portion.foodId === id).map(({ name, amount }) => ({ name, amount })),
+      portions: own,
       quantity: null,
       nutriscore: null,
       countries: [],
@@ -98,7 +108,7 @@ async function toItems(em: EntityManager, rows: FoodRow[], uses: Map<number, Use
       uses: use.uses,
       usedIn: use.usedIn,
       lastUsed: use.lastUsed,
-      last: use.last,
+      last: use.last && offered(use.last, own),
     }
   })
 }
@@ -225,7 +235,7 @@ async function loggedBefore(em: EntityManager, date: string): Promise<Logged[]> 
 
 function inMeal(food: YourFood, amounts: ReturnType<typeof mealAmounts>): SuggestedFood {
   const there = amounts.get(food.foodId)
-  return { ...food, last: there?.last ?? food.last, steady: there?.steady ?? false }
+  return { ...food, last: there ? offered(there.last, food.portions) : food.last, steady: there?.steady ?? false }
 }
 
 /**
@@ -240,7 +250,10 @@ export async function suggestions(em: EntityManager, meal: string, date: string,
   const usualOnes = usualFoods(entries, meal, date)
   const foods = await foodsByIds(em, [...recentIds, ...usualOnes.map(({ foodId }) => foodId)])
   const recent = recentIds.map((id) => inMeal(foods.get(id)!, amounts))
-  const usual = usualOnes.map(({ foodId, amount }) => ({ food: foods.get(foodId)!, amount }))
+  const usual = usualOnes.map(({ foodId, amount }) => {
+    const food = foods.get(foodId)!
+    return { food, amount: offered(amount, food.portions) }
+  })
   const rows = await foodRows(em, { favourite: 1, archived: 0 })
   const uses = await usesOf(
     em,
