@@ -1,13 +1,12 @@
-// The rest under way and the rest timer's setting (More → Settings), both the person's own in localStorage (person.ts):
-// a reload goes on with the rest, and who the app is switched to never sees another's. The setting is loaded once per
-// start (app/app-settings.ts), like the units.
+// The rest under way and the rest timer's setting (More → Settings, common/kept-setting.ts), both the person's own in
+// localStorage (person.ts): a reload goes on with the rest, and who the app is switched to never sees another's.
 import { useSyncExternalStore } from 'react'
+import { keptSetting } from '../common/kept-setting.ts'
 import { getPersonal, keptOfPerson, setPersonal } from '../common/person.ts'
 import { defaultRestTimer, isRestTimer, type RestTimer } from '../../shared/training/rest.ts'
 import type { Rest } from './rest.ts'
 
 const restKey = 'rest'
-const settingKey = 'rest-timer'
 const changed = new Set<() => void>()
 
 function subscribe(onChange: () => void) {
@@ -61,21 +60,13 @@ export function changeRest(from: Rest, to: Rest | null) {
 /** The active person's rest under way; the component renders again when it changes. */
 export const useRest = () => useSyncExternalStore(subscribe, getRest)
 
-/** The active person's setting kept on this device, else the default. */
-export function storedRestTimer(): RestTimer {
-  const value = getPersonal(settingKey)
-  return isRestTimer(value) ? value : defaultRestTimer
-}
+const restTimer = keptSetting<RestTimer>('rest-timer', (text) => (isRestTimer(text) ? text : defaultRestTimer))
 
-let current = storedRestTimer()
+/** The active person's setting kept on this device, else the default. */
+export const storedRestTimer = restTimer.stored
 
 /** Uses this setting from now on (and after the next start). Saving it is the caller's. */
-export function setRestTimer(value: RestTimer) {
-  setPersonal(settingKey, value)
-  if (value === current) return
-  current = value
-  tellAll()
-}
+export const setRestTimer = restTimer.set
 
 /** The rest timer's setting; the component renders again when it changes. */
-export const useRestTimer = () => useSyncExternalStore(subscribe, () => current)
+export const useRestTimer = restTimer.use

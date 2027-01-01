@@ -30,6 +30,8 @@
   itself, the backup reminder with `useWaits`), then shows them at once: Today.
   `base.ts` (the folder of the address the app is served from), `own-names.ts` (the app's name in front of what that build keeps in the browser), `standalone.ts` (whether it is the app without a server, see Without
   a server), `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
+  `kept-setting.ts` (a setting the whole app shows, kept on this device for the next start: the units, the theme, the
+  rest timer, how often the waist is asked for),
   `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
   module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
   `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `install.ts` (the browser's offer to install the app), `use-busy.ts` (one submit at a time, or one

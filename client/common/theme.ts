@@ -4,40 +4,34 @@
 // been changed on another phone.
 import { useSyncExternalStore } from 'react'
 import { defaultThemeId, isThemeId } from '../../shared/theme.ts'
-import { getPersonal, setPersonal, storage } from './person.ts'
+import { keptSetting } from './kept-setting.ts'
+import { storage } from './person.ts'
 import { type Theme, themeById, themeCss } from '../themes/index.ts'
 
 const storageKey = 'theme'
-const changed = new Set<() => void>()
+const themeId = keptSetting(
+  storageKey,
+  (text) => {
+    const id = text ?? storage.get(storageKey)
+    return isThemeId(id) ? id : defaultThemeId
+  },
+  { apply: paint },
+)
 
 /** The active person's kept on this device, else the device's last (nobody signed in), else the default. */
-export function storedThemeId(): string {
-  const value = getPersonal(storageKey) ?? storage.get(storageKey)
-  return isThemeId(value) ? value : defaultThemeId
-}
-
-let current = storedThemeId()
+export const storedThemeId = themeId.stored
 
 /** The id of the chosen theme (it may name a theme this build does not have: then the default is shown). */
-export const getThemeId = () => current
+export const getThemeId = themeId.get
 
 /** Shows the app in this theme from now on (and after the next start). Saving it is the caller's. */
 export function setThemeId(id: string) {
-  setPersonal(storageKey, id)
   storage.set(storageKey, id)
-  if (id === current) return
-  current = id
-  paint()
-  for (const onChange of changed) onChange()
-}
-
-function subscribe(onChange: () => void) {
-  changed.add(onChange)
-  return () => changed.delete(onChange)
+  themeId.set(id)
 }
 
 /** The id of the chosen theme; the component renders again when it changes. */
-export const useThemeId = () => useSyncExternalStore(subscribe, getThemeId)
+export const useThemeId = themeId.use
 
 /** The phone's light/dark setting (none in a browser without matchMedia, e.g. the tests' jsdom: light). */
 const darkMode = (): MediaQueryList | undefined => window.matchMedia?.('(prefers-color-scheme: dark)')
@@ -55,7 +49,7 @@ export const useDarkMode = () =>
 
 /** Puts the chosen theme's colours on the page, and the browser's bar colour (theme-color) to its backgrounds. */
 function paint() {
-  const theme: Theme = themeById(current)
+  const theme: Theme = themeById(getThemeId())
   let style = document.getElementById('theme-colors')
   if (!style) {
     style = document.createElement('style')
