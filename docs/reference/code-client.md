@@ -44,7 +44,7 @@
   saved, and only a changed text is sent, also when the page is left or closed), `focus.ts` (where the focus goes when a
   change takes away what has it: a form that closes, a row that goes from its list), `NotLoaded` (a page or card never
   loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More → Foods), `ErrorLine` (what went wrong,
-  under a form), `Hint` (a calm note, not an error), `ConfirmDialog` (asks before a button deletes something),
+  with its icon, in a form, card or page), `Hint` (a calm note, not an error), `ConfirmDialog` (asks before a button deletes something),
   `LineChart`.
 - `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
   `test-foods.ts`, `test-skills.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests in [Code](code.md)).

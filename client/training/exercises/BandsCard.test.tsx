@@ -201,3 +201,14 @@ test('a refused band says why and keeps the form', async () => {
   expect(await screen.findByText('This name is already taken.')).toBeInTheDocument()
   expect(screen.getByRole('form', { name: 'New band' })).toBeInTheDocument()
 })
+
+test('a change that could not be saved says why, with the icon of an error', async () => {
+  await withBands(red)
+  render(<BandsCard />)
+  const archive = await screen.findByRole('button', { name: 'Archive Red' })
+  vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
+  await userEvent.click(archive)
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent("You're offline. This needs a connection.")
+  expect(alert.querySelector('svg')).toBeInTheDocument()
+})

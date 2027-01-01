@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Archive, ArchiveRestore, Pencil, Plus } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { api } from '../../common/api.ts'
+import { ErrorLine } from '../../common/ErrorLine.tsx'
 import { useFocusWhenRowGoes, useRowForm } from '../../common/focus.ts'
 import { usePageData } from '../../common/page-data.ts'
 
@@ -104,11 +104,7 @@ export function ArchivableCard<Row extends ArchivableRow, Input extends object>(
         <CardDescription>{t.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorLine error={error} />
         {rows && active.length === 0 && editing !== 'new' && <p className="text-sm text-muted-foreground">{t.empty}</p>}
         {active.length > 0 && (
           <ul ref={list} aria-label={t.list} className="flex flex-col">

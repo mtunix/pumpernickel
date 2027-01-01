@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Flag, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../common/api.ts'
 import { ConfirmDialog } from '../common/ConfirmDialog.tsx'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { useFocusWhenRowGoes, useRowForm } from '../common/focus.ts'
 import { usePageData } from '../common/page-data.ts'
 import { percentOfBody } from './progression.ts'
@@ -86,11 +86,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
         <CardDescription>{t.records.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorLine error={error} />
         {records?.length === 0 && boulders.length === 0 && <p className="text-muted-foreground">{t.records.noneYet(weightUnit(units))}</p>}
         {listed && listed.length > 0 && (
           <ul aria-label={t.records.listLabel} className="flex flex-col">

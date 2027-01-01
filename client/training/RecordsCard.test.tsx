@@ -195,3 +195,15 @@ test('bouldering: the hardest flash and the hardest top of each gym, with the da
   expect(within(list).getAllByRole('listitem')).toHaveLength(1)
   expect(within(list).getByRole('listitem', { name: 'Hall' })).toHaveTextContent('HallFlashYellow10 NovSentGreen12 Nov')
 })
+
+test('a milestone that could not be saved says why, with the icon of an error', async () => {
+  await seed()
+  render(<RecordsCard exercises={[pullUps, lSit]} today="2026-11-24" />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Add milestone' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Note' }), 'First 7A boulder')
+  vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent("You're offline. This needs a connection.")
+  expect(alert.querySelector('svg')).toBeInTheDocument()
+})
