@@ -69,9 +69,6 @@ export function hipsOver(ankle: V, shin: number, knee: number, ahead: V = X): V 
   const dir = (degrees: number) => add(mul(Y, cos(degrees)), mul(a, sin(degrees)))
   return sum(ankle, mul(dir(shin), size.shin), mul(dir(shin - knee), size.thigh))
 }
-/** The knee's bend in degrees that puts hip and ankle this far apart. */
-export const kneeFor = (distance: number) =>
-  180 - (Math.acos((size.thigh ** 2 + size.shin ** 2 - Math.min(distance, 0.859) ** 2) / (2 * size.thigh * size.shin)) * 180) / Math.PI
 
 /** The angle between two directions, in degrees. */
 export const angle = (a: V, b: V) => (Math.acos(Math.min(1, Math.max(-1, dot(a, b) / (len(a) * len(b))))) * 180) / Math.PI

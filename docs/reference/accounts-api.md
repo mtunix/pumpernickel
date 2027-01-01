@@ -69,11 +69,11 @@ with a refused API token; a change from another site 403 ("Other sites" in [Acco
 `X-Pumpernickel-Person: <user id>` (the app sends it with every request of a signed-in person's page and offline
 queue): when someone else is the device's active person by now (signed in in another tab, or switched), it is answered 401 `{ error, reason: "person" }` instead, so a page or a queued
 change of one person never reads or writes another's data. Without the header, the active person's answer as before.
-The public routes that act for the signed-in person check it too (`server/platform/request-em.ts`): adding a passkey (start and
-finish) and linking a provider's login need it, and refuse a request without it the same way (`notTheirPage`: the app
+The public routes that act for the signed-in person check it too: adding a passkey (start and
+finish) and linking a provider's login need it, and refuse a request without it the same way (`server/auth/ways-in.ts`: the app
 always sends it, so only an old version of a page or a script doesn't), as setting a first password and an admin's
 reset link and invite do (behind the sign-in, so a header naming someone else is refused already); signing in again with the provider refuses
-one that names someone else (`namesSomeoneElse`). Who sends no header
+one that names someone else (`namesSomeoneElse`, `server/platform/request-em.ts`). Who sends no header
 (sign-ins, `GET /api/me`, the switcher's routes) acts on what it names itself: `switch` and `logout` take a `userId`.
 
 ## Tests

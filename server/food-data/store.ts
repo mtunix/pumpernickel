@@ -50,5 +50,3 @@ export function openFoodsStore(path?: string) {
 
   return { get, close }
 }
-
-export type FoodsStore = ReturnType<typeof openFoodsStore>

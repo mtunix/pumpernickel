@@ -5,12 +5,6 @@ import { type V, X, Y, Z, add, at, cos, cross, dot, front, lean, len, mix, mul, 
 export const level: Axes = [X, Y, Z]
 /** A box's axes leaning ahead by so many degrees: its thickness (x), its length (y) and its width (z). */
 export const tilted = (degrees: number): Axes => [front(degrees), lean(degrees), Z]
-/** Axes with x along `ahead` and y as near to `up` as can be. */
-export const axesOf = (ahead: V, up: V = Y): Axes => {
-  const x = norm(ahead)
-  const y = norm(reject(up, x))
-  return [x, y, cross(x, y)]
-}
 
 type Extra = Partial<Pick<Gear, 'soft' | 'kg' | 'joins'>>
 /** A box with half its size along each axis. */

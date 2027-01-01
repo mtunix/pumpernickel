@@ -43,19 +43,11 @@ export function requestEm(): EntityManager {
 export const personHeader = 'X-Pumpernickel-Person'
 
 /**
- * Whether req names someone else than personId in X-Pumpernickel-Person (none named: no). For the routes before
- * requirePerson that act for the person signed in (adding a passkey, linking a login: auth/passkeys.ts, auth/oidc.ts):
- * a page of the person before a switch (another tab, the account switcher) must not add a way into the one using the
- * app now. They answer as requirePerson does (401, reason "person").
+ * Whether req names someone else than personId in X-Pumpernickel-Person (none named: no). For requirePerson
+ * (auth/guards.ts) and for signing in again with the provider (auth/oidc.ts), a route before it that answers alike (401,
+ * reason "person"). Adding a way in is stricter: the page must name its person (auth/ways-in.ts).
  */
 export const namesSomeoneElse = (req: Request, personId: string) => {
   const named = req.get(personHeader)
   return named !== undefined && named !== personId
 }
-
-/**
- * Whether req isn't a page of personId's: its X-Pumpernickel-Person is missing or names someone else. For what adds a
- * lasting way into the account (a passkey, a linked login: auth/passkeys.ts, auth/oidc.ts), where the app always sends
- * it: a page that doesn't (an old version of it, a script) is refused too.
- */
-export const notTheirPage = (req: Request, personId: string) => req.get(personHeader) !== personId

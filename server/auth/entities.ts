@@ -186,9 +186,6 @@ export const signInEntities = [Device, Session, Invite, Identity, Passkey, Known
  */
 export const signInKeys = ['oidc_state_key', 'passkey_flow_key'] as const satisfies readonly InstanceKey[]
 
-export type DeviceRow = InferEntity<typeof Device>
-export type SessionRow = InferEntity<typeof Session>
-export type IdentityRow = InferEntity<typeof Identity>
 export type PasskeyRow = InferEntity<typeof Passkey>
 export type InviteKind = 'invite' | 'reset' | 'login' | 'setup'
 export type SignedInWith = 'password' | 'link' | 'setup' | 'invite' | 'reset' | 'oidc' | 'passkey'

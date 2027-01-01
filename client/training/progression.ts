@@ -20,10 +20,7 @@ import { bandRangeText, combinationText } from './bands.ts'
 import { amountText, exerciseName, skillName, targetText } from './skills/skill-text.ts'
 import { loadOf, settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
-import { formatWeight, getUnits, heavierKg, lighterKg, loadStep, type UnitSystem } from '../common/units.ts'
-
-/** How much more weight in kg: 2.5 kg, 1 kg on light loads (dumbbell curls, wrists, under 10 kg). In lb: loadStep. */
-export const kgStep = (kg: number) => loadStep(kg, 'metric')
+import { formatWeight, getUnits, heavierKg, lighterKg, type UnitSystem } from '../common/units.ts'
 
 export type Hint =
   | { kind: 'heavier' | 'back'; text: string; kg: number } // kg: the suggested weight for the next sets
