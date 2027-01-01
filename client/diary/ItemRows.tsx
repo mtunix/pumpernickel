@@ -20,7 +20,7 @@ export type ItemDraft = {
   portion: Portion | null
   text: string
   unit?: { label: string; per: number }
-  saved?: { text: string; amount: number } // as loaded: left as shown, the amount stays exactly as stored
+  saved?: { text: string; amount: number; count: number } // as loaded: left as shown, both stay exactly as stored
 }
 
 let nextKey = 1
@@ -29,7 +29,7 @@ let nextKey = 1
 function newDraft(food: FoodItem, portion: Portion | null, count: number, amount: number, units: UnitSystem): ItemDraft {
   const unit = foodAmountUnit(food.unit, units)
   const text = inputNumber(portion ? count : amount / unit.per, 2)
-  return { key: nextKey++, food, portion, unit, text, saved: { text, amount } }
+  return { key: nextKey++, food, portion, unit, text, saved: { text, amount, count } }
 }
 
 /** A draft from a saved item (its portion as it was entered, even if the food no longer has it). */
@@ -56,7 +56,8 @@ export function amountProblem(drafts: ItemDraft[], missing: string) {
 /** The item of a recipe/combo body: your food by id, a reference food by its id (the server copies it). */
 export function itemBody(draft: ItemDraft) {
   const which = isYourFood(draft.food) ? { foodId: draft.food.foodId } : { refId: draft.food.id }
-  const portion = draft.portion ? { portionName: draft.portion.name, portionCount: parseNumber(draft.text) } : {}
+  const count = draft.text === draft.saved?.text ? draft.saved.count : parseNumber(draft.text)
+  const portion = draft.portion ? { portionName: draft.portion.name, portionCount: count } : {}
   return { ...which, amount: amountOf(draft), ...portion }
 }
 
