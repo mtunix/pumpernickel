@@ -1,12 +1,11 @@
 // Fingers, wrists and hanging on: grip and wrist exercises, and bouldering.
 import { bench, box, disc, dumbbell, line, pullUpBar, rod, step } from '../gear.ts'
 import { fingertip, place, size } from '../skeleton.ts'
-import { hang, onBall, plant } from '../stance.ts'
+import { feetFlat, hang, onBall, plant } from '../stance.ts'
 import type { Foot, Gear, Move, Pose, Side, Skeleton } from '../types.ts'
 import { type V, X, Y, Z, add, clamp, cos, cross, mix, mul, norm, reach, reject, sin, smooth, sub, sum, table } from '../vec.ts'
 
 const flexors = ['Flexor digitorum', 'Flexor carpi radialis', 'Flexor carpi ulnaris']
-const standing = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' } as const
 
 /** From 0 to 1 between two moments, evenly but for a soft start and end. */
 function ramp(t: number, from: number, to: number, soft = 0.2) {
@@ -332,7 +331,7 @@ export const grips: Record<string, Move> = {
     main: ['forearms'],
     help: [],
     held: 'the hangboard, a little',
-    touch: { ...standing, 'hand L': 'hangboard', 'hand R': 'hangboard' },
+    touch: { ...feetFlat, 'hand L': 'hangboard', 'hand R': 'hangboard' },
     pose(t) {
       const top = 2.1
       return {
@@ -465,7 +464,7 @@ export const grips: Record<string, Move> = {
     pitch: 8,
     main: ['forearms'],
     help: [],
-    touch: { ...standing, 'hand L': 'plates', 'hand R': 'plates' },
+    touch: { ...feetFlat, 'hand L': 'plates', 'hand R': 'plates' },
     pose(t) {
       const half = 0.021 // of the two plates together
       return {
@@ -509,7 +508,7 @@ export const grips: Record<string, Move> = {
     one: 1,
     main: ['forearms'],
     help: [],
-    touch: { ...standing, 'hand R': 'pinch block' },
+    touch: { ...feetFlat, 'hand R': 'pinch block' },
     pose(t) {
       const half = 0.025
       return {
@@ -554,7 +553,7 @@ export const grips: Record<string, Move> = {
     pitch: 24,
     main: ['Extensor carpi radialis', 'Extensor digitorum', 'Extensor carpi ulnaris'],
     help: [],
-    touch: { ...standing, 'forearm L': 'thigh L', 'forearm R': 'thigh R', hips: 'bench', 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
+    touch: { ...feetFlat, 'forearm L': 'thigh L', 'forearm R': 'thigh R', hips: 'bench', 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
     pose(t) {
       const a = mix(-52, 46, t)
       const [point, palm]: [V, V] = [
@@ -579,7 +578,7 @@ export const grips: Record<string, Move> = {
     pitch: 28,
     main: flexors,
     help: [],
-    touch: { ...standing, 'forearm L': 'thigh L', 'forearm R': 'thigh R', hips: 'bench', 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
+    touch: { ...feetFlat, 'forearm L': 'thigh L', 'forearm R': 'thigh R', hips: 'bench', 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
     pose(t) {
       // first the fingers roll the dumbbell up into the palm, then the wrists curl
       const rolled = smooth(t / 0.55)
@@ -617,7 +616,7 @@ export const grips: Record<string, Move> = {
     one: 1,
     main: ['Brachioradialis', 'Flexor carpi radialis', 'Extensor carpi radialis'],
     help: [],
-    touch: { ...standing, 'forearm R': 'thigh R', hips: 'bench', 'hand R': 'dumbbell', 'hand L': 'thigh L' },
+    touch: { ...feetFlat, 'forearm R': 'thigh R', hips: 'bench', 'hand R': 'dumbbell', 'hand L': 'thigh L' },
     pose(t) {
       const a = 78 * Math.sin(2 * Math.PI * t) // to the inside, up, to the outside, up
       const [thumb, palm]: [V, V] = [
@@ -686,7 +685,7 @@ export const grips: Record<string, Move> = {
     one: 1,
     main: ['Extensor digitorum'],
     help: [],
-    touch: { ...standing, hips: 'bench', 'elbow R': 'thigh R', 'hand L': 'thigh L', 'hand R': 'rubber band' },
+    touch: { ...feetFlat, hips: 'bench', 'elbow R': 'thigh R', 'hand L': 'thigh L', 'hand R': 'rubber band' },
     pose(t) {
       return {
         ...seated,

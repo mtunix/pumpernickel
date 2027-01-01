@@ -1,11 +1,9 @@
 // Turning the upper arm in the shoulder: the rotator cuff's exercises.
 import { anchor, band, cableStation, dumbbell, handle, rod } from '../gear.ts'
 import { solve } from '../skeleton.ts'
-import { plant } from '../stance.ts'
+import { feetFlat, plant } from '../stance.ts'
 import type { Gear, Move, Pose, Side, Skeleton } from '../types.ts'
 import { type V, X, Y, Z, add, at, cos, cross, mix, mul, norm, reject, sin, smooth, sub, sum } from '../vec.ts'
-
-const standing = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' } as const
 
 /**
  * A loop band hooked on a ring and held in the fist: it runs through the fist, and its two strands leave it above the
@@ -65,7 +63,7 @@ export const rotation: Record<string, Move> = {
     one: 1,
     main: ['Infraspinatus', 'Teres minor'],
     help: [],
-    touch: { ...standing, 'upper arm R': 'towel', flank: 'towel' },
+    touch: { ...feetFlat, 'upper arm R': 'towel', flank: 'towel' },
     pose(t) {
       const ring: V = [0.24, 1.1, -0.95]
       return {
@@ -81,7 +79,7 @@ export const rotation: Record<string, Move> = {
     one: 1,
     main: ['Infraspinatus', 'Teres minor'],
     help: [],
-    touch: standing,
+    touch: feetFlat,
     pose(t) {
       const pose = (t: number): Pose => ({ ...elbowAtSide(outward(t), 0.08), gear: () => [] })
       return { ...pose(t), gear: (k) => sideStation(k, -1, solve(pose(0))) }
@@ -95,7 +93,7 @@ export const rotation: Record<string, Move> = {
     through: true,
     main: ['Subscapularis'],
     help: [],
-    touch: standing,
+    touch: feetFlat,
     pose(t) {
       const ring: V = [0.2, 1.1, 1.25]
       return {
@@ -112,7 +110,7 @@ export const rotation: Record<string, Move> = {
     through: true,
     main: ['Subscapularis'],
     help: [],
-    touch: standing,
+    touch: feetFlat,
     pose(t) {
       const pose = (t: number): Pose => ({ ...elbowAtSide(inward(t), 0.12), gear: () => [] })
       return { ...pose(t), gear: (k) => sideStation(k, 1, solve(pose(0))) }
@@ -125,7 +123,7 @@ export const rotation: Record<string, Move> = {
     one: 1,
     main: ['Infraspinatus', 'Teres minor'],
     help: ['Deltoid, rear', 'Deltoid, side'],
-    touch: standing,
+    touch: feetFlat,
     pose(t) {
       const ring: V = [1.15, 1.05, 0.42]
       const up = mix(0, 88, t)
@@ -209,7 +207,7 @@ export const rotation: Record<string, Move> = {
     pitch: 10,
     main: ['Infraspinatus', 'Teres minor', 'Supraspinatus', 'Deltoid, side', 'Deltoid, front', 'Deltoid, rear'],
     help: [],
-    touch: standing,
+    touch: feetFlat,
     pose(t) {
       // elbows out to shoulder height, forearms turned up about them, then the press
       const raised = 12 + 76 * smooth(t / 0.36) + 80 * smooth((t - 0.58) / 0.42)

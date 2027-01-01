@@ -205,7 +205,7 @@ export const presses: Record<string, Move> = {
     yaw: 44,
     main: ['Deltoid, front', 'Deltoid, side'],
     help: ['triceps'],
-    touch: { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' },
+    touch: feetFlat,
     pose(t) {
       // The band runs up in front of the arms, so the elbows stay a little behind it all the way, and the fists turn their
       // outer ends, where it leaves them, slightly ahead.

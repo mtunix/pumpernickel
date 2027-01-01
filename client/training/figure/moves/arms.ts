@@ -2,12 +2,11 @@
 // hands hold goes round it in an arc.
 import { adjustableBench, anchor, band, barbell, bench, box, cableBar, cableStation, dumbbell, handle, rod, rope, table } from '../gear.ts'
 import { size, solve } from '../skeleton.ts'
-import { plant } from '../stance.ts'
+import { feetFlat, plant } from '../stance.ts'
 import { type Gear, type Move, type Pose, type Skeleton, sides } from '../types.ts'
 import { type V, X, Y, Z, add, at, cos, dot, len, lean, mix, mul, norm, reach, sin, sub, sum } from '../vec.ts'
 
 const elbowFlexors = ['Biceps, long head', 'Biceps, short head', 'Brachialis']
-const standing: Move['touch'] = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' }
 
 /** A direction so many degrees ahead of straight down (90: level, 180: up), and `out` of its length to the side. */
 const swing = (degrees: number, out = 0): V => {
@@ -92,7 +91,7 @@ export const arms: Record<string, Move> = {
     yaw: -22,
     main: ['triceps'],
     help: [],
-    touch: { ...standing, 'hand L': 'handle', 'hand R': 'handle' },
+    touch: { ...feetFlat, 'hand L': 'handle', 'hand R': 'handle' },
     pose(t) {
       const pulley: V = [0.56, 2.02, 0]
       const body = (t: number): Body => {
@@ -119,7 +118,7 @@ export const arms: Record<string, Move> = {
     yaw: 28,
     main: ['triceps'],
     help: [],
-    touch: { ...standing, 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
+    touch: { ...feetFlat, 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
     pose(t) {
       return {
         ...upright(2),
@@ -139,7 +138,7 @@ export const arms: Record<string, Move> = {
     pitch: 18,
     main: ['triceps'],
     help: [],
-    touch: { ...standing, hips: 'bench', 'upper back': 'bench', head: 'bench', 'hand L': 'barbell', 'hand R': 'barbell' },
+    touch: { ...feetFlat, hips: 'bench', 'upper back': 'bench', head: 'bench', 'hand L': 'barbell', 'hand R': 'barbell' },
     pose(t) {
       const upper = 188 // a little towards the head, so the triceps never rests
       const bent = mix(6, 118, t)
@@ -163,7 +162,7 @@ export const arms: Record<string, Move> = {
     yaw: -18,
     main: ['triceps'],
     help: [],
-    touch: { ...standing, 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
+    touch: { ...feetFlat, 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
     pose(t) {
       const p = 58
       return {
@@ -211,7 +210,7 @@ export const arms: Record<string, Move> = {
     yaw: -22,
     main: ['triceps'],
     help: [],
-    touch: { ...standing, 'hand L': 'band', 'hand R': 'band' },
+    touch: { ...feetFlat, 'hand L': 'band', 'hand R': 'band' },
     pose(t) {
       const ring: V = [0.42, 2.08, 0]
       return {
@@ -263,7 +262,7 @@ export const arms: Record<string, Move> = {
     yaw: 38,
     main: elbowFlexors,
     help: [],
-    touch: { ...standing, 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
+    touch: { ...feetFlat, 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
     pose(t) {
       const bent = mix(8, 132, t)
       return {
@@ -281,7 +280,7 @@ export const arms: Record<string, Move> = {
     yaw: 38,
     main: elbowFlexors,
     help: ['Brachioradialis', 'Extensor carpi radialis', 'Flexor digitorum'],
-    touch: { ...standing, 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
+    touch: { ...feetFlat, 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
     pose(t) {
       return {
         ...upright(),
@@ -296,7 +295,7 @@ export const arms: Record<string, Move> = {
     yaw: 38,
     main: elbowFlexors,
     help: [],
-    touch: { ...standing, 'hand L': 'barbell', 'hand R': 'barbell' },
+    touch: { ...feetFlat, 'hand L': 'barbell', 'hand R': 'barbell' },
     pose(t) {
       const bent = mix(10, 130, t)
       return { ...upright(), ...arm(8, bent, 0.08), palm: () => palmUp(8 + bent), axis: () => Z, gear: barIn }
@@ -307,7 +306,7 @@ export const arms: Record<string, Move> = {
     yaw: 24,
     main: elbowFlexors,
     help: [],
-    touch: { ...standing, 'hand L': 'handle', 'hand R': 'handle' },
+    touch: { ...feetFlat, 'hand L': 'handle', 'hand R': 'handle' },
     pose(t) {
       const pulley: V = [0.72, 0.16, 0]
       const body = (t: number): Body => {
@@ -329,7 +328,7 @@ export const arms: Record<string, Move> = {
     yaw: 30,
     main: elbowFlexors,
     help: [],
-    touch: { ...standing, hips: 'bench', 'upper back': 'bench', head: 'bench', 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
+    touch: { ...feetFlat, hips: 'bench', 'upper back': 'bench', head: 'bench', 'hand L': 'dumbbell', 'hand R': 'dumbbell' },
     pose(t) {
       const bent = mix(8, 130, t)
       return {
@@ -354,7 +353,7 @@ export const arms: Record<string, Move> = {
     one: 1,
     main: elbowFlexors,
     help: [],
-    touch: { ...standing, hips: 'bench', 'elbow R': 'thigh R', 'hand R': 'dumbbell', 'hand L': 'thigh L' },
+    touch: { ...feetFlat, hips: 'bench', 'elbow R': 'thigh R', 'hand R': 'dumbbell', 'hand L': 'thigh L' },
     pose(t) {
       const bent = mix(8, 128, t)
       // the back of the arm rests on the thigh, so the forearm goes up in front of the body, towards the other side and then to the shoulder
@@ -386,7 +385,7 @@ export const arms: Record<string, Move> = {
     main: elbowFlexors,
     help: [],
     touch: {
-      ...standing,
+      ...feetFlat,
       hips: 'preacher bench',
       'upper arm L': 'preacher bench',
       'upper arm R': 'preacher bench',
@@ -415,7 +414,7 @@ export const arms: Record<string, Move> = {
     yaw: 38,
     main: elbowFlexors,
     help: [],
-    touch: { ...standing, 'hand L': 'handle', 'hand R': 'handle' },
+    touch: { ...feetFlat, 'hand L': 'handle', 'hand R': 'handle' },
     pose(t) {
       const bent = mix(10, 130, t)
       return {
@@ -443,7 +442,7 @@ export const arms: Record<string, Move> = {
     yaw: 38,
     main: ['Brachioradialis', 'Extensor carpi radialis', 'Extensor digitorum', 'Extensor carpi ulnaris'],
     help: elbowFlexors,
-    touch: { ...standing, 'hand L': 'barbell', 'hand R': 'barbell' },
+    touch: { ...feetFlat, 'hand L': 'barbell', 'hand R': 'barbell' },
     pose(t) {
       const bent = mix(10, 122, t)
       return { ...upright(), ...arm(8, bent, 0.08), palm: () => palmDown(8 + bent), axis: () => Z, gear: barIn }

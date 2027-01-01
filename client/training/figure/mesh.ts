@@ -1,7 +1,7 @@
 // The figure's surface for one pose: triangles with normals. The body has the same points in every pose of every
 // exercise (only their places change), so its triangles and its points' data are made once; the equipment follows it.
 import { type Muscle, muscles } from './muscles.ts'
-import { type Spot, clearBall, clearTrunk, fingertip, girth, outward, place, solve, standard } from './skeleton.ts'
+import { type Spot, clearBall, clearTrunk, fingertip, girth, outward, place, solve } from './skeleton.ts'
 import { type BoneName, type Gear, type Pose, type Side, type Skeleton, sides } from './types.ts'
 import { type V, add, at, clamp, cos, cross, dot, len, mix, mul, norm, reject, sin, smooth, sub, sum } from './vec.ts'
 
@@ -440,7 +440,7 @@ function muscle(k: Skeleton, M: Mesher, s: Side, q: Muscle, index: number) {
     })
     // fibres and slant from the muscle at ease, so they don't change with the pose
     const at0 = restLength(index, s)
-    M.plate(G, { id, kind: surface.muscle, fib: fibresOf(index, s, G), pen: q.pen * at0 * 60, ta: q.ta, tb: q.tb })
+    M.plate(G, { id, kind: surface.muscle, fib: fibresOf(G), pen: q.pen * at0 * 60, ta: q.ta, tb: q.tb })
     return
   }
   const bar = (k.o.grip ?? 'bar') === 'bar'
@@ -467,7 +467,7 @@ function muscle(k: Skeleton, M: Mesher, s: Side, q: Muscle, index: number) {
   )
 }
 /** How many fibres a sheet shows across. */
-function fibresOf(_index: number, _s: Side, rows: { p: V }[][]) {
+function fibresOf(rows: { p: V }[][]) {
   const row = rows[rows.length >> 1]
   let wide = 0
   for (let i = 1; i < row.length; i++) wide += len(sub(row[i].p, row[i - 1].p))
@@ -801,7 +801,7 @@ function gear(M: Mesher, g: Gear) {
   const kind = surface[g.mat]
   switch (g.kind) {
     case 'box': {
-      const [N, T, Wide] = g.axes
+      const [N, T] = g.axes
       const [hx, hy, hz] = g.half
       const rings = (
         [
@@ -818,7 +818,6 @@ function gear(M: Mesher, g: Gear) {
         w: hz * (q === 0 ? 0.001 : 1) - (q === 0.75 ? g.r : 0),
         h: hx * (q === 0 ? 0.001 : 1) - (q === 0.75 ? g.r : 0),
       }))
-      void Wide
       return M.hard(rings, T, 40, kind, 0.12)
     }
     case 'rod': {
@@ -899,4 +898,3 @@ function steady(points: V[]): V {
   const all: V[] = [[0, 0, 1], [1, 0, 0], [0, 1, 0], norm([1, 0, 1]), norm([1, 1, 0]), norm([0, 1, 1]), norm([1, 1, 1]), norm([1, -1, 1])]
   return all.reduce((best, n) => (worst(n) < worst(best) - 0.02 ? n : best))
 }
-export { standard }

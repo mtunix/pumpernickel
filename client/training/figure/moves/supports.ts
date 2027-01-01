@@ -2,7 +2,7 @@
 // on straight arms. The push-ups on rings are in ringpushups.ts.
 import { bench, pullUpBar, ring, wall } from '../gear.ts'
 import { solve } from '../skeleton.ts'
-import { onBall, plant, wristUp } from '../stance.ts'
+import { feetFlat, onBall, plant, wristUp } from '../stance.ts'
 import { type Foot, type Move, type Pose, type Side, sides } from '../types.ts'
 import { type V, X, Z, add, cos, front, lean, mix, mul, sin, sum } from '../vec.ts'
 import { dipBars } from './pushups.ts'
@@ -104,7 +104,7 @@ export const supports: Record<string, Move> = {
     pitch: 8,
     ...chestPress,
     held: 'the wall it leans on',
-    touch: { 'hand L': 'wall', 'hand R': 'wall', 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' },
+    touch: { 'hand L': 'wall', 'hand R': 'wall', ...feetFlat },
     pose(t) {
       const face = 0.9
       return {

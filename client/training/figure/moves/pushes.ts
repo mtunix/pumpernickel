@@ -1,12 +1,11 @@
 import { adjustableBench, arc, barbell, bench, box, cableStation, disc, dumbbell, handle, line, rod, tilted, weightStack } from '../gear.ts'
 import { solve } from '../skeleton.ts'
-import { plant } from '../stance.ts'
+import { feetFlat, plant } from '../stance.ts'
 import type { Gear, Move, Pose, Side, Skeleton } from '../types.ts'
 import { D, type V, X, Y, Z, add, cos, cross, lean, mix, mul, norm, reject, sin, sub, sum } from '../vec.ts'
 
 const chestPress = { main: ['chest'], help: ['triceps', 'Deltoid, front'] }
 const chestFly = { main: ['chest'], help: ['Deltoid, front'] }
-const feet: Move['touch'] = { 'ball L': 'floor', 'ball R': 'floor', 'heel L': 'floor', 'heel R': 'floor' }
 const both: Side[] = [-1, 1]
 
 // ---------------------------------------------------------------- lying on a bench
@@ -21,7 +20,7 @@ const lying: Pick<Pose, 'pel' | 'p' | 'head' | 'nod' | 'foot' | 'knee'> = {
   foot: (s) => plant(s, [0.42, 0, s * 0.25], { out: 14 }),
   knee: (s) => [0.6, 1, s * 0.35],
 }
-const lyingTouch: Move['touch'] = { hips: 'bench', 'upper back': 'bench', head: 'bench', ...feet }
+const lyingTouch: Move['touch'] = { hips: 'bench', 'upper back': 'bench', head: 'bench', ...feetFlat }
 const flatBench = () => bench([-0.4, 0, 0], { top: benchTop })
 
 /** Leaning back on a bench at 30 degrees, the hips in the corner of seat and back. */
@@ -230,7 +229,7 @@ const sitting = (lean: number): Pick<Pose, 'pel' | 'p' | 'head' | 'nod' | 'foot'
   foot: (s) => plant(s, [0.46, 0, s * 0.2], { out: 10 }),
   knee: (s) => [0.6, 1, s * 0.25],
 })
-const machineTouch: Move['touch'] = { hips: 'machine', 'upper back': 'machine', ...feet }
+const machineTouch: Move['touch'] = { hips: 'machine', 'upper back': 'machine', ...feetFlat }
 
 export const pushes: Record<string, Move> = {
   'bench-press': {
@@ -343,7 +342,7 @@ export const pushes: Record<string, Move> = {
     yaw: 52,
     pitch: 22,
     ...chestPress,
-    touch: { hips: 'floor', 'upper back': 'floor', head: 'floor', ...feet, 'elbow L': [['floor', 1, 1]], 'elbow R': [['floor', 1, 1]] },
+    touch: { hips: 'floor', 'upper back': 'floor', head: 'floor', ...feetFlat, 'elbow L': [['floor', 1, 1]], 'elbow R': [['floor', 1, 1]] },
     pose(t) {
       return {
         pel: [0, 0.143, 0],
