@@ -60,6 +60,34 @@ test('offline, api.get answers searches, combos and suggestions from the saved d
   expect(lunch.recent.map((f) => f.name)).toEqual(['Müsli Schoko'])
 })
 
+test('offline, suggestions saved before a portion changed offer its weight now', async () => {
+  const server = startTestApi()
+  const slices = (amount: number) => ({ portions: [{ name: 'Slice', amount }] })
+  for (const name of ['Bread', 'Cheese'])
+    await server
+      .post('/api/your-foods')
+      .send({ name, unit: 'g', nutrients: { kcal: 200 }, ...slices(40) })
+      .expect(201)
+  for (let day = 1; day <= 4; day++)
+    for (const foodId of [1, 2])
+      await server.post(`/api/days/2026-11-0${day}/diary`).send({ meal: 'breakfast', foodId, portionName: 'Slice', portionCount: 2 }).expect(201)
+  const url = '/api/diary/suggestions?meal=breakfast&date=2026-11-05'
+  await api.get(url)
+  await server
+    .put('/api/your-foods/1')
+    .send({ nutrients: { kcal: 250 }, ...slices(50) })
+    .expect(200)
+  await new Promise((resolve) => setTimeout(resolve, 2)) // (the foods come later than the suggestions)
+  await refreshOfflineData(api.get)
+
+  vi.stubGlobal('fetch', noNetwork)
+  const { recent, usual } = await api.get<Suggestions>(url)
+  const offered = { amount: 100, portionName: 'Slice', portionCount: 2 } // 2 × 50 g
+  expect(recent.find((food) => food.foodId === 1)).toMatchObject({ last: offered, steady: true, nutrients: { kcal: 250 } })
+  expect(usual![0]).toMatchObject({ food: { foodId: 1, nutrients: { kcal: 250 } }, amount: offered })
+  expect(usual![1]).toMatchObject({ food: { foodId: 2 }, amount: { amount: 80 } })
+})
+
 test('most used first, archived foods left out', () => {
   const food = (name: string, uses: number, archived = false) => ({ name, brand: null, uses, lastUsed: null, archived }) as unknown as YourFood
   expect(searchFoods([food('Apfel roh', 1), food('Apfelmus', 5), food('Apfelsaft', 9, true)], 'apfel').map((f) => f.name)).toEqual(['Apfelmus', 'Apfel roh'])

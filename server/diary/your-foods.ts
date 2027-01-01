@@ -13,7 +13,7 @@ import { kcalMismatch, nutrientKeys, nutrientsOf, type FoodItem, type Nutrients,
 import type { YourFoods } from '../food-data/index.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { ComboItem, DiaryEntry, Food, FoodBarcode, FoodPortion, RecipeIngredient } from './entities.ts'
-import { findFoods, InputError } from '../../shared/diary/rules.ts'
+import { findFoods, InputError, offered } from '../../shared/diary/rules.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
 import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Amount, type Logged } from './suggest.ts'
 import { t } from '../../shared/i18n/index.ts'
@@ -64,15 +64,6 @@ async function usesOf(em: EntityManager, ids: number[]): Promise<Map<number, Use
   for (const key of partOf) uses.get(Number(key.split(' ')[0]))!.usedIn++
   return uses
 }
-
-/**
- * An amount as it was logged, to log again: in the food's unit when the food no longer has the portion (renamed or
- * removed since), which logging it would refuse.
- */
-const offered = (logged: Amount, portions: Portion[]): Amount =>
-  logged.portionName === null || portions.some((portion) => portion.name === logged.portionName)
-    ? logged
-    : { amount: logged.amount, portionName: null, portionCount: null }
 
 /** The foods as the API returns them, in the order of rows; their portions and barcodes read for all of them at once. */
 async function toItems(em: EntityManager, rows: FoodRow[], uses: Map<number, Use>): Promise<YourFood[]> {

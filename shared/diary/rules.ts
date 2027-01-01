@@ -73,6 +73,20 @@ export function amountFrom(body: Record<string, unknown>, portions: Portion[], l
   return { amount: checkedAmount(body.amount, t().diary.amount), portionName: null, portionCount: null }
 }
 
+/** An amount of a food: in its unit, and the count of a portion it was entered as, if it was. */
+type FoodAmount = { amount: number; portionName: string | null; portionCount: number | null }
+
+/**
+ * An amount as it was logged, to log again: what amountFrom makes of it with the portions the food has now. One whose
+ * portion weighs something else by now weighs that; one whose portion is gone (renamed or removed), which logging it
+ * would refuse, stays as heavy as it was, in the food's unit.
+ */
+export function offered({ amount, portionName, portionCount }: FoodAmount, portions: Portion[]): FoodAmount {
+  if (portionName === null) return { amount, portionName, portionCount }
+  const portion = portions.find(({ name }) => name === portionName)
+  return portion ? { amount: portion.amount * (portionCount ?? 1), portionName, portionCount } : { amount, portionName: null, portionCount: null }
+}
+
 /** kcal from protein, carbs and fat (4/4/9 per g); null when none of them is given. */
 export function kcalFromMacros(macros: { protein?: number | null; carbs?: number | null; fat?: number | null }) {
   const { protein = null, carbs = null, fat = null } = macros

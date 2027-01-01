@@ -1,31 +1,35 @@
 // What the add sheet can still do offline: your foods (own, copies, recipes) and combos are kept on the phone, in your
 // own database (idb.ts; refreshed whenever they are loaded online) and searched here by the server's own search
-// (shared/diary/rules.ts: matching, folding ä = ae = a, order); the suggestions per meal are the last ones loaded.
+// (shared/diary/rules.ts: matching, folding ä = ae = a, order); the suggestions per meal are the last ones loaded,
+// with their foods as loaded since.
 // BLS/USDA/OFF need the connection.
-import { findCombos, findFoods } from '../../shared/diary/rules.ts'
+import { findCombos, findFoods, offered } from '../../shared/diary/rules.ts'
 import type { Combo, FoodSearch, Suggestions, YourFood } from '../diary/diary-types.ts'
 import { keptOfPerson } from '../common/person.ts'
 import * as idb from './idb.ts'
 
-type Saved<T> = { key: string; value: T }
+type Saved<T> = { key: string; value: T; at?: number } // at: when it was loaded (ms); one saved by an older version has none
 
-const memory = new Map<string, unknown>()
+const memory = new Map<string, Saved<unknown>>()
 
-async function load<T>(key: string): Promise<T | undefined> {
-  if (memory.has(key)) return memory.get(key) as T
+async function loadSaved<T>(key: string): Promise<Saved<T> | undefined> {
+  if (memory.has(key)) return memory.get(key) as Saved<T>
   try {
     const saved = await idb.get<Saved<T>>('data', key)
-    if (saved) memory.set(key, saved.value)
-    return saved?.value
+    if (saved) memory.set(key, saved)
+    return saved
   } catch {
     return undefined
   }
 }
 
+const load = async <T>(key: string) => (await loadSaved<T>(key))?.value
+
 async function save(key: string, value: unknown) {
-  memory.set(key, value)
+  const saved: Saved<unknown> = { key, value, at: Date.now() }
+  memory.set(key, saved)
   try {
-    await idb.put('data', { key, value })
+    await idb.put('data', saved)
   } catch {
     // IndexedDB unavailable: kept for this session only
   }
@@ -93,6 +97,27 @@ function suggestionsFrom(foods: YourFood[], date: string): Suggestions {
   }
 }
 
+/**
+ * The suggestions last loaded for a meal. Your foods are loaded more often: one loaded since is as it is now (its
+ * nutrients, what its portions weigh), so that "+" says what will be logged.
+ */
+async function savedSuggestions(meal: string | null): Promise<Suggestions | undefined> {
+  const saved = await loadSaved<Suggestions>(`suggestions:${meal}`)
+  const foods = await loadSaved<YourFood[]>('foods')
+  if (!saved || !foods || (foods.at ?? 0) <= (saved.at ?? 0)) return saved?.value
+  const now = new Map(foods.value.map((food) => [food.foodId, food]))
+  const asNow = <T extends YourFood>(food: T): T => {
+    const found = now.get(food.foodId)
+    return found ? { ...food, ...found, last: food.last && offered(food.last, found.portions) } : food
+  }
+  const { favourites, recent, usual } = saved.value
+  return {
+    favourites: favourites.map(asNow),
+    recent: recent.map(asNow),
+    usual: usual?.map(({ food, amount }) => ({ food: asNow(food), amount: offered(amount, now.get(food.foodId)?.portions ?? food.portions) })),
+  }
+}
+
 /** The answer to a GET that failed for lack of a network, from the saved data; undefined when there is none. */
 export async function offlineAnswer(url: string): Promise<unknown> {
   const [path, search = ''] = url.split('?')
@@ -111,8 +136,10 @@ export async function offlineAnswer(url: string): Promise<unknown> {
   if (path === '/api/foods/search-other') return { items: [], error: 'unavailable' }
   if (path === '/api/combos' && params.has('q')) return searchCombos((await load<Combo[]>('combos')) ?? [], query)
   if (path === '/api/diary/suggestions') {
-    const saved = await load<Suggestions>(`suggestions:${params.get('meal')}`)
-    return saved ?? suggestionsFrom((await load<YourFood[]>('foods')) ?? [], params.get('date') ?? new Date().toISOString().slice(0, 10))
+    return (
+      (await savedSuggestions(params.get('meal'))) ??
+      suggestionsFrom((await load<YourFood[]>('foods')) ?? [], params.get('date') ?? new Date().toISOString().slice(0, 10))
+    )
   }
   if (path === '/api/combos/suggestions') return (await load<Combo[]>(`comboSuggestions:${params.get('meal')}`)) ?? []
   const key = savedKeyOf(url)

@@ -584,6 +584,33 @@ describe('copying, day complete, suggestions', () => {
     expect(lasts(search.body.yours)).toEqual({ 1: grams })
   })
 
+  test('an amount in a portion that weighs something else now is offered with the weight it is logged with', async () => {
+    const { app } = await newApp()
+    const slices = (amount: number) => ({ portions: [{ name: 'Scheibe', amount }] })
+    for (const name of ['Brot', 'Käse'])
+      await request(app)
+        .post('/api/your-foods')
+        .send({ ...skyr, name, barcodes: [], favourite: true, ...slices(40) })
+        .expect(201)
+    const log = (date: string, foodId: number) =>
+      request(app).post(`/api/days/${date}/diary`).send({ meal: 'breakfast', foodId, portionName: 'Scheibe', portionCount: 2 }).expect(201)
+    for (let day = 1; day <= 4; day++) for (const foodId of [1, 2]) await log(`2026-11-0${day}`, foodId)
+    await request(app).put('/api/your-foods/1').send(slices(50)).expect(200)
+
+    const { body } = await request(app).get('/api/diary/suggestions?meal=breakfast&date=2026-11-05').expect(200)
+    const offered = { amount: 100, portionName: 'Scheibe', portionCount: 2 } // 2 × 50 g
+    const brot = (foods: { foodId: number }[]) => foods.find((food) => food.foodId === 1)
+    expect(brot(body.recent)).toMatchObject({ last: offered, steady: true })
+    expect(brot(body.favourites)).toMatchObject({ last: offered })
+    expect(body.usual[0]).toMatchObject({ food: { foodId: 1 }, amount: offered })
+    const search = await request(app).get('/api/foods/search?q=brot&meal=breakfast&date=2026-11-05').expect(200)
+    expect(search.body.yours[0].last).toEqual(offered)
+
+    expect((await log('2026-11-05', 1)).body).toMatchObject(offered)
+    const before = await request(app).get('/api/days/2026-11-04/diary').expect(200)
+    expect(before.body.meals[0].entries[0]).toMatchObject({ amount: 80, portionCount: 2 }) // as it was logged
+  })
+
   test('with ?meal=&date= the search ranks your foods for that meal, with the amount last taken there', async () => {
     const { app } = await newApp()
     for (const name of ['Sojamilch', 'Sojajoghurt', 'Sojawurst'])

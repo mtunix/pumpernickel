@@ -42,8 +42,11 @@
   - Favourites and combos as before.
   
   A food you logged before starts with the amount of its last entry in that meal (else of its last entry anywhere); a
-  product with its serving; else 100 g/ml. An amount logged in a portion the food no longer has (renamed or removed) is
-  offered in g/ml, here as in the suggestions.
+  product with its serving; else 100 g/ml. An amount logged in a portion is offered with
+  what the portion weighs now, as that is what gets logged: 2 slices logged at 40 g each are offered as 100 g once a
+  slice weighs 50 g. One in a portion the food no longer has (renamed or removed) is offered in g/ml, as heavy as it
+  was. So everywhere a food is offered: the suggestions with their "+", the usual foods, the search, and offline by
+  your foods as last loaded (`offered` in `shared/diary/rules.ts`). The entries logged before stay as they are.
 - Copy a meal (into the same or another meal) or a whole day from another date; the copies keep the snapshots.
 - **Day complete** (`day_status`) marks a day as fully logged (for the adaptive TDEE; `completeDates` in
   `server/diary/diary.ts`). A day with diary entries is marked complete automatically once it is over (the server
