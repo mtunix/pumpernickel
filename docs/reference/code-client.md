@@ -93,7 +93,8 @@
     `check.ts` finds what couldn't be done for real; `muscle-names.ts` the muscles' names per language.
 - `client/diary/` — `DiaryMeals` (meals on Today; `meal-at.ts`: the meal of the hour) with `EditEntrySheet` and `SaveComboSheet`, `AddFoodSheet` (the add
   sheet; its `toolbar` holds the Scan button), `QuickAddForm`, `FoodSearch` (its lists in `FoodLists`), `UsualCard`,
-  `AmountStep` (amount, portion, meal, preview), `ComboStep` (logging a combo), `FoodForm` (own food / correction),
+  `AmountStep` (amount, portion, meal, preview), `typed-amount.ts` (an amount as typed and the choice it stands for, for
+  it and `ItemRows`), `ComboStep` (logging a combo), `FoodForm` (own food / correction),
   `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, both with an `ItemsEditor` (name, foods, favourite, and what
   is sent when), `ItemRows` (foods with amounts in recipes and combos, and the picker), `ArchiveButtons` (archive, restore
   and delete in an editor), `MealNamesCard`, `diary-types.ts` (the API's shapes).

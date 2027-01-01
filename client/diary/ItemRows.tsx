@@ -4,47 +4,31 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { AmountStep, defaultAmount, scaleNutrients } from './AmountStep.tsx'
-import { isYourFood, nutrientKeys, type FoodItem, type FoodNutrients, type Item, type Portion } from './diary-types.ts'
+import { isYourFood, nutrientKeys, type AmountChoice, type FoodItem, type FoodNutrients, type Item, type Portion } from './diary-types.ts'
 import { FoodSearch } from './FoodSearch.tsx'
 import { amountLimit, isAmount, maxAmount } from '../../shared/diary/rules.ts'
+import { choiceOf, portionOf, typedAmount, type TypedAmount } from './typed-amount.ts'
 import { useT } from '../i18n/index.ts'
-import { foodAmountUnit, formatFoodAmount, formatKcal, getUnits, inputNumber, parseNumber, type UnitSystem, useUnits } from '../common/units.ts'
+import { formatFoodAmount, formatKcal, getUnits, type UnitSystem, useUnits } from '../common/units.ts'
 
-/**
- * A recipe ingredient or combo item being edited: text is the count of `portion`, else the amount in `unit` (the
- * food's g/ml, or oz / fl oz with imperial; unset: g/ml).
- */
-export type ItemDraft = {
-  key: number
-  food: FoodItem
-  portion: Portion | null
-  text: string
-  unit?: { label: string; per: number }
-  saved?: { text: string; amount: number; count: number } // as loaded: left as shown, both stay exactly as stored
-}
+/** A recipe ingredient or combo item being edited; left as shown, its amount and number of portions stay exactly as stored. */
+export type ItemDraft = TypedAmount & { key: number; food: FoodItem }
 
 let nextKey = 1
 
-/** A new draft: a portion count, or an amount in the food's unit shown as the unit system has it. */
-function newDraft(food: FoodItem, portion: Portion | null, count: number, amount: number, units: UnitSystem): ItemDraft {
-  const unit = foodAmountUnit(food.unit, units)
-  const text = inputNumber(portion ? count : amount / unit.per, 2)
-  return { key: nextKey++, food, portion, unit, text, saved: { text, amount, count } }
-}
+/** A new draft: a food with an amount, shown as the unit system has it. */
+const newDraft = (food: FoodItem, choice: AmountChoice, portion: Portion | null, units: UnitSystem): ItemDraft => ({
+  key: nextKey++,
+  food,
+  ...typedAmount(choice, portion, food, units, true),
+})
 
 /** A draft from a saved item (its portion as it was entered, even if the food no longer has it). */
-export function draftOf(item: Pick<Item, 'food' | 'amount' | 'portionName' | 'portionCount'>, units: UnitSystem = getUnits()): ItemDraft {
-  const portion = item.portionName ? { name: item.portionName, amount: item.amount / (item.portionCount ?? 1) } : null
-  return newDraft(item.food, portion, item.portionCount ?? 1, item.amount, units)
-}
+export const draftOf = (item: Pick<Item, 'food' | 'amount' | 'portionName' | 'portionCount'>, units: UnitSystem = getUnits()) =>
+  newDraft(item.food, item, portionOf(item), units)
 
 /** The amount in the food's unit (g/ml, also when typed in oz); NaN when the text is no positive number. May be over maxAmount: isAmount. */
-export function amountOf(draft: ItemDraft) {
-  if (draft.saved && draft.text === draft.saved.text) return draft.saved.amount
-  const typed = parseNumber(draft.text)
-  const amount = draft.portion ? draft.portion.amount * typed : typed * (draft.unit?.per ?? 1)
-  return amount > 0 ? amount : NaN
-}
+export const amountOf = (draft: ItemDraft) => choiceOf(draft).amount
 
 /** What is wrong with the drafts' amounts, or undefined: one over the limit, else (missing) one without an amount. */
 export function amountProblem(drafts: ItemDraft[], missing: string) {
@@ -56,9 +40,8 @@ export function amountProblem(drafts: ItemDraft[], missing: string) {
 /** The item of a recipe/combo body: your food by id, a reference food by its id (the server copies it). */
 export function itemBody(draft: ItemDraft) {
   const which = isYourFood(draft.food) ? { foodId: draft.food.foodId } : { refId: draft.food.id }
-  const count = draft.text === draft.saved?.text ? draft.saved.count : parseNumber(draft.text)
-  const portion = draft.portion ? { portionName: draft.portion.name, portionCount: count } : {}
-  return { ...which, amount: amountOf(draft), ...portion }
+  const { amount, portionName, portionCount } = choiceOf(draft)
+  return { ...which, amount, ...(portionName ? { portionName, portionCount } : {}) }
 }
 
 /** The sum of the drafts' nutrients; unknown only when no item knows it. Invalid amounts count nothing. */
@@ -111,9 +94,7 @@ export function ItemRow(props: {
           aria-invalid={!isAmount(amount)}
           disabled={props.dimmed}
         />
-        <span className="max-w-20 truncate text-xs text-muted-foreground">
-          {draft.portion ? `× ${draft.portion.name}` : (draft.unit?.label ?? draft.food.unit)}
-        </span>
+        <span className="max-w-20 truncate text-xs text-muted-foreground">{draft.portion ? `× ${draft.portion.name}` : draft.unit.label}</span>
       </span>
       {props.trailing}
     </li>
@@ -153,8 +134,8 @@ export function ItemPicker(props: { title: string; onAdd: (draft: ItemDraft) => 
           initial={{ meal: 'breakfast', ...defaultAmount({ portions: food.portions }) }}
           submitLabel={t.common.add}
           onSubmit={(choice) => {
-            const portion = choice.portionName ? (food.portions.find((p) => p.name === choice.portionName) ?? null) : null
-            props.onAdd(newDraft(food, portion, choice.portionCount ?? 1, choice.amount, getUnits()))
+            const portion = food.portions.find((p) => p.name === choice.portionName) ?? null
+            props.onAdd(newDraft(food, choice, portion, getUnits()))
           }}
         />
       ) : (

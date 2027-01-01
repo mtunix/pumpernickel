@@ -8,6 +8,7 @@ import { writes } from '../offline/writes.ts'
 import { AmountStep } from './AmountStep.tsx'
 import type { AmountChoice, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
 import { QuickAddForm } from './QuickAddForm.tsx'
+import { portionOf } from './typed-amount.ts'
 
 /** The entry's values per 100 g/ml, from its own snapshot. */
 function per100(entry: DiaryEntry): FoodNutrients {
@@ -17,8 +18,8 @@ function per100(entry: DiaryEntry): FoodNutrients {
 
 /** The food's portions, plus the one the entry was logged with if the food no longer has it. */
 function entryPortions(entry: DiaryEntry): Portion[] {
-  if (!entry.portionName || entry.portions.some((p) => p.name === entry.portionName)) return entry.portions
-  return [...entry.portions, { name: entry.portionName, amount: entry.amount! / (entry.portionCount ?? 1) }]
+  const logged = portionOf({ ...entry, amount: entry.amount! })
+  return !logged || entry.portions.some((p) => p.name === logged.name) ? entry.portions : [...entry.portions, logged]
 }
 
 /** The amount or portions to send for an entry: none when they are as it has them, so it keeps exactly its own. */

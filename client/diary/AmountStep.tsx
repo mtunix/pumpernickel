@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { amountLimit, isAmount, maxAmount, scale } from '../../shared/diary/rules.ts'
-import { amountUnits, foodAmountUnit, formatFoodAmount, formatNumber, getUnits, inputNumber, parseNumber, type UnitSystem, useUnits } from '../common/units.ts'
+import { amountUnits, formatFoodAmount, formatNumber, getUnits, inputNumber, type UnitSystem, useUnits } from '../common/units.ts'
 import { useT } from '../i18n/index.ts'
 import { useBusy } from '../common/use-busy.ts'
 import type { AmountChoice, FoodNutrients, Meal, MealKey, Portion, Unit } from './diary-types.ts'
+import { choiceOf, isAsStored, typedAmount } from './typed-amount.ts'
 
 /**
  * True when a portion's name already says its weight or volume ("1 portion (40 g)", "250ml", "4 oz"); others
@@ -125,39 +126,30 @@ export function AmountStep(props: {
   const texts = t.diary.amount
   const [busy, run] = useBusy()
   const [meal, setMeal] = useState(props.initial.meal)
-  const [portionName, setPortionName] = useState(props.initial.portionName)
+  const portionNamed = (name: string | null) => food.portions.find((p) => p.name === name) ?? null
   // Without a portion: typed in the food's unit or (imperial) oz / fl oz, which is the one to start with then.
   const system = useUnits()
   const units = amountUnits(food.unit, system)
-  const [unitLabel, setUnitLabel] = useState(foodAmountUnit(food.unit, system).label)
-  const [text, setText] = useState(() =>
-    inputNumber(props.initial.portionName ? (props.initial.portionCount ?? 1) : props.initial.amount / foodAmountUnit(food.unit, system).per, 2),
-  )
-  const [shown] = useState({ text, unitLabel })
-  const unit = units.find((u) => u.label === unitLabel) ?? units[0]
-  const portion = food.portions.find((p) => p.name === portionName)
-  const typed = parseNumber(text)
-  const kept = props.logged && text === shown.text && unitLabel === shown.unitLabel && portionName === props.initial.portionName
-  const amount = kept ? props.initial.amount : portion ? portion.amount * typed : typed * unit.per
-  const valid = kept || isAmount(amount)
+  const [typed, setTyped] = useState(() => typedAmount(props.initial, portionNamed(props.initial.portionName), food, system, props.logged === true))
+  const { portion, unit, text } = typed
+  const choice = choiceOf(typed)
+  const { amount } = choice
+  const valid = isAsStored(typed) || isAmount(amount)
 
   /** A portion by name, or (name null) an amount in one of the units. */
   function choose(name: string | null, label = food.unit as string) {
-    if (name === portionName && (name !== null || label === unit.label)) return
-    const next = food.portions.find((p) => p.name === name)
-    const per = units.find((u) => u.label === label)?.per ?? 1
+    if (name === (portion?.name ?? null) && (name !== null || label === unit.label)) return
+    const next = portionNamed(name)
+    const nextUnit = units.find((u) => u.label === label) ?? units[0]
     // keep the same amount when it fits: 80 g ↔ 2 × 40 g ↔ 2.82 oz
     const grams = valid ? amount : 100
-    setText(next ? inputNumber(Math.max(grams / next.amount, 0.25), 2) : inputNumber(grams / per, per === 1 ? 1 : 2))
-    setPortionName(name)
-    setUnitLabel(label)
+    const number = next ? Math.max(grams / next.amount, 0.25) : grams / nextUnit.per
+    setTyped({ ...typed, portion: next, unit: nextUnit, text: inputNumber(number, next || nextUnit.per !== 1 ? 2 : 1) })
   }
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (!valid) return
-    if (kept) return void run(() => props.onSubmit({ ...props.initial, meal }))
-    void run(() => props.onSubmit({ meal, amount, portionName: portion ? portion.name : null, portionCount: portion ? typed : null }))
+    if (valid) void run(() => props.onSubmit({ ...choice, meal }))
   }
 
   return (
@@ -182,7 +174,7 @@ export function AmountStep(props: {
             inputMode="decimal"
             className="h-11 w-28 text-lg tabular-nums"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => setTyped({ ...typed, text: e.target.value })}
             onFocus={(e) => e.target.select()}
             aria-invalid={!valid}
           />
@@ -205,7 +197,7 @@ export function AmountStep(props: {
                 key={option.name ?? `unit:${option.unit}`}
                 type="button"
                 role="radio"
-                aria-checked={portion ? portionName === option.name : option.name === null && option.unit === unit.label}
+                aria-checked={portion ? portion.name === option.name : option.name === null && option.unit === unit.label}
                 onClick={() => choose(option.name, option.unit)}
                 className="min-h-8 rounded-full border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:border-primary aria-checked:bg-primary/10 aria-checked:text-primary"
               >
