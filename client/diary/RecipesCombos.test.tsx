@@ -167,3 +167,71 @@ test('a combo made from scratch under More → Foods → Combos, made a favourit
   await userEvent.click(screen.getByRole('button', { name: /Delete/ }))
   await waitFor(() => expect(screen.getByText(/No combos yet/)).toBeInTheDocument())
 })
+
+test('a recipe used in a combo is archived and restored in its editor; an unused one can be deleted there', async () => {
+  const api = startTestApi()
+  await api.post('/api/your-foods').send(oats).expect(201)
+  const ingredients = [{ foodId: 1, amount: 100 }]
+  const used = (await api.post('/api/recipes').send({ name: 'Hafer pur', ingredients }).expect(201)).body
+  await api.post('/api/recipes').send({ name: 'Haferbrei', ingredients }).expect(201)
+  const items = [{ foodId: used.foodId, amount: 100 }]
+  await api.post('/api/combos').send({ name: 'Morgens', items }).expect(201)
+  render(<FoodsPage />)
+  await userEvent.click(screen.getByRole('tab', { name: 'Recipes' }))
+
+  await userEvent.click(await screen.findByRole('button', { name: /Hafer pur/ }))
+  expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Archive' }))
+  await waitFor(() => expect(screen.queryByText('Hafer pur')).not.toBeInTheDocument())
+  expect(within(screen.getByRole('list', { name: 'Recipes' })).getByText('Haferbrei')).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('radio', { name: 'Archived' }))
+  await userEvent.click(await screen.findByRole('button', { name: /Hafer pur/ }))
+  expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Restore' }))
+  expect(await screen.findByText('No archived recipes.')).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('radio', { name: 'Active' }))
+  await userEvent.click(await screen.findByRole('button', { name: /Haferbrei/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(screen.queryByText('Haferbrei')).not.toBeInTheDocument())
+  expect((await api.get('/api/recipes').expect(200)).body).toMatchObject([{ name: 'Hafer pur', archived: false, ingredients }])
+  expect((await api.get('/api/recipes?archived=1').expect(200)).body).toEqual([])
+})
+
+test('a combo is archived and restored in its editor', async () => {
+  const api = startTestApi()
+  await api.post('/api/your-foods').send(oats).expect(201)
+  const items = [{ foodId: 1, amount: 100 }]
+  await api.post('/api/combos').send({ name: 'Morgens', items }).expect(201)
+  render(<FoodsPage />)
+  await userEvent.click(screen.getByRole('tab', { name: 'Combos' }))
+
+  await userEvent.click(await screen.findByRole('button', { name: /Morgens/ }))
+  expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Archive' }))
+  expect(await screen.findByText(/No combos yet/)).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('radio', { name: 'Archived' }))
+  await userEvent.click(await screen.findByRole('button', { name: /Morgens/ }))
+  expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Restore' }))
+  expect(await screen.findByText('No archived combos.')).toBeInTheDocument()
+  expect((await api.get('/api/combos').expect(200)).body).toMatchObject([{ name: 'Morgens', archived: false, items }])
+})
+
+test('a recipe keeps the cooked weight and the portions typed while an ingredient is picked', async () => {
+  const api = startTestApi()
+  await api.post('/api/your-foods').send(oats).expect(201)
+  render(<FoodsPage />)
+  await userEvent.click(screen.getByRole('tab', { name: 'Recipes' }))
+  await userEvent.click(await screen.findByRole('button', { name: /New recipe/ }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Porridge')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Cooked weight (g)' }), '400')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Portions' }), '2')
+  await addItem('Add ingredient', 'hafer', 'Yours', /Haferflocken/)
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Porridge')
+  expect(screen.getByRole('textbox', { name: 'Cooked weight (g)' })).toHaveValue('400')
+  expect(screen.getByRole('textbox', { name: 'Portions' })).toHaveValue('2')
+})
