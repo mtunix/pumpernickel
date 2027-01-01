@@ -1,11 +1,12 @@
 // The diary as CSV, one row per entry, for spreadsheets (GET /api/export-diary.csv in diary.routes.ts).
 import type { EntityManager } from '@mikro-orm/core'
+import type { MealKey } from '../../shared/diary/meals.ts'
 import { nutrientKeys } from '../../shared/food-data/item.ts'
 import { csvField } from '../platform/csv.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { toEntries } from './diary.ts'
 import { DiaryEntry } from './entities.ts'
-import { meals, type MealKey } from './meals.ts'
+import { meals } from './meals.ts'
 
 /** Every entry by date, meal (in the day's order) and place in it, under a header row. */
 export async function diaryCsv(em: EntityManager) {

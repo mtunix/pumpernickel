@@ -1,4 +1,5 @@
 // Shapes of the food and diary API's JSON (shared/food-data/item.ts, server/diary/*.ts).
+import type { MealKey } from '../../shared/diary/meals.ts'
 import { nutrientKeys } from '../../shared/food-data/item.ts'
 
 /** Per 100 g/ml for a food, or for the eaten amount in an entry. null = not known. */
@@ -117,7 +118,7 @@ export type FoodInput = {
   favourite: boolean
 }
 
-export type MealKey = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
+export type { MealKey }
 export type Meal = { key: MealKey; name: string }
 
 export type DiaryEntry = {

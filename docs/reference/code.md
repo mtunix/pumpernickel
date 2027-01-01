@@ -36,6 +36,7 @@ them (units, language & format, adding a theme, the tests).
   - `training/library/`: `how-to.en.ts` and `how-to.de.ts`, how each library exercise is done, by its id (`tsc` fails
     when one is missing); only the client's `training/exercises/how-to.ts` loads them, with `import()`
     (`scripts/architecture.test.ts` checks it); `families.ts`, which one is the next easier or harder;
+  - `diary/meals.ts`: the keys of the day's four meals, in order (the server, the client and `mcp/` use them);
   - `diary/rules.ts`: scaling an entry's nutrients and how the API rounds them, a changed amount or portion (also the
     portion an entry was logged with), a quick add's name and nutrients, meal and day totals, and how your foods and
     combos are matched and ordered in a search;

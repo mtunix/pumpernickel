@@ -2,12 +2,10 @@
 // meals.routes.ts). A name not changed is the default in the request's language (shared/i18n/); a changed one is
 // stored as typed and never translated. Through the ORM (orm.ts).
 import type { EntityManager } from '@mikro-orm/core'
+import { type MealKey, mealKeys } from '../../shared/diary/meals.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { MealName } from './entities.ts'
-
-export const mealKeys = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
-export type MealKey = (typeof mealKeys)[number]
 
 /** The default names in the language now: Breakfast, Lunch, Dinner, Snacks. */
 const defaultNames = (): Record<MealKey, string> => t().diary.meals

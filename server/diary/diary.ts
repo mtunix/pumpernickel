@@ -7,11 +7,12 @@
 // none for it either (every stored date is one), and Postgres would refuse it for its date column.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { addDays, isDate, localDate } from '../../shared/dates.ts'
+import { mealKeys, type MealKey } from '../../shared/diary/meals.ts'
 import { nutrientKeys, nutrientsOf, round, type FoodItem, type Nutrients, type Portion } from '../../shared/food-data/item.ts'
 import type { Orm } from '../platform/orm.ts'
 import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
-import { mealKeys, meals, type MealKey } from './meals.ts'
+import { meals } from './meals.ts'
 import { copyOfRef, foodById } from './your-foods.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
 import { batches, compareText, groupBy, plainRows, rowId, sqliteSum } from '../platform/orm-types.ts'

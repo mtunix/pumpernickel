@@ -4,11 +4,12 @@
 // Through the ORM (orm.ts), as your-foods.ts.
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import { addDays, isDate } from '../../shared/dates.ts'
+import type { MealKey } from '../../shared/diary/meals.ts'
 import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
 import type { RefFood } from '../food-data/index.ts'
 import { insertEntry, type NewEntry } from './diary.ts'
 import { checkItems, itemsOf, refFoodsOf, saveItems, type Item, type ItemInput } from './items.ts'
-import { isMeal, type MealKey } from './meals.ts'
+import { isMeal } from './meals.ts'
 import { foodById } from './your-foods.ts'
 import { checkedAmount, findCombos, InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'

@@ -3,11 +3,9 @@
 // amountFrom; server/food-data/foods.routes.ts. What a route would take as something other than asked (foodId with refId,
 // amount with portionName, portionCount without portionName) is refused here: `oneWay`.
 import * as z from 'zod'
+import { mealKeys } from '../shared/diary/meals.ts'
 import { nutrientKeys } from '../shared/food-data/item.ts'
 import { adds, date, id, overwrites, reads, removes, type Tool, tool } from './tool.ts'
-
-/** The meals of a day, by their keys (server/diary/meals.ts mealKeys). */
-const mealKeys = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
 const meal = z.enum(mealKeys).describe('The meal: breakfast, lunch, dinner or snacks.')
 const unit = z.enum(['g', 'ml']).describe('What the food is measured in: g or ml. Its nutrients are per 100 of it, its amounts in it.')

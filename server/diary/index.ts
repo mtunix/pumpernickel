@@ -20,6 +20,5 @@ export {
 } from './diary.ts'
 export type { NewEntry } from './diary.ts'
 export { meals } from './meals.ts'
-export type { MealKey } from './meals.ts'
 export { createFood, yourFoodIds } from './your-foods.ts'
 export type { FoodInput } from './your-foods.ts'
