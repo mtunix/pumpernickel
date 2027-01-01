@@ -50,7 +50,7 @@ type Step =
 const draftOf = ({ name, brand, unit, nutrients, portions, barcodes }: FoodItem): FoodDraft => ({ name, brand, unit, nutrients, portions, barcodes })
 
 /** The body of POST /api/days/:date/diary for a food: your food by id, a reference food by its id (copied on first use). */
-export function logBody(food: FoodItem, choice: AmountChoice & { meal: MealKey }) {
+function logBody(food: FoodItem, choice: AmountChoice & { meal: MealKey }) {
   const which = isYourFood(food) ? { foodId: food.foodId } : { refId: food.id }
   return {
     ...which,
@@ -117,12 +117,15 @@ export function AddFoodSheet(props: {
     setStep(next)
   }
 
-  // optimistic: the entry as it shows while it waits for a connection (offline/queue.ts); it throws the server's
-  // refusal for input the server would refuse, shown like the server's answer
-  async function add(body: object, optimistic: () => DiaryEntry) {
+  /** Logs a food; its entry, also as it shows while it waits for a connection (offline/queue.ts). */
+  const logFood = (food: FoodItem, choice: AmountChoice & { meal: MealKey }) =>
+    api.send(writes.logFood({ date: props.date }, logBody(food, choice), optimisticEntry(props.date, food, choice)))
+
+  // log: sends it; what it throws (optimisticQuick: the server's refusal for input the server would refuse) is shown
+  // like the server's answer
+  async function add(log: () => Promise<DiaryEntry>) {
     try {
-      const entry = await api.send(writes.logFood({ date: props.date }, body, optimistic()))
-      props.onAdded([entry])
+      props.onAdded([await log()])
       if (stepNow.current === step) props.onOpenChange(false)
     } catch (e) {
       setError((e as Error).message)
@@ -142,7 +145,7 @@ export function AddFoodSheet(props: {
     const choice = { ...food.last!, meal: props.meal }
     try {
       setError('')
-      const entry = await api.send(writes.logFood({ date: props.date }, logBody(food, choice), optimisticEntry(props.date, food, choice)))
+      const entry = await logFood(food, choice)
       props.onAdded([entry])
       if (placeNow.current !== place) return
       setAdded((was) => ({ foodIds: new Set([...was.foodIds, food.foodId]), text: t.diary.sheet.added(food.name, amountText({ ...choice, unit: food.unit })) }))
@@ -157,8 +160,7 @@ export function AddFoodSheet(props: {
     const entries: DiaryEntry[] = []
     try {
       for (const { food, amount } of items) {
-        const choice = { ...amount, meal: props.meal }
-        entries.push(await api.send(writes.logFood({ date: props.date }, logBody(food, choice), optimisticEntry(props.date, food, choice))))
+        entries.push(await logFood(food, { ...amount, meal: props.meal }))
       }
       props.onAdded(entries)
       if (stepNow.current === step) props.onOpenChange(false)
@@ -252,14 +254,18 @@ export function AddFoodSheet(props: {
               meals={props.meals}
               initial={{ meal: props.meal, ...defaultAmount({ portions: step.food.portions, last: isYourFood(step.food) ? step.food.last : null }) }}
               submitLabel={t.common.add}
-              onSubmit={(choice) => add(logBody(step.food, choice), () => optimisticEntry(props.date, step.food, choice))}
+              onSubmit={(choice) => add(() => logFood(step.food, choice))}
             />
           )}
           {step.name === 'combo' && (
             <ComboStep key={step.combo.id} combo={step.combo} meals={props.meals} meal={props.meal} onSubmit={(body) => addCombo(step.combo, body)} />
           )}
           {step.name === 'quick' && (
-            <QuickAddForm meals={props.meals} meal={props.meal} onSubmit={(body) => add(body, () => optimisticQuick(props.date, body))} />
+            <QuickAddForm
+              meals={props.meals}
+              meal={props.meal}
+              onSubmit={(body) => add(() => api.send(writes.logFood({ date: props.date }, body, optimisticQuick(props.date, body))))}
+            />
           )}
           {step.name === 'create' && (
             <div className="flex flex-col gap-4">
