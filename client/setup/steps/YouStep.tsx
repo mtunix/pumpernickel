@@ -1,8 +1,7 @@
 // The setup's step about you, with nutrition (WelcomePage.tsx): the profile and the first weigh-in, then the target
 // they give.
 import { type Dispatch, type SetStateAction, useState } from 'react'
-import { ChevronRight, CircleAlert } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -10,6 +9,7 @@ import { Field } from '../../body/form-fields.tsx'
 import { useWaistEvery } from '../../body/waist-setting.ts'
 import { type AppSettings, applySettings } from '../../app/app-settings.ts'
 import { api } from '../../common/api.ts'
+import { ErrorLine } from '../../common/ErrorLine.tsx'
 import { usePageData } from '../../common/page-data.ts'
 import { writes } from '../../offline/writes.ts'
 import type { Energy, Profile } from '../../energy/nutrition-types.ts'
@@ -250,12 +250,7 @@ export function YouStep(props: {
             onChange={(pct) => answer({ ratePct: Number(pct) })}
           />
         )}
-        {error && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorLine error={error} />
       </StepCard>
     </form>
   )

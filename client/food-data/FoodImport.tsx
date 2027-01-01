@@ -1,11 +1,11 @@
 // The food import run by the server (GET/POST /api/foods/import, server/food-data/import-runner.ts): its state, asked
 // again every 2 s while it runs, and what More → Data → Food database and the setup's food step show of it.
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, RefreshCw } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { api } from '../common/api.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { usePageData } from '../common/page-data.ts'
 import type { FoodImportStatus } from '../diary/diary-types.ts'
 import { useT } from '../i18n/index.ts'
@@ -90,12 +90,7 @@ export function FoodImportPanel({ imports, databaseMissing, canStart = true }: {
   return (
     <>
       {status.state === 'running' && <FoodImportProgress status={status} />}
-      {status.state === 'failed' && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{text.failed(status.error)}</AlertDescription>
-        </Alert>
-      )}
+      {status.state === 'failed' && <ErrorLine error={text.failed(status.error)} />}
       {status.state !== 'running' && canStart && (
         <Button variant="outline" className="h-11 self-start" disabled={busy} onClick={startNow}>
           <RefreshCw /> {status.state === 'failed' ? text.retry : databaseMissing ? text.build : text.rebuild}

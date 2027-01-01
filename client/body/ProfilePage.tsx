@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { CircleAlert, CircleCheck } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { AdaptiveTdeeCard } from '../energy/AdaptiveTdeeCard.tsx'
 import { api } from '../common/api.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { usePageData } from '../common/page-data.ts'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { formatShortDayOrDate } from '../common/dates.ts'
@@ -207,12 +207,7 @@ export function ProfilePage({ today }: { today: string }) {
           </Section>
 
           <div className="save-bar flex flex-col gap-2 bg-card px-4 py-3" data-unsaved={unsaved || undefined}>
-            {error && (
-              <Alert variant="destructive">
-                <CircleAlert />
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
+            <ErrorLine error={error} />
             <div className="flex flex-col gap-1">
               <label className="flex items-center justify-between gap-3 text-sm">
                 <span className="font-medium">{p.appliesFrom}</span>

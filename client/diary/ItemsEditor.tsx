@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { ChevronLeft, CircleAlert, Plus, X } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ChevronLeft, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from '../common/api.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { useBusy } from '../common/use-busy.ts'
 import { useT } from '../i18n/index.ts'
 import { ArchiveButtons } from './ArchiveButtons.tsx'
@@ -98,12 +98,7 @@ export function ItemsEditor(props: {
       <Button variant="ghost" className="self-start" onClick={props.onDone}>
         <ChevronLeft /> {texts.all}
       </Button>
-      {error && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorLine error={error} />
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">{saved ? saved.name : texts.new}</h2>

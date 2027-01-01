@@ -2,12 +2,11 @@
 // editor), an empty plan's starter plans (StarterCard.tsx), the volume card (VolumeCard.tsx) and a card per weekday with
 // its entries (PlanEntryFields.tsx).
 import { useMemo, useRef, useState } from 'react'
-import { CircleAlert } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import type { AppSettings } from '../../app/app-settings.ts'
 import { api } from '../../common/api.ts'
+import { ErrorLine } from '../../common/ErrorLine.tsx'
 import { useFocusWhenLost, useFocusWhenRowGoes } from '../../common/focus.ts'
 import { useChangesInTurn } from '../../common/in-turn.ts'
 import { usePageData } from '../../common/page-data.ts'
@@ -188,12 +187,7 @@ export function PlanPage() {
   if (failed) return <NotLoaded what={t.plan.notLoaded} onRetry={reload} />
   return (
     <div ref={page} className="flex flex-col gap-4">
-      {entries.error && (
-        <Alert variant="destructive" className="sticky top-16 z-10">
-          <CircleAlert />
-          <AlertDescription>{entries.error}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorLine error={entries.error} className="sticky top-16 z-10" />
       {shown && timeline && (
         <PlansCard
           key={timeline.id}

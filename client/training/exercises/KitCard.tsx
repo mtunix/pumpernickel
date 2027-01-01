@@ -1,10 +1,9 @@
-import { CircleAlert } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { type Equipment, equipment } from '../../../shared/training/starter/equipment.ts'
 import type { AppSettings } from '../../app/app-settings.ts'
 import { api } from '../../common/api.ts'
+import { ErrorLine } from '../../common/ErrorLine.tsx'
 import { usePageData } from '../../common/page-data.ts'
 import { useDraft } from '../../common/use-draft.ts'
 import { useT } from '../../i18n/index.ts'
@@ -33,12 +32,7 @@ export function KitCard() {
         <CardDescription>{t.kitText}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {settings.error && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertDescription>{settings.error}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorLine error={settings.error} />
         <EquipmentChips label={t.kit} list={kit} onChange={choose} />
         <Button variant="outline" size="sm" className="self-start" onClick={() => choose(kit.length === equipment.length ? [] : [...equipment])}>
           {kit.length === equipment.length ? t.nothing : t.all}

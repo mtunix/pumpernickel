@@ -1,11 +1,11 @@
 // More → Exercises, the tab Exercises: your exercises (ExerciseCard.tsx), the muscle groups and the archive.
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, CircleAlert, Library, Plus, Trash2 } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ArchiveRestore, Library, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '../../common/api.ts'
+import { ErrorLine } from '../../common/ErrorLine.tsx'
 import { useFocusWhenRowGoes } from '../../common/focus.ts'
 import { useChangesInTurn } from '../../common/in-turn.ts'
 import { usePageData, type PageData } from '../../common/page-data.ts'
@@ -148,12 +148,7 @@ export function ExercisesTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      {error && (
-        <Alert variant="destructive" className="sticky top-16 z-10">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorLine error={error} className="sticky top-16 z-10" />
 
       <Card>
         <CardHeader>

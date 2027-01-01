@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ChevronLeft, CircleAlert, Plus, Search, Star } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ChevronLeft, Plus, Search, Star } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '../common/api.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { useOpened } from '../common/opened.ts'
 import { usePageData } from '../common/page-data.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
@@ -83,12 +83,7 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
     }
   }
 
-  const errorAlert = error && (
-    <Alert variant="destructive">
-      <CircleAlert />
-      <AlertDescription>{error}</AlertDescription>
-    </Alert>
-  )
+  const errorAlert = <ErrorLine error={error} />
 
   if (editing) {
     const food = editing === 'new' ? undefined : editing

@@ -2,8 +2,7 @@
 // foods, which come by themselves, and its products, downloaded when the person says so. In More → Data and the setup's
 // food step, where a server's app shows its food import (FoodDatabaseCard.tsx, FoodImport.tsx).
 import { useState } from 'react'
-import { CircleAlert, Download, RefreshCw } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Download, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
@@ -107,14 +106,7 @@ export function FoodPacksPanel({ packs }: { packs: ReturnType<typeof useFoodPack
         <h3 className="font-medium">{t.products(country)}</h3>
         {products && <p className="text-muted-foreground">{t.productsHere(formatCount(products.foods), formatShortDate(products.made))}</p>}
         {running && running.what !== 'generic' && <Work work={running} onStop={() => send(api.post<FoodPacksStatus>(`${url}/stop`, {}))} />}
-        {failed && failed.what !== 'generic' && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertDescription>
-              {t.problems[failed.problem]} {products ? t.stillHere : ''}
-            </AlertDescription>
-          </Alert>
-        )}
+        {failed && failed.what !== 'generic' && <ErrorLine error={`${t.problems[failed.problem]} ${products ? t.stillHere : ''}`} />}
         {(!running || running.what === 'generic') && (
           <>
             {offer && !products && <p className="text-muted-foreground">{t.offer(formatCount(offer.foods), megabytes(offer.bytes), megabytes(offer.room))}</p>}

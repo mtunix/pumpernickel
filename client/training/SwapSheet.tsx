@@ -1,7 +1,6 @@
 // Picking an exercise to do instead of another: for one day (TrainingPage.tsx) or in a holiday's week (plan/).
 import { useMemo, useRef, useState } from 'react'
-import { CircleAlert, Library } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Library } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { countsAlike } from '../../shared/training/instead.ts'
@@ -15,6 +14,7 @@ import { EquipmentChips, useEquipmentText } from './EquipmentChips.tsx'
 import { libraryExercise } from './exercises/library.ts'
 import { addFromLibrary } from './exercises/yours.ts'
 import type { Exercise, Group } from './types.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 
 /** What a swap is picked from: each list the same one as long as it says the same, as the choice is worked out anew with a new one. */
 export type SwapChoices = {
@@ -134,12 +134,7 @@ function SwapList(props: SwapChoices & { exercise: Exercise; text: string; clear
             <EquipmentChips label={all.exercises.equipment.needsOf(exercise.name)} of={needs} list={there} onChange={setThere} />
           </>
         )}
-        {error && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorLine error={error} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {swaps.length > 0 ? (

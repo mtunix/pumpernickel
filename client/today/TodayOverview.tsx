@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Dumbbell, UserRound } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ChevronDown, ChevronLeft, ChevronRight, Dumbbell, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
@@ -10,6 +9,7 @@ import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
 import { BackupReminder } from '../data/BackupReminder.tsx'
 import { MondayCheckIn } from '../energy/CheckInCard.tsx'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { addDays, formatDay, formatShortDayOrDate } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
@@ -56,12 +56,7 @@ export function TodayOverview(props: {
 
   return (
     <div className="flex flex-col gap-4">
-      {error && (
-        <Alert variant="destructive" className="sticky top-16 z-10">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorLine error={error} className="sticky top-16 z-10" />
 
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="icon-lg" aria-label={t.common.previousDay} onClick={() => setDate(addDays(date, -1))}>

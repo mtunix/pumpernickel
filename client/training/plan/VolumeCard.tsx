@@ -1,8 +1,7 @@
 // The plan's weekly volume on More → Plan (PlanPage.tsx): sets per muscle group against the weekly zone, computed by
 // plan-volume.ts, with exercises to add where a group falls short.
 import { useId, useState } from 'react'
-import { ArrowUp, CircleAlert, CircleCheck, Plus } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ArrowUp, CircleCheck, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -11,6 +10,7 @@ import type { SecondarySets } from '../../../shared/training/week.ts'
 import type { AppSettings } from '../../app/app-settings.ts'
 import { api } from '../../common/api.ts'
 import type { Exercise, Group, PlanEntry } from '../types.ts'
+import { ErrorLine } from '../../common/ErrorLine.tsx'
 import { weekdayName } from '../../common/dates.ts'
 import { usePageData } from '../../common/page-data.ts'
 import { formatNumber } from '../../common/units.ts'
@@ -74,12 +74,7 @@ export function VolumeCard(props: {
             onCheckedChange={(half) => choose(half ? 'half' : 'full')}
           />
         </div>
-        {settings.error && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertDescription>{settings.error}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorLine error={settings.error} />
         {below.map((group) => (
           <GapRow key={group.id} group={group} volume={volume} counting={counting} {...props} />
         ))}

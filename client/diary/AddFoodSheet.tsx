@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, CircleAlert, PackagePlus, Zap } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Check, ChevronLeft, PackagePlus, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { api } from '../common/api.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { usePageData } from '../common/page-data.ts'
 import { useBusyEach } from '../common/use-busy.ts'
 import { AmountStep, amountText, defaultAmount } from './AmountStep.tsx'
@@ -212,12 +212,7 @@ export function AddFoodSheet(props: {
           <SheetDescription className="sr-only">{t.diary.sheet.description(mealName)}</SheetDescription>
         </div>
         <div className="flex-1 overflow-y-auto p-4">
-          {error && (
-            <Alert variant="destructive" className="mb-4">
-              <CircleAlert />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorLine error={error} className="mb-4" />
           {step.name === 'search' && (
             <div className="flex flex-col gap-4">
               {added.text && (

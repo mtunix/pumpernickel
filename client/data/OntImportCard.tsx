@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react'
-import { CircleAlert, CircleCheck, Upload } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { CircleCheck, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { localDate } from '../../shared/dates.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { formatShortDayOrDate, formatTime } from '../common/dates.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { formatCount, formatNumber, formatWeight, getUnits } from '../common/units.ts'
@@ -93,12 +93,7 @@ export function OntImportCard() {
           />
         </label>
         {busy && <p className="text-sm text-muted-foreground">{t.reading}</p>}
-        {error && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorLine error={error} />
         {plan && <Summary plan={plan} options={options} setOptions={setOptions} />}
         {result && (
           <p role="status" className="flex items-start gap-1.5 text-sm text-success">

@@ -3,12 +3,12 @@
 // exercise card (EntryCard.tsx), the lines (rows.tsx), the add-an-exercise sheet (AddExtraForm.tsx), the end of the day
 // (FinishCard.tsx, DayNote.tsx), the week's sets per muscle group (WeekTotals.tsx) and the rest timer's bar (RestBar.tsx).
 import { useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, CircleAlert } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { AppSettings } from '../app/app-settings.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { useFocusWhenLost } from '../common/focus.ts'
 import { usePageData } from '../common/page-data.ts'
@@ -233,12 +233,7 @@ export function TrainingPage({ today, opened = today, ...props }: { today: strin
 
   return (
     <div ref={page} className="flex flex-col gap-3" onClickCapture={onTap}>
-      {error && (
-        <Alert variant="destructive" className="sticky top-16 z-10">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorLine error={error} className="sticky top-16 z-10" />
 
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1">

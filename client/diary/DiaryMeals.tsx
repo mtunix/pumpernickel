@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, CloudUpload, Copy, Layers, Plus } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { CloudUpload, Copy, Layers, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
@@ -10,6 +9,7 @@ import { SaveComboSheet } from './SaveComboSheet.tsx'
 import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
 import { amountText } from './AmountStep.tsx'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { formatNumber } from '../common/units.ts'
 import { ScanFoodButton } from './barcode/BarcodeScanner.tsx'
 import { addDays, localToday } from '../common/dates.ts'
@@ -72,12 +72,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void; addNow?:
 
   return (
     <section aria-label={m.label}>
-      {error && (
-        <Alert variant="destructive" className="mb-3">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorLine error={error} className="mb-3" />
       {notice && (
         <p role="status" className="mb-3 text-sm text-muted-foreground">
           {notice}

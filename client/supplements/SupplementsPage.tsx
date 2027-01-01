@@ -2,8 +2,7 @@
 // its form (SupplementForm.tsx, also adding one) and its history (History.tsx, PeriodForm.tsx), the timing hints
 // (TimingHints.tsx) and the reminders per time of day (SlotReminders.tsx). Today's card is SupplementsCard.tsx.
 import { useState } from 'react'
-import { CircleAlert } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { usePageData } from '../common/page-data.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
 import { localToday } from '../common/dates.ts'
@@ -35,12 +34,7 @@ export function SupplementsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      {(error || slotsError) && (
-        <Alert variant="destructive" className="sticky top-16 z-10">
-          <CircleAlert />
-          <AlertDescription>{error || slotsError}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorLine error={error || slotsError} className="sticky top-16 z-10" />
       <ArchivedToggle value={archived} onChange={setArchived} />
       {!archived && list && <TimingHints hints={timingHints(list)} />}
       {list && list.length === 0 && <p className="text-muted-foreground">{archived ? t.supplements.page.noArchived : t.supplements.page.empty}</p>}

@@ -1,10 +1,10 @@
 import { useId, useState } from 'react'
-import { ChevronRight, CircleAlert } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { useT } from '../i18n/index.ts'
 import { localStarter } from '../../shared/training/starter/localized.ts'
 import type { StarterTemplate, TemplateId } from '../../shared/training/starter/templates.ts'
@@ -55,12 +55,7 @@ export function StarterPlans(props: {
     }
   }
 
-  const failed = error && (
-    <Alert variant="destructive">
-      <CircleAlert />
-      <AlertDescription>{error}</AlertDescription>
-    </Alert>
-  )
+  const failed = <ErrorLine error={error} />
 
   if (step === 'days' && template && week)
     return (

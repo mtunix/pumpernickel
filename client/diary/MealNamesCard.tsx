@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { CircleAlert, CircleCheck } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
+import { ErrorLine } from '../common/ErrorLine.tsx'
 import { usePageData } from '../common/page-data.ts'
 import { withoutSent } from '../common/unsaved.ts'
 import type { Meal, MealKey } from './diary-types.ts'
@@ -48,12 +48,7 @@ export function MealNamesCard() {
               />
             ))}
           </div>
-          {read.error && (
-            <Alert variant="destructive">
-              <CircleAlert />
-              <AlertDescription>{read.error}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorLine error={read.error} />
           {message && !unsaved && (
             <p role="status" className="flex items-center gap-1.5 text-sm text-success">
               <CircleCheck className="size-4" aria-hidden /> {message}
