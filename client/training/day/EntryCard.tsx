@@ -14,7 +14,7 @@ import { useT } from '../../i18n/index.ts'
 import { SettingInputs } from '../SettingInputs.tsx'
 import { ExerciseInfo } from '../exercises/ExerciseInfo.tsx'
 import { harderName, libraryName } from '../exercises/library.ts'
-import { percentOfBody, progressionHint } from '../progression.ts'
+import { hintedKg, percentOfBody, progressionHint } from '../progression.ts'
 import { offersTimer, timerFor } from '../timer.ts'
 import { setRange, type SetValues } from '../../../shared/training/rules.ts'
 import { type Band, bandOrderOf } from '../../../shared/training/bands.ts'
@@ -165,7 +165,7 @@ export function EntryCard({
   // One amount (reps) sits beside Log, and more get their own row, labelled. Beside Log its label is only read out, as Log
   // names it ("12 reps"), unless there is no set to go by: then the field starts empty and says what it counts.
   const beside = !easier && !fields.timed && !fields.kg
-  const steppers = tracked && <SetSteppers next={next} quiet={beside && next.suggested.reps !== null} />
+  const steppers = tracked && <SetSteppers next={next} hintKg={hintedKg(hint)} quiet={beside && next.suggested.reps !== null} />
   // A session kept apart (on a holiday): its Last time and hint are of the sessions kept apart (the server's previous).
   const meta = [targetOf(entry), entry.notes, entry.apart && tt.keptApart(entry.name)].filter(Boolean).join(' · ')
 

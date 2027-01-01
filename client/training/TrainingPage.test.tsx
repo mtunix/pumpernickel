@@ -742,7 +742,7 @@ describe('an exercise that tracks reps and kg', () => {
     expect(within(screen.getAllByRole('list')[0]).getByRole('listitem', { name: 'Push-ups' })).toBeInTheDocument() // Up next
   })
 
-  test('− and + step the next set: reps by one, kg by 2.5 from 10 kg', async () => {
+  test('− and + step the next set by one: reps and kg', async () => {
     await seedPullUps()
     render(<TrainingPage today="2026-11-02" />)
     const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
@@ -750,8 +750,8 @@ describe('an exercise that tracks reps and kg', () => {
     await userEvent.click(pushUps.getByRole('button', { name: 'Less reps' }))
     await userEvent.click(pushUps.getByRole('button', { name: 'More kg' }))
     expect(pushUps.getByRole('textbox', { name: 'Reps of next set' })).toHaveValue('7')
-    expect(pushUps.getByRole('textbox', { name: 'kg of next set' })).toHaveValue('22.5')
-    expect(pushUps.getByRole('button', { name: 'Log set 1 · 7 × 22.5 kg' })).toBeInTheDocument()
+    expect(pushUps.getByRole('textbox', { name: 'kg of next set' })).toHaveValue('21')
+    expect(pushUps.getByRole('button', { name: 'Log set 1 · 7 × 21 kg' })).toBeInTheDocument()
   })
 
   test('without a history the planned reps are suggested, and reps-only exercises ask no kg', async () => {
@@ -1226,7 +1226,8 @@ describe('progression and % of body weight', () => {
     expect(await pushUps.findByText(/Last time, Mon 26 Oct/)).toHaveTextContent('8, 8 × 20 kg · 125 % BW · RPE 7')
     const hint = pushUps.getByLabelText('Next step')
     expect(hint).toHaveTextContent('Every set reached 4–8 reps last time: go up to 22.5 kg. (128 % BW)')
-    await userEvent.click(within(hint).getByRole('button', { name: 'Use 22.5 kg' }))
+    expect(within(hint).queryByRole('button', { name: /^Use/ })).not.toBeInTheDocument() // (it is under the kg field)
+    await userEvent.click(pushUps.getByRole('button', { name: 'Use 22.5 kg' }))
     expect(pushUps.getByRole('textbox', { name: 'kg of next set' })).toHaveValue('22.5')
   })
 
@@ -1242,13 +1243,13 @@ describe('progression and % of body weight', () => {
     const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
     const hint = await pushUps.findByLabelText('Next step')
     expect(hint).toHaveTextContent('Lighter week at 35 kg: no progress in 4 sessions, and they were hard.')
-    await userEvent.click(within(hint).getByRole('button', { name: 'Use 35 kg' }))
+    await userEvent.click(pushUps.getByRole('button', { name: 'Use 35 kg' }))
     const kg = pushUps.getByRole('textbox', { name: 'kg of next set' })
     expect(kg).toHaveValue('35')
-    expect(within(hint).queryByRole('button', { name: /^Use/ })).not.toBeInTheDocument() // the field says it already
-    expect(within(hint).getByRole('button', { name: /^Lighter week/ })).toHaveFocus()
+    expect(pushUps.queryByRole('button', { name: /^Use/ })).not.toBeInTheDocument() // the field says it already
+    expect(pushUps.getByRole('button', { name: 'More kg' })).toHaveFocus() // beside it, without the phone's keyboard
     await userEvent.type(kg, '.5')
-    expect(within(hint).getByRole('button', { name: 'Use 35 kg' })).toBeInTheDocument()
+    expect(pushUps.getByRole('button', { name: 'Use 35 kg' })).toBeInTheDocument()
   })
 
   test('in lb, the load the hint fills in is logged as its exact kg: no new best for the same 84 kg', async () => {
@@ -1273,7 +1274,7 @@ describe('progression and % of body weight', () => {
     }
     render(<TrainingPage today="2026-11-02" />)
     const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
-    await userEvent.click(within(await pushUps.findByLabelText('Next step')).getByRole('button', { name: 'Use 185.19 lb' }))
+    await userEvent.click(await pushUps.findByRole('button', { name: 'Use 185.19 lb' }))
     await userEvent.click(pushUps.getByRole('button', { name: logSet }))
     await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toMatchObject([{ reps: 6, weightKg: 84 }]))
     expect(pushUps.queryByRole('img', { name: 'New best' })).not.toBeInTheDocument()
@@ -1291,8 +1292,9 @@ describe('progression and % of body weight', () => {
     render(<TrainingPage today="2026-11-02" />)
     const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
     const hint = await pushUps.findByLabelText('Next step')
-    expect(hint).toHaveTextContent('Lighter week without added weight: no progress in 4 sessions, and they were hard.No kg')
-    await userEvent.click(within(hint).getByRole('button', { name: 'No kg' }))
+    expect(hint).toHaveTextContent('Lighter week without added weight: no progress in 4 sessions, and they were hard.')
+    expect(within(hint).queryByRole('button', { name: 'No kg' })).not.toBeInTheDocument() // (it is under the kg field)
+    await userEvent.click(pushUps.getByRole('button', { name: 'No kg' }))
     expect(pushUps.getByRole('textbox', { name: 'kg of next set' })).toHaveValue('')
   })
 })

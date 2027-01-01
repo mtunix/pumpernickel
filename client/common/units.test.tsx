@@ -157,11 +157,11 @@ test('a set in lb: last time, the next step and + in lb steps; stored as kg', as
   expect(rows.getByLabelText('Next step')).toHaveTextContent('go up to 50 lb')
   const load = rows.getByRole('textbox', { name: 'lb of next set' })
   expect(load).toHaveValue('45')
-  await userEvent.click(rows.getByRole('button', { name: 'More lb' })) // 5 lb from 20 lb on
-  expect(load).toHaveValue('50')
+  await userEvent.click(rows.getByRole('button', { name: 'More lb' })) // 1 lb at any load
+  expect(load).toHaveValue('46')
   await userEvent.clear(load)
   await userEvent.type(load, '15')
-  await userEvent.click(rows.getByRole('button', { name: 'More lb' })) // 1 lb below 20 lb
+  await userEvent.click(rows.getByRole('button', { name: 'More lb' }))
   expect(load).toHaveValue('16')
   await userEvent.click(rows.getByRole('button', { name: 'Use 50 lb' }))
   await userEvent.click(rows.getByRole('button', { name: 'Log set 1 · 8 × 50 lb' }))

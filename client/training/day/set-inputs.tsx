@@ -6,24 +6,31 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { formatShortDay } from '../../common/dates.ts'
+import { focusAfter } from '../../common/focus.ts'
 import { useDraft } from '../../common/use-draft.ts'
 import { useT } from '../../i18n/index.ts'
 import { type SetValues, setValuesOf } from '../../../shared/training/rules.ts'
 import type { Band } from '../../../shared/training/bands.ts'
 import { BandPicker } from './BandPicker.tsx'
 import { followed, sameValues, type SetFields, type TypedSet, typedOf, valuesOf } from '../set-fields.ts'
-import { fieldText, parseAmount, parseKg, parseLoad, parseSetting } from '../sets.ts'
-import { loadStep, useUnits, weightUnit } from '../../common/units.ts'
+import { fieldText, loadText, parseAmount, parseKg, parseLoad, parseSetting } from '../sets.ts'
+import { useUnits, weightUnit } from '../../common/units.ts'
 import type { NextSet } from './use-next-set.ts'
 import type { Exercise, SetDetail } from '../types.ts'
 
-/** The numbers of the next set, each between − and +. quiet: the label of the reps is only read out, as Log beside it names them. */
-export function SetSteppers({ next, quiet }: { next: NextSet; quiet: boolean }) {
+/**
+ * The numbers of the next set, each between − and +. hintKg: the kg its hint says (progression.ts hintedKg), offered
+ * under the field of the kg while it says something else. quiet: the label of the reps is only read out, as Log beside
+ * it names them.
+ */
+export function SetSteppers({ next, hintKg, quiet }: { next: NextSet; hintKg: number | null | undefined; quiet: boolean }) {
   const { fields, typed, type } = next
   const { easier, seconds } = fields
   const units = useUnits()
   const unit = weightUnit(units)
-  const names = useT().training.fields
+  const t = useT()
+  const names = t.training.fields
+  const hinted = hintKg === undefined ? undefined : loadText(hintKg, units)
   return (
     <>
       <Stepper
@@ -63,9 +70,10 @@ export function SetSteppers({ next, quiet }: { next: NextSet; quiet: boolean }) 
           label={unit}
           field={names.of(unit, names.nextSet)}
           text={typed.kg}
-          step={loadStep(parseLoad(typed.kg, units) ?? 0, units)}
+          step={1}
           parse={(text) => parseLoad(text, units)}
           decimal
+          offer={hinted === undefined ? undefined : { text: hinted, label: hinted === '' ? t.sets.noLoad(unit) : t.training.use(`${hinted} ${unit}`) }}
           onChange={(kg) => type({ kg })}
         />
       )}
@@ -73,7 +81,10 @@ export function SetSteppers({ next, quiet }: { next: NextSet; quiet: boolean }) 
   )
 }
 
-/** A field of the next set between − and +: + on an empty field starts from 0; − stops at min. */
+/**
+ * A field of the next set between − and +: + on an empty field starts from 0; − stops at min. offer: a text to take with
+ * one tap, under the field while that holds another number.
+ */
 function Stepper({
   label,
   field,
@@ -83,6 +94,7 @@ function Stepper({
   parse,
   decimal = false,
   quiet = false,
+  offer,
   onChange,
 }: {
   label: string // above it: "Reps", "kg"
@@ -93,8 +105,10 @@ function Stepper({
   parse: (text: string) => number | null | undefined
   decimal?: boolean
   quiet?: boolean // the label is only read out: something beside it says what the number is
+  offer?: { text: string; label: string }
   onChange: (text: string) => void
 }) {
+  const more = useRef<HTMLButtonElement>(null)
   const value = parse(text)
   const by = (delta: number) => onChange(fieldText(Math.round(((typeof value === 'number' ? value : 0) + delta) * 100) / 100))
   const t = useT().training.fields
@@ -129,6 +143,7 @@ function Stepper({
           onChange={(e) => onChange(e.target.value)}
         />
         <Button
+          ref={more}
           type="button"
           variant="outline"
           size="icon-lg"
@@ -139,6 +154,27 @@ function Stepper({
           <Plus />
         </Button>
       </div>
+      {offer && (
+        // Its room stays when it goes: Log below would move up under the finger that tapped it.
+        <div className="-mb-2 h-10 max-w-full">
+          {parse(offer.text) !== value && (
+            <Button
+              type="button"
+              variant="link"
+              className="h-10 max-w-full min-w-24 items-start px-2 pt-1.5 text-xs font-semibold tabular-nums"
+              // (the focus goes to + then: in the field it would bring up the phone's keyboard)
+              onClick={() =>
+                focusAfter(
+                  () => onChange(offer.text),
+                  () => more.current,
+                )
+              }
+            >
+              <span className="truncate">{offer.label}</span>
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

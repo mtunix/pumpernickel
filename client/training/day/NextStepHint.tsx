@@ -3,19 +3,19 @@ import { TrendingUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { focusAfter } from '../../common/focus.ts'
-import { formatNumber, useUnits, weightUnit } from '../../common/units.ts'
+import { formatNumber } from '../../common/units.ts'
 import { useT } from '../../i18n/index.ts'
 import { type Band, bandIdsOf } from '../../../shared/training/bands.ts'
 import { combinationText } from '../bands.ts'
 import { type Hint, hintedKg, percentOfBody } from '../progression.ts'
-import { loadText, parseLoad, settingText } from '../sets.ts'
+import { settingText } from '../sets.ts'
 import type { Exercise } from '../types.ts'
 import type { NextSet } from './use-next-set.ts'
 
 /**
  * The next step from last time (progression.ts), cut to two lines until tapped, with a button that does what it says:
- * fills in the next set's kg or bands, saves the harder setting, or opens the sheet to another step of a skill. No button
- * once the set is as it says.
+ * fills in the next set's bands (not once it has them), saves the harder setting, or opens the sheet to another step of
+ * a skill. The kg it says are offered under their field (set-inputs.tsx SetSteppers).
  */
 export function NextStepHint(props: {
   hint: Hint
@@ -29,18 +29,11 @@ export function NextStepHint(props: {
   const { hint, exercise, bodyKg, bands, next } = props
   const [open, setOpen] = useState(false) // in full, not cut to two lines
   const text = useRef<HTMLButtonElement>(null)
-  const units = useUnits()
-  const unit = weightUnit(units)
   const t = useT()
   const tt = t.training
   const kg = hintedKg(hint)
-  // Whether the next set is as the hint says already: then there is nothing to use.
-  const asHinted =
-    hint.kind === 'bands'
-      ? next.typed.bands !== undefined && String(bandIdsOf(next.typed.bands)) === String(bandIdsOf(hint.bands))
-      : kg !== undefined && parseLoad(next.typed.kg, units) === parseLoad(loadText(kg, units), units)
-  /** Fills in what the hint says. Its button goes with that, so the focus goes on to the hint itself. */
-  const takeHint = (fill: () => void) => focusAfter(fill, () => text.current)
+  // Whether the next set has the bands the hint says already: then there is nothing to use.
+  const hasBands = hint.kind === 'bands' && next.typed.bands !== undefined && String(bandIdsOf(next.typed.bands)) === String(bandIdsOf(hint.bands))
 
   return (
     // On a small phone its button goes below the text, which would have too little room beside it.
@@ -68,13 +61,19 @@ export function NextStepHint(props: {
           {tt.use(settingText(hint.value, exercise?.setting))}
         </Button>
       )}
-      {kg !== undefined && !asHinted && (
-        <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => takeHint(() => next.type({ kg: loadText(kg, units) }))}>
-          {kg === null ? t.sets.noLoad(unit) : tt.use(`${loadText(kg, units)} ${unit}`)}
-        </Button>
-      )}
-      {hint.kind === 'bands' && !asHinted && (
-        <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => takeHint(() => next.pickBands(bandIdsOf(hint.bands)))}>
+      {hint.kind === 'bands' && !hasBands && (
+        // Its button goes once the bands are picked, so the focus goes on to the hint itself.
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto shrink-0 p-0 font-semibold"
+          onClick={() =>
+            focusAfter(
+              () => next.pickBands(bandIdsOf(hint.bands)),
+              () => text.current,
+            )
+          }
+        >
           {tt.use(hint.bands.length ? combinationText(hint.bands, bands) : t.sets.noBand)}
         </Button>
       )}

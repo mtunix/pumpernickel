@@ -12,7 +12,7 @@ for an admin Users). The app is installable (PWA, see [Client code](code-client.
 **Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of the person's settings
 (`GET/PUT /api/settings`, `{ units: 'metric' | 'imperial' }`). Everything is stored metric (database, API, exports, ONT
 import); only what is shown and typed converts. Imperial: body weight, goal weight, creatine water and changes per week
-in lb (1 decimal), loads on sets in lb (the − / + step of How it counts, the next-step hint, last time, records, History, the hang
+in lb (1 decimal), loads on sets in lb (− and + go by 1 lb; the next-step hint, last time, records, History, the hang
 timer), height in feet and inches (two fields; shown as 5′ 11″), waist and neck in inches (1 decimal), macros in g per lb
 (2 g/kg = 0.91 g/lb), and food amounts in oz (fl oz for foods in ml, US fluid ounce; 2 decimals): typed in oz in the
 amount step and the entry sheet (g/ml can still be picked; a portion stays by name, with its weight in oz unless the
